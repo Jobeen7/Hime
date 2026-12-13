@@ -9,6 +9,7 @@ import groovy.json.JsonSlurper
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
@@ -332,7 +333,7 @@ fun himeSignerSha256(): String? {
     val keyAlias = project.findProperty("HIME_KEY_ALIAS") as String?
     if (storePassword == null || keyAlias == null) return null
     return try {
-        val keyStore = java.security.KeyStore.getInstance(file(ksPath), storePassword.toCharArray())
+        val keyStore = KeyStore.getInstance(file(ksPath), storePassword.toCharArray())
         val cert = keyStore.getCertificate(keyAlias) ?: return null
         MessageDigest.getInstance("SHA-256").digest(cert.encoded)
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
