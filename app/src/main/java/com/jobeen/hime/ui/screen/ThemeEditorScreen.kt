@@ -30,8 +30,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,6 +55,7 @@ import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.appearance.AppearanceStore
+import com.jobeen.hime.skin.library.SkinColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.store.SkinSnapshotStore
@@ -83,6 +82,7 @@ import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
+import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 
 // chips 下拉的两个锚点来源（PrismGlassMenu 每次只渲染一块板）。
@@ -115,7 +115,19 @@ fun ThemeEditorPage(onBack: () -> Unit) {
         SkinSnapshotStore.ensureLoaded(context, themeId)
             ?: SkinSnapshotStore.builtinSnapshot(context, themeId)
     }
-    val editorState = remember(snapshot) { ThemeEditorState(snapshot) }
+    // 初始编辑深浅 = 当前生效深浅（颜色模式决议，与键盘侧同口径）：
+    // 深色下打开编辑器改的必须是深色槽，否则应用后真机看不到变化。
+    val effectiveDark = when (SkinLibraryPrefs.getColorMode(context)) {
+        SkinColorMode.DARK -> true
+        SkinColorMode.LIGHT -> false
+        SkinColorMode.SYSTEM -> systemDark
+    }
+    val editorState = remember(snapshot) {
+        ThemeEditorState(
+            snapshot,
+            initialSchemeId = if (effectiveDark) ThemeDraft.DARK else ThemeDraft.LIGHT,
+        )
+    }
     ThemeEditorScreen(
         state = editorState,
         baseScheme = baseScheme,
@@ -323,6 +335,7 @@ fun ThemeEditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(state.previewHeightDp.dp)
+                    .clip(RoundedCornerShape(26.dp))
                     .background(prismColors.block),
             ) {
                 ThemeEditorPreview(
@@ -363,7 +376,7 @@ fun ThemeEditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = 0.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // 菜单本体挂页根 overlay（同窗口玻璃弹层），这里只留 chip。
@@ -434,7 +447,7 @@ fun ThemeEditorScreen(
                     },
                 )
             }
-            // ---- 六个 tab（M3 TabRow） ----
+            // ---- 六个页签（横排分段轨道） ----
             val tabTitles = listOf(
                 stringResource(R.string.theme_editor_tab_colors),
                 stringResource(R.string.theme_editor_tab_keyboard),
@@ -443,25 +456,51 @@ fun ThemeEditorScreen(
                 stringResource(R.string.theme_editor_tab_shadow),
                 stringResource(R.string.theme_editor_tab_key),
             )
-            TabRow(
-                selectedTabIndex = state.tab,
-                // 透明：否则页签行是一条不透明 surface 横带，把极光切断。
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            // 页签横排：与颜色模式同一分段轨道口径（轨道圆角 14、
+            // 内距 3、段圆角 11、选中强调色 18%），六页签均分一行，
+            // 不再用 M3 TabRow 横带切断页面背景。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(prismColors.fill)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 tabTitles.forEachIndexed { index, title ->
-                    Tab(
-                        selected = index == state.tab,
-                        onClick = { mutate { state.switchTab(index) } },
-                        text = { Text(text = title) },
-                    )
+                    val selected = index == state.tab
+                    val accent = MaterialTheme.colorScheme.primary
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(
+                                if (selected) accent.copy(alpha = 0.18f)
+                                else Color.Transparent,
+                            )
+                            .clickable { mutate { state.switchTab(index) } }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = title,
+                            style = prismType.subheadline,
+                            fontWeight = if (selected) {
+                                FontWeight.SemiBold
+                            } else {
+                                FontWeight.Normal
+                            },
+                            color = if (selected) accent else prismColors.secondaryLabel,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
             // ---- 内容区（独立滚动） ----
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 4.dp),
+                    .verticalScroll(rememberScrollState()),
             ) {
                 when (state.tab) {
                     EditorTabs.COLORS -> ColorsTab(state, baseScheme, { target ->
@@ -730,7 +769,7 @@ private fun ColorRow(
             .fillMaxWidth()
             .heightIn(min = PrismMetrics.listRowMinHeight)
             .clickable(onClick = onPick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -785,7 +824,7 @@ private fun SliderRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 0.dp, vertical = 4.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -831,7 +870,7 @@ private fun MultiChipsRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 0.dp, vertical = 4.dp),
     ) {
         Text(text = title, style = prismType.body)
         Row(
@@ -849,15 +888,18 @@ private fun MultiChipsRow(
     }
 }
 
+/**
+ * 编辑器分组：与全站设置页同一卡片体系（组头 + 26dp 玻璃分组卡，
+ * 卡内横向留白由卡片提供，行自身不再带横向 padding）。
+ */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = prismType.footnote,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
-    )
+private fun EditorGroup(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    SettingsGroup(title = title) {
+        content()
+    }
 }
 
 private data class ColorRowSpec(val roleKey: String, @StringRes val labelRes: Int)
@@ -952,14 +994,18 @@ private fun ColorsTab(
     onPick: (ColorTarget) -> Unit,
     onReset: (String) -> Unit,
 ) {
-    SectionTitle(text = stringResource(R.string.theme_editor_section_keys))
+    EditorGroup(title = stringResource(R.string.theme_editor_section_keys)) {
     ColorRowsGroup(KEY_COLOR_ROWS, state, baseScheme, onPick, onReset)
-    SectionTitle(text = stringResource(R.string.theme_editor_section_candidate))
+    }
+    EditorGroup(title = stringResource(R.string.theme_editor_section_candidate)) {
     ColorRowsGroup(CANDIDATE_COLOR_ROWS, state, baseScheme, onPick, onReset)
-    SectionTitle(text = stringResource(R.string.theme_editor_section_panel))
+    }
+    EditorGroup(title = stringResource(R.string.theme_editor_section_panel)) {
     ColorRowsGroup(PANEL_COLOR_ROWS, state, baseScheme, onPick, onReset)
-    SectionTitle(text = stringResource(R.string.theme_editor_section_other))
+    }
+    EditorGroup(title = stringResource(R.string.theme_editor_section_other)) {
     ColorRowsGroup(OTHER_COLOR_ROWS, state, baseScheme, onPick, onReset)
+    }
 }
 
 @Composable
@@ -971,7 +1017,7 @@ private fun KeyboardTab(
     onChanged: () -> Unit,
 ) {
     val style = state.draft.style
-    SectionTitle(text = stringResource(R.string.theme_editor_section_keyboard))
+    EditorGroup(title = stringResource(R.string.theme_editor_section_keyboard)) {
     SliderRow(
         title = stringResource(R.string.theme_editor_slider_corner),
         value = style.keycap.cornerRadius?.toFloat() ?: 5f,
@@ -1024,7 +1070,8 @@ private fun KeyboardTab(
         },
         onDragEnd = {},
     )
-    SectionTitle(text = stringResource(R.string.theme_editor_section_background))
+    }
+    EditorGroup(title = stringResource(R.string.theme_editor_section_background)) {
     val ctx = state.draftContext()
     val keyboardBackLabel = stringResource(R.string.theme_editor_color_back)
     ColorRow(
@@ -1063,6 +1110,7 @@ private fun KeyboardTab(
         },
         steps = 19,
     )
+    }
 }
 
 @Composable
@@ -1072,7 +1120,7 @@ private fun FontSizeTab(
     onChanged: () -> Unit,
 ) {
     val size = state.draft.style.typography.keySize?.toFloat() ?: 22f
-    SectionTitle(text = stringResource(R.string.theme_editor_section_font_size))
+    EditorGroup(title = stringResource(R.string.theme_editor_section_font_size)) {
     MultiChipsRow(
         title = stringResource(R.string.theme_editor_font_size_tier),
         options = listOf(
@@ -1111,6 +1159,7 @@ private fun FontSizeTab(
         },
         onDragEnd = {},
     )
+    }
 }
 
 @Composable
@@ -1120,8 +1169,9 @@ private fun CandidateTab(
     onPick: (ColorTarget) -> Unit,
     onReset: (String) -> Unit,
 ) {
-    SectionTitle(text = stringResource(R.string.theme_editor_section_candidate))
+    EditorGroup(title = stringResource(R.string.theme_editor_section_candidate)) {
     ColorRowsGroup(CANDIDATE_COLOR_ROWS, state, baseScheme, onPick, onReset)
+    }
 }
 
 @Composable
@@ -1133,7 +1183,7 @@ private fun ShadowTab(
     onChanged: () -> Unit,
 ) {
     val style = state.draft.style
-    SectionTitle(text = stringResource(R.string.theme_editor_section_shadow))
+    EditorGroup(title = stringResource(R.string.theme_editor_section_shadow)) {
     val ctx = state.draftContext()
     val baseShadow = if (state.draft.schemeId == ThemeDraft.DARK) {
         state.draft.baseStyle.darkColors[SkinColorRoles.SHADOW]
@@ -1184,6 +1234,7 @@ private fun ShadowTab(
         },
         onDragEnd = {},
     )
+    }
 }
 
 @Composable
@@ -1196,33 +1247,37 @@ private fun KeyTab(
 ) {
     val path = state.selectedKey
     if (path == null) {
-        Text(
-            text = stringResource(R.string.theme_editor_key_hint),
-            style = prismType.footnote,
-            color = prismColors.secondaryLabel,
-            modifier = Modifier.padding(16.dp),
-        )
+        EditorGroup(title = stringResource(R.string.theme_editor_tab_key)) {
+            Text(
+                text = stringResource(R.string.theme_editor_key_hint),
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+        }
         return
     }
     val scheme = state.previewScheme(baseScheme, appearanceStyle)
     val defs = state.previewKeyDefs(scheme)
     val def = defs.getOrNull(path.row)?.getOrNull(path.column)
-    SectionTitle(
-        text = stringResource(
+    if (def == null) {
+        EditorGroup(title = stringResource(R.string.theme_editor_tab_key)) {
+            Text(
+                text = stringResource(R.string.theme_editor_key_missing),
+                style = prismType.footnote,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+        }
+        return
+    }
+    EditorGroup(
+        title = stringResource(
             R.string.theme_editor_key_title,
-            def?.let { KeyFacePainter.labelOf(it) }.orEmpty(),
+            KeyFacePainter.labelOf(def),
             path.row + 1,
             path.column + 1,
         ),
-    )
-    if (def == null) {
-        Text(
-            text = stringResource(R.string.theme_editor_key_missing),
-            style = prismType.footnote,
-            modifier = Modifier.padding(16.dp),
-        )
-        return
-    }
+    ) {
     val face = KeyFacePainter.resolveFace(scheme, def)
     val inheritText = stringResource(R.string.theme_editor_key_inherit)
     val refTemplate = stringResource(R.string.theme_editor_key_ref)
@@ -1282,4 +1337,5 @@ private fun KeyTab(
         },
         modifier = Modifier.padding(start = 8.dp),
     )
+    }
 }
