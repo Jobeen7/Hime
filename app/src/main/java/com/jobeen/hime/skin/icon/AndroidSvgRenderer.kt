@@ -4,6 +4,8 @@ package com.jobeen.hime.skin.icon
 
 import android.content.res.Resources
 import android.graphics.drawable.Drawable
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.drawable.PictureDrawable
 import android.util.Xml
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat
@@ -26,8 +28,9 @@ import kotlin.math.roundToInt
  *   有的只有 viewBox、有的宽 0.6～800 不等，不可直接沿用）。
  * - Android Vector XML（内置图标主题里仅 1 条）：AndroidSVG 不认，
  *   走 VectorDrawableCompat.createFromXml 解析。
- * - 着色：tintColor 参数按缝口传入，但加载器只对 PNG 的 tint=1
- *   传色值（SVG 值自带 fill／stroke，不再二次染色），此处忽略。
+ * - 着色：加载器只对带染色标记的 PNG 与全灰阶单色 SVG 传
+ *   tintColor；此处以 SRC_IN 颜色滤镜染之（PictureDrawable 的
+ *   setTint 不保证生效，滤镜口径与位图染色一致）。
  * - 失败口径：解析失败／尺寸异常／渲染抛错一律返回 null（调用方
  *   回落现有图标），不抛异常。
  */
@@ -43,7 +46,9 @@ class AndroidSvgRenderer(
     ): Drawable? {
         val trimmed = svgText.trim()
         if (trimmed.isEmpty()) return null
-        if (isVectorXml(trimmed)) return renderVector(trimmed)
+        if (isVectorXml(trimmed)) {
+            return renderVector(trimmed)?.applyTint(tintColor)
+        }
         val svg = runCatching { SVG.getFromString(trimmed) }.getOrNull() ?: return null
         val (targetWidth, targetHeight) =
             targetSizePx(widthPx, heightPx, resources.displayMetrics.density)
@@ -56,7 +61,15 @@ class AndroidSvgRenderer(
             svg.setDocumentWidth(docWidth.toFloat())
             svg.setDocumentHeight(docHeight.toFloat())
             PictureDrawable(svg.renderToPicture(targetWidth, targetHeight))
+                .applyTint(tintColor)
         }.getOrNull()
+    }
+
+    private fun Drawable.applyTint(tintColor: Int?): Drawable {
+        if (tintColor != null) {
+            colorFilter = PorterDuffColorFilter(tintColor, PorterDuff.Mode.SRC_IN)
+        }
+        return this
     }
 
     private fun renderVector(xml: String): Drawable? = runCatching {

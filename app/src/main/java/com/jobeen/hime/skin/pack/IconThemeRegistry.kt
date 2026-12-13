@@ -313,6 +313,9 @@ object IconThemeRegistry {
     @Volatile
     private var cachedSourceHash: String? = null
 
+    @Volatile
+    private var cachedDisabledCategories: Set<String> = emptySet()
+
     /**
      * 取某键的 SVG（调用方传已读到的文件字节：Store 不直接读 assets，
      * 保持可测；字节超限或解析失败返回 null 并记错，不抛）。
@@ -333,7 +336,10 @@ object IconThemeRegistry {
             cachedThemeId = iconThemeId
             cachedSourceHash = sourceHash
             cachedIcons = parsed
+            cachedDisabledCategories = parseDisabledCategories(bytes)
         }
+        // 对端口径：分类禁用时该类槽位回退默认图标，键面与工具栏同口径。
+        if (HimeIconTheme.categoryForSlot(key) in cachedDisabledCategories) return null
         return cachedIcons?.get(key)
     }
 
@@ -343,6 +349,19 @@ object IconThemeRegistry {
         cachedThemeId = null
         cachedSourceHash = null
         cachedIcons = null
+        cachedDisabledCategories = emptySet()
+    }
+
+    /** 解析顶层 disabled_categories（内部用；缺失／畸形返回空集）。 */
+    private fun parseDisabledCategories(bytes: ByteArray): Set<String> {
+        val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull()
+            ?: return emptySet()
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+            ?: return emptySet()
+        return (root["disabled_categories"] as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.content }
+            ?.toSet()
+            ?: emptySet()
     }
 
     /** 解析全文为 key->svg（内部用；失败返回 null，不抛）。 */

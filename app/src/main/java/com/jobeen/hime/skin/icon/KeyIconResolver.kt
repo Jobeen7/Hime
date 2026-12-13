@@ -83,9 +83,11 @@ class KeyIconResolver(
                 json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
             }.getOrNull() ?: return IconScales()
             fun scale(key: String): Float? = (root[key] as? JsonPrimitive)?.floatOrNull
+            val keyScale = scale("key_icon_scale") ?: 1.0f
             return IconScales(
-                keyIconScale = scale("key_icon_scale") ?: 1.0f,
-                spaceIconScale = scale("space_icon_scale") ?: 1.0f,
+                keyIconScale = keyScale,
+                // 对端口径：空格缩放缺失回退键面缩放，不回退 1.0。
+                spaceIconScale = scale("space_icon_scale") ?: keyScale,
             )
         }
 

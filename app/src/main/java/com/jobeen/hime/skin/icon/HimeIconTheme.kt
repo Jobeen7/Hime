@@ -158,7 +158,7 @@ data class HimeIconTheme(
             "keys.end",
         )
 
-        /** 工具栏槽位词表：与随包主题实测 28 槽逐名一致（12 套同集，2026-12-13 实测）；校验走前缀，本表作编辑器／文档口径。 */
+        /** 工具栏槽位词表：与随包主题实测 29 槽逐名一致（2026-12-13 实测）；校验走前缀，本表作编辑器／文档口径。 */
         val TOOLBAR_SLOTS: List<String> = listOf(
             "toolbar.add_word",
             "toolbar.ai_assistant",
@@ -176,6 +176,7 @@ data class HimeIconTheme(
             "toolbar.language_switch",
             "toolbar.more",
             "toolbar.one_handed_keyboard",
+            "toolbar.random_theme",
             "toolbar.redo",
             "toolbar.reload_config",
             "toolbar.rime_schema_menu",

@@ -90,7 +90,7 @@ object KeyIconValueParser {
             return ParsedIconValue(
                 kind = IconValueKind.PNG_DATA_URI,
                 pngBytes = bytes,
-                tint = header.contains(";tint=1"),
+                tint = pngHeaderNeedsTint(header),
             )
         }
         if (trimmed.startsWith("<vector") ||
@@ -101,7 +101,11 @@ object KeyIconValueParser {
         if (trimmed.startsWith("<svg") ||
             (trimmed.startsWith("<?xml") && "<svg" in trimmed)
         ) {
-            return ParsedIconValue(kind = IconValueKind.INLINE_SVG, svgText = trimmed)
+            return ParsedIconValue(
+                kind = IconValueKind.INLINE_SVG,
+                svgText = trimmed,
+                tint = svgIsMonochrome(trimmed),
+            )
         }
         // M-F4：`svg:` 方案前缀 + 内联 SVG（水彩主题 4 键：keys.language／
         // keys.language_ascii／keys.space／keys.symbols）。前缀是显式
@@ -109,10 +113,77 @@ object KeyIconValueParser {
         if (trimmed.startsWith("svg:")) {
             val body = trimmed.removePrefix("svg:").trimStart()
             if (body.startsWith("<svg")) {
-                return ParsedIconValue(kind = IconValueKind.INLINE_SVG, svgText = body)
+                return ParsedIconValue(
+                    kind = IconValueKind.INLINE_SVG,
+                    svgText = body,
+                    tint = svgIsMonochrome(body),
+                )
             }
         }
         return ParsedIconValue(kind = IconValueKind.UNSUPPORTED)
+    }
+
+    /**
+     * PNG data URI 头是否带染色标记（对端口径）：参数按 `;` 切分，
+     * trim+小写后等于 `tint=1` 或 `tint=true` 即染色。
+     */
+    internal fun pngHeaderNeedsTint(header: String): Boolean =
+        header.split(';').any { it.trim().lowercase() in setOf("tint=1", "tint=true") }
+
+    private val SVG_COLOR = Regex(
+        """(?i)(?:fill|stroke|stop-color)\s*[:=]\s*["']?\s*(#[0-9a-f]{3,8}|rgba?\([^)]*\)|[a-z]+)""",
+    )
+
+    /**
+     * 内联 SVG 是否单色（对端口径）：扫全部 fill/stroke/stop-color，
+     * 任一颜色 R/G/B 不等即非单色；至少一处可判定颜色且全为灰阶
+     * 才染色。none/currentColor/transparent 不计色，无可判定颜色
+     * 不染色（自带颜色口径，不冒充单色）。
+     */
+    internal fun svgIsMonochrome(svg: String): Boolean {
+        var sawColor = false
+        for (match in SVG_COLOR.findAll(svg)) {
+            val raw = match.groupValues[1].lowercase()
+            if (raw in setOf("none", "currentcolor", "transparent", "inherit")) continue
+            val rgb = parseSvgColor(raw) ?: return false
+            sawColor = true
+            if (rgb.first != rgb.second || rgb.second != rgb.third) return false
+        }
+        return sawColor
+    }
+
+    private fun parseSvgColor(raw: String): Triple<Int, Int, Int>? {
+        if (raw.startsWith("#")) {
+            val hex = raw.drop(1)
+            val full = when (hex.length) {
+                3, 4 -> hex.take(3).map { "$it$it" }.joinToString("")
+                6, 8 -> hex.take(6)
+                else -> return null
+            }
+            return Triple(
+                full.substring(0, 2).toIntOrNull(16) ?: return null,
+                full.substring(2, 4).toIntOrNull(16) ?: return null,
+                full.substring(4, 6).toIntOrNull(16) ?: return null,
+            )
+        }
+        if (raw.startsWith("rgb")) {
+            val parts = raw.substringAfter('(').substringBefore(')')
+                .split(',').map { it.trim().removeSuffix("%").toIntOrNull() }
+            if (parts.size < 3 || parts.take(3).any { it == null }) return null
+            return Triple(parts[0]!!, parts[1]!!, parts[2]!!)
+        }
+        return when (raw) {
+            "black" -> Triple(0, 0, 0)
+            "white" -> Triple(255, 255, 255)
+            "gray", "grey" -> Triple(128, 128, 128)
+            "silver" -> Triple(192, 192, 192)
+            "dimgray", "dimgrey" -> Triple(105, 105, 105)
+            "darkgray", "darkgrey" -> Triple(169, 169, 169)
+            "lightgray", "lightgrey" -> Triple(211, 211, 211)
+            "whitesmoke" -> Triple(245, 245, 245)
+            "gainsboro" -> Triple(220, 220, 220)
+            else -> null
+        }
     }
 
     private fun isPng(bytes: ByteArray): Boolean {

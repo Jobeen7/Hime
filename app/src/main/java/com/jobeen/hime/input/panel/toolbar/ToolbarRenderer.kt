@@ -1403,18 +1403,27 @@ class ToolbarRenderer(
 }
 
 /**
- * 图标主题覆盖值是否需要染工具栏图标色（纯函数）：`tint=1`
- * 的单色 PNG 需要（原图黑色，深色栏上不染色看不见，与键面
- * 传 tintColor 同口径）；全彩 SVG／PNG 自带颜色不需要；
+ * 图标主题覆盖值是否需要染工具栏图标色（纯函数）：带染色标记
+ * 的单色 PNG 与全灰阶单色 SVG 需要（与键面传 tintColor 同
+ * 口径，判定与 KeyIconValueParser 共用一份）；全彩图不需要；
  * 非可渲染值（资产 id／符号名）走默认图口径，需要。
  */
 internal fun toolbarIconValueNeedsTint(value: String?): Boolean {
     val trimmed = value?.trim() ?: return true
     if (trimmed.startsWith("data:image/png;")) {
-        val header = trimmed.substringBefore(',')
-        return header.contains(";tint=1")
+        return com.jobeen.hime.skin.icon.KeyIconValueParser
+            .pngHeaderNeedsTint(trimmed.substringBefore(','))
     }
-    return !(trimmed.startsWith("<svg") || trimmed.startsWith("<vector") ||
-        trimmed.startsWith("svg:") ||
-        (trimmed.startsWith("<?xml") && ("<svg" in trimmed || "<vector" in trimmed)))
+    val svgBody = when {
+        trimmed.startsWith("<svg") -> trimmed
+        trimmed.startsWith("svg:") ->
+            trimmed.removePrefix("svg:").trimStart().takeIf { it.startsWith("<svg") }
+        trimmed.startsWith("<?xml") && "<svg" in trimmed -> trimmed
+        else -> null
+    }
+    if (svgBody != null) {
+        return com.jobeen.hime.skin.icon.KeyIconValueParser.svgIsMonochrome(svgBody)
+    }
+    return !(trimmed.startsWith("<vector") ||
+        (trimmed.startsWith("<?xml") && "<vector" in trimmed))
 }
