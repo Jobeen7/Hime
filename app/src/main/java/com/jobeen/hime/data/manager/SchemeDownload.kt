@@ -153,7 +153,7 @@ object SchemeDownload {
             if (line.isBlank()) return@mapNotNull null
             val parts = line.split('\t', limit = 2)
             if (parts.size < 2) return@mapNotNull null
-            val name = unescapeEntryName(parts[0]).trim()
+            val name = parts[0].trim()
             if (name.isEmpty()) return@mapNotNull null
             name to parts[1]
         }
@@ -179,7 +179,9 @@ object SchemeDownload {
             if (line.isBlank()) return@mapNotNull null
             val parts = line.split('\t', limit = 2)
             if (parts.size < 2) return@mapNotNull null
-            val name = parts[0].trim()
+            // 与 encodeDownloadEntries 的百分号转义配对反转义，
+            // 含 Tab/换行/% 的条目名往返不丢、不与字面名相撞。
+            val name = unescapeEntryName(parts[0].trim())
             val url = parts[1].trim()
             if (name.isEmpty() || url.isEmpty()) return@mapNotNull null
             DownloadEntry(name, url)

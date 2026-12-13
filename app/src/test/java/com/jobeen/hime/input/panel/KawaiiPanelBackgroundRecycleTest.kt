@@ -25,7 +25,7 @@ class KawaiiPanelBackgroundRecycleTest {
         val body = functionBody(kawaiiPanelViewSource(), "private fun decodeToolbarBackgroundAsync(")
         assertTrue("decodeToolbarBackgroundAsync missing", body.isNotEmpty())
         // 过期即丢弃（代次判定仍在，修法不是把过期图挂上）。
-        assertTrue("stale decode must still be dropped", body.contains("shouldApplyDeferredCandidates"))
+        assertTrue("stale decode must still be dropped", body.contains("toolbarBgDesiredKey == key"))
         // 丢弃分支必须回收：解出的位图无主、不进缓存，无人再画它。
         assertTrue("stale decode must recycle the discarded bitmap", body.contains("bitmap?.recycle()"))
     }

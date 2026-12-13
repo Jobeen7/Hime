@@ -45,7 +45,10 @@ class RotationDraftStateTest {
         assertTrue("showDictDialog 须 rememberSaveable", source.contains("var showDictDialog by rememberSaveable"))
         assertTrue("serverText 须 rememberSaveable", source.contains("var serverText by rememberSaveable"))
         assertTrue("usernameText 须 rememberSaveable", source.contains("var usernameText by rememberSaveable"))
-        assertTrue("passwordText 须 rememberSaveable", source.contains("var passwordText by rememberSaveable"))
+        // 例外：WebDAV 口令不进 saved instance state（安全），只用
+        // remember，旋转后从已保存配置重读。
+        assertFalse("passwordText 不得 rememberSaveable", source.contains("var passwordText by rememberSaveable"))
+        assertTrue("passwordText 须 remember", source.contains("var passwordText by remember {"))
         assertTrue("syncPathText 须 rememberSaveable", source.contains("var syncPathText by rememberSaveable"))
     }
 

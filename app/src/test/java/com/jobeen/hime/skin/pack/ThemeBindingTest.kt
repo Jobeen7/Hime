@@ -60,14 +60,14 @@ class ThemeBindingTest {
             """"bindFont": "serif"""",
             """"bindIconTheme": "icon:wuti"""",
             """"bindLayout": "custom-bound"""",
-            """"bindSound": {"enabled": false, "volume": 60, "customSoundPath": "/bound/pop.ogg"}""",
+            """"bindSound": {"enabled": false, "volume": 60, "customSoundPath": "bound/pop.ogg"}""",
         )
         assertEquals(FontChoice.System("serif"), pack.binding.font)
         assertEquals("icon:wuti", pack.binding.iconThemeId)
         assertEquals("custom-bound", pack.binding.layoutId)
         assertEquals(false, pack.binding.sound?.enabled)
         assertEquals(60, pack.binding.sound?.volume)
-        assertEquals("/bound/pop.ogg", pack.binding.sound?.customSoundPath)
+        assertEquals("bound/pop.ogg", pack.binding.sound?.customSoundPath)
         assertFalse(pack.binding.isEmpty)
     }
 

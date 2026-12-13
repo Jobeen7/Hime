@@ -54,7 +54,15 @@ object PoetryLookup {
     ): List<PoetryStore.Hit> {
         if (texts.isEmpty() || maxResults <= 0) return emptyList()
         val keys = LinkedHashSet<String>()
-        for (text in texts.take(MAX_TEXTS)) { keys += queryKeys(text); if (keys.size >= MAX_KEYS) break }
+        // 逐键收并在上限处停：一批文本整段+分句多键时整批加入会越过
+        // MAX_KEYS（如 11 段×3 键=33），上限须对 lookup 次数本身成立。
+        for (text in texts.take(MAX_TEXTS)) {
+            for (key in queryKeys(text)) {
+                if (keys.size >= MAX_KEYS) break
+                keys += key
+            }
+            if (keys.size >= MAX_KEYS) break
+        }
         if (keys.isEmpty()) return emptyList()
         val seen = HashSet<String>()
         val out = ArrayList<PoetryStore.Hit>()

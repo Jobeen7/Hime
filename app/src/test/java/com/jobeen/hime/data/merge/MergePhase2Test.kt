@@ -58,7 +58,7 @@ class MergePhase2Test {
     fun layoutconvert_yaml_ini_dvorak() {
         val keys = listOf(LayoutImport.KeyDef("A", "a"), LayoutImport.KeyDef("B", "b"))
         assertEquals(2, LayoutConvert.toYaml(keys).lines().size)
-        assertTrue(LayoutConvert.toIni(keys).contains("A=a"))
+        assertTrue(LayoutConvert.toIni(keys).contains("A=\"a\""))
         assertEquals("a", LayoutConvert.toDvorak(keys)[0].value)
         assertEquals("x", LayoutConvert.toDvorak(keys)[1].value)
     }

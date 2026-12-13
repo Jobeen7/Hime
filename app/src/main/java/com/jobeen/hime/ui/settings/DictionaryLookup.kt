@@ -64,18 +64,22 @@ object DictionaryLookup {
     fun builtInTables(dictsDir: File, main: String = DEFAULT_MAIN_TABLE): List<File> {
         val seen = LinkedHashSet<File>()
         val root = runCatching { dictsDir.canonicalFile }.getOrNull() ?: return emptyList()
-        // 安全：import_tables 名只认纯表名，解析后 canonical 必须在
-        // dictsDir 内；按 canonical 去重并限表数，防穿越与别名环递归。
+        // 安全：import_tables 只认 dictsDir 内的相对路径（真实方案
+        // 有 cn_dicts/base 这类子目录表），解析后 canonical 必须仍
+        // 在 dictsDir 内；按 canonical 去重并限表数，防穿越（../、
+        // 绝对路径、符号链接逃逸）与别名环递归。
+        val rootPrefix = if (root.path.endsWith(File.separator)) root.path
+            else root.path + File.separator
         fun visit(name: String) {
             if (seen.size >= 64) return
-            if (name.isBlank() || name.contains('/') || name.contains('\\') ||
-                name.contains("..")
+            if (name.isBlank() || name.startsWith("/") || name.contains('\\') ||
+                name.split('/').any { it.isEmpty() || it == "." || it == ".." }
             ) {
                 return
             }
             val file = runCatching { File(root, "$name.dict.yaml").canonicalFile }
                 .getOrNull() ?: return
-            if (file.parentFile != root) return
+            if (!file.path.startsWith(rootPrefix)) return
             if (!file.isFile || !seen.add(file)) return
             importTables(file).forEach(::visit)
         }

@@ -295,7 +295,7 @@ object AiThemeAssist {
                 } else {
                     warn("$field：不是字符串，已忽略")
                 }
-                else -> warnings += "$field：不是字符串，已忽略"
+                else -> warn("$field：不是字符串，已忽略")
             }
         }
         var keptKeyPatches: JsonObject? = null
@@ -343,11 +343,14 @@ object AiThemeAssist {
                                 warn("keyPatches.$layoutId.$rc.$field：未知单键字段，已忽略")
                                 continue
                             }
+                            val prim = (v as? JsonPrimitive)?.takeIf { it.isString }
                             when {
                                 v is JsonNull -> keptFields[field] = null
-                                (v as? JsonPrimitive)?.takeIf { it.isString } != null ->
-                                    keptFields[field] = (v as JsonPrimitive).content
-                                else -> warnings += "keyPatches.$layoutId.$rc.$field：不是字符串，已忽略"
+                                prim == null ->
+                                    warn("keyPatches.$layoutId.$rc.$field：不是字符串，已忽略")
+                                !SkinStyle.isValidHex(prim.content) ->
+                                    warn("keyPatches.$layoutId.$rc.$field：非法色值，已忽略")
+                                else -> keptFields[field] = prim.content.uppercase()
                             }
                         }
                         if (keptFields.isEmpty()) continue
@@ -380,7 +383,7 @@ object AiThemeAssist {
             "keyHMarginDp", "keyVMarginDp", "keyPatches",
         )
         for (key in obj.keys) {
-            if (key !in known) warnings += "$key：未知字段，已忽略"
+            if (key !in known) warn("$key：未知字段，已忽略")
         }
         val patch = buildJsonObject {
             for ((slot, kept) in keptSlots) {

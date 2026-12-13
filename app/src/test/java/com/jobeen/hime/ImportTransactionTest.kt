@@ -983,10 +983,10 @@ class ImportTransactionTest {
         val root = Files.createTempDirectory("import-tx-test").toFile()
         try {
             val roots = File(root, "dirs").apply { mkdirs() }
-            // 目标父路径被普通文件挡住：renameTo 必定返回 false，
-            // 且与权限/用户无关、可稳定复现移回失败。
-            val blocker = File(roots, "blocker").apply { writeText("not a dir") }
-            val target = File(blocker, "mydir")
+            // 目标须是 roots 的直接孩子（parseJournal 安全校验，嵌套
+            // 目标整条日志拒绝）；移回失败改用 roots 只读模拟：
+            // renameTo 因父目录不可写返回 false。
+            val target = File(roots, "mydir")
             val candidate = File(roots, ".install-op1").apply { mkdirs() }
             File(candidate, "c.schema.yaml").writeText(schemaText("C"))
             val backup = File(roots, ".backup-op1").apply { mkdirs() }
@@ -998,15 +998,17 @@ class ImportTransactionTest {
                     "backup=${backup.absolutePath}\n" +
                     "stage=TARGET_MOVED\n",
             )
+            roots.setReadOnly()
+            // 以 root 身份运行时只读位不生效、rename 不会失败：跳过而非误报。
+            org.junit.Assume.assumeFalse("只读模拟需非 root 用户", roots.canWrite())
             val failed = SchemePackageImport.recoverIncompleteTransactions(roots)
             assertEquals(0, failed.size)
             assertTrue(backup.exists())
             assertEquals(schemaText("A"), File(backup, "a.schema.yaml").readText())
             assertTrue(File(roots, ".install-op1.journal").exists())
             assertTrue(candidate.exists())
-            // 挡路文件撤掉后下次启动重试：备份移回目标、日志与候选清掉。
-            blocker.delete()
-            blocker.mkdirs()
+            // 父目录恢复可写后下次启动重试：备份移回目标、日志与候选清掉。
+            roots.setWritable(true)
             val retried = SchemePackageImport.recoverIncompleteTransactions(roots)
             assertEquals(1, retried.size)
             assertTrue(retried[0].restoredOld)
@@ -1015,6 +1017,7 @@ class ImportTransactionTest {
             assertFalse(File(roots, ".install-op1.journal").exists())
             assertEquals(schemaText("A"), File(target, "a.schema.yaml").readText())
         } finally {
+            File(root, "dirs").setWritable(true)
             root.deleteRecursively()
         }
     }

@@ -206,14 +206,18 @@ object PluginContract {
             settingsRemoved = (oldSettings.keys - newSettings.keys).sorted(),
             settingsChanged = newSettings.keys.intersect(oldSettings.keys)
                 .filter { oldSettings[it] != newSettings[it] }.sorted(),
-            authAdded = (newAuth.keys - oldAuth.keys).sorted(),
-            authRemoved = (oldAuth.keys - newAuth.keys).sorted(),
+            // 头名比对不分大小写，但清单是给用户看的：回声明原样，
+            // 不回小写归一键（与确认框里 auth.header 的展示同口径）。
+            authAdded = (newAuth.keys - oldAuth.keys)
+                .map { newAuth.getValue(it).header }.sorted(),
+            authRemoved = (oldAuth.keys - newAuth.keys)
+                .map { oldAuth.getValue(it).header }.sorted(),
             authChanged = newAuth.keys.intersect(oldAuth.keys)
                 .filter {
                     val o = oldAuth.getValue(it)
                     val n = newAuth.getValue(it)
                     o.field != n.field || o.prefix != n.prefix
-                }.sorted(),
+                }.map { newAuth.getValue(it).header }.sorted(),
         )
     }
 

@@ -104,7 +104,7 @@ fun UserDictScreen(
     onRetryDictList: () -> Unit = {},
 ) {
     // G3-P2-1：WebDAV 对话框开关与输入态改 rememberSaveable——旋转后
-    // 对话框不关、已填服务端／账号／口令／路径不丢（口令重输成本最高）。
+    // 对话框不关、已填服务端／账号／路径不丢（口令例外，见下）。
     var showDictDialog by rememberSaveable { mutableStateOf(false) }
     var showHttpRiskConfirm by rememberSaveable { mutableStateOf(false) }
     var showRestoreConfirm by rememberSaveable { mutableStateOf(false) }

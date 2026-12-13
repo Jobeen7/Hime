@@ -5,6 +5,7 @@ import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.HttpUtil
 import com.jobeen.hime.base.update.DownloadHttpException
 import com.jobeen.hime.base.update.DownloadToFile
+import com.jobeen.hime.base.update.ResumableAsset
 import com.jobeen.hime.base.update.ResumableDownload
 import com.jobeen.hime.base.update.ResumeCheckpoint
 import com.jobeen.hime.base.util.appContext
@@ -348,7 +349,7 @@ object GramModelDownloader {
             // 改名失败不删半成品：把已下完的 partial 送回续传暂存区并写
             // 已验证检查点，下次直接复用、不重下整份约 400MB；送回失败
             // 才删半成品（旧口径只在送回无路时保留）。
-            if (!stashPartialForResume(partial, expectedSha)) {
+            if (!stashPartialForResume(partial, expectedSha, link, manifest.size)) {
                 partial.delete()
             }
             return@withContext false
@@ -361,10 +362,18 @@ object GramModelDownloader {
 
     /**
      * 改名失败时把已下完的 [partial] 送回 [ResumableDownload] 的续传暂存区
-     * 并写已验证检查点：下次 [downloadFile] 的快路径（已验证＋摘要相符）
-     * 直接复用，不重下整包。送回失败返回 false，调用方再删半成品。
+     * 并写已验证检查点：下次 [downloadFile] 的快路径（已验证＋来源绑定相符，
+     * 或期望摘要钉住）直接复用，不重下整包。检查点必须带与下次下载同口径的
+     * 来源绑定（[sourceUrl]＋资产名/登记大小/期望摘要）：无期望摘要时自算
+     * 摘要只是自洽、不是信任锚，无来源绑定的暂存会被快路径拒绝而重下整包。
+     * 送回失败返回 false，调用方再删半成品。
      */
-    internal fun stashPartialForResume(partial: File, expectedSha256: String): Boolean {
+    internal fun stashPartialForResume(
+        partial: File,
+        expectedSha256: String,
+        sourceUrl: String,
+        expectedSize: Long = 0L,
+    ): Boolean {
         return runCatching {
             val parent = partial.parentFile ?: return false
             val files = ResumableDownload.ResumableFiles(
@@ -379,7 +388,8 @@ object GramModelDownloader {
                 partial.delete()
             }
             if (!files.part.isFile || files.part.length() == 0L) return false
-            val sha = expectedSha256.ifEmpty {
+            val normalizedSha = expectedSha256.trim().lowercase()
+            val sha = normalizedSha.ifEmpty {
                 ResumableDownload.digest(files.part, MAX_MODEL_BYTES)
             }
             files.write(
@@ -388,6 +398,16 @@ object GramModelDownloader {
                     total = files.part.length(),
                     verified = true,
                     actualSha256 = sha,
+                    // 与 DownloadToFile 的资产口径一致：资产名=目标文件名、
+                    // 登记大小非正时按 0、无期望摘要时为 null。
+                    sourceKey = ResumableDownload.sourceKeyFor(
+                        sourceUrl,
+                        ResumableAsset(
+                            partial.name,
+                            expectedSize.takeIf { it > 0 } ?: 0L,
+                            normalizedSha.ifEmpty { null },
+                        ),
+                    ),
                 ),
             )
             true

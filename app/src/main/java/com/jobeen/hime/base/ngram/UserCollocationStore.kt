@@ -72,6 +72,13 @@ class UserCollocationStore(
     /** 已挂起的延时写盘任务（仅当 dirtyCount > 0 时存在）；锁内访问。 */
     private var pendingFlush: java.util.concurrent.ScheduledFuture<*>? = null
 
+    /**
+     * 已安排、在途的异步写盘（快照已取走、dirtyCount 已清零）；
+     * 锁内访问。flushSync 须等它落完才算同步落盘完成，否则
+     * 替换导入刚安排写盘就 flushSync 会在文件写出前返回 true。
+     */
+    private var inFlightWrite: java.util.concurrent.Future<*>? = null
+
     /** 已完成的实际写盘次数（单测观测用；锁外 @Volatile 可见）。 */
     @Volatile
     var flushCount = 0
@@ -206,6 +213,16 @@ class UserCollocationStore(
      * 同口径：恢复脏计数、挂延时重试）。
      */
     fun flushSync(): Boolean {
+        // 先等在途异步写盘落完（等时不持锁，写盘完成处理要拿锁）：
+        // 其快照先于本批，落完后脏计数可能因失败恢复，再走同步写。
+        while (true) {
+            val pending = synchronized(lock) {
+                if (loadFailed) return false
+                // 无论有无新脏数据都等：旧快照若在同步写之后落盘会盖掉新数据。
+                inFlightWrite?.takeIf { !it.isDone }
+            } ?: break
+            runCatching { pending.get() }
+        }
         val text: String
         val pendingDirty: Int
         val generationAtSchedule: Long
@@ -400,7 +417,7 @@ class UserCollocationStore(
         // 节流基准在安排时即更新（见本函数注释）：异步写盘完成前
         // lastFlushMs 若仍为旧值，突发学习会反复撞上“已满间隔”。
         lastFlushMs = now
-        flushScheduler.execute {
+        inFlightWrite = flushScheduler.submit {
             val ok = synchronized(writeLock) {
                 clearEpoch != epochAtSchedule || writeSnapshotToDisk(text)
             }

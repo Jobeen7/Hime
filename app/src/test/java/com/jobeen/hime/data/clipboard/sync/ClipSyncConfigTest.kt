@@ -24,7 +24,9 @@ class ClipSyncConfigTest {
         )
         val stored = prefs.getString("password", null)
         assertTrue(stored == null || stored.startsWith("enc:v1:"))
-        assertEquals("example.com", prefs.getString("server_address", null))
+        // 加密失败整单不落盘：新地址也不写，否则保留的旧口令会被
+        // 发到新服务器；旧配置原样保留。
+        assertNull(prefs.getString("server_address", null))
     }
 
     @Test

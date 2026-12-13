@@ -75,6 +75,13 @@ object ResumableDownload {
     fun stableIdFor(target: File): String =
         UUID.nameUUIDFromBytes(target.absolutePath.toByteArray(Charsets.UTF_8)).toString()
 
+    /** 来源绑定键：URL+资产名/大小/期望摘要的哈希（run 与暂存送回共用同一口径）。 */
+    fun sourceKeyFor(url: String, asset: ResumableAsset): String =
+        DigestUtil.sha256Hex(
+            "$url\n${asset.name}\n${asset.sizeBytes}\n${asset.sha256?.lowercase().orEmpty()}"
+                .toByteArray(Charsets.UTF_8),
+        )
+
     /**
      * 一次下载的暂存区：`<root>/<id>/` 下的 content.part + checkpoint.json。
      * 只认本目录内的两个固定文件名，不递归、不跟随链接。
@@ -236,10 +243,7 @@ object ResumableDownload {
         // 检查点绑定来源：同一目标改下别的 URL/资产时，旧暂存不得
         // 被当作新下载结果。无 sourceKey 的旧检查点只认期望摘要
         // 钉住的快速路径，续传则在本次写入时补绑来源。
-        val sourceKey = DigestUtil.sha256Hex(
-            "$url\n${asset.name}\n${asset.sizeBytes}\n${expectedHash.orEmpty()}"
-                .toByteArray(Charsets.UTF_8),
-        )
+        val sourceKey = sourceKeyFor(url, asset)
         val sourceTrusted = state.sourceKey == sourceKey
         if (state.sourceKey != null && !sourceTrusted) {
             files.part.delete()

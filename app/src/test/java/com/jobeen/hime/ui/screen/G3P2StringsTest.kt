@@ -309,7 +309,7 @@ class G3P2StringsTest {
             "ui/screen/ScreenComponent.kt" to "import com.jobeen.hime.data.keyboard.theme.KeyboardTheme",
             "ui/screen/ToolbarScreen.kt" to "import androidx.compose.material.icons.filled.Edit",
             "ui/screen/VoiceSettingsScreen.kt" to "import com.jobeen.hime.base.speech.AsrModelArch",
-            "ui/screen/UserDictScreen.kt" to "import androidx.compose.runtime.remember",
+            // UserDictScreen remember 已复活为真用（WebDAV 口令不进 saved state），移出清单。
         )
         for ((rel, importLine) in cases) {
             val source = read(rel)
