@@ -34,6 +34,10 @@ object TarBz2ExtractorUtil {
     internal const val MAX_ENTRY_BYTES = 1L * 1024 * 1024 * 1024
     internal const val MAX_TOTAL_BYTES = 2L * 1024 * 1024 * 1024
 
+    // 条目数上限：总量字节上限封不住海量小条目耗 inode/时间。
+    // 模型包条目数远低于此值，超限按解压失败处理。
+    internal const val MAX_ENTRIES = 100_000
+
     /** 解压体积超过上限时抛出，调用方按解压失败处理 */
     class ExtractLimitException(message: String) : java.io.IOException(message)
 
@@ -42,6 +46,7 @@ object TarBz2ExtractorUtil {
         destDir: File,
         onProgress: (current: Long, total: Long) -> Unit = { _, _ -> },
         filter: (entryName: String) -> Boolean = { true },
+        maxEntries: Int = MAX_ENTRIES,
     ) {
         destDir.mkdirs()
         val destPath =
@@ -58,7 +63,13 @@ object TarBz2ExtractorUtil {
                     BufferedInputStream(bzIn, STREAM_BUFFER).use { tarBufferedIn ->
                         TarArchiveInputStream(tarBufferedIn).use { tarIn ->
                             var entry = tarIn.nextEntry
+                            var entryCount = 0
                             while (entry != null) {
+                                if (++entryCount > maxEntries) {
+                                    throw ExtractLimitException(
+                                        "archive entry count exceeds limit $maxEntries",
+                                    )
+                                }
                                 val entryName = entry.name
                                 val outFile = File(destDir, entryName)
                                 val outPath = outFile.canonicalPath

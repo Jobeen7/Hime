@@ -619,6 +619,9 @@ class ImeInputMethodService : InputMethodService() {
         val view = keyboardWindow?.view ?: return true
         val suggestions = response.inlineSuggestions
         if (suggestions.isEmpty()) {
+            // 空响应同样递增代次：在途的非空膨胀回调随后到达时
+            // 代次已过期，不会把已撤回的建议重新上屏。
+            inlineAutofillGeneration++
             // R-2 边角：空响应也走 showInlineAutofill（空到达 → HIDE 分支先清
             // 待重放缓存再隐藏），不直接 hide——组字中缓存的建议若不
             // 在此清掉，组字结束时会重放一次服务已撤回的过期建议。
@@ -756,6 +759,9 @@ class ImeInputMethodService : InputMethodService() {
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    // 恒显示软键盘视图：super 照调（框架/lint 契约），但不采纳其
+    // 默认判断（如接硬件键盘时框架可能判定不显示）——输入法本体
+    // 即软键盘，隐藏等于无键盘可用。
     override fun onEvaluateInputViewShown(): Boolean {
         super.onEvaluateInputViewShown()
         return true

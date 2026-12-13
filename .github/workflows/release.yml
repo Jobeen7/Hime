@@ -173,6 +173,10 @@ jobs:
         # 不设为 Latest；正式版再在网页点 Publish 切换为公开 Latest。
         uses: softprops/action-gh-release@da05d552573ad5aba039eaac05058a918a7bf6318 # v2
         with:
+          # 显式绑定 tag 与目标提交：不设时草稿可能落成 untagged 占位名、
+          # target 指向默认分支，事后 Publish 会与真 tag 分家。
+          tag_name: ${{ github.ref_name }}
+          target_commitish: ${{ github.sha }}
           files: app/build/outputs/apk/full/release/*.apk
           draft: true
           prerelease: true
@@ -189,4 +193,6 @@ jobs:
           DRAFT="$(printf '%s' "$RELEASE" | jq -r '.draft')"
           PRERELEASE="$(printf '%s' "$RELEASE" | jq -r '.prerelease')"
           [ "$DRAFT" = "true" ] && [ "$PRERELEASE" = "true" ] || { echo "release ${{ github.ref_name }} is not draft+prerelease (draft=$DRAFT prerelease=$PRERELEASE)" >&2; exit 1; }
-          echo "release ${{ github.ref_name }} is draft+prerelease"
+          TARGET="$(printf '%s' "$RELEASE" | jq -r '.target_commitish')"
+          [ "$TARGET" = "${{ github.sha }}" ] || { echo "release ${{ github.ref_name }} target=$TARGET, expected ${{ github.sha }}" >&2; exit 1; }
+          echo "release ${{ github.ref_name }} is draft+prerelease at ${{ github.sha }}"

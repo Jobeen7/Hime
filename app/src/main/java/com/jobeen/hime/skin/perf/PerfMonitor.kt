@@ -420,7 +420,9 @@ object PerfMonitor {
             }
             val min = minOf(exactMins[event] ?: value, value)
             exactMins[event] = min
-            val p95 = p95Of(reservoir)
+            // p95 不在 record 热路径排序：水库样本留着，aggregates()
+            // 读取时才算（开发页低频读）。此处 p95 字段只是占位，
+            // 对外一律经 aggregates() 取得重算后的值。
             aggregates[event] = if (prev == null) {
                 Aggregate(1, value.toDouble(), value, value, value)
             } else {
@@ -429,7 +431,7 @@ object PerfMonitor {
                     (prev.avg * prev.count + value) / (prev.count + 1),
                     maxOf(prev.max, value),
                     min,
-                    p95,
+                    prev.p95,
                 )
             }
         }
@@ -462,8 +464,12 @@ object PerfMonitor {
         return sorted[index]
     }
 
-    /** 开发页读数：各事件聚合快照（MEMORY 的 avg/max 单位为 KB）。 */
-    fun aggregates(): Map<Event, Aggregate> = synchronized(lock) { aggregates.toMap() }
+    /** 开发页读数：各事件聚合快照（MEMORY 的 avg/max 单位为 KB）；p95 在此重算。 */
+    fun aggregates(): Map<Event, Aggregate> = synchronized(lock) {
+        aggregates.mapValues { (event, agg) ->
+            agg.copy(p95 = p95Of(samples[event] ?: emptyList()))
+        }
+    }
 
     /** 等待后台写盘完成（测试与关机路径用）。 */
     fun flush() {

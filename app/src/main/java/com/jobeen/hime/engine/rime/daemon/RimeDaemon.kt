@@ -52,7 +52,11 @@ object RimeDaemon {
     private val sessions: MutableMap<String, RimeSession> =
         java.util.concurrent.ConcurrentHashMap<String, RimeSession>()
 
-    private val lock = ReentrantLock()
+    // 两把锁分开：sessionLock 只护会话表（微秒级），绝不跨 native
+    // 启停；lifecycleLock 串行化 finalize/startup（stop 同步等待
+    // 最长约 2 秒）。旧写法一把锁跨 native，会话增删全排队等停机。
+    private val sessionLock = ReentrantLock()
+    private val lifecycleLock = ReentrantLock()
 
     private fun establish(name: String) = object : RimeSession {
         private inline fun <T> ensureEstablished(block: () -> T) = if (name in sessions) {
@@ -69,32 +73,61 @@ object RimeDaemon {
             get() = realRime.lifecycle.lifecycleScope
     }
 
-    fun createSession(name: String): RimeSession = lock.withLock {
-        if (name in sessions) {
-            return@withLock sessions.getValue(name)
+    fun createSession(name: String): RimeSession {
+        val (session, isNew) = sessionLock.withLock {
+            sessions[name]?.let { return@withLock it to false }
+            val created = establish(name)
+            sessions[name] = created
+            created to true
         }
-        // STOPPING 期同样触发启动（E-M5）：Rime.startup() 会把请求登记
-        // 为 startupPending、停机完成时重走 startup；只在 STOPPED 时
-        // 启动会让停机窗口内建的会话注定失败（runOnReady 等到 STOPPED
-        // 即抛 RimeStoppedException），下一次 createSession 才会自愈。
-        if (realRime.lifecycle.currentState == RimeLifecycle.State.STOPPED ||
-            realRime.lifecycle.currentState == RimeLifecycle.State.STOPPING
-        ) {
-            realRime.startup()
+        if (isNew) {
+            // STOPPING 期同样触发启动（E-M5）：只在 STOPPED 时启动会让
+            // 停机窗口内建的会话注定失败。启停在 lifecycleLock 下串行；
+            // 锁被占（重启/停机在途）时不在调用方线程排队等 native，
+            // 挪到 IO 等锁后复检——会话可能已被销毁、引擎可能已就绪。
+            runLifecycleOrDefer {
+                if (sessions.isNotEmpty() &&
+                    (realRime.lifecycle.currentState == RimeLifecycle.State.STOPPED ||
+                        realRime.lifecycle.currentState == RimeLifecycle.State.STOPPING)
+                ) {
+                    realRime.startup()
+                }
+            }
         }
-        val session = establish(name)
-        sessions[name] = session
-        return@withLock session
+        return session
     }
 
-    fun destroySession(name: String): Unit = lock.withLock {
-        if (name !in sessions) {
-            return
+    fun destroySession(name: String) {
+        val becameEmpty = sessionLock.withLock {
+            sessions.remove(name) != null && sessions.isEmpty()
         }
-        sessions.remove(name)
-        if (sessions.isEmpty()) {
-            realRime.finalize()
+        if (becameEmpty) {
+            runLifecycleOrDefer {
+                // 复检：等待期间可能已建新会话，那时不能停引擎。
+                if (sessions.isEmpty()) realRime.finalize()
+            }
         }
+    }
+
+    /**
+     * lifecycleLock 空闲时当场执行；被占时挪到 IO 线程等锁后执行，
+     * 调用方（可能是主线程）不排队等 native 停机。返回延期任务，
+     * 当场执行时为 null。参数注入供单测驱动。
+     */
+    internal fun runLifecycleOrDefer(
+        lock: ReentrantLock = lifecycleLock,
+        scope: CoroutineScope = appScope,
+        action: () -> Unit,
+    ): Job? {
+        if (lock.tryLock()) {
+            try {
+                action()
+            } finally {
+                lock.unlock()
+            }
+            return null
+        }
+        return scope.launch(Dispatchers.IO) { lock.withLock(action) }
     }
 
     suspend fun observeMessages(onMessage: suspend (RimeMessage<*>) -> Unit) {
@@ -137,7 +170,7 @@ object RimeDaemon {
         if (isReady()) restart()
     }
 
-    private fun doRestartRime(fullCheck: Boolean): Unit = lock.withLock {
+    private fun doRestartRime(fullCheck: Boolean): Unit = lifecycleLock.withLock {
         realRime.finalize()
         realRime.startup()
     }

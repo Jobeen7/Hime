@@ -69,6 +69,9 @@ class DiagLogCore(
         object Stop : QueueItem
     }
 
+    private val timestampFormat = ThreadLocal.withInitial {
+        SimpleDateFormat(TIMESTAMP_PATTERN, Locale.US)
+    }
     private val queue = ArrayBlockingQueue<QueueItem>(QUEUE_CAPACITY)
     private val droppedCount = AtomicLong(0)
     private val fileSeq = java.util.concurrent.atomic.AtomicInteger(0)
@@ -132,8 +135,9 @@ class DiagLogCore(
         throwable: Throwable?,
     ): String {
         val sb = StringBuilder()
-        // SimpleDateFormat 非线程安全，log() 可被多线程并发调用——每次新建
-        sb.append(SimpleDateFormat(TIMESTAMP_PATTERN, Locale.US).format(Date(clock())))
+        // SimpleDateFormat 非线程安全：ThreadLocal 每线程一份复用，
+        // 不再每条新建（log() 可被多线程并发调用）。
+        sb.append(timestampFormat.get()!!.format(Date(clock())))
         sb.append(' ').append(level.name)
         sb.append(" [").append(sanitize(tag, MAX_TAG_CHARS)).append("] ")
         sb.append(sanitize(event, MAX_EVENT_CHARS))

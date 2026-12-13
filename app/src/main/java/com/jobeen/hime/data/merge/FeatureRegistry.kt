@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 60 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 58 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -37,7 +37,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 60 项为准。C01 加 t9_self_train 后为 59 项；E07 加 neural_rerank 后为 63 项；E03 加 poetry_prompts 后为 64 项；E02 加 kb_screenshot 后为 65 项；C07 加 contacts_permission 后为 66 项。
+ * 提升为 READY。早期“53 项”口径已删，以本表 entries 实数 58 项为准（末项 contacts_permission）。
  * t9_self_train（C01 九键词组自训）：PREVIEW——词组自训模型
  * （数字线词组计数 + 三元搭配 + 导出/导入/清除）+ 打字上屏学习
  * + 候选提升已接通生产分发路径（RimeEngine 组字码捕获/学习/
@@ -52,7 +52,7 @@ package com.jobeen.hime.data.merge
  * importSkin/activateSkin 已可经设置页走到生产路径，双 CI 与主线重验
  * 已绿）。逐项翻 READY 的条件：该种格式导入→快照有布局→激活→键盘
  * 渲染出键，四步在真机逐项通过；只跑通单测或只合入不翻。S12 结论：
- * 本表是功能验收门控，状态字段保留（删字段会动 60 项登记与设置页
+ * 本表是功能验收门控，状态字段保留（删字段会动 58 项登记与设置页
  * 展示，不属皮肤运行时修法）；皮肤登记表本身（SkinCatalog）无状态
  * 字段，登记 = 列表、激活 = 单一 id。
  * skin_theme_editor（E11 主题可视化编辑器）：PREVIEW——编辑页
