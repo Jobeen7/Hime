@@ -319,4 +319,68 @@ class HimeIconThemeTest {
             ),
         )
     }
+
+    @Test fun menuOverridesOf_mapsMenuIdsToThemeSlots() {
+        // 展开菜单网格与工具栏条同口径接图标主题：菜单 id 经同义
+        // 槽位取图（槽位名均为随包主题实测在位），无同义槽位的
+        // 菜单项（预测／候选注释／性能）不硬映射、保持默认图标。
+        val theme = HimeIconTheme(
+            name = "t",
+            icons = mapOf(
+                "keys.emoji" to "emoji_img",
+                "keys.symbols" to "symbol_img",
+                "toolbar.clipboard" to "clip_img",
+                "toolbar.cursor_move" to "cursor_img",
+                "toolbar.theme" to "theme_img",
+                "toolbar.reload_config" to "reload_img",
+                "toolbar.rime_schema_menu" to "schema_img",
+                "system.settings" to "settings_img",
+                "system.voice_input" to "voice_img",
+                "toolbar.chinese_conversion.traditional" to "trad_img",
+                "keys.language_ascii" to "ascii_img",
+                "keys.quickphrase" to "phrase_img",
+            ),
+        )
+        assertEquals(
+            mapOf(
+                "emoji" to "emoji_img",
+                "symbol" to "symbol_img",
+                "clipboard" to "clip_img",
+                "cursor" to "cursor_img",
+                "theme" to "theme_img",
+                "reload_engine" to "reload_img",
+                "schema_settings" to "schema_img",
+                "settings" to "settings_img",
+                "voice" to "voice_img",
+                "traditional_chinese" to "trad_img",
+                "ascii_mode" to "ascii_img",
+                "phrases" to "phrase_img",
+            ),
+            menuOverridesOf(theme),
+        )
+    }
+
+    @Test fun menuOverridesOf_disabledCategoryFallsThrough() {
+        // 分类禁用时该槽位不取用，继续找下一个候选（与工具栏同口径）。
+        val theme = HimeIconTheme(
+            name = "t",
+            icons = mapOf(
+                "toolbar.voice" to "toolbar_voice",
+                "system.voice_input" to "system_voice",
+            ),
+            disabledCategories = setOf(HimeIconTheme.CATEGORY_TOOLBAR),
+        )
+        assertEquals(mapOf("voice" to "system_voice"), menuOverridesOf(theme))
+    }
+
+    @Test fun slotTables_matchBundledMeasuredSets() {
+        // 词表与随包主题实测对齐：12 套 toolbar.* 28 槽、system.* 8 槽
+        // 逐名一致（2026-12-13 实测），词表不再是过期子集。
+        assertEquals(28, HimeIconTheme.TOOLBAR_SLOTS.size)
+        assertEquals(8, HimeIconTheme.SYSTEM_SLOTS.size)
+        assertTrue("toolbar.rime_schema_menu" in HimeIconTheme.TOOLBAR_SLOTS)
+        assertTrue("toolbar.add_word" in HimeIconTheme.TOOLBAR_SLOTS)
+        assertTrue("system.settings" in HimeIconTheme.SYSTEM_SLOTS)
+        assertTrue("system.back" in HimeIconTheme.SYSTEM_SLOTS)
+    }
 }
