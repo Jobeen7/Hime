@@ -23,6 +23,7 @@ import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.skin.icon.KeyIconResolver
 import com.jobeen.hime.skin.model.SkinStyle
 
 /**
@@ -36,6 +37,9 @@ import com.jobeen.hime.skin.model.SkinStyle
  * （normalImage／pressedImage／左连／右连贴图），不画背景图——
  * 贴图／背景图渲染须异步解码进 Compose Canvas，属功能级工作，
  * 本批只明确标注，不补渲染。编辑贴图／背景图后请以真机键盘为准。
+ * 图标主题 keys.* 已同口径绘制（KeyIconResolver 与真机同一
+ * 解析器：退格／大小写／回车／空格等有主题图时画主题图，
+ * 文字键有主题图时藏主文字，与真机 TextKeyView 一致）。
  *
  * 失败必须可见：绘制全程包 runCatching，异常直接画在预览
  * 左上角红字；行宽和超限（键被挤压）同样红字警示，不许静默
@@ -84,6 +88,12 @@ fun ThemeEditorPreview(
     }
 
     val labelPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+    // 图标主题解析器与真机同一入口；revision 变化（切布局／换
+    // 主题后重进编辑页）时重建，不读旧主题。解码走加载器缓存，
+    // 绘制期逐键取图不重复解码。
+    val keyIconResolver = remember(context, revision) {
+        KeyIconResolver.forActiveTheme(context)
+    }
 
     Canvas(
         modifier = modifier.pointerInput(keyDefs, state.previewMode) {
@@ -124,6 +134,7 @@ fun ThemeEditorPreview(
                 pressedPath = pressedPath,
                 popupPath = popupPath,
                 labelPaint = labelPaint,
+                keyIconResolver = keyIconResolver,
                 onGeometry = { lastGeometry = it },
             )
         }.onFailure { e ->
@@ -206,6 +217,7 @@ private fun DrawScope.drawPreviewContent(
     pressedPath: KeyLayoutGeometry.KeyPath?,
     popupPath: KeyLayoutGeometry.KeyPath?,
     labelPaint: Paint,
+    keyIconResolver: KeyIconResolver,
     onGeometry: (PreviewGeometry) -> Unit,
 ) {
     val w = size.width
@@ -229,6 +241,25 @@ private fun DrawScope.drawPreviewContent(
     )
     onGeometry(PreviewGeometry(geometry.rects, scale, tx, ty, candH))
 
+    // 图标主题 keys.* 主题图（与真机 BaseKeyboard.applyKeyThemeIcon
+    // 同口径：取第一个 Press 动作查槽位，tint 取键文字色，基准边
+    // 取图标尺寸）；无图回落现有文字／src 图标，绝不留空白键。
+    val themedIcons = HashMap<KeyLayoutGeometry.KeyPath, android.graphics.drawable.Drawable>()
+    for (rect in geometry.rects) {
+        val action = rect.def.behaviors.firstNotNullOfOrNull { behavior ->
+            (behavior as? KeyDef.Behavior.Press)?.action
+        } ?: continue
+        val face = KeyFacePainter.resolveFace(scheme, rect.def)
+        val basePx = (KeyFacePainter.iconSizeDpOf(rect.def) * density)
+            .toInt().coerceAtLeast(1)
+        keyIconResolver.drawableFor(
+            action = action,
+            tintColor = if (pressedPath == rect.path) face.pressedTextColor else face.textColor,
+            baseWidthPx = basePx,
+            baseHeightPx = basePx,
+        )?.let { themedIcons[rect.path] = it }
+    }
+
     drawIntoCanvas { canvas ->
         val native = canvas.nativeCanvas
         native.save()
@@ -246,7 +277,9 @@ private fun DrawScope.drawPreviewContent(
             val faceRect = RectF(rect.faceLeft, rect.faceTop, rect.faceRight, rect.faceBottom)
             KeyFacePainter.drawFace(native, faceRect, face, pressed, density)
             val label = KeyFacePainter.labelOf(rect.def)
-            if (label.isNotEmpty()) {
+            // 文字键有主题图时藏主文字（真机 TextKeyView 同口径，
+            // 如空格装饰图）；图标键本无主文字，不受影响。
+            if (label.isNotEmpty() && rect.path !in themedIcons) {
                 val sizeDp = KeyFacePainter.labelSizeDpOf(rect.def) * face.textScale
                 val typeface = runCatching {
                     val a = rect.def.appearance
@@ -283,7 +316,18 @@ private fun DrawScope.drawPreviewContent(
             val face = KeyFacePainter.resolveFace(scheme, rect.def)
             val pressed = pressedPath == rect.path
             val faceRect = RectF(rect.faceLeft, rect.faceTop, rect.faceRight, rect.faceBottom)
-            val iconSrc = KeyFacePainter.iconSrcOf(rect.def)
+            val themed = themedIcons[rect.path]
+            if (themed != null) {
+                val side = KeyFacePainter.iconSizeDpOf(rect.def) * density
+                val cx = faceRect.centerX()
+                val cy = faceRect.centerY()
+                themed.setBounds(
+                    (cx - side / 2f).toInt(), (cy - side / 2f).toInt(),
+                    (cx + side / 2f).toInt(), (cy + side / 2f).toInt(),
+                )
+                themed.draw(native)
+            }
+            val iconSrc = if (themed != null) 0 else KeyFacePainter.iconSrcOf(rect.def)
             if (iconSrc != 0) {
                 val icon = runCatching {
                     androidx.core.content.ContextCompat.getDrawable(context, iconSrc)

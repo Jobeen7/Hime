@@ -22,6 +22,10 @@ import com.jobeen.hime.input.panel.menu.KeyboardMenuConfigOps
 import com.jobeen.hime.input.panel.menu.KeyboardMenuEntries
 import com.jobeen.hime.input.panel.menu.SharedPrefsKeyboardMenuStore
 import com.jobeen.hime.input.panel.toolbar.isToolbarActionVisible
+import com.jobeen.hime.input.panel.toolbar.toolbarIconValueNeedsTint
+import com.jobeen.hime.skin.icon.IconAlias
+import com.jobeen.hime.skin.icon.IconThemeManager
+import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.input.panel.toolbar.voiceInputEnabled
 import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.centerHorizontally
@@ -41,6 +45,7 @@ class MenuGridView(
 ) : ComponentView(context, colors) {
 
     private data class MenuItem(
+        val id: String,
         val label: String,
         val icon: Int,
         val action: PanelAction,
@@ -53,6 +58,13 @@ class MenuGridView(
     // 开关在设置页切换后，下次打开菜单时 refreshVoiceVisibility 重建。
     private var items: Array<Array<MenuItem>> = buildMenuItems()
     private var voiceVisibleBuilt: Boolean = voiceInputEnabled(context)
+
+    // 图标主题覆盖（与工具栏条同口径）：菜单打开时重读活动主题，
+    // 换主题后下次打开即生效，不等键盘重建。内联值解析与工具栏
+    // 共用 provider（同缩放）；符号名查 Material Symbols 注册表。
+    private var iconOverrides: Map<String, String> = IconThemeManager.menuOverrides(context)
+    private val iconValueProvider: (String) -> android.graphics.drawable.Drawable? =
+        IconThemeManager.toolbarIconValueProvider(context)
 
     private fun buildMenuItems(): Array<Array<MenuItem>> {
         val voiceOn = voiceInputEnabled(context)
@@ -67,6 +79,7 @@ class MenuGridView(
                 isToolbarActionVisible(entry.action, voiceOn)
             }.map { entry ->
                 MenuItem(
+                    entry.id,
                     context.getString(KeyboardMenuEntries.labelRes(entry.id)),
                     KeyboardMenuEntries.iconRes(entry.id),
                     entry.action,
@@ -77,12 +90,15 @@ class MenuGridView(
 
     /**
      * 菜单打开前调用（MenuStateRender.showExpand）：语音可见性翻转
-     * 时重建分页（指示点与当前页一并重置）；未翻转时不做事。
+     * 或图标主题覆盖变化时重建分页（指示点与当前页一并重置）；
+     * 都未变时不做事。
      */
     fun refreshVoiceVisibility() {
         val visibleNow = voiceInputEnabled(context)
-        if (visibleNow == voiceVisibleBuilt) return
+        val overridesNow = IconThemeManager.menuOverrides(context)
+        if (visibleNow == voiceVisibleBuilt && overridesNow == iconOverrides) return
         voiceVisibleBuilt = visibleNow
+        iconOverrides = overridesNow
         items = buildMenuItems()
         currentPage = 0
         pages.removeAllViews()
@@ -299,7 +315,7 @@ class MenuGridView(
         val parentId = View.generateViewId()
         return constraintLayout {
             id = parentId
-            tag = item.action
+            tag = item
             background = bg
             isClickable = true
             isFocusable = true
@@ -310,8 +326,7 @@ class MenuGridView(
 
             val icon = imageView {
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setImageResource(item.icon.takeIf { it != 0 } ?: android.R.drawable.ic_menu_help)
-                imageTintList = ColorStateList.valueOf(itemIconColor(item))
+                applyItemIcon(this, item)
             }
             add(icon, lParams(iconSize, iconSize) {
                 centerHorizontally()
@@ -346,17 +361,14 @@ class MenuGridView(
                 for (itemIndex in 0 until row.childCount) {
                     val item = row.getChildAt(itemIndex) as ViewGroup
                     (item.background as? GradientDrawable)?.setColor(newColors.keyBackground)
-                    val action = item.tag as? PanelAction
+                    val menuItem = item.tag as? MenuItem
                     for (childIndex in 0 until item.childCount) {
                         when (val child = item.getChildAt(childIndex)) {
                             is ImageView -> {
-                                if (action != null && isToggleAction(action)) {
-                                    child.setImageResource(toggleIcon(action))
-                                }
-                                child.imageTintList = ColorStateList.valueOf(itemIconColor(action))
+                                if (menuItem != null) applyItemIcon(child, menuItem)
                             }
 
-                            is TextView -> child.setTextColor(itemTextColor(action))
+                            is TextView -> child.setTextColor(itemTextColor(menuItem?.action))
                         }
                     }
                 }
@@ -372,21 +384,59 @@ class MenuGridView(
                 val row = page.getChildAt(rowIndex) as ViewGroup
                 for (itemIndex in 0 until row.childCount) {
                     val item = row.getChildAt(itemIndex) as ViewGroup
-                    if (!isToggleAction(item.tag as? PanelAction)) continue
+                    val menuItem = item.tag as? MenuItem ?: continue
+                    if (!isToggleAction(menuItem.action)) continue
                     for (childIndex in 0 until item.childCount) {
                         when (val child = item.getChildAt(childIndex)) {
-                            is ImageView -> {
-                                child.setImageResource(toggleIcon(item.tag as PanelAction))
-                                child.imageTintList =
-                                    ColorStateList.valueOf(itemIconColor(item.tag as PanelAction))
-                            }
+                            is ImageView -> applyItemIcon(child, menuItem)
 
-                                is TextView -> child.setTextColor(itemTextColor(item.tag as PanelAction))
+                            is TextView -> child.setTextColor(itemTextColor(menuItem.action))
                         }
                     }
                 }
             }
         }
+    }
+
+    /**
+     * 菜单格图标：图标主题覆盖优先（与工具栏条同口径——内联
+     * SVG／PNG 经 provider 解码，tint=1 单色图染菜单图标色、
+     * 全彩图不染，符号名查注册表），覆盖解不出或无覆盖时回落
+     * 开关态／静态图标，绝不留空白格。
+     */
+    private fun applyItemIcon(view: ImageView, item: MenuItem) {
+        val override = iconOverrides[item.id]
+        val themed = override?.let { themedDrawable(it) }
+        if (themed != null) {
+            view.setImageDrawable(themed)
+            view.imageTintList = if (toolbarIconValueNeedsTint(override)) {
+                ColorStateList.valueOf(itemIconColor(item))
+            } else {
+                null
+            }
+            return
+        }
+        val res = if (isToggleAction(item.action)) {
+            toggleIcon(item.action)
+        } else {
+            item.icon.takeIf { it != 0 } ?: android.R.drawable.ic_menu_help
+        }
+        view.setImageResource(res)
+        view.imageTintList = ColorStateList.valueOf(itemIconColor(item))
+    }
+
+    private fun themedDrawable(value: String): android.graphics.drawable.Drawable? {
+        val trimmed = value.trim()
+        val renderable = trimmed.startsWith("data:image/png;") ||
+            trimmed.startsWith("<svg") || trimmed.startsWith("<vector") ||
+            trimmed.startsWith("svg:") ||
+            (trimmed.startsWith("<?xml") && ("<svg" in trimmed || "<vector" in trimmed))
+        if (renderable) return runCatching { iconValueProvider(value) }.getOrNull()
+        val name = IconAlias.resolve(value, MaterialSymbols.NAMES.keys) ?: value
+        return MaterialSymbols.drawable(
+            context, name,
+            (24f * context.resources.displayMetrics.density).toInt().coerceAtLeast(1),
+        )
     }
 
     private fun isToggleAction(action: PanelAction?): Boolean =

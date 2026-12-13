@@ -87,6 +87,14 @@ object IconThemeManager {
         toolbarOverridesOf(activeTheme(context))
 
     /**
+     * 展开菜单网格覆盖映射（菜单打开时调用）：只读内存缓存，
+     * 无 IO；键为菜单入口 id，与工具栏条同口径。内联图标值
+     * 解析复用 [toolbarIconValueProvider]（同缩放口径）。
+     */
+    fun menuOverrides(context: Context): Map<String, String> =
+        menuOverridesOf(activeTheme(context))
+
+    /**
      * 工具栏内联图标值解析器（渲染器构造期注入）：与键面同一
      * [KeyIconLoader] 解码 SVG／PNG，基准边长与默认工具栏图标
      * 同为 24dp，缩放取主题 toolbar_icon_scale——图标不偏、不缩小。

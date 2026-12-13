@@ -25,14 +25,20 @@ data class IconThemeIssue(@StringRes val template: Int, val args: List<Any> = em
  * - [launcherIcon]：42 项桌面 Alias 登记中的一个 slug（见
  *   LauncherIcon.SLUGS），应用时经 LauncherIcon.setSelected
  *   切换，桌面图标随之变化；空串 = 不改当前桌面图标。
- * - `toolbar.<id>`：工具栏池钮 id（见 ToolbarConfig.POOL）的替
- *   换图标，经 ToolbarRenderer 既有 centerIconOverrides 接线
- *   生效；值须为内置资产 id 或 Material Symbols 注册表名
- *   （渲染器画不出短文本，短文本会被校验拒绝，不留空白按钮）。
- * - `keys.*` / `system.*`：导入时校验并原样保留（往返不丢），
- *   本批未接键盘键面绘制（键图标走皮肤 keyOverrides.icon，
- *   无键动作→槽位的中央映射，硬接会动唯一渲染大脑的键路径，
- *   不在本批做）；编辑页只开放上面两项，不展示不可改的槽位。
+ * - `toolbar.*`：工具栏与展开菜单网格的替换图标。槽位名是
+ *   随包主题的按钮名，经 [TOOLBAR_SLOT_CANDIDATES]／
+ *   [MENU_SLOT_CANDIDATES] 同义映射到 Hime 池钮／菜单 id 后，
+ *   由 ToolbarRenderer centerIconOverrides 与 MenuGridView
+ *   消费；值可为内联 SVG／Vector／PNG data URI、内置资产 id
+ *   或 Material Symbols 注册表名（短文本会被校验拒绝，
+ *   不留空白按钮）。
+ * - `keys.*`：已接键盘键面绘制——KeyIconSlotMap 做键动作→
+ *   槽位中央映射，KeyIconResolver 按活动主题取图，预览键盘
+ *   同口径绘制；无对应键动作的槽位（keys.unicode）只校验
+ *   并原样保留（往返不丢）。
+ * - `system.*` / `text_editor.*`：导入时校验并原样保留；
+ *   system.voice_input／system.settings 经菜单同义映射消费，
+ *   其余槽位无消费方，不编造映射。
  *
  * 校验（[validate]）是纯函数：未知前缀槽位、超长值、键槽位值不在
  * 注册表、工具栏值既非资产 id 又不在注册表，一律返回错误文案、
@@ -48,8 +54,8 @@ data class IconThemeIssue(@StringRes val template: Int, val args: List<Any> = em
  * - 3 个缩放值：toolbar_icon_scale / key_icon_scale /
  *   space_icon_scale（空 = 跟 key_icon_scale）；取用时按来源仓
  *   口径夹到 [MIN_ICON_SCALE, MAX_ICON_SCALE]，非有限值取 1。
- * - 本项只做分类与校验：缩放取用函数 [iconScaleFor] 是纯函数，
- *   供将来接通键面时用；不碰 keys.* 键面绘制（待 Lee 定）。
+ * - 缩放已接通：工具栏／菜单取 toolbar_icon_scale，键面经
+ *   KeyIconResolver 取 key_icon_scale／space_icon_scale。
  */
 @Serializable
 data class HimeIconTheme(
@@ -118,7 +124,7 @@ data class HimeIconTheme(
             else -> CATEGORY_FUNCTION_KEYS
         }
 
-        /** 键盘键槽位（仅校验与保留，本批不接绘制）。共 28 个。 */
+        /** 键盘键槽位（KeyIconSlotMap 以此表为准）。共 28 个。 */
         val KEY_SLOTS: List<String> = listOf(
             "keys.capslock.none",
             "keys.capslock.once",
@@ -152,32 +158,47 @@ data class HimeIconTheme(
             "keys.end",
         )
 
-        /** 工具栏槽位（`toolbar.<id>`，id 为参考侧按钮名）。 */
+        /** 工具栏槽位词表：与随包主题实测 28 槽逐名一致（12 套同集，2026-12-13 实测）；校验走前缀，本表作编辑器／文档口径。 */
         val TOOLBAR_SLOTS: List<String> = listOf(
-            "toolbar.undo",
-            "toolbar.redo",
-            "toolbar.cursor_move",
-            "toolbar.floating_toggle",
+            "toolbar.add_word",
+            "toolbar.ai_assistant",
+            "toolbar.browse_user_data",
+            "toolbar.chinese_conversion.simplified",
+            "toolbar.chinese_conversion.traditional",
             "toolbar.clipboard",
-            "toolbar.more",
-            "toolbar.language_switch",
-            "toolbar.theme",
+            "toolbar.cursor_move",
+            "toolbar.edit_fontset",
+            "toolbar.edit_layout",
+            "toolbar.floating_toggle",
             "toolbar.icon_theme",
             "toolbar.input_method_options",
-            "toolbar.reload_config",
-            "toolbar.virtual_keyboard",
+            "toolbar.js_tools",
+            "toolbar.language_switch",
+            "toolbar.more",
             "toolbar.one_handed_keyboard",
-            "toolbar.browse_user_data",
+            "toolbar.redo",
+            "toolbar.reload_config",
+            "toolbar.rime_schema_menu",
             "toolbar.settings_global",
             "toolbar.settings_ime",
-            "toolbar.edit_layout",
-            "toolbar.edit_fontset",
+            "toolbar.split_keyboard",
+            "toolbar.switch_input_method",
+            "toolbar.theme",
+            "toolbar.theme_toggle",
+            "toolbar.translation",
+            "toolbar.undo",
+            "toolbar.virtual_keyboard",
         )
 
-        /** 系统按钮槽位（仅校验与保留，本批不接绘制）。 */
+        /** 系统按钮槽位词表：与随包主题实测 8 槽逐名一致（2026-12-13 实测）；校验走前缀。 */
         val SYSTEM_SLOTS: List<String> = listOf(
-            "system.toolbar_toggle",
+            "system.back",
+            "system.clipboard_delete",
+            "system.clipboard_search",
+            "system.editor_info",
             "system.hide_keyboard",
+            "system.settings",
+            "system.toolbar_toggle",
             "system.voice_input",
         )
 
@@ -366,12 +387,50 @@ val TOOLBAR_SLOT_CANDIDATES: Map<String, List<String>> = mapOf(
  * 按 [TOOLBAR_SLOT_CANDIDATES] 取同义槽位；分类被禁用时该槽位不取用，
  * 继续找下一个候选（禁用不删除配置，重开即恢复）。
  */
-fun toolbarOverridesOf(theme: HimeIconTheme): Map<String, String> {
+fun toolbarOverridesOf(theme: HimeIconTheme): Map<String, String> =
+    overridesOf(TOOLBAR_SLOT_CANDIDATES, theme)
+
+/**
+ * 展开菜单入口 id → 图标主题槽位候选（按序取第一个在位且分类
+ * 启用的）：与工具栏条同口径，菜单网格不再画静态图标。槽位名
+ * 均为随包主题实测在位；无同义槽位的菜单项（prediction／
+ * candidate_comment／emoji_input／performance）不硬映射，
+ * 保持默认图标。显式 toolbar.<菜单 id>（编辑器自建主题）优先。
+ */
+val MENU_SLOT_CANDIDATES: Map<String, List<String>> = mapOf(
+    "emoji" to listOf("toolbar.emoji", "keys.emoji"),
+    "symbol" to listOf("toolbar.symbol", "keys.symbols"),
+    "traditional_chinese" to listOf(
+        "toolbar.traditional_chinese",
+        "toolbar.chinese_conversion.traditional",
+    ),
+    "ascii_mode" to listOf("toolbar.language_switch_ascii", "keys.language_ascii"),
+    "voice" to listOf("toolbar.voice", "toolbar.voice_input", "system.voice_input"),
+    "clipboard" to listOf("toolbar.clipboard"),
+    "phrases" to listOf("toolbar.phrases", "keys.quickphrase"),
+    "cursor" to listOf("toolbar.cursor", "toolbar.cursor_move"),
+    "schema_settings" to listOf("toolbar.rime_schema_menu"),
+    "settings" to listOf("system.settings", "toolbar.settings_ime", "toolbar.settings_global"),
+    "theme" to listOf("toolbar.theme", "toolbar.palette"),
+    "reload_engine" to listOf("toolbar.reload_config"),
+)
+
+/**
+ * 活动主题中可交给展开菜单网格的覆盖（纯函数）：菜单入口 id →
+ * 图标值，口径与 [toolbarOverridesOf] 一致。
+ */
+fun menuOverridesOf(theme: HimeIconTheme): Map<String, String> =
+    overridesOf(MENU_SLOT_CANDIDATES, theme)
+
+private fun overridesOf(
+    candidates: Map<String, List<String>>,
+    theme: HimeIconTheme,
+): Map<String, String> {
     val out = LinkedHashMap<String, String>()
-    for ((poolId, slots) in TOOLBAR_SLOT_CANDIDATES) {
+    for ((id, slots) in candidates) {
         for (slot in slots) {
             val value = theme.resolveEnabledIcon(slot) ?: continue
-            out[poolId] = value
+            out[id] = value
             break
         }
     }
