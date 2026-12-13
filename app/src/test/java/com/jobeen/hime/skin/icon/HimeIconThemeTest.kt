@@ -374,9 +374,10 @@ class HimeIconThemeTest {
     }
 
     @Test fun slotTables_matchBundledMeasuredSets() {
-        // 词表与随包主题实测对齐：12 套 toolbar.* 28 槽、system.* 8 槽
+        // 词表与随包主题实测对齐：toolbar.* 29 槽、system.* 8 槽
         // 逐名一致（2026-12-13 实测），词表不再是过期子集。
-        assertEquals(28, HimeIconTheme.TOOLBAR_SLOTS.size)
+        assertEquals(29, HimeIconTheme.TOOLBAR_SLOTS.size)
+        assertTrue("toolbar.random_theme" in HimeIconTheme.TOOLBAR_SLOTS)
         assertEquals(8, HimeIconTheme.SYSTEM_SLOTS.size)
         assertTrue("toolbar.rime_schema_menu" in HimeIconTheme.TOOLBAR_SLOTS)
         assertTrue("toolbar.add_word" in HimeIconTheme.TOOLBAR_SLOTS)

@@ -111,6 +111,19 @@ class IconThemeParserTest {
         IconThemeRegistry.clearCache()
     }
 
+    @Test fun svgForRespectsDisabledCategories() {
+        // 对端口径：分类禁用时该类槽位回退默认图标（取图返回 null），
+        // 其余分类照常取图；键面与工具栏同口径。
+        IconThemeRegistry.clearCache()
+        val bytes = """{"name":"t","version":1,"disabled_categories":["letters","toolbar"],
+            "icons":{"keys.letter.a":"<svg/>","keys.space":"<svg/>","toolbar.theme":"<svg/>"}}"""
+            .toByteArray(Charsets.UTF_8)
+        assertNull(IconThemeRegistry.svgFor("icon:t", "h1", bytes, "keys.letter.a"))
+        assertNull(IconThemeRegistry.svgFor("icon:t", "h1", bytes, "toolbar.theme"))
+        assertNotNull(IconThemeRegistry.svgFor("icon:t", "h1", bytes, "keys.space"))
+        IconThemeRegistry.clearCache()
+    }
+
     @Test fun parseIconsRejectsBadBytes() {
         assertNull(IconThemeRegistry.parseIcons("not json".toByteArray()))
         assertNull(IconThemeRegistry.parseIcons("""{"name": "X"}""".toByteArray()))

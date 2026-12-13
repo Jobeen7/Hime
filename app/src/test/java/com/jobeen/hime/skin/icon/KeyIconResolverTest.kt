@@ -268,6 +268,14 @@ class KeyIconResolverTest {
     }
 
     @Test
+    fun scalesFromThemeBytes_spaceMissingFallsBackToKeyScale() {
+        // 对端口径：空格缩放缺失时回退键面缩放，不回退 1.0。
+        val bytes = """{"name":"t","version":1,"key_icon_scale":0.95,"icons":{}}"""
+            .toByteArray(Charsets.UTF_8)
+        assertEquals(IconScales(0.95f, 0.95f), KeyIconResolver.scalesFromThemeBytes(bytes))
+    }
+
+    @Test
     fun scalesFromThemeBytes_missingOrBadValues_defaultToOne() {
         val missing = """{"name":"t","version":1,"icons":{}}""".toByteArray(Charsets.UTF_8)
         assertEquals(IconScales(), KeyIconResolver.scalesFromThemeBytes(missing))

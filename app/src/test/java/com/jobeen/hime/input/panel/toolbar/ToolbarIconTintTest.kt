@@ -19,6 +19,14 @@ class ToolbarIconTintTest {
         assertFalse(toolbarIconValueNeedsTint("svg:<svg></svg>"))
     }
 
+    @Test fun tintTrueAndMonochromeSvgNeedTint() {
+        assertTrue(toolbarIconValueNeedsTint("data:image/png;tint=true;base64,iVBORw0KGgo="))
+        assertTrue(toolbarIconValueNeedsTint(
+            "<svg><path fill=\"#222222\" d=\"M0 0h24v24H0z\"/></svg>"))
+        assertFalse(toolbarIconValueNeedsTint(
+            "<svg><path fill=\"#ff8800\" d=\"M0 0h24v24H0z\"/></svg>"))
+    }
+
     @Test fun namedAndMissingValuesNeedTint() {
         assertTrue(toolbarIconValueNeedsTint("clipboard"))
         assertTrue(toolbarIconValueNeedsTint(null))

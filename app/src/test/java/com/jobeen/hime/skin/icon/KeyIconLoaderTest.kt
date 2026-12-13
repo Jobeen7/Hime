@@ -125,6 +125,27 @@ class KeyIconLoaderTest {
         assertFalse(KeyIconValueParser.parse(pngUri(tint = false), JdkBase64Codec)!!.tint)
     }
 
+    @Test fun pngDataUri_tintTrueAndSpacingVariantsParsed() {
+        // 对端口径：data URI 参数按 ; 切分、trim+小写后等于
+        // tint=1 或 tint=true 即染色，其余不染。
+        assertTrue(KeyIconValueParser.parse(
+            "data:image/png;tint=true;base64,$onePxPngBase64", JdkBase64Codec)!!.tint)
+        assertTrue(KeyIconValueParser.parse(
+            "data:image/png; Tint=1 ;base64,$onePxPngBase64", JdkBase64Codec)!!.tint)
+        assertFalse(KeyIconValueParser.parse(
+            "data:image/png;tint=0;base64,$onePxPngBase64", JdkBase64Codec)!!.tint)
+    }
+
+    @Test fun inlineSvg_monochromeNeedsTintColorfulDoesNot() {
+        // 对端口径：SVG 全部 fill/stroke 为灰阶才染色，任一彩色不染。
+        val mono = "<svg xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"#333333\" stroke=\"#ffffff\" d=\"M0 0h24v24H0z\"/></svg>"
+        assertTrue(KeyIconValueParser.parse(mono, JdkBase64Codec)!!.tint)
+        val color = "<svg xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"#ff0000\" d=\"M0 0h24v24H0z\"/></svg>"
+        assertFalse(KeyIconValueParser.parse(color, JdkBase64Codec)!!.tint)
+        val mixed = "<svg xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"#333333\"/><path fill=\"rgb(0,128,255)\"/></svg>"
+        assertFalse(KeyIconValueParser.parse(mixed, JdkBase64Codec)!!.tint)
+    }
+
     @Test fun pngDataUri_badBase64_returnsNull() {
         assertNull(
             KeyIconValueParser.parse("data:image/png;base64,!!!not-base64!!!", JdkBase64Codec),
