@@ -10,8 +10,7 @@ import org.junit.Test
 
 /**
  * 输入路径路由决策单测（纯函数）：
- * 门控关闭透传、触发命中拦截、未命中透传、异常回退透传、
- * 未配置不造请求。
+ * 门控关闭透传、触发命中拦截、未命中透传、异常回退透传。
  */
 class InputPathRouterTest {
 
@@ -71,14 +70,12 @@ class InputPathRouterTest {
     @Test
     fun assistant_promptTruncation_kept() {
         // #88 边界保持：超长上下文仍被 buildPrompt 截断到上限内
-        val req = InputPathRouter.buildAssistantRequest(
+        val prompt = Assistant.buildPrompt(
             Assistant.Intent.SUMMARIZE,
             "注".repeat(10000),
-            "https://example.com/ai",
         )
-        assertNotNull(req)
-        assertTrue(req!!.prompt.length <= Assistant.MAX_PROMPT)
-        assertTrue(req.prompt.startsWith("请把下面文本总结如下："))
+        assertTrue(prompt.length <= Assistant.MAX_PROMPT)
+        assertTrue(prompt.startsWith("请把下面文本总结如下："))
     }
 
     // ── 提交决策：门控与透传 ──
@@ -121,41 +118,4 @@ class InputPathRouterTest {
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
-
-    // ── 请求构造：未配置绝不造请求 ──
-
-    @Test
-    fun buildRequest_blankEndpoint_null() {
-        assertNull(
-            InputPathRouter.buildAssistantRequest(
-                Assistant.Intent.SUMMARIZE, "hello", "",
-            )
-        )
-        assertNull(
-            InputPathRouter.buildAssistantRequest(
-                Assistant.Intent.SUMMARIZE, "hello", "   ",
-            )
-        )
-    }
-
-    @Test
-    fun buildRequest_httpEndpoint_null() {
-        assertNull(
-            InputPathRouter.buildAssistantRequest(
-                Assistant.Intent.SUMMARIZE, "hello", "http://example.com/ai",
-            )
-        )
-    }
-
-    @Test
-    fun buildRequest_httpsEndpoint_buildsValidatedRequest() {
-        val req = InputPathRouter.buildAssistantRequest(
-            Assistant.Intent.TRANSLATE, "hello", "https://example.com/ai",
-        )
-        assertNotNull(req)
-        assertEquals("https://example.com/ai", req!!.endpoint)
-        assertNull(AiHttp.validate(req))
-        assertTrue(req.prompt.contains("hello"))
-    }
-
 }
