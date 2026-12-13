@@ -26,7 +26,7 @@ class TextDictionary(
 
     override fun toOpenCCDictionary(dest: File): OpenCCDictionary {
         ensureBin(dest)
-        if (java.nio.file.Files.isSymbolicLink(file.toPath())) {
+        if ((file.canonicalPath != file.absolutePath)) {
             throw IllegalStateException("拒绝符号链接词典源")
         }
         val parent = dest.parentFile ?: throw IllegalStateException("词典目录缺失")
