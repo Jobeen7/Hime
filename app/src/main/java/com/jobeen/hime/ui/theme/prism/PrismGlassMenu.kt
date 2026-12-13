@@ -5,15 +5,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,6 +87,14 @@ internal fun morphPanelOffset(progress: Float, start: DpOffset): DpOffset =
  */
 internal fun morphCornerRadius(progress: Float, currentWidth: Dp, finalRadius: Dp = 18.dp): Dp =
     lerp(currentWidth / 2, finalRadius, progress.coerceIn(0f, 1f))
+
+/**
+ * 形变面板当前尺寸：progress 0＝38dp 玻璃圆，1＝终尺寸。
+ * 全程显式给尺寸，不在 p>=1 切回自然尺寸——内容是 matchParentSize，
+ * 自然尺寸下高度塌成 0，菜单形变完成即消失、只剩遮罩。
+ */
+internal fun menuPanelSizeAt(progress: Float, targetW: Dp, targetH: Dp): Pair<Dp, Dp> =
+    morphPanelSize(progress, 38.dp, targetW) to morphPanelSize(progress, 38.dp, targetH)
 
 /** 遮罩透明度：跟形变进度，终值 0.28（与原来一致）。 */
 internal fun morphScrimAlpha(progress: Float): Float = 0.28f * progress.coerceIn(0f, 1f)
@@ -183,7 +188,7 @@ fun PrismGlassMenu(
             Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = morphScrimAlpha(p)))
-                .clickable(onClick = onDismiss),
+                .clickable(enabled = expanded, onClick = onDismiss),
         )
         // 面板落点（与原来同一口径）＋形变偏移：右缘始终贴 16dp，
         // 顶部从按钮中心滑到板顶。
@@ -221,20 +226,21 @@ fun PrismGlassMenu(
         GlassSurface(
             modifier = placement
                 .offset(x = morphOff.x, y = morphOff.y)
-                .then(
-                    // progress 到 1 后回到自然尺寸：万一打开期间菜单项变了，
-                    // 形变终尺寸（预计算）不会把新内容夹住。
-                    if (p >= 1f) {
-                        Modifier
-                            .widthIn(min = 112.dp, max = 280.dp)
-                            .width(IntrinsicSize.Max)
-                    } else {
-                        Modifier.size(
-                            morphPanelSize(p, 38.dp, targetW),
-                            morphPanelSize(p, 38.dp, targetH),
-                        )
+                // 全程显式尺寸（含 p=1）：终尺寸随菜单项预计算，
+                // 打开期间菜单项变化时 targetW/targetH 同步重算，
+                // 不切自然尺寸（内容 matchParentSize 不贡献高度，
+                // 自然尺寸板高塌成 0，菜单完成形变即消失）。
+                .size(menuPanelSizeAt(p, targetW, targetH).let { (w, h) ->
+                    androidx.compose.ui.unit.DpSize(w, h)
+                })
+                // 面板非菜单项区域消费点按，不穿透到遮罩误关菜单。
+                .clickable(
+                    interactionSource = remember {
+                        androidx.compose.foundation.interaction.MutableInteractionSource()
                     },
-                ),
+                    indication = null,
+                    enabled = expanded,
+                ) {},
             // 圆角：blob 态半宽圆角（穹顶），长满收成 18dp 板圆角。
             cornerRadius = morphCornerRadius(p, morphPanelSize(p, 38.dp, targetW)),
             // 弹层比卡片更透：让下面的页面内容真的透进来（上游 的 popup 观感）。
@@ -293,6 +299,9 @@ private fun MenuColumn(
                     }
                     .padding(horizontal = 18.dp, vertical = 13.dp),
                 style = prismType.body,
+                // 单行：板宽按最长项预计算，换行会把末项挤出板高被裁。
+                maxLines = 1,
+                softWrap = false,
                 color = when {
                     !item.enabled -> prismColors.secondaryLabel
                     item.danger -> androidx.compose.material3.MaterialTheme.colorScheme.error

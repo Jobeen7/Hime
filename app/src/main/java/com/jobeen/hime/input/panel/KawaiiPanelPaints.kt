@@ -62,6 +62,11 @@ class Paints(context: Context) {
     var toolbarActivedColor: Int = 0
     var keyboardBackground: Int = 0
     /**
+     * 窗口有背景图（主题图/用户图）：工具栏/候选条共享窗口背景，
+     * 不自绘不透明底盖图。updateColors 同步，onDraw 只读。
+     */
+    var windowBackgroundShared: Boolean = false
+    /**
      * 工具栏按钮表面（2026-10-29 外观轮全局样式）：null＝不画
      * 按钮底（现行透明行为）；非空时按钮后画圆角底＋边框。
      * 跟随按键时取全局按键值，皮肤指定按键背景时全局值被
@@ -127,6 +132,10 @@ class Paints(context: Context) {
         val panel = scheme.panel
         bgPaint.color = panel.background
         keyboardBackground = scheme.background
+        windowBackgroundShared = KeyboardColors.hasWindowBackgroundImage(
+            scheme,
+            com.jobeen.hime.skin.image.UserBackgroundStore.getOverrideAssetId(context),
+        )
         dividerPaint.color = panel.candidateDivider
         toolbarTextPaint.color = panel.toolbarText
         toolbarIconColor = panel.toolbarIcon
