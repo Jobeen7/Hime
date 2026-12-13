@@ -54,6 +54,11 @@ object SkinLibraryPrefs {
      * 公开常量：KeyboardWindowView.onConfigChanged 的 BL-6 分支引用它
      * （服务侧 skin_library 偏好监听把键变化转发到窗口）。 */
     const val KEY_ACTIVE_ICON_THEME = "active_icon_theme"
+    /** 图标主题应用代次：每次应用／清除图标主题 +1。公开常量：
+     * KeyboardWindowView.onConfigChanged 引用它走 force 刷新——
+     * 编辑器自建主题、绑定应用等不写 KEY_ACTIVE_ICON_THEME 的
+     * 路径靠它通知已建键盘重读工具栏覆盖，否则换了不生效。 */
+    const val KEY_ICON_THEME_REVISION = "icon_theme_revision"
 
     fun getColorMode(context: Context): SkinColorMode {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -110,5 +115,16 @@ object SkinLibraryPrefs {
             if (iconThemeId.isNullOrBlank()) remove(KEY_ACTIVE_ICON_THEME)
             else putString(KEY_ACTIVE_ICON_THEME, iconThemeId)
         }
+    }
+
+    /** 图标主题应用代次（未应用过为 0）。 */
+    fun getIconThemeRevision(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_ICON_THEME_REVISION, 0)
+
+    /** 应用／清除图标主题后 +1，通知已建键盘重读覆盖映射。 */
+    fun bumpIconThemeRevision(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit { putInt(KEY_ICON_THEME_REVISION, prefs.getInt(KEY_ICON_THEME_REVISION, 0) + 1) }
     }
 }

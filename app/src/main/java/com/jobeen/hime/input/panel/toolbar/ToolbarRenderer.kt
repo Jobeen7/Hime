@@ -406,8 +406,9 @@ class ToolbarRenderer(
                         uploaded ?: themed?.first ?: userCenterIcon(item.action),
                         item.action,
                         iconScale = iconScale,
-                        // 主题/上传图自带颜色不染色；默认图照常染色。
-                        applyTint = themed?.second != true && uploaded == null,
+                        // 全彩主题/上传图不染色；tint=1 单色图与
+                        // 默认图染工具栏图标色。
+                        applyTint = themed?.second != false && uploaded == null,
                     ).draw(canvas, cx, cy, paints, density)
                     if (disabled) {
                         paints.toolbarIconColor = savedColor
@@ -502,9 +503,9 @@ class ToolbarRenderer(
         // 不占槽位——空白按钮仍可触发动作是误触源；缺图已在 iconFor
         // 记日志（toolbar_icon_unresolved / toolbar_icon_missing）。
         return fallbackCenterActions.mapNotNull { action ->
-            iconForThemed(action, fallbackCenterIconOverrides)?.let { (drawable, themed) ->
+            iconForThemed(action, fallbackCenterIconOverrides)?.let { (drawable, applyTint) ->
                 ImageButton(
-                    drawable, action, iconScale = iconScale, applyTint = !themed,
+                    drawable, action, iconScale = iconScale, applyTint = applyTint,
                 )
             }
         }
@@ -562,8 +563,10 @@ class ToolbarRenderer(
      * （菜单/返回/收起/删除/搜索）同理。
      */
     /**
-     * 图标 + 是否来自图标主题覆盖（自带颜色、不染色）。
-     * 覆盖解不出回落默认图时 themed=false（默认图照常染色）。
+     * 图标 + 是否需要染工具栏图标色。全彩主题图自带颜色不染色；
+     * `tint=1` 的单色 PNG 必须染色（与键面传 tintColor 同口径）——
+     * 原图为黑色，不染色时深色工具栏上等于看不见。覆盖解不出
+     * 回落默认图时照常染色。
      */
     private fun iconForThemed(
         action: PanelAction,
@@ -572,9 +575,10 @@ class ToolbarRenderer(
         val actionId = ToolbarConfig.POOL.find { it.action == action }?.id
         val override = actionId?.let { iconOverrides[it] }
         val drawable = iconFor(action, iconOverrides) ?: return null
-        val themed = override != null && isRenderableIconValue(override) &&
+        val themedApplied = override != null && isRenderableIconValue(override) &&
             drawableForIconId(override) === drawable
-        return drawable to themed
+        val applyTint = !themedApplied || toolbarIconValueNeedsTint(override)
+        return drawable to applyTint
     }
 
     private fun iconFor(action: PanelAction, iconOverrides: Map<String, String>): Drawable? {
@@ -1396,4 +1400,21 @@ class ToolbarRenderer(
     }
 
     var showArrow: Boolean = false
+}
+
+/**
+ * 图标主题覆盖值是否需要染工具栏图标色（纯函数）：`tint=1`
+ * 的单色 PNG 需要（原图黑色，深色栏上不染色看不见，与键面
+ * 传 tintColor 同口径）；全彩 SVG／PNG 自带颜色不需要；
+ * 非可渲染值（资产 id／符号名）走默认图口径，需要。
+ */
+internal fun toolbarIconValueNeedsTint(value: String?): Boolean {
+    val trimmed = value?.trim() ?: return true
+    if (trimmed.startsWith("data:image/png;")) {
+        val header = trimmed.substringBefore(',')
+        return header.contains(";tint=1")
+    }
+    return !(trimmed.startsWith("<svg") || trimmed.startsWith("<vector") ||
+        trimmed.startsWith("svg:") ||
+        (trimmed.startsWith("<?xml") && ("<svg" in trimmed || "<vector" in trimmed)))
 }

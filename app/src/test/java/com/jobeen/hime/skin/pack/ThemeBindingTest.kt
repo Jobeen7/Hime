@@ -11,6 +11,7 @@ import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.IconThemeStore
+import com.jobeen.hime.skin.icon.toolbarOverridesOf
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.testsupport.FakePrefs
 import com.jobeen.hime.testsupport.tempDir
@@ -285,6 +286,12 @@ class ThemeBindingTest {
             context, "fam-a",
             bindingOf = { boundBinding },
             iconPackOf = { wutiPack },
+            iconThemeBytesOf = {
+                """{"name":"wuti","version":1,"icons":{
+                  "toolbar.clipboard":"<svg viewBox='0 0 32 32'></svg>",
+                  "toolbar.undo":"<svg viewBox='0 0 32 32'></svg>"}}"""
+                    .toByteArray()
+            },
         )
     }
 
@@ -304,6 +311,31 @@ class ThemeBindingTest {
         val snapshot = ThemeBindingApplier.loadSnapshot(context)
         assertEquals("fam-a", snapshot?.first)
         assertEquals(FontChoice.System("serif"), snapshot?.second?.fonts?.get(FontRole.KEY))
+    }
+
+    @Test fun switchToBoundThemeAppliesFullIconThemeToToolbar() {
+        setUserGlobals()
+        switchToBound()
+        // 绑定应用必须带图标映射全文：只带名称的空主题落盘后
+        // 工具栏覆盖为空，图标主题等于没生效。
+        val applied = IconThemeManager.activeTheme(context)
+        assertTrue("bound icon theme must carry icons", applied.icons.isNotEmpty())
+        assertTrue(toolbarOverridesOf(applied).isNotEmpty())
+    }
+
+    @Test fun applyAndClearIconThemeBumpRevision() {
+        // 编辑器自建主题等不写包 id 的路径靠代次通知已建键盘刷新。
+        val before = SkinLibraryPrefs.getIconThemeRevision(context)
+        IconThemeManager.applyTheme(
+            context,
+            com.jobeen.hime.skin.icon.HimeIconTheme(
+                name = "custom",
+                icons = mapOf("toolbar.clipboard" to "<svg viewBox='0 0 32 32'></svg>"),
+            ),
+        )
+        assertEquals(before + 1, SkinLibraryPrefs.getIconThemeRevision(context))
+        IconThemeManager.clearActive(context)
+        assertEquals(before + 2, SkinLibraryPrefs.getIconThemeRevision(context))
     }
 
     @Test fun switchBackRestoresUserGlobals() {

@@ -4,6 +4,7 @@ package com.jobeen.hime.skin.icon
 
 import android.content.Context
 import android.graphics.drawable.Drawable
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.ui.theme.LauncherIcon
 
 /**
@@ -45,6 +46,9 @@ object IconThemeManager {
         IconThemeStore.setActiveName(context, theme.name)
         cachedTheme = theme.normalized()
         cachedName = theme.name
+        // 通知已建键盘重读工具栏覆盖：不写包 id 的路径（编辑器
+        // 自建主题）此前无任何刷新触发，换了工具栏图标不生效。
+        SkinLibraryPrefs.bumpIconThemeRevision(context)
         val slug = theme.launcherIcon
         // M-U6：用户在外观页显式选过桌面图标时，主题应用不覆写——
         // 显式选择获胜（主题的工具栏映射照常应用，只桌面图标不动）。
@@ -66,6 +70,7 @@ object IconThemeManager {
         IconThemeStore.setActiveName(context, null)
         cachedTheme = HimeIconTheme.default()
         cachedName = null
+        SkinLibraryPrefs.bumpIconThemeRevision(context)
         if (!LauncherIcon.isExplicit(context) &&
             active.launcherIcon.isNotEmpty() &&
             currentSlug == active.launcherIcon

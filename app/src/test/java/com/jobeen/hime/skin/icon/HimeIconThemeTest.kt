@@ -9,6 +9,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -298,5 +299,24 @@ class HimeIconThemeTest {
             dir = dir.parentFile
         }
         throw IllegalStateException("bundled icon_themes dir not found")
+    }
+
+    @Test fun iconThemeSelectionStale_emptyAppliedTheme() {
+        // 空主题覆盖全文后：包名对得上但图标为空，选中态失效，
+        // 否则行上挂“已使用”且无法重应用。
+        assertTrue(iconThemeSelectionStale("wuti", HimeIconTheme(name = "wuti")))
+        assertTrue(
+            iconThemeSelectionStale(
+                "wuti",
+                HimeIconTheme(name = "other", icons = mapOf("toolbar.undo" to "x")),
+            ),
+        )
+        assertTrue(iconThemeSelectionStale(null, valid()))
+        assertFalse(
+            iconThemeSelectionStale(
+                "wuti",
+                HimeIconTheme(name = "wuti", icons = mapOf("toolbar.undo" to "x")),
+            ),
+        )
     }
 }
