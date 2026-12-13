@@ -369,7 +369,7 @@ object ClipSyncTransport {
                 // 服务端 dataName 原样拼 path 会改写路径（../、?、#）：与 downloadFile
                 // 同口径先取 basename，再按路径段编码；空名／"."／".." 直接拒，
                 // 不让服务端字符串改写 URL 结构。
-                val safeId = id.substringAfterLast('/').substringAfterLast('\')
+                val safeId = id.substringAfterLast('/').substringAfterLast('\\')
                 if (safeId.isEmpty() || safeId == "." || safeId == "..") {
                     throw IOException("OneClip image name invalid")
                 }

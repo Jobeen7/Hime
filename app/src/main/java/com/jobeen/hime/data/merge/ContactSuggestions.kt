@@ -39,13 +39,6 @@ object ContactSuggestions {
     private const val MAX_NUMBER_CHARS = 64
     /** 索引最长存活：观察者漏事件时靠 sync 定期重读，已删联系人不常驻。 */
     private const val INDEX_TTL_MS = 10 * 60 * 1000L
-    /** 号码行总上限与单人上限：展示只用 MAX_PHONES 个，留排序余量即可。 */
-    private const val MAX_PHONE_ROWS = 20_000
-    private const val MAX_PHONES_PER_CONTACT = 8
-    private const val MAX_NAME_CHARS = 200
-    private const val MAX_NUMBER_CHARS = 64
-    /** 索引最长存活：观察者漏事件时靠 sync 定期重读，已删联系人不常驻。 */
-    private const val INDEX_TTL_MS = 10 * 60 * 1000L
     private const val RELOAD_DELAY_MS = 2_000L
     private const val REFRESH_MIN_INTERVAL_MS = 2_000L
 
@@ -60,7 +53,6 @@ object ContactSuggestions {
     private var observer: ContentObserver? = null
     private var observedApp: Context? = null
     @Volatile private var lastRefreshMs = 0L
-    @Volatile private var loadedAtMs = 0L
     @Volatile private var loadedAtMs = 0L
     @Volatile private var pinyinTable: CandidateCardTable? = null
     @Volatile private var pinyinTableLoaded = false

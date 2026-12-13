@@ -37,6 +37,10 @@ object OpenCCDictManager {
      */
     private val convertedFingerprints = HashMap<String, Pair<Long, Long>>()
 
+    internal const val MAX_DICT_COUNT = 128
+    internal const val MAX_DICT_BYTES = 32L * 1024 * 1024
+    internal const val MAX_TOTAL_DICT_BYTES = 128L * 1024 * 1024
+
     /**
      * Convert internal text dict to opencc format.
      *
@@ -49,11 +53,6 @@ object OpenCCDictManager {
      *   时为 false——调用方（部署路径）据此判定部署成败，不得静默沿用
      *   旧 .ocd2 并报成功（E-L2）。失败的词典不记指纹，下次启动／部署重试。
      */
-    @JvmStatic
-    internal const val MAX_DICT_COUNT = 128
-    internal const val MAX_DICT_BYTES = 32L * 1024 * 1024
-    internal const val MAX_TOTAL_DICT_BYTES = 128L * 1024 * 1024
-
     fun buildOpenCCDict(): Boolean = synchronized(buildLock) {
         var allOk = true
         var totalBytes = 0L
