@@ -4,18 +4,23 @@ package com.jobeen.hime.input.neural
 
 import android.content.Context
 import androidx.core.content.edit
+import com.jobeen.hime.base.net.HttpClientFactory
+import com.jobeen.hime.base.update.DownloadToFile
+import com.jobeen.hime.base.util.mirrorDownloadUrl
 import com.jobeen.hime.data.merge.ModelFetch
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.engine.rime.data.userdict.copyToWithLimit
 import java.io.File
 import java.io.InputStream
+import java.util.concurrent.TimeUnit
 
 /**
  * 长句重排模型包（E07，Hime 原生实现）。
  *
  * 机制参照开源实现的模型包做法（归属见 THIRD_PARTY_NOTICES.md
  * “长句重排”一节），代码与命名均为 Hime 自有；模型文件本身不随
- * 包分发、不进仓库，只走用户自带导入。
+ * 包分发、不进仓库，用户在设置页下载（[download]，摘要钉死校验）
+ * 或从文件导入。
  *
  * 模型分两种，按文件头自动分辨：
  * - 自训模型：文件 `nnlm.bin`，头 4 字节为 `WTNN`；
@@ -29,16 +34,22 @@ import java.io.InputStream
  * 原生 filter 两处消费方都不读它，加一个无人消费的设置项只会
  * 误导用户；如后续原生打分模块需要，再随模块一起补。
  *
- * 打分运行环境尚未接入：[SCORER_AVAILABLE] 为 false 时，导入的
- * 模型只被保管、不参与打分，候选顺序保持原样；设置页据此诚实
- * 显示“已导入，等待打分模块接入”，不冒充可用。原生打分模块
- * 落地时把该常量翻为 true 并提供 [NeuralRerankOrder.Scorer]
- * 的实现，导入的模型即按重排逻辑生效。
+ * 打分由原生打分器（[NeuralRerankScorer]，字级 GPT-2 前向）
+ * 执行：开关开且模型已装时，候选管线第二遍按重排逻辑生效；
+ * 无模型或打分失败时候选顺序保持原样。
  */
 object NeuralRerankModelPack {
 
-    /** 打分运行环境是否已接入（原生打分模块落地时翻为 true）。 */
-    const val SCORER_AVAILABLE: Boolean = false
+    /**
+     * 可下载的自训模型（CC BY-SA 4.0，来源与署名见下载页的
+     * NOTICE 资产与 THIRD_PARTY_NOTICES.md）：挂在本项目自己的
+     * Release 下，大小与 SHA-256 钉死，下载后校验不过不落盘。
+     */
+    const val DOWNLOAD_URL: String =
+        "https://github.com/Jobeen7/Hime/releases/download/nnlm-model-2026-11/nnlm.bin"
+    const val DOWNLOAD_SIZE_BYTES: Long = 8_640_942L
+    const val DOWNLOAD_SHA256: String =
+        "d50289dfd10c8a4a0da49fc412bdc61a37c6f63ef1a1cbec4bdb74bf5bb7b52b"
 
     const val FILE_NAME: String = "nnlm.bin"
     const val EXTERNAL_FILE_NAME: String = "nnlm_external.bin"
@@ -163,6 +174,59 @@ object NeuralRerankModelPack {
         } finally {
             tmp.delete()
         }
+    }
+
+    /**
+     * 下载自训模型到 [dir]（设置页“下载模型”入口）：地址须过
+     * [ModelFetch] 白名单（github.com），走共用断点续传下载器，
+     * 大小与 SHA-256 钉死校验（[DOWNLOAD_SIZE_BYTES] /
+     * [DOWNLOAD_SHA256]），校验不过不落盘。直连失败时换国内
+     * 镜像重试一次（与语音/语法模型同口径）。成功后按文件头
+     * 复核种类，落到 `nnlm.bin`；[onProgress] 回报 0..1。
+     * 失败抛异常，调用方提示用户，不留半成品冒充已装。
+     */
+    suspend fun download(dir: File, onProgress: (Float) -> Unit = {}) {
+        require(ModelFetch.urlAllowed(DOWNLOAD_URL)) { "download source not allowed" }
+        dir.mkdirs()
+        val target = wtnnFile(dir)
+        val client = HttpClientFactory.noSslDowngrade()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+        val urls = listOfNotNull(DOWNLOAD_URL, mirrorDownloadUrl(DOWNLOAD_URL))
+        var lastError: Throwable? = null
+        for (url in urls) {
+            try {
+                val staging = File(dir, "download-staging.bin")
+                val ok = DownloadToFile.download(
+                    client = client,
+                    url = url,
+                    target = staging,
+                    maxBytes = ModelFetch.MAX_MODEL_BYTES.toLong(),
+                    assetSize = DOWNLOAD_SIZE_BYTES,
+                    expectedSha256 = DOWNLOAD_SHA256,
+                    onProgress = { bytes, total ->
+                        val denom = if (total > 0) total else DOWNLOAD_SIZE_BYTES
+                        onProgress((bytes.toFloat() / denom).coerceIn(0f, 0.99f))
+                    },
+                )
+                check(ok) { "download staging unavailable" }
+                check(staging.length() == DOWNLOAD_SIZE_BYTES) { "download size mismatch" }
+                check(detectKind(staging) == ModelKind.WTNN) { "downloaded file not a model" }
+                if (target.exists()) target.delete()
+                if (!staging.renameTo(target)) {
+                    staging.copyTo(target, overwrite = true)
+                    staging.delete()
+                }
+                onProgress(1f)
+                return
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IllegalStateException("no download source available")
     }
 
     /** 删除已装模型（不存在时返回 true，不报错）。 */

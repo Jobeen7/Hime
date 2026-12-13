@@ -3521,11 +3521,13 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     /**
      * 神经长句重排（E07）的单批门控。
      *
-     * 打分运行环境未接入（[NeuralRerankModelPack.SCORER_AVAILABLE]
-     * 为 false）时直接原样返回：不读偏好、不读光标前文，热路径零
-     * 成本。开关开且模型已装时才读光标前文（隐私模式/密码框不读，
-     * 与 gram 重排同口径），交给 [CandidateRerankManager.rerankNeural]；
-     * 任何异常都原样返回，不影响本批候选落地。
+     * 开关关或模型未装时直接原样返回：不读光标前文、不跑模型，
+     * 热路径零成本。开关开且模型已装时才读光标前文（隐私模式/
+     * 密码框不读，与 gram 重排同口径），交给
+     * [CandidateRerankManager.rerankNeural] + 原生打分器
+     * （[com.jobeen.hime.input.neural.NeuralRerankScorer]，只读
+     * 本地模型文件，不联网）；任何异常都原样返回，不影响本批
+     * 候选落地。
      */
     private suspend fun maybeNeuralRerank(
         list: List<EngineMessage.Candidate>,
@@ -3533,7 +3535,6 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         fieldGen: Long,
     ): NeuralRerankResult {
         val unchanged = NeuralRerankResult(list, false)
-        if (!NeuralRerankModelPack.SCORER_AVAILABLE) return unchanged
         val ctx = context ?: return unchanged
         val mgr = rerankManager ?: return unchanged
         if (!NeuralRerankModelPack.enabled(ctx)) return unchanged
@@ -3546,7 +3547,13 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 ""
             }
         return runCatching {
-            mgr.rerankNeural(list, editorText, settings, modelInstalled = true, input = input)
+            mgr.rerankNeural(
+                list, editorText, settings, modelInstalled = true,
+                scorer = com.jobeen.hime.input.neural.NeuralRerankScorer(
+                    NeuralRerankModelPack.modelDir(ctx),
+                ),
+                input = input,
+            )
         }.getOrDefault(unchanged)
     }
 

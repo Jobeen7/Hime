@@ -2295,10 +2295,13 @@
     <string name="neural_rerank_model_external_size">外部 %1$d MB</string>
     <string name="neural_rerank_model_installed">已导入 · %1$s</string>
     <string name="neural_rerank_status_title">重排状态</string>
-    <string name="neural_rerank_status_no_model">未导入模型：请先从文件导入模型</string>
-    <string name="neural_rerank_status_waiting">已导入模型，等待打分模块接入后生效</string>
+    <string name="neural_rerank_status_no_model">未导入模型：请先下载或从文件导入模型</string>
     <string name="neural_rerank_last_run_title">上次运行结果</string>
     <string name="neural_rerank_last_run_none">暂无记录（切到键盘打几个字再回来看）</string>
+    <string name="neural_rerank_download_title">下载模型</string>
+    <string name="neural_rerank_download_desc">自训模型约 8.6 MB，下载后校验摘要再启用</string>
+    <string name="neural_rerank_download_progress">下载中 %1$d%%</string>
+    <string name="neural_rerank_download_fail">下载失败：请检查网络后重试</string>
     <string name="neural_rerank_import_title">从文件导入</string>
     <string name="neural_rerank_import_desc">支持自训模型与外部长句模型文件，按文件头自动分辨</string>
     <string name="neural_rerank_import_ok">导入成功：%1$s</string>

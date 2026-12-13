@@ -36,11 +36,10 @@ import androidx.compose.ui.unit.dp
 /**
  * 长句重排设置页（E07）。
  *
- * 模型只走用户自带导入（自训/外部两种格式按文件头分辨），不随包
- * 分发、不进仓库；无模型时本页明确显示“未导入模型”，不冒充可用。
- * 打分运行环境尚未接入时（[NeuralRerankModelPack.SCORER_AVAILABLE]
- * 为 false），已导入的模型只保管、不参与打分，状态行如实显示
- * “等待打分模块接入”。
+ * 模型不随包分发、不进仓库：可在本页下载自训模型（摘要钉死
+ * 校验），或从文件导入（自训/外部两种格式按文件头分辨）；无
+ * 模型时本页明确显示“未导入模型”，不冒充可用。开关开且模型
+ * 已装时原生打分器参与候选重排，状态行显示上次运行结果。
  */
 @Composable
 fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
@@ -56,6 +55,7 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
     var showKindPicker by remember { mutableStateOf(false) }
     var showContextPicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf<Float?>(null) }
 
     // 组合期取全长句重排文案：回调（含 IO 协程）与本地格式化函数里只用
     // 取好的字符串，不调 context.getString（LocalContextGetResourceValueCall）。
@@ -71,6 +71,8 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
     val contextNoneText = stringResource(R.string.neural_rerank_context_none)
     val contextCharsTemplate = stringResource(R.string.neural_rerank_context_chars)
     val importOkTemplate = stringResource(R.string.neural_rerank_import_ok)
+    val downloadProgressTemplate =
+        stringResource(R.string.neural_rerank_download_progress)
 
     fun refresh() {
         settings = NeuralRerankModelPack.loadSettings(context)
@@ -165,14 +167,10 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_status_title),
-                subtitle = when {
-                    installed.isEmpty() ->
-                        stringResource(R.string.neural_rerank_status_no_model)
-
-                    !NeuralRerankModelPack.SCORER_AVAILABLE ->
-                        stringResource(R.string.neural_rerank_status_waiting)
-
-                    else -> lastRun ?: stringResource(R.string.neural_rerank_last_run_none)
+                subtitle = if (installed.isEmpty()) {
+                    stringResource(R.string.neural_rerank_status_no_model)
+                } else {
+                    lastRun ?: stringResource(R.string.neural_rerank_last_run_none)
                 },
                 modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_status_title)),
                 showChevron = false,
@@ -185,6 +183,47 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_last_run_title)),
                 showChevron = false,
                 trailing = {},
+            )
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = stringResource(R.string.neural_rerank_download_title),
+                subtitle = downloadProgress?.let {
+                    downloadProgressTemplate.format((it * 100).roundToInt())
+                } ?: stringResource(R.string.neural_rerank_download_desc),
+                modifier = Modifier.rowAnchor(
+                    stringResource(R.string.neural_rerank_download_title),
+                ),
+                onClick = {
+                    if (downloadProgress == null) {
+                        downloadProgress = 0f
+                        scope.launch(Dispatchers.IO) {
+                            val result = runCatching {
+                                NeuralRerankModelPack.download(
+                                    NeuralRerankModelPack.modelDir(context),
+                                ) { progress ->
+                                    scope.launch(Dispatchers.Main) {
+                                        downloadProgress = progress
+                                    }
+                                }
+                            }
+                            withContext(Dispatchers.Main) {
+                                downloadProgress = null
+                                result
+                                    .onSuccess {
+                                        refresh()
+                                        context.toast(
+                                            importOkTemplate.format(formatInstalled()),
+                                        )
+                                    }
+                                    .onFailure {
+                                        context.toast(
+                                            R.string.neural_rerank_download_fail,
+                                        )
+                                    }
+                            }
+                        }
+                    }
+                },
             )
             PrismRow(
                 horizontalPadding = 0.dp,

@@ -1339,6 +1339,10 @@
     <string name="neural_rerank_delete_done">Models deleted and neural rerank turned off</string>
     <string name="neural_rerank_delete_none">No installed model to delete</string>
     <string name="neural_rerank_delete_title">Delete installed models</string>
+    <string name="neural_rerank_download_desc">Self-trained model, about 8.6 MB; verified by checksum before use</string>
+    <string name="neural_rerank_download_fail">Download failed. Check your network and retry.</string>
+    <string name="neural_rerank_download_progress">Downloading %1$d%%</string>
+    <string name="neural_rerank_download_title">Download model</string>
     <string name="neural_rerank_enable">Enable neural rerank</string>
     <string name="neural_rerank_enable_desc">On: rerank whole-sentence candidates with the language model (uses more battery). Off: never involved, model not loaded.</string>
     <string name="neural_rerank_energy_desc">When on, every keystroke runs one model inference, which noticeably increases battery use. Turn it off when you do not need long-sentence correction.</string>
@@ -1363,9 +1367,8 @@
     <string name="neural_rerank_model_title">Current model</string>
     <string name="neural_rerank_model_wtnn_size">Self-trained %1$d MB</string>
     <string name="neural_rerank_nats_unit">%1$d nats</string>
-    <string name="neural_rerank_status_no_model">No model imported. Import a model file first.</string>
+    <string name="neural_rerank_status_no_model">No model imported. Download or import a model first.</string>
     <string name="neural_rerank_status_title">Rerank status</string>
-    <string name="neural_rerank_status_waiting">Model imported. Takes effect once the scoring module is available.</string>
     <string name="neural_rerank_title">Neural rerank</string>
     <string name="newline">Newline</string>
     <string name="not_default">Not set as the default input method</string>
