@@ -27,9 +27,10 @@ class IconThemeSwitchWiringTest {
         val source = windowViewSource()
         assertTrue(
             "onConfigChanged 缺图标主题分支（BL-6）：切图标主题后已建键盘不刷新",
-            source.contains(
-                "SkinLibraryPrefs.KEY_ACTIVE_ICON_THEME -> scheduleRefreshDisplaySettings()",
-            ),
+            source.contains("SkinLibraryPrefs.KEY_ACTIVE_ICON_THEME") &&
+                source.contains(
+                    "SkinLibraryPrefs.KEY_ICON_THEME_REVISION -> scheduleRefreshDisplaySettings()",
+                ),
         )
         assertFalse(
             "图标主题分支走了普通配色路：配色未变会被门控挡下，键盘不重建",
