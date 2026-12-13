@@ -65,6 +65,12 @@ class ImageButton(
     /** P4：锁定通知样式覆盖（null = 全局钮底／图标色，旧口径）。 */
     private val bgColor: Int? = null,
     private val iconTint: Int? = null,
+    /**
+     * 是否给图标染色：内置默认图标染工具栏图标色；图标主题图标
+     * 自带颜色（全彩 PNG/SVG 显式 fill），染色会压成单色剪影，
+     * 与键面 applyThemeIcon 清 tint 同口径，传 false。
+     */
+    private val applyTint: Boolean = true,
 ) : ToolbarButton() {
     override fun draw(canvas: Canvas, cx: Float, cy: Float, paints: Paints, density: Float) {
         val d = drawable ?: return
@@ -73,7 +79,11 @@ class ImageButton(
         val iw = (d.intrinsicWidth.takeIf { it > 0 }?.toFloat() ?: 24f * density) * iconScale
         val ih = (d.intrinsicHeight.takeIf { it > 0 }?.toFloat() ?: 24f * density) * iconScale
         drawButtonBackground(canvas, cx, cy, iw / 2f, ih / 2f, paints, density, bgColor)
-        d.setTint(iconTint ?: paints.toolbarIconColor)
+        if (applyTint) {
+            d.setTint(iconTint ?: paints.toolbarIconColor)
+        } else {
+            d.setTintList(null)
+        }
         d.setBounds(
             (cx - iw / 2f).toInt(), (cy - ih / 2f).toInt(),
             (cx + iw / 2f).toInt(), (cy + ih / 2f).toInt(),

@@ -47,8 +47,16 @@ class AndroidSvgRenderer(
         val svg = runCatching { SVG.getFromString(trimmed) }.getOrNull() ?: return null
         val (targetWidth, targetHeight) =
             targetSizePx(widthPx, heightPx, resources.displayMetrics.density)
-        return runCatching { PictureDrawable(svg.renderToPicture(targetWidth, targetHeight)) }
-            .getOrNull()
+        return runCatching {
+            // 文档尺寸改到目标边再渲染：SVG 自带 width/height（如 24）
+            // 时 renderToPicture 只建目标画布、内容仍按文档尺寸画在
+            // 左上，图标极小且偏移；无 width 只有 viewBox 的套才正常。
+            // 这是预览/键面/工具栏三处共用的唯一解码口，修此处全通。
+            val (docWidth, docHeight) = documentSizeForTarget(targetWidth, targetHeight)
+            svg.setDocumentWidth(docWidth.toFloat())
+            svg.setDocumentHeight(docHeight.toFloat())
+            PictureDrawable(svg.renderToPicture(targetWidth, targetHeight))
+        }.getOrNull()
     }
 
     private fun renderVector(xml: String): Drawable? = runCatching {
@@ -69,6 +77,13 @@ class AndroidSvgRenderer(
          * 目标像素尺寸（纯函数，可 JVM 单测）：调用方给了正尺寸就用
          * 它；否则按 24dp × 密度取默认边（密度非法时按 1.0 计）。
          */
+        /**
+         * 渲染前写入 SVG 文档的尺寸（纯函数）：恒等于目标像素边，
+         * 覆盖 SVG 自带 width/height，使 viewBox 内容铺满目标画布。
+         */
+        fun documentSizeForTarget(targetWidth: Int, targetHeight: Int): Pair<Int, Int> =
+            targetWidth.coerceAtLeast(1) to targetHeight.coerceAtLeast(1)
+
         fun targetSizePx(widthPx: Int, heightPx: Int, density: Float): Pair<Int, Int> {
             val safeDensity = if (density > 0f) density else 1.0f
             val fallback = (DEFAULT_SIZE_DP * safeDensity).roundToInt().coerceAtLeast(1)
