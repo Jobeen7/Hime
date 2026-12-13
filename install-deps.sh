@@ -127,7 +127,9 @@ else
     if ! grep -q "BOOST_LIB_VERSION \"$BOOST_LIB_VERSION\"" "$BOOST_DIR/boost/version.hpp" 2>/dev/null; then
         echo ">>> Boost 已存在但版本标记不符，删除后重新下载校验。"
         rm -rf "$BOOST_DIR"
-        exec "$0" "$@"
+        # 经 bash 重跑：CI 以 bash install-deps.sh 调用时 $0 无路径前缀，
+        # exec "$0" 会按 PATH 查找而 not found（exit 127）
+        exec bash "$0" "$@"
     fi
     echo ">>> Boost 已存在且版本标记核对通过，跳过下载。"
 fi
