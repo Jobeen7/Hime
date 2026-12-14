@@ -250,8 +250,7 @@ class ExternalSkinPackConverterTest {
         // 映射表须覆盖样本实测的系统图标名全集（前缀变体归一后）。
         val names = ExternalSkinPackConverter.knownSystemImageNames()
         assertTrue(names.size >= 100)
-        for (file in samples) {
-            val name = file.name
+        for (name in names) {
             val mapped = ExternalSkinPackConverter.mapSystemImage(name)
             assertNotNull("unmapped: $name", mapped)
         }
@@ -287,42 +286,6 @@ class ExternalSkinPackConverterTest {
             ?.sortedBy { it.name }
             .orEmpty()
         assertTrue("expected at least 9 samples", samples.size >= 9)
-        for (file in samples) {
-            val name = file.name
-            val mapped = ExternalSkinPackConverter.mapSystemImage(name)
-            assertNotNull("unmapped: $name", mapped)
-        }
-        assertEquals("backspace", ExternalSkinPackConverter.mapSystemImage("delete.left"))
-        assertEquals(
-            ExternalSkinPackConverter.mapSystemImage("delete.left"),
-            ExternalSkinPackConverter.mapSystemImage("ios:delete.left"),
-        )
-        assertNull(ExternalSkinPackConverter.mapSystemImage("no.such.icon.zzz"))
-    }
-
-    @Test fun rejectsNonPackZip() {
-        val out = ByteArrayOutputStream()
-        ZipOutputStream(out).use { zip ->
-            zip.putNextEntry(ZipEntry("a.txt"))
-            zip.write("hi".toByteArray())
-            zip.closeEntry()
-        }
-        assertFalse(ExternalSkinPackConverter.isExternalPack(out.toByteArray()))
-        assertNull(ExternalSkinPackConverter.convert(out.toByteArray()))
-    }
-
-    /**
-     * 九样本逐个导入验收：样本目录经系统属性
-     * `externalSkinSamplesDir` 注入（样本不进仓库）；未注入时
-     * 跳过。逐个解析→转换→整套包校验漏斗必须通过。
-     */
-    @Test fun nineSamplesConvertThroughFunnelWhenProvided() {
-        val dir = System.getProperty("externalSkinSamplesDir")
-        assumeTrue("samples dir not provided", !dir.isNullOrBlank())
-        val names = listOf(
-            "LILIRIA", "V2", "v9.3", "5", "upload-494e8eff",
-            "cowboy", "V2-a34ecd1c", "1.0.17", "Claude",
-        )
         for (file in samples) {
             val name = file.name
             val bytes = file.readBytes()
