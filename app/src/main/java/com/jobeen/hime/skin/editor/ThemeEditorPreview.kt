@@ -100,6 +100,11 @@ fun ThemeEditorPreview(
     // 逐键贴图 + 背景图（与真机同一装载链，见 PreviewFaceImages）。
     val keyImages = rememberPreviewKeyImages(keyDefs, revision)
     val backgroundBitmap = rememberPreviewBackground(scheme, revision)
+    // 候选表面图 + 背景摆放/镜像：与真机同一装载与决议（此前
+    // 预览方案已投影表面资产却不画、背景不按摆放画，与真机分叉）。
+    val candidateSurface = rememberPreviewCandidateSurface(scheme, revision)
+    val (backgroundPlacement, backgroundMirror) =
+        rememberPreviewBackgroundPlacement(scheme, revision)
 
     Canvas(
         modifier = modifier.pointerInput(keyDefs, state.previewMode) {
@@ -143,6 +148,9 @@ fun ThemeEditorPreview(
                 keyIconResolver = keyIconResolver,
                 keyImages = keyImages,
                 backgroundBitmap = backgroundBitmap,
+                candidateSurface = candidateSurface,
+                backgroundPlacement = backgroundPlacement,
+                backgroundMirror = backgroundMirror,
                 onGeometry = { lastGeometry = it },
             )
         }.onFailure { e ->
@@ -228,6 +236,9 @@ private fun DrawScope.drawPreviewContent(
     keyIconResolver: KeyIconResolver,
     keyImages: Map<Pair<Int, Int>, PreviewFaceImages.KeyImages>,
     backgroundBitmap: android.graphics.Bitmap?,
+    candidateSurface: android.graphics.drawable.Drawable? = null,
+    backgroundPlacement: com.jobeen.hime.skin.image.BackgroundStudioLogic.Placement? = null,
+    backgroundMirror: Boolean = false,
     onGeometry: (PreviewGeometry) -> Unit,
 ) {
     val w = size.width
@@ -279,10 +290,12 @@ private fun DrawScope.drawPreviewContent(
             drawPreviewBackground(
                 native, backgroundBitmap,
                 RectF(0f, 0f, w, candH + kbHeight + 8f * density), scheme,
+                placement = backgroundPlacement,
+                mirrorEnabled = backgroundMirror,
             )
         }
         // 候选栏（示意词固定，样式全取方案）
-        drawCandidateBar(native, w, candH, scheme, density)
+        drawCandidateBar(native, w, candH, scheme, density, candidateSurface)
         native.translate(0f, candH)
         // 键：面与文字都走与真机同一份代码
         for (rect in geometry.rects) {
@@ -443,6 +456,7 @@ private fun drawCandidateBar(
     heightPx: Float,
     scheme: KeyboardColors.ColorScheme,
     density: Float,
+    candidateSurface: android.graphics.drawable.Drawable? = null,
 ) {
     val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = scheme.panel.candidateBackground
@@ -472,6 +486,15 @@ private fun drawCandidateBar(
                 6f * density, 6f * density, hiBg,
             )
             canvas.drawText(word, x, baseline, hiText)
+        } else if (candidateSurface != null) {
+            // 常态药丸底画表面图（真机 KawaiiPanelRenderer 同口径：
+            // 首选仍色底、表面图只垫常态候选）。
+            candidateSurface.setBounds(
+                (x - 6f * density).toInt(), (4f * density).toInt(),
+                (x + w + 6f * density).toInt(), (heightPx - 4f * density).toInt(),
+            )
+            candidateSurface.draw(canvas)
+            canvas.drawText(word, x, baseline, textPaint)
         } else {
             canvas.drawText(word, x, baseline, textPaint)
         }

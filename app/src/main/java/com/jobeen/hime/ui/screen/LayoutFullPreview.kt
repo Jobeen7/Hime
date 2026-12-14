@@ -33,6 +33,7 @@ import com.jobeen.hime.skin.editor.KeyLayoutGeometry
 import com.jobeen.hime.skin.editor.PreviewFaceImages
 import com.jobeen.hime.skin.editor.drawPreviewBackground
 import com.jobeen.hime.skin.editor.rememberPreviewBackground
+import com.jobeen.hime.skin.editor.rememberPreviewBackgroundPlacement
 import com.jobeen.hime.skin.editor.rememberPreviewKeyImages
 import com.jobeen.hime.skin.icon.KeyIconResolver
 import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
@@ -99,6 +100,8 @@ fun LayoutFullPreview(
     }
     val keyImages = rememberPreviewKeyImages(keyDefs)
     val backgroundBitmap = rememberPreviewBackground(scheme)
+    val (backgroundPlacement, backgroundMirror) =
+        rememberPreviewBackgroundPlacement(scheme)
     val keyIconResolver = remember(context) { KeyIconResolver.forActiveTheme(context) }
     val labelPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     val rowSqueezedTemplate = stringResource(R.string.theme_editor_preview_row_squeezed)
@@ -186,7 +189,11 @@ fun LayoutFullPreview(
             val native = canvas.nativeCanvas
             native.drawColor(scheme.background)
             if (backgroundBitmap != null) {
-                drawPreviewBackground(native, backgroundBitmap, RectF(0f, 0f, w, h), scheme)
+                drawPreviewBackground(
+                    native, backgroundBitmap, RectF(0f, 0f, w, h), scheme,
+                    placement = backgroundPlacement,
+                    mirrorEnabled = backgroundMirror,
+                )
             }
             // 网格键：面 + 贴图 + 文字/副文字/图标，与主题预览同一画法。
             for (rect in geometry.rects) {

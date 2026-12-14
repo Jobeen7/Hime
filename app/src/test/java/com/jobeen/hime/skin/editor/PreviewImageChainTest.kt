@@ -167,7 +167,7 @@ class PreviewImageChainTest {
         // 窗口 currentPlacement：登记摆放优先；用户图默认铺满；
         // 主题图无登记走旧 mode（null）。预览须同决议。
         val placed = com.jobeen.hime.skin.image.BackgroundStudioLogic
-            .Placement(fit = "fit", scale = 0.5f, offsetX = 0.1f, offsetY = 0f)
+            .Placement(fit = "contain", zoom = 0.5f, alignX = 0.1f, alignY = 0f)
         val placements = mapOf("user.png" to placed)
         assertEquals(
             placed,

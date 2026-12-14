@@ -18,11 +18,14 @@ import androidx.compose.ui.platform.LocalContext
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.window.BackgroundImageEffect
+import com.jobeen.hime.skin.image.BackgroundStudioLogic
+import com.jobeen.hime.skin.image.BackgroundStudioStore
 import com.jobeen.hime.skin.image.SkinImageDrawable
 import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.image.UserBackgroundStore
 import com.jobeen.hime.skin.image.drawableFor
 import com.jobeen.hime.skin.image.drawableForNinePatch
+import com.jobeen.hime.skin.image.requestSurfaceDrawable
 import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.ImageContentMode
@@ -116,6 +119,33 @@ object PreviewFaceImages {
                 else -> ImageContentMode.SCALE_ASPECT_FILL
             }
         }
+
+    /**
+     * 候选表面图请求（资产 to 点九开关）：与真机
+     * KawaiiPanelPaints.syncCandidateSurface 同口径——资产空白
+     * 即无表面图，药丸底回落纯色。
+     */
+    fun candidateSurfaceRequest(
+        scheme: KeyboardColors.ColorScheme,
+    ): Pair<String, Boolean>? =
+        scheme.panel.candidateSurfaceImageAsset
+            ?.takeIf { it.isNotBlank() }
+            ?.let { it to scheme.panel.candidateBarUsesNinePatch }
+
+    /**
+     * 背景摆放决议：与窗口 currentPlacement 同口径——登记摆放
+     * 优先，用户图（主图/轮播）默认铺满，主题图无登记返回
+     * null 走旧 backgroundImageMode。
+     */
+    fun placementDecision(
+        asset: String?,
+        placements: Map<String, BackgroundStudioLogic.Placement>,
+        isUserAsset: Boolean,
+    ): BackgroundStudioLogic.Placement? {
+        if (asset == null) return null
+        placements[asset]?.let { return it }
+        return if (isUserAsset) BackgroundStudioLogic.Placement.DEFAULT else null
+    }
 
     /** 有效背景资产：用户自选覆盖优先，其次方案资产（真机窗口同决议）。 */
     fun effectiveBackgroundAsset(context: Context, scheme: KeyboardColors.ColorScheme): String? =
@@ -258,31 +288,118 @@ fun rememberPreviewBackground(
     return bitmap
 }
 
-/** 把背景位图按窗口同口径画进矩形（裁剪到矩形内，不越界）。 */
+/**
+ * 候选表面图异步装载：经真机同一 requestSurfaceDrawable
+ * （点九开关决定切片/拉伸）；请求变化丢弃迟到结果。
+ * 无表面图/失败返回 null，候选药丸回落纯色（真机同口径）。
+ */
+@Composable
+fun rememberPreviewCandidateSurface(
+    scheme: KeyboardColors.ColorScheme,
+    revision: Int = 0,
+): Drawable? {
+    val context = LocalContext.current
+    val request = remember(scheme, revision) {
+        PreviewFaceImages.candidateSurfaceRequest(scheme)
+    }
+    var drawable by remember { mutableStateOf<Drawable?>(null) }
+    LaunchedEffect(request) {
+        drawable = null
+        if (request == null) return@LaunchedEffect
+        requestSurfaceDrawable(context, request.first, request.second) { loaded ->
+            if (PreviewFaceImages.candidateSurfaceRequest(scheme) == request) {
+                drawable = loaded
+            }
+        }
+    }
+    return drawable
+}
+
+/**
+ * 预览背景摆放+镜像：读同一 BackgroundStudioStore 设置，
+ * 决议与窗口 currentPlacement/configureRenderViews 同口径。
+ * 动态变换/轮播/视频是运行时时钟行为，预览只画静止首帧
+ * （摆放与镜像为静态决议，须与真机一致）。
+ */
+@Composable
+fun rememberPreviewBackgroundPlacement(
+    scheme: KeyboardColors.ColorScheme,
+    revision: Int = 0,
+): Pair<BackgroundStudioLogic.Placement?, Boolean> {
+    val context = LocalContext.current
+    return remember(context, scheme.backgroundImageAsset, revision) {
+        runCatching {
+            val settings = BackgroundStudioStore.read(context)
+            val override = UserBackgroundStore.getOverrideAssetId(context)
+            val asset = KeyboardColors.effectiveWindowBackgroundAsset(
+                override, scheme.backgroundImageAsset,
+            )
+            val isUserAsset = asset != null &&
+                (asset == override || asset in settings.slides)
+            PreviewFaceImages.placementDecision(
+                asset, settings.placements, isUserAsset,
+            ) to settings.mirrorEnabled
+        }.getOrDefault(null to false)
+    }
+}
+
+/** 把背景位图按窗口同口径画进矩形（裁剪到矩形内，不越界）。
+ * placement 非空时按摆放框画（镜像开时先平铺镜像瓦填没盖满处，
+ * 与 BackgroundRenderView.drawPlaced 同口径）；为空走旧 mode。 */
 fun drawPreviewBackground(
     canvas: Canvas,
     bitmap: Bitmap,
     rect: RectF,
     scheme: KeyboardColors.ColorScheme,
+    placement: BackgroundStudioLogic.Placement? = null,
+    mirrorEnabled: Boolean = false,
 ) {
     if (rect.isEmpty || bitmap.isRecycled) return
-    val mode = PreviewFaceImages.backgroundMode(
-        scheme.backgroundImageMode, scheme.glassEnabled,
-    )
-    val dst = contentModeDstRect(
-        mode, bitmap.width, bitmap.height, rect.width(), rect.height(),
-    )
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     val checkpoint = canvas.save()
     canvas.clipRect(rect)
-    canvas.drawBitmap(
-        bitmap,
-        Rect(0, 0, bitmap.width, bitmap.height),
-        RectF(
-            rect.left + dst.left, rect.top + dst.top,
-            rect.left + dst.right, rect.top + dst.bottom,
-        ),
-        paint,
-    )
+    canvas.translate(rect.left, rect.top)
+    if (placement != null) {
+        val frame = BackgroundStudioLogic.place(
+            bitmap.width.toFloat(), bitmap.height.toFloat(),
+            rect.width(), rect.height(), placement,
+        )
+        if (mirrorEnabled) {
+            for (tile in BackgroundStudioLogic.mirrorTiles(
+                rect.width(), rect.height(), frame,
+            )) {
+                canvas.save()
+                canvas.scale(
+                    if (tile.flipX) -1f else 1f,
+                    if (tile.flipY) -1f else 1f,
+                    tile.left + frame.width / 2f,
+                    tile.top + frame.height / 2f,
+                )
+                canvas.drawBitmap(
+                    bitmap, null,
+                    RectF(tile.left, tile.top, tile.left + frame.width, tile.top + frame.height),
+                    paint,
+                )
+                canvas.restore()
+            }
+        }
+        canvas.drawBitmap(
+            bitmap, null,
+            RectF(frame.left, frame.top, frame.right, frame.bottom), paint,
+        )
+    } else {
+        val mode = PreviewFaceImages.backgroundMode(
+            scheme.backgroundImageMode, scheme.glassEnabled,
+        )
+        val dst = contentModeDstRect(
+            mode, bitmap.width, bitmap.height, rect.width(), rect.height(),
+        )
+        canvas.drawBitmap(
+            bitmap,
+            Rect(0, 0, bitmap.width, bitmap.height),
+            RectF(dst.left, dst.top, dst.right, dst.bottom),
+            paint,
+        )
+    }
     canvas.restoreToCount(checkpoint)
 }
