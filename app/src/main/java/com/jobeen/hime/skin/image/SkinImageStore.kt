@@ -1,5 +1,6 @@
 package com.jobeen.hime.skin.image
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -241,6 +242,7 @@ object SkinImageStore {
      * （1 MiB 自选图上限的 8 倍容主题图），后台线程解码，
      * 回调恒主线程。不进位图缓存（动图帧由平台持有）。
      */
+    @SuppressLint("NewApi") // 入口已守 SDK>=P，低版本直接回 null。
     fun requestAnimated(
         context: Context,
         assetId: String,

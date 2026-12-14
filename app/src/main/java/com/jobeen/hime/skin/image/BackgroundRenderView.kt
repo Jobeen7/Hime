@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.skin.image
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -41,6 +42,8 @@ class BackgroundRenderView(context: Context) : View(context) {
      * 绘制并循环播放；不可见/脱窗/省电时停播。镜像层不挂动图
      * （同一 drawable 不能两处设 bounds），镜像仍画首帧。
      */
+    // 动图只由 requestAnimated 在 Android 9+ 供给，低版本恒 null。
+    @SuppressLint("NewApi")
     var animatedDrawable: AnimatedImageDrawable? = null
         set(value) {
             field?.callback = null
@@ -51,6 +54,7 @@ class BackgroundRenderView(context: Context) : View(context) {
             invalidate()
         }
 
+    @SuppressLint("NewApi")
     private fun refreshAnimatedPlayback() {
         val drawable = animatedDrawable ?: return
         val powerSave = (context.getSystemService(Context.POWER_SERVICE)
@@ -67,6 +71,7 @@ class BackgroundRenderView(context: Context) : View(context) {
         refreshAnimatedPlayback()
     }
 
+    @SuppressLint("NewApi")
     override fun onDetachedFromWindow() {
         animatedDrawable?.stop()
         super.onDetachedFromWindow()
