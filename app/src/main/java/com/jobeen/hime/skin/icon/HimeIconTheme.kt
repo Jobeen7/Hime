@@ -36,9 +36,11 @@ data class IconThemeIssue(@StringRes val template: Int, val args: List<Any> = em
  *   槽位中央映射，KeyIconResolver 按活动主题取图，预览键盘
  *   同口径绘制；无对应键动作的槽位（keys.unicode）只校验
  *   并原样保留（往返不丢）。
- * - `system.*` / `text_editor.*`：导入时校验并原样保留；
- *   system.voice_input／system.settings 经菜单同义映射消费，
- *   其余槽位无消费方，不编造映射。
+ * - `system.*` / `text_editor.*`：system.voice_input／
+ *   system.settings 经菜单同义映射消费，system.back／
+ *   system.hide_keyboard 经固定槽映射消费（[FIXED_SLOT_CANDIDATES]），
+ *   text_editor.select_all／copy／paste 经池钮同义映射消费；
+ *   其余槽位无消费方（29 槽逐槽核查登记），不编造映射。
  *
  * 校验（[validate]）是纯函数：未知前缀槽位、超长值、键槽位值不在
  * 注册表、工具栏值既非资产 id 又不在注册表，一律返回错误文案、
@@ -422,24 +424,73 @@ val TOOLBAR_SLOT_CANDIDATES: Map<String, List<String>> = mapOf(
     "cursor" to listOf("toolbar.cursor", "toolbar.cursor_move"),
     "undo" to listOf("toolbar.undo"),
     "redo" to listOf("toolbar.redo"),
-    "palette" to listOf("toolbar.palette", "toolbar.theme"),
+    "palette" to listOf("toolbar.palette", "toolbar.theme", "toolbar.icon_theme", "toolbar.theme_toggle"),
     "traditional_chinese" to listOf(
         "toolbar.traditional_chinese",
         "toolbar.chinese_conversion.traditional",
     ),
-    "command_panel" to listOf("toolbar.command_panel", "toolbar.more", "toolbar.js_tools"),
-    "assistant_panel" to listOf("toolbar.assistant_panel", "toolbar.ai_assistant"),
+    "command_panel" to listOf("toolbar.command_panel", "toolbar.js_tools"),
+    "assistant_panel" to listOf("toolbar.assistant_panel", "toolbar.ai_assistant", "toolbar.translation"),
     "voice_plugin" to listOf("toolbar.voice_plugin"),
     "kb_screenshot" to listOf("toolbar.kb_screenshot"),
 )
 
 /**
+ * 简繁钮候选（状态换图）：繁体态取 traditional 槽、简体态取
+ * simplified 槽，另一态槽作回落（缺一态素材时不回落内置图）；
+ * 显式 toolbar.traditional_chinese（编辑器自建）恒优先。
+ */
+private fun traditionalCandidates(traditionalEnabled: Boolean): List<String> =
+    if (traditionalEnabled) {
+        listOf(
+            "toolbar.traditional_chinese",
+            "toolbar.chinese_conversion.traditional",
+            "toolbar.chinese_conversion.simplified",
+        )
+    } else {
+        listOf(
+            "toolbar.traditional_chinese",
+            "toolbar.chinese_conversion.simplified",
+            "toolbar.chinese_conversion.traditional",
+        )
+    }
+
+/**
  * 活动主题中可交给 ToolbarRenderer 的覆盖（纯函数）：池钮 id → 图标值，
  * 按 [TOOLBAR_SLOT_CANDIDATES] 取同义槽位；分类被禁用时该槽位不取用，
  * 继续找下一个候选（禁用不删除配置，重开即恢复）。
+ * 简繁钮按 [traditionalEnabled] 状态换图；另一态的值以
+ * `traditional_chinese_alt` 附带，渲染器在开关翻转时换图不重建主题。
  */
-fun toolbarOverridesOf(theme: HimeIconTheme): Map<String, String> =
-    overridesOf(TOOLBAR_SLOT_CANDIDATES, theme)
+fun toolbarOverridesOf(
+    theme: HimeIconTheme,
+    traditionalEnabled: Boolean = false,
+): Map<String, String> {
+    val candidates = TOOLBAR_SLOT_CANDIDATES +
+        ("traditional_chinese" to traditionalCandidates(traditionalEnabled)) +
+        ("traditional_chinese_alt" to traditionalCandidates(!traditionalEnabled))
+    return overridesOf(candidates, theme)
+}
+
+/**
+ * 工具栏固定槽 id → 图标主题槽位候选：左固定菜单、文本编辑／
+ * 剪贴板态返回、右固定收起、剪贴板常用语新增。固定槽此前不查
+ * 图标主题恒画内置图（真机 .20 左右两钮与中央主题图混排），
+ * 现与中央池钮同走覆盖链；分类禁用时回落内置图。
+ */
+val FIXED_SLOT_CANDIDATES: Map<String, List<String>> = mapOf(
+    "menu" to listOf("toolbar.more"),
+    "back" to listOf("system.back"),
+    "close" to listOf("system.hide_keyboard"),
+    "add_phrase" to listOf("toolbar.add_word"),
+)
+
+/**
+ * 活动主题中可交给 ToolbarRenderer 固定槽的覆盖（纯函数）：
+ * 固定槽 id → 图标值，口径与 [toolbarOverridesOf] 一致。
+ */
+fun fixedOverridesOf(theme: HimeIconTheme): Map<String, String> =
+    overridesOf(FIXED_SLOT_CANDIDATES, theme)
 
 /**
  * 展开菜单入口 id → 图标主题槽位候选（按序取第一个在位且分类
@@ -455,23 +506,38 @@ val MENU_SLOT_CANDIDATES: Map<String, List<String>> = mapOf(
         "toolbar.traditional_chinese",
         "toolbar.chinese_conversion.traditional",
     ),
-    "ascii_mode" to listOf("toolbar.language_switch_ascii", "keys.language_ascii"),
+    "ascii_mode" to listOf(
+        "toolbar.language_switch_ascii", "keys.language_ascii",
+        "toolbar.language_switch",
+    ),
     "voice" to listOf("toolbar.voice", "toolbar.voice_input", "system.voice_input"),
     "clipboard" to listOf("toolbar.clipboard"),
     "phrases" to listOf("toolbar.phrases", "keys.quickphrase"),
     "cursor" to listOf("toolbar.cursor", "toolbar.cursor_move"),
-    "schema_settings" to listOf("toolbar.rime_schema_menu"),
-    "settings" to listOf("system.settings", "toolbar.settings_ime", "toolbar.settings_global"),
-    "theme" to listOf("toolbar.theme", "toolbar.palette"),
+    "schema_settings" to listOf("toolbar.rime_schema_menu", "toolbar.input_method_options"),
+    "settings" to listOf(
+        "toolbar.settings_global", "toolbar.settings_ime", "system.settings",
+    ),
+    "theme" to listOf(
+        "toolbar.theme", "toolbar.palette",
+        "toolbar.icon_theme", "toolbar.theme_toggle",
+    ),
     "reload_engine" to listOf("toolbar.reload_config"),
 )
 
 /**
  * 活动主题中可交给展开菜单网格的覆盖（纯函数）：菜单入口 id →
- * 图标值，口径与 [toolbarOverridesOf] 一致。
+ * 图标值，口径与 [toolbarOverridesOf] 一致；简繁格按
+ * [traditionalEnabled] 状态换图（菜单打开／开关翻转时重读）。
  */
-fun menuOverridesOf(theme: HimeIconTheme): Map<String, String> =
-    overridesOf(MENU_SLOT_CANDIDATES, theme)
+fun menuOverridesOf(
+    theme: HimeIconTheme,
+    traditionalEnabled: Boolean = false,
+): Map<String, String> {
+    val candidates = MENU_SLOT_CANDIDATES +
+        ("traditional_chinese" to traditionalCandidates(traditionalEnabled))
+    return overridesOf(candidates, theme)
+}
 
 private fun overridesOf(
     candidates: Map<String, List<String>>,

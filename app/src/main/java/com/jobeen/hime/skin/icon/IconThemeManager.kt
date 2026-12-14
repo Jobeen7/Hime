@@ -93,7 +93,18 @@ object IconThemeManager {
      * 无 IO；键为池钮 id，值为替换图标名／资产 id。
      */
     fun toolbarOverrides(context: Context): Map<String, String> =
-        toolbarOverridesOf(activeTheme(context))
+        toolbarOverridesOf(
+            activeTheme(context),
+            com.jobeen.hime.data.manager.CandidateManager
+                .isTraditionalChineseEnabled(context),
+        )
+
+    /**
+     * 工具栏固定槽覆盖映射（渲染器构造期调用）：左菜单／返回／
+     * 右收起／常用语新增，与中央池钮同走活动主题。
+     */
+    fun fixedOverrides(context: Context): Map<String, String> =
+        fixedOverridesOf(activeTheme(context))
 
     /**
      * 展开菜单网格覆盖映射（菜单打开时调用）：只读内存缓存，
@@ -101,7 +112,11 @@ object IconThemeManager {
      * 解析复用 [toolbarIconValueProvider]（同缩放口径）。
      */
     fun menuOverrides(context: Context): Map<String, String> =
-        menuOverridesOf(activeTheme(context))
+        menuOverridesOf(
+            activeTheme(context),
+            com.jobeen.hime.data.manager.CandidateManager
+                .isTraditionalChineseEnabled(context),
+        )
 
     /**
      * 工具栏内联图标值解析器（渲染器构造期注入）：与键面同一

@@ -451,6 +451,12 @@ class HimeIconThemeTest {
             "clipboard" to listOf("toolbar.clipboard"),
             "back" to listOf("system.back"),
             "close" to listOf("system.hide_keyboard"),
+            "traditional" to listOf(
+                "toolbar.traditional_chinese",
+                "toolbar.chinese_conversion.traditional",
+            ),
+            "simplified" to listOf("toolbar.chinese_conversion.simplified"),
+            "add_phrase" to listOf("toolbar.add_word"),
         )
         val dir = bundledIconThemesDir()
         val files = dir.listFiles { f -> f.extension == "json" }?.sortedBy { it.name }.orEmpty()
@@ -465,5 +471,79 @@ class HimeIconThemeTest {
             }
         }
         assertEquals("missing toolbar slots", emptyList<String>(), missing)
+    }
+
+    @Test fun toolbarOverridesOf_jsToolsNotShadowedByMore() {
+        // more 已归左固定菜单槽：command_panel 钮取 js_tools，
+        // 不再被 toolbar.more 恒遮蔽。
+        val theme = HimeIconTheme(
+            name = "t",
+            icons = mapOf(
+                "toolbar.more" to "more_img",
+                "toolbar.js_tools" to "js_img",
+            ),
+        )
+        assertEquals("js_img", toolbarOverridesOf(theme)["command_panel"])
+        assertEquals("more_img", fixedOverridesOf(theme)["menu"])
+    }
+
+    @Test fun menuOverridesOf_settingsNotShadowedBySystemSettings() {
+        // 设置钮开主设置页：settings_global 优先，
+        // system.settings 不再恒遮两 toolbar 设置槽。
+        val theme = HimeIconTheme(
+            name = "t",
+            icons = mapOf(
+                "system.settings" to "sys_img",
+                "toolbar.settings_ime" to "ime_img",
+                "toolbar.settings_global" to "global_img",
+            ),
+        )
+        assertEquals("global_img", menuOverridesOf(theme)["settings"])
+        val noGlobal = theme.copy(
+            icons = theme.icons - "toolbar.settings_global",
+        )
+        assertEquals("ime_img", menuOverridesOf(noGlobal)["settings"])
+    }
+
+    @Test fun menuOverridesOf_languageSwitchFallbackForAsciiMode() {
+        // 同义错位修正：无 language_switch_ascii 的主题，
+        // ascii_mode 回落 toolbar.language_switch 不回落内置图。
+        val theme = HimeIconTheme(
+            name = "t",
+            icons = mapOf("toolbar.language_switch" to "lang_img"),
+        )
+        assertEquals("lang_img", menuOverridesOf(theme)["ascii_mode"])
+    }
+
+    @Test fun overridesOf_traditionalStateIcon() {
+        // 简繁状态换图：繁体态取 traditional 槽、简体态取
+        // simplified 槽；工具栏覆盖附带另一态 alt 供翻转重建。
+        val theme = HimeIconTheme(
+            name = "t",
+            icons = mapOf(
+                "toolbar.chinese_conversion.traditional" to "trad_img",
+                "toolbar.chinese_conversion.simplified" to "simp_img",
+            ),
+        )
+        assertEquals(
+            "trad_img",
+            toolbarOverridesOf(theme, traditionalEnabled = true)["traditional_chinese"],
+        )
+        assertEquals(
+            "simp_img",
+            toolbarOverridesOf(theme, traditionalEnabled = true)["traditional_chinese_alt"],
+        )
+        assertEquals(
+            "simp_img",
+            toolbarOverridesOf(theme, traditionalEnabled = false)["traditional_chinese"],
+        )
+        assertEquals(
+            "trad_img",
+            menuOverridesOf(theme, traditionalEnabled = true)["traditional_chinese"],
+        )
+        assertEquals(
+            "simp_img",
+            menuOverridesOf(theme, traditionalEnabled = false)["traditional_chinese"],
+        )
     }
 }

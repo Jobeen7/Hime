@@ -98,6 +98,12 @@ class ToolbarRenderer(
     centerActions: List<PanelAction> = ToolbarConfig.DEFAULT_ACTIONS,
     centerIconOverrides: Map<String, String> = emptyMap(),
     /**
+     * 固定槽图标主题覆盖（menu/back/close/add_phrase，见
+     * FIXED_SLOT_CANDIDATES）：构造点注入，热更新经
+     * updateCenterActions 同步；无覆盖回落内置图。
+     */
+    fixedIconOverrides: Map<String, String> = emptyMap(),
+    /**
      * Symbol 名解析接线（参考项）：工具栏按钮 icon 不是包内
      * 资产 id 时查 Material Symbols 注册表。由构造点注入
      * （MaterialSymbols.drawable）；null = 无符号源，按旧口径绘制空白。
@@ -241,6 +247,16 @@ class ToolbarRenderer(
     // 长驻实例经 updateCenterActions（回落出厂默认）热更新。
     private var fallbackCenterActions: List<PanelAction> = centerActions
     private var fallbackCenterIconOverrides: Map<String, String> = centerIconOverrides
+    private var fallbackFixedIconOverrides: Map<String, String> = fixedIconOverrides
+
+    /** 固定槽主题图缓存（槽 id → 图+是否染色；null = 无主题图回落内置）。 */
+    private val fixedDrawableCache =
+        mutableMapOf<String, Pair<Drawable, Boolean>?>()
+
+    /** 中央钮构建时的简繁态（开关翻转时换 alt 图重建，见 draw）。 */
+    private var builtTraditionalEnabled: Boolean? =
+        toggleActive?.invoke(PanelAction.ToggleTraditionalChinese)
+    private var usingAltTraditional: Boolean = false
 
     private var centerButtons: List<ImageButton> = buildCenterButtons()
 
@@ -497,17 +513,100 @@ class ToolbarRenderer(
         }
     }
 
-    private fun buildCenterButtons(): List<ImageButton> {
+    private fun buildCenterButtons(
+        useAltTraditional: Boolean = false,
+    ): List<ImageButton> {
         // M-R3：皮肤工具栏分流已删，中央区恒为出厂默认动作。
         // m5：图标解不到（覆盖值非法／默认图缺失）的按钮直接不建，
         // 不占槽位——空白按钮仍可触发动作是误触源；缺图已在 iconFor
         // 记日志（toolbar_icon_unresolved / toolbar_icon_missing）。
+        // 简繁状态换图：覆盖表 traditional_chinese 为构建时状态槽、
+        // traditional_chinese_alt 为另一态槽，翻转时以 alt 重建。
+        val overrides = if (useAltTraditional) {
+            val alt = fallbackCenterIconOverrides["traditional_chinese_alt"]
+            if (alt != null) {
+                fallbackCenterIconOverrides + ("traditional_chinese" to alt)
+            } else {
+                fallbackCenterIconOverrides
+            }
+        } else {
+            fallbackCenterIconOverrides
+        }
         return fallbackCenterActions.mapNotNull { action ->
-            iconForThemed(action, fallbackCenterIconOverrides)?.let { (drawable, applyTint) ->
+            iconForThemed(action, overrides)?.let { (drawable, applyTint) ->
                 ImageButton(
                     drawable, action, iconScale = iconScale, applyTint = applyTint,
                 )
             }
+        }
+    }
+
+    /**
+     * 固定槽主题图（菜单／返回／收起／常用语新增）：覆盖值经
+     * drawableForIconId 解码（内联值走 iconValueProvider、资产 id
+     * 走内置表、符号名走注册表），解不出返回 null 回落内置图；
+     * tint 判定与中央池钮同口径（全彩不染、tint=1 单色染）。
+     * 结果缓存，热更新时清。
+     */
+    private fun fixedThemed(id: String): Pair<Drawable, Boolean>? {
+        if (fixedDrawableCache.containsKey(id)) return fixedDrawableCache[id]
+        val value = fallbackFixedIconOverrides[id]
+        val drawable = value?.let { drawableForIconId(it) }
+        val result = if (value != null && drawable != null) {
+            drawable to toolbarIconValueNeedsTint(value)
+        } else {
+            null
+        }
+        fixedDrawableCache[id] = result
+        return result
+    }
+
+    /**
+     * 画固定槽图标：主题图优先（不旋转——hide_keyboard 本就是
+     * 收起语义，展开态旋转只对内置收起图），无主题图回落内置
+     * 图恒染色。尺寸取固有尺寸 × iconScale，固有尺寸缺失按
+     * 24dp（与 ImageButton 同口径）；[heightDp] 非空时按该高
+     * 等比缩放（剪贴板条新增钮）。
+     */
+    private fun drawFixedIcon(
+        canvas: Canvas,
+        id: String,
+        fallback: Drawable?,
+        centerX: Float,
+        centerY: Float,
+        paints: Paints,
+        density: Float,
+        dim: Boolean,
+        rotate180: Boolean = false,
+        heightDp: Float? = null,
+    ) {
+        val themed = fixedThemed(id)
+        val drawable = themed?.first ?: fallback ?: return
+        val applyTint = themed?.second ?: true
+        val tintColor = if (dim) dimColor(paints.toolbarIconColor)
+            else paints.toolbarIconColor
+        if (applyTint) drawable.setTint(tintColor) else drawable.setTintList(null)
+        val intrinsicW = drawable.intrinsicWidth.takeIf { it > 0 }?.toFloat()
+            ?: 24f * density
+        val intrinsicH = drawable.intrinsicHeight.takeIf { it > 0 }?.toFloat()
+            ?: 24f * density
+        val ih: Float
+        val iw: Float
+        if (heightDp != null) {
+            ih = heightDp * density
+            iw = ih * (intrinsicW / intrinsicH).coerceIn(0.5f, 4.5f)
+        } else {
+            iw = intrinsicW * iconScale
+            ih = intrinsicH * iconScale
+        }
+        drawable.setBounds(
+            (centerX - iw / 2f).toInt(), (centerY - ih / 2f).toInt(),
+            (centerX + iw / 2f).toInt(), (centerY + ih / 2f).toInt(),
+        )
+        if (rotate180 && themed == null) {
+            canvas.withRotation(180f, centerX, centerY) { drawable.draw(this) }
+        } else {
+            drawable.draw(canvas)
         }
     }
 
@@ -524,9 +623,15 @@ class ToolbarRenderer(
     fun updateCenterActions(
         actions: List<PanelAction>,
         iconOverrides: Map<String, String> = emptyMap(),
+        fixedIconOverrides: Map<String, String> = emptyMap(),
     ) {
         fallbackCenterActions = actions
         fallbackCenterIconOverrides = iconOverrides
+        fallbackFixedIconOverrides = fixedIconOverrides
+        fixedDrawableCache.clear()
+        usingAltTraditional = false
+        builtTraditionalEnabled =
+            toggleActive?.invoke(PanelAction.ToggleTraditionalChinese)
         centerButtons = buildCenterButtons()
     }
 
@@ -658,9 +763,6 @@ class ToolbarRenderer(
         )
     }
 
-    /** 展开钮当前图标：皮肤边缘图标走 skinCollapse 分流（见下），此处只回落内置图。 */
-    private fun expandDrawable(): Drawable? = resources.expand
-
     companion object {
         /**
          * 文本编辑态下禁用的中央按钮：与顺序无关、按动作判定
@@ -737,21 +839,31 @@ class ToolbarRenderer(
             return
         }
 
+        // 简繁开关翻转（菜单／池钮切换后）：中央钮以另一态槽图
+        // 重建，simplified／traditional 两槽随状态换图。
+        val traditionalNow =
+            toggleActive?.invoke(PanelAction.ToggleTraditionalChinese)
+        if (traditionalNow != null && builtTraditionalEnabled != null &&
+            traditionalNow != builtTraditionalEnabled
+        ) {
+            usingAltTraditional = !usingAltTraditional
+            builtTraditionalEnabled = traditionalNow
+            centerButtons = buildCenterButtons(usingAltTraditional)
+        }
+
         // 最左侧槽：皮肤展开图标优先（解码失败则回落内置菜单/返回）；
         // 剪贴板态（drawClipbar）不走此分支，仍用内置返回箭头。
         // 布局无菜单槽时整段跳过（menuCenter 为 null）。
-        if (menuCenter != null) run {
-            val d = if (textEditingMode || copyText != null || showArrow) resources.arrow else resources.menu
-            if (d != null) {
-                d.setTint(dimColor(paints.toolbarIconColor))
-                val iw = d.intrinsicWidth.toFloat() * iconScale
-                val ih = d.intrinsicHeight.toFloat() * iconScale
-                d.setBounds(
-                    (menuCenter - iw / 2f).toInt(), (barCy - ih / 2f).toInt(),
-                    (menuCenter + iw / 2f).toInt(), (barCy + ih / 2f).toInt(),
-                )
-                d.draw(canvas)
-            }
+        if (menuCenter != null) {
+            // 左固定槽接图标主题：菜单态 toolbar.more、返回态
+            // system.back；无主题图回落内置菜单／返回箭头。
+            val back = textEditingMode || copyText != null || showArrow
+            drawFixedIcon(
+                canvas,
+                if (back) "back" else "menu",
+                if (back) resources.arrow else resources.menu,
+                menuCenter, barCy, paints, density, dim = true,
+            )
         }
 
         // 隐藏时中间区整段跳过（复制 pill、用户中央区、中央按钮皆不画）；
@@ -858,23 +970,15 @@ class ToolbarRenderer(
         }
 
         val expandCenter = geo.closeCenter
-        // 最右侧槽：皮肤收起图标优先（资产 > 符号名 > 结构覆盖），
-        // 均缺失回落内置收起图；展开态仍旋转 180°（与内置图行为一致）。
-        // 布局无收起槽时整段跳过。
-        val expandIcon = expandDrawable()
-        if (expandCenter != null && expandIcon != null) {
-            expandIcon.setTint(paints.toolbarIconColor)
-            val iw = expandIcon.intrinsicWidth.toFloat() * iconScale
-            val ih = expandIcon.intrinsicHeight.toFloat() * iconScale
-            expandIcon.setBounds(
-                (expandCenter - iw / 2f).toInt(), (barCy - ih / 2f).toInt(),
-                (expandCenter + iw / 2f).toInt(), (barCy + ih / 2f).toInt(),
+        // 最右侧槽接图标主题 system.hide_keyboard；无主题图回落
+        // 内置收起图，展开态旋转 180° 只对内置图（主题图本就是
+        // 收起语义不旋转）。布局无收起槽时整段跳过。
+        if (expandCenter != null) {
+            drawFixedIcon(
+                canvas, "close", resources.expand,
+                expandCenter, barCy, paints, density, dim = false,
+                rotate180 = !textEditingMode && isExpanded,
             )
-            if (!textEditingMode && isExpanded) {
-                canvas.withRotation(180f, expandCenter, barCy) { expandIcon.draw(this) }
-            } else {
-                expandIcon.draw(canvas)
-            }
         }
 
         // M-R3：皮肤工具栏样式边框已删（恒无边框），主条末尾不再框边。
@@ -888,17 +992,11 @@ class ToolbarRenderer(
         val menuCenter = hPad + fixedW / 2f
         val g = clipGeom(width, height, density)
 
-        // 返回箭头
-        resources.arrow?.let { d ->
-            d.setTint(dimColor(paints.toolbarIconColor))
-            val iw = d.intrinsicWidth.toFloat() * iconScale
-            val ih = d.intrinsicHeight.toFloat() * iconScale
-            d.setBounds(
-                (menuCenter - iw / 2f).toInt(), (height / 2f - ih / 2f).toInt(),
-                (menuCenter + iw / 2f).toInt(), (height / 2f + ih / 2f).toInt(),
-            )
-            d.draw(canvas)
-        }
+        // 返回箭头（接图标主题 system.back，无主题图回落内置）
+        drawFixedIcon(
+            canvas, "back", resources.arrow,
+            menuCenter, height / 2f, paints, density, dim = true,
+        )
 
         if (clipSearchMode) {
             drawClipSearchbar(canvas, g, height, paints, density)
@@ -975,14 +1073,23 @@ class ToolbarRenderer(
                 drawActionIcon(canvas, d, actionSlotCenter(g, 0, density), actionCy, paints, density)
             }
         } else {
-            addPaint.textSize = 22f * density
-            addPaint.color = dimColor(paints.toolbarIconColor)
-            canvas.drawText(
-                "＋",
-                actionSlotCenter(g, 1, density),
-                actionCy - addPaint.ascent() / 2f - addPaint.descent() / 2f,
-                addPaint,
-            )
+            if (fixedThemed("add_phrase") != null) {
+                // 常用语新增接图标主题 toolbar.add_word。
+                drawFixedIcon(
+                    canvas, "add_phrase", null,
+                    actionSlotCenter(g, 1, density), actionCy,
+                    paints, density, dim = true, heightDp = 20f,
+                )
+            } else {
+                addPaint.textSize = 22f * density
+                addPaint.color = dimColor(paints.toolbarIconColor)
+                canvas.drawText(
+                    "＋",
+                    actionSlotCenter(g, 1, density),
+                    actionCy - addPaint.ascent() / 2f - addPaint.descent() / 2f,
+                    addPaint,
+                )
+            }
             resources.clear?.let { d ->
                 drawActionIcon(canvas, d, actionSlotCenter(g, 0, density), actionCy, paints, density)
             }
@@ -995,18 +1102,12 @@ class ToolbarRenderer(
     private fun drawClipClose(
         canvas: Canvas, g: ClipGeom, height: Int, paints: Paints, density: Float,
     ) {
-        resources.expand?.let { d ->
-            d.setTint(dimColor(paints.toolbarIconColor))
-            val iw = d.intrinsicWidth.toFloat() * iconScale
-            val ih = d.intrinsicHeight.toFloat() * iconScale
-            d.setBounds(
-                (g.closeLeft + (g.closeRight - g.closeLeft - iw) / 2f).toInt(),
-                (height / 2f - ih / 2f).toInt(),
-                (g.closeLeft + (g.closeRight - g.closeLeft + iw) / 2f).toInt(),
-                (height / 2f + ih / 2f).toInt(),
-            )
-            d.draw(canvas)
-        }
+        // 关闭键盘按钮接图标主题 system.hide_keyboard。
+        drawFixedIcon(
+            canvas, "close", resources.expand,
+            (g.closeLeft + g.closeRight) / 2f, height / 2f,
+            paints, density, dim = true,
+        )
     }
 
     /** 搜索态：胶囊区改画搜索框（图标+查询文本+尾部光标），动作区 slot0 画清除叉。 */

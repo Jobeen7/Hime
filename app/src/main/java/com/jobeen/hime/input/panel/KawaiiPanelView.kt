@@ -418,6 +418,7 @@ class KawaiiPanelView(context: Context) : View(context) {
             centerActions = ToolbarConfig.DEFAULT_ACTIONS,
             // C25 图标主题：活动主题的工具栏覆盖（内存缓存，无 IO）。
             centerIconOverrides = IconThemeManager.toolbarOverrides(context),
+            fixedIconOverrides = IconThemeManager.fixedOverrides(context),
             // Symbol 名解析接线（参考项）：中央按钮 icon 不是
             // 包内资产 id 时查 Material Symbols 注册表。
             symbolIconProvider = { name ->
@@ -455,6 +456,7 @@ class KawaiiPanelView(context: Context) : View(context) {
             renderer.updateCenterActions(
                 ToolbarConfig.DEFAULT_ACTIONS,
                 IconThemeManager.toolbarOverrides(context),
+                IconThemeManager.fixedOverrides(context),
             )
             // P4：锁定通知样式解析用当前配色方案（主题变化时同步；
             // G1：有类型样式集时取类型色板）。

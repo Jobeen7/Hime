@@ -378,6 +378,8 @@ class MenuGridView(
     }
 
     fun refreshPredictionState() {
+        // 简繁状态换图：开关翻转后覆盖表随状态变，先重读再重贴图标。
+        iconOverrides = IconThemeManager.menuOverrides(context)
         for (pageIndex in 0 until pages.childCount) {
             val page = pages.getChildAt(pageIndex) as ViewGroup
             for (rowIndex in 0 until page.childCount) {

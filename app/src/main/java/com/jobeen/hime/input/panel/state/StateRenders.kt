@@ -55,6 +55,7 @@ private fun StateRenderContext.buildToolbarRenderer(
         // C25 图标主题：活动主题的工具栏覆盖（内存缓存，无 IO；
         // 无活动主题时为空，与旧口径一致）。
         centerIconOverrides = IconThemeManager.toolbarOverrides(context),
+        fixedIconOverrides = IconThemeManager.fixedOverrides(context),
         // Symbol 名解析接线（参考项）：中央按钮 icon 不是
         // 包内资产 id 时查 Material Symbols 注册表。
         symbolIconProvider = { name ->
