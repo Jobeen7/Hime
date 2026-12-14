@@ -65,6 +65,9 @@ fun SkinRandomRotationSection(
     var darkPool by remember { mutableStateOf(ThemeRotationPrefs.getPool(context, true)) }
     var editingPoolDark by remember { mutableStateOf<Boolean?>(null) }
     var showMonetEditor by remember { mutableStateOf(false) }
+    var randomOnShow by remember {
+        mutableStateOf(ThemeRotationPrefs.isRandomOnShow(context))
+    }
     val orderedIds = families.map { it.familyId }
     val pickNoneText = stringResource(R.string.skin_random_pick_none)
     val rotationEmptyText = stringResource(R.string.skin_rotation_empty)
@@ -87,6 +90,17 @@ fun SkinRandomRotationSection(
                 } else {
                     onActivateFamily(family)
                 }
+            },
+        )
+        NavRow(
+            title = stringResource(R.string.skin_random_on_show),
+            subtitle = stringResource(
+                if (randomOnShow) R.string.skin_random_on_show_on
+                else R.string.skin_random_on_show_off,
+            ),
+            onClick = {
+                randomOnShow = !randomOnShow
+                ThemeRotationPrefs.setRandomOnShow(context, randomOnShow)
             },
         )
         NavRow(

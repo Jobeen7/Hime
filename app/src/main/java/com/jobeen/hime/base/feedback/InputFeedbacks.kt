@@ -58,6 +58,15 @@ class InputFeedbacks private constructor() {
          */
         @Volatile private var themeKeySoundAssetIds: Map<KeySoundKind, String> = emptyMap()
 
+        /**
+         * 指数音量曲线（补缺批，纯函数）：百分比→振幅比平方，
+         * 低音量段更细腻、高段不爆；0→0、100→1 单调。
+         */
+        fun exponentialVolume(percent: Int): Float {
+            val x = percent.coerceIn(0, 100) / 100f
+            return x * x
+        }
+
         /** 测试缝：当前已安装的主题按键音档位表（不碰 SoundPool）。 */
         fun themeKeySoundAssetIdsForTest(): Map<KeySoundKind, String> = themeKeySoundAssetIds
 
@@ -257,7 +266,7 @@ class InputFeedbacks private constructor() {
             if (soundPool == null) initSoundPool(context)
             when (effect) {
                 SoundEffect.Standard -> {
-                    playCustomOrPop((cachedSoundVolume ?: 100) / 100f)
+                    playCustomOrPop(exponentialVolume(cachedSoundVolume ?: 100))
                 }
             }
         }
@@ -377,7 +386,7 @@ class InputFeedbacks private constructor() {
             if (cachedSoundEnabled != true) return
             if (!RingerGate.shouldPlay(context)) return
             if (soundPool == null) initSoundPool(context)
-            val vol = (cachedSoundVolume ?: 100) / 100f
+            val vol = exponentialVolume(cachedSoundVolume ?: 100)
             val soundId = skinSounds[assetId]
             if (soundId != null && assetId in skinSoundsLoaded) {
                 soundPool?.play(soundId, vol, vol, 1, 0, 1.0f)

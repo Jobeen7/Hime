@@ -1119,6 +1119,14 @@ class KeyboardWindowView(
      * 回退方案默认键盘，绝不空白。自创布局名即运行时名
      * `custom:<layoutId>`，name 契约与缓存按名一致。
      */
+    /** variants 条件判定用的输入状态快照（构建自创布局时取一次）。 */
+    private fun inputStateSnapshot() =
+        com.jobeen.hime.skin.runtime.InputStateSnapshot(
+            composing = lastComposing != null,
+            asciiMode = lastKnownOptionValues["ascii_mode"] == true,
+            options = lastKnownOptionValues.filterValues { it }.keys,
+        )
+
     private fun buildCustomKeyboard(name: String): IKeyboard {
         val layoutId = LayoutTypeRouting.layoutIdOf(name)
         if (layoutId != null) {
@@ -1131,7 +1139,7 @@ class KeyboardWindowView(
             if (snapshot != null) {
                 val keyDefs = com.jobeen.hime.skin.editor.KeyAnimationApplier.applyToRows(
                     com.jobeen.hime.skin.editor.KeyFaceImageResolver.applyToRows(
-                        com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toKeyDefs(snapshot.layout),
+                        com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toKeyDefs(snapshot.layout, inputStateSnapshot()),
                         snapshot.style.keyStyles,
                     ),
                     // SK-N2：快照样式里的主题级动效规格/动效表解到键外观槽
@@ -1156,7 +1164,7 @@ class KeyboardWindowView(
             LayoutPackStore.ensureLoaded(context)
             val packModel = LayoutPackStore.model(layoutId)
             if (packModel != null) {
-                val keyDefs = LayoutKeyDefBuilder.toKeyDefs(packModel)
+                val keyDefs = LayoutKeyDefBuilder.toKeyDefs(packModel, inputStateSnapshot())
                 if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
                     return GenericLayoutKeyboard(
                         context, cachedColors, name, keyDefs,
@@ -1172,7 +1180,7 @@ class KeyboardWindowView(
             val decoded = CustomLayoutStore.loadModel(context, layoutId)
             val model = decoded?.model
             if (model != null) {
-                val keyDefs = LayoutKeyDefBuilder.toKeyDefs(model)
+                val keyDefs = LayoutKeyDefBuilder.toKeyDefs(model, inputStateSnapshot())
                 if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
                     if (decoded.issues.isNotEmpty()) {
                         DiagLog.w(
@@ -1194,7 +1202,7 @@ class KeyboardWindowView(
             // 预设永不覆盖用户编辑过的内容。
             val preset = com.jobeen.hime.skin.layout.ExtraLayouts.byId(layoutId)
             if (preset != null) {
-                val keyDefs = LayoutKeyDefBuilder.toKeyDefs(preset)
+                val keyDefs = LayoutKeyDefBuilder.toKeyDefs(preset, inputStateSnapshot())
                 if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
                     return GenericLayoutKeyboard(
                         context, cachedColors, name, keyDefs,

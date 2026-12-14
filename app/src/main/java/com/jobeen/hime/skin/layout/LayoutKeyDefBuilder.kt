@@ -41,7 +41,11 @@ object LayoutKeyDefBuilder {
     const val MAX_AUX_KEYS = 64
     const val MAX_LONG_PRESS = 16
 
-    fun toKeyDefs(model: LayoutModel): List<List<KeyDef>> {
+    fun toKeyDefs(
+        model: LayoutModel,
+        state: com.jobeen.hime.skin.runtime.InputStateSnapshot =
+            com.jobeen.hime.skin.runtime.InputStateSnapshot(),
+    ): List<List<KeyDef>> {
         var remaining = MAX_KEYS_TOTAL
         val rows = model.rows.take(MAX_ROWS).mapNotNull { rawRow ->
             if (remaining <= 0) return@mapNotNull null
@@ -51,7 +55,7 @@ object LayoutKeyDefBuilder {
             row.map { key ->
                 val width = (key.widthWeight.coerceAtLeast(0.1) / sum).toFloat()
                     .coerceIn(0.05f, 0.95f)
-                buildKey(model.layoutId, key, width)
+                buildKey(model.layoutId, key, width, state)
             }
         }.filter { it.isNotEmpty() }
         // aux_bar 左侧栏（14 键）：首行首位补一个 SidePannel 占位键——
@@ -106,7 +110,13 @@ object LayoutKeyDefBuilder {
         }
     }
 
-    private fun buildKey(layoutId: String, key: LayoutKeyModel, percentWidth: Float): KeyDef {
+    private fun buildKey(
+        layoutId: String,
+        key: LayoutKeyModel,
+        percentWidth: Float,
+        state: com.jobeen.hime.skin.runtime.InputStateSnapshot =
+            com.jobeen.hime.skin.runtime.InputStateSnapshot(),
+    ): KeyDef {
         val id = LayoutModel.logicalId(layoutId, key.stableId)
         val tapAction = key.tap?.let { toRuntimeOrNull(it) }
             ?: KeyboardAction.KeySequenceAction(key.label)
@@ -117,9 +127,15 @@ object LayoutKeyDefBuilder {
             }
             else -> KeyDef.Appearance.Variant.Normal
         }
+        // 按状态 variants（补缺批）：末匹配胜覆盖 label/样式，
+        // 无命中与旧行为逐值一致。
+        val (variantOverrides, variantLabel) =
+            com.jobeen.hime.skin.runtime.KeyVariant.apply(
+                key.variants, state, key.styleOverrides, key.label,
+            )
         val appearance: KeyDef.Appearance = if (key.secondaryLabel != null) {
             KeyDef.Appearance.AltText(
-                displayText = key.label,
+                displayText = variantLabel,
                 altText = key.secondaryLabel,
                 textSize = 20f,
                 percentWidth = percentWidth,
@@ -131,7 +147,7 @@ object LayoutKeyDefBuilder {
             )
         } else {
             KeyDef.Appearance.Text(
-                displayText = key.label,
+                displayText = variantLabel,
                 textSize = 20f,
                 percentWidth = percentWidth,
                 variant = variant,
@@ -195,7 +211,7 @@ object LayoutKeyDefBuilder {
         val def = KeyDef(appearance = appearance, behaviors = behaviors, id = id)
         def.skinIconSlot = key.iconSlot
         def.skinStyleRef = key.styleRef
-        def.skinStyleOverrides = key.styleOverrides?.entries
+        def.skinStyleOverrides = variantOverrides?.entries
             ?.associate { (role, value) -> role.jsonName to value }
         return def
     }

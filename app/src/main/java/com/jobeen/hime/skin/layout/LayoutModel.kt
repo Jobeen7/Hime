@@ -90,6 +90,12 @@ data class LayoutKeyModel(
      * 键编辑对话框可选（词表 HimeIconTheme.KEY_SLOTS）。
      */
     val iconSlot: String? = null,
+    /**
+     * 按输入状态换肤变体（补缺批）：条件命中时覆盖样式/label，
+     * 末匹配胜；空表＝无变体。判定与合并见
+     * [com.jobeen.hime.skin.runtime.KeyVariant]。
+     */
+    val variants: List<com.jobeen.hime.skin.runtime.KeyVariant> = emptyList(),
 )
 
 /**

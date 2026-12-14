@@ -694,6 +694,11 @@ class ImeInputMethodService : InputMethodService() {
     override fun onWindowShown() {
         // E2（WO39-9）：键盘弹出→定期同步可见性门置真。
         isKeyboardVisible = true
+        // 每次升起随机选（补缺批，开关默认关）：失败不挡升起。
+        runCatching {
+            com.jobeen.hime.skin.library.ThemeRotationPrefs
+                .pickRandomOnShow(this)
+        }
         super.onWindowShown()
         keyboardWindow?.onWindowShown()
         ClipboardManager.startMonitoring(this)

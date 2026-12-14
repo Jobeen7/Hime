@@ -75,6 +75,7 @@ object ThemeRotationPrefs {
     private const val KEY_DARK_IDS = "rotation_dark_ids"
     private const val KEY_LIGHT_INDEX = "rotation_light_index"
     private const val KEY_DARK_INDEX = "rotation_dark_index"
+    private const val KEY_RANDOM_ON_SHOW = "random_theme_on_show"
 
     fun getPool(context: Context, dark: Boolean): ThemeRotation.Pool {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -82,6 +83,32 @@ object ThemeRotationPrefs {
         val ids = raw?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
         val index = prefs.getInt(if (dark) KEY_DARK_INDEX else KEY_LIGHT_INDEX, 0)
         return ThemeRotation.Pool(ids, index)
+    }
+
+    /** 每次升起随机选开关（补缺批）：键盘每次显示时随机切一套。 */
+    fun isRandomOnShow(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_RANDOM_ON_SHOW, false)
+
+    fun setRandomOnShow(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_RANDOM_ON_SHOW, enabled)
+        }
+    }
+
+    /**
+     * 升起时随机选（开关开时调）：从已装家族里随机挑一套非当前
+     * 家族激活；家族不足两套或开关关时无操作。返回是否切换。
+     */
+    fun pickRandomOnShow(context: Context): Boolean {
+        if (!isRandomOnShow(context)) return false
+        val ids = com.jobeen.hime.skin.pack.ThemePackStore.families()
+            .map { it.familyId }
+        val picked = com.jobeen.hime.skin.random.RandomThemeGenerator
+            .pickFromLibrary(ids, SkinLibraryPrefs.getActivePackFamily(context))
+            ?: return false
+        SkinLibraryPrefs.setActivePackFamily(context, picked)
+        return true
     }
 
     fun setPool(context: Context, dark: Boolean, pool: ThemeRotation.Pool) {

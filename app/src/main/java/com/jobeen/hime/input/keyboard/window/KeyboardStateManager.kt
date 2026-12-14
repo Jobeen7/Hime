@@ -480,6 +480,24 @@ object KeyboardStateManager {
         if (key == SchemaManager.KEY_ENABLED_IDS) refreshSchemas()
     }
 
+    /**
+     * 方案默认面解析（补缺批：布局按方案自动选面）：方案布局为
+     * 出厂面时，若有同名自创布局（方案 ID 优先、显示名次之）
+     * 则选它；显式 custom: 布局与无同名时原样返回。
+     */
+    private fun schemaLayoutName(schema: EngineMessage.Schema?): String {
+        val base = schema?.layout?.ifEmpty { QwertyKeyboard.NAME }
+            ?: defaultKeyboardName
+        if (schema == null || base.startsWith(LayoutTypeRouting.PREFIX)) {
+            return base
+        }
+        val available = runCatching { CustomLayoutStore.listIds(appContext) }
+            .getOrDefault(emptyList())
+        val picked = com.jobeen.hime.skin.runtime.SchemaLayoutSelector
+            .select(schema.id, schema.name, available)
+        return picked?.let { LayoutTypeRouting.nameFor(it) } ?: base
+    }
+
     fun rotateSchema(): String {
         // 部署进行中：只读当前方案，不推进、不切布局、不碰引擎，并
         // 提示忙碌（此前静默返回，点选后键盘无任何变化、用户无法得
@@ -491,7 +509,7 @@ object KeyboardStateManager {
         if (schemas.isEmpty()) return ""
         val index = schemas.indexOf(currentSchema)
         updateCurrentSchema(if (index >= 0) schemas[(index + 1) % schemas.size] else schemas.first())
-        switchTo(currentSchema?.layout ?: QwertyKeyboard.NAME)
+        switchTo(schemaLayoutName(currentSchema))
         return currentSchema?.id.orEmpty()
     }
 
@@ -506,7 +524,7 @@ object KeyboardStateManager {
         if (currentSchema?.id == schemaId) return schemaId
         updateCurrentSchema(schema)
         EngineFactory.current()?.selectSchema(schema.id)
-        switchTo(schema.layout.ifEmpty { QwertyKeyboard.NAME })
+        switchTo(schemaLayoutName(schema))
         return schema.id
     }
 

@@ -2615,6 +2615,9 @@
     <string name="skin_random_generate">Generate random theme</string>
     <string name="skin_random_generate_sub">Create and apply a scored random theme</string>
     <string name="skin_random_pick">Pick a random theme</string>
+    <string name="skin_random_on_show">Random theme on each show</string>
+    <string name="skin_random_on_show_on">On: switch to a random theme each time the keyboard shows</string>
+    <string name="skin_random_on_show_off">Off</string>
     <string name="skin_random_pick_sub">Switch to a random installed theme</string>
     <string name="skin_random_done">Random theme generated (score %1$d)</string>
     <string name="skin_random_failed">Failed to generate random theme</string>

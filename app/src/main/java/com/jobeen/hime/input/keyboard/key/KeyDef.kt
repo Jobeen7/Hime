@@ -80,6 +80,9 @@ open class KeyDef(
          */
         var skinFaceColor: Int? = null
         var skinPressedColor: Int? = null
+        /** 修饰键激活/锁定态面色（补缺批颜色链 modifier 层；null = 无）。 */
+        var skinModifierActiveFaceColor: Int? = null
+        var skinModifierLockedFaceColor: Int? = null
         var skinTextColor: Int? = null
         /** Bin-2 补项：按压态主文字色（null = 按压沿用常态文字色）。 */
         var skinPressedTextColor: Int? = null

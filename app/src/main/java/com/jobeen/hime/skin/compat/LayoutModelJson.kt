@@ -347,9 +347,67 @@ object LayoutModelJson {
             styleRef = keyObj["styleRef"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() },
             iconSlot = keyObj["iconSlot"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() },
             styleOverrides = styleOverrides,
+            variants = decodeVariants(keyObj["variants"]),
         )
         return RawKey(model, width)
     }
+
+    /**
+     * variants 解码（补缺批）：`[{all_of:[],any_of:[],none_of:[],
+     * styleOverrides:{角色:色串},label:""}]`；坏条目逐条丢弃，
+     * 不拒整键。角色名与 styleOverrides 同口径（枚举名）。
+     */
+    private fun decodeVariants(
+        node: JsonElement?,
+    ): List<com.jobeen.hime.skin.runtime.KeyVariant> {
+        val arr = node as? JsonArray ?: return emptyList()
+        fun atoms(obj: JsonObject, field: String): List<String> =
+            (obj[field] as? JsonArray)?.mapNotNull {
+                it.asSafePrimitive()?.contentOrNull?.takeIf { s -> s.isNotBlank() }
+            }?.take(16).orEmpty()
+        return arr.take(16).mapNotNull { item ->
+            val obj = item as? JsonObject ?: return@mapNotNull null
+            val overrides = (obj["styleOverrides"] as? JsonObject)?.entries
+                ?.mapNotNull { (roleName, value) ->
+                    val role = runCatching { KeyStyleRole.valueOf(roleName) }
+                        .getOrNull() ?: return@mapNotNull null
+                    role to (value.asSafePrimitive()?.contentOrNull
+                        ?: return@mapNotNull null)
+                }?.toMap().orEmpty()
+            com.jobeen.hime.skin.runtime.KeyVariant(
+                condition = com.jobeen.hime.skin.runtime.VariantCondition(
+                    allOf = atoms(obj, "all_of"),
+                    anyOf = atoms(obj, "any_of"),
+                    noneOf = atoms(obj, "none_of"),
+                ),
+                styleOverrides = overrides,
+                label = obj["label"]?.asSafePrimitive()?.contentOrNull,
+            )
+        }
+    }
+
+    private fun encodeVariants(
+        variants: List<com.jobeen.hime.skin.runtime.KeyVariant>,
+    ): JsonArray = JsonArray(variants.map { variant ->
+        val out = mutableMapOf<String, JsonElement>()
+        fun putAtoms(field: String, atoms: List<String>) {
+            if (atoms.isNotEmpty()) {
+                out[field] = JsonArray(atoms.map { JsonPrimitive(it) })
+            }
+        }
+        putAtoms("all_of", variant.condition.allOf)
+        putAtoms("any_of", variant.condition.anyOf)
+        putAtoms("none_of", variant.condition.noneOf)
+        if (variant.styleOverrides.isNotEmpty()) {
+            out["styleOverrides"] = JsonObject(
+                variant.styleOverrides.entries.associate { (role, value) ->
+                    role.name to JsonPrimitive(value)
+                },
+            )
+        }
+        variant.label?.let { out["label"] = JsonPrimitive(it) }
+        JsonObject(out)
+    })
 
     fun encode(model: LayoutModel, baseTree: JsonObject? = null): String {
         val root = (baseTree?.toMutableMap() ?: mutableMapOf()).toMutableMap()
@@ -404,7 +462,7 @@ object LayoutModelJson {
             "swipeLeft", "swipeRight", "longPress", "preeditTap", "preeditSwipeUp",
             "preeditSwipeDown", "preeditSwipeLeft", "preeditSwipeRight",
             "uppercasedTap", "repeat", "rowSpan", "alignSpanEnd", "spanCol",
-            "spanColEnd", "landscapeWidthWeight", "styleRef", "styleOverrides", "iconSlot",
+            "spanColEnd", "landscapeWidthWeight", "styleRef", "styleOverrides", "iconSlot", "variants",
         )
         val out = (base?.filterKeys { it !in known } ?: emptyMap()).toMutableMap()
         out["stableId"] = JsonPrimitive(key.stableId)
@@ -448,6 +506,11 @@ object LayoutModelJson {
             )
         } else {
             out.remove("styleOverrides")
+        }
+        if (key.variants.isNotEmpty()) {
+            out["variants"] = encodeVariants(key.variants)
+        } else {
+            out.remove("variants")
         }
         return JsonObject(out)
     }
