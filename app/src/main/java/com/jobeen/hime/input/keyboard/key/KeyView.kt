@@ -204,12 +204,14 @@ abstract class KeyView(
             glowView = created
             created.isClickable = false
             created.isFocusable = false
-            appearanceView.add(created, lParams(0, 0) {
-                startToStart = parentId
-                endToEnd = parentId
-                topToTop = parentId
-                bottomToBottom = parentId
-            })
+            appearanceView.apply {
+                add(created, lParams(0, 0) {
+                    startToStart = parentId
+                    endToEnd = parentId
+                    topToTop = parentId
+                    bottomToBottom = parentId
+                })
+            }
         }
         view.accentColor = glowAccentColor
         view.press()
