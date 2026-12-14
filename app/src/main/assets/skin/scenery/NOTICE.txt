@@ -22,3 +22,10 @@ Source files (verbatim copies, SHA-256):
 License: GPL-3.0-or-later OR LicenseRef-Proprietary; Hime uses
 these files under the GPL-3.0 terms.
 SPDX-FileCopyrightText: 2026 qxm888 (luminous-spirit)
+
+Scenery full pack (7 families x 15 pages, 256 PNGs in materials.zip
+with materials_manifest.txt): keycap, background, toolbar strip and
+toolbar icon artwork from the same upstream open-source project
+(main 29721ce9), file contents verbatim; directory and shared-icon
+file name prefixes renamed for Hime naming hygiene. Installed lazily
+on first use, missing files only, user edits kept.

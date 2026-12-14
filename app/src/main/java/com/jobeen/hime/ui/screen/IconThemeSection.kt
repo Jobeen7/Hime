@@ -56,6 +56,7 @@ import com.jobeen.hime.skin.pack.IconThemePack
 import com.jobeen.hime.skin.pack.IconThemeParser
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
@@ -208,6 +209,27 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
                 },
             )
         }
+        // 用户图标倍率（70–160%，与主题缩放双 clamp）：全局唯一入口，
+        // 与单钮图标大小（dp）是不同功能，不重复。写偏好即 bump
+        // 代次，已建键盘按新倍率重读工具栏/键面图标。
+        var iconScalePercent by remember {
+            mutableStateOf(SkinLibraryPrefs.getIconScalePercent(context).toFloat())
+        }
+        SliderRow(
+            title = stringResource(R.string.icon_scale_percent),
+            value = iconScalePercent,
+            defaultValue = 100f,
+            valueLabel = stringResource(
+                R.string.icon_scale_percent_value,
+                iconScalePercent.toInt(),
+            ),
+            range = 70f..160f,
+            steps = 8,
+            onValueChange = {
+                iconScalePercent = it
+                SkinLibraryPrefs.setIconScalePercent(context, it.toInt())
+            },
+        )
         NavRow(
             title = stringResource(R.string.icon_theme_edit),
             onClick = onOpenEditor,

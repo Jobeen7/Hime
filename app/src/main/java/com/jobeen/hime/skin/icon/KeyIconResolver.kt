@@ -113,7 +113,9 @@ class KeyIconResolver(
                     IconThemeRegistry.svgFor(activeId, sourceHash, bytes, slot)
                 },
                 loader = loader,
-                scales = scalesFromThemeBytes(bytes),
+                scales = scalesFromThemeBytes(bytes).copy(
+                    userIconScalePercent = SkinLibraryPrefs.getIconScalePercent(context),
+                ),
             )
         }
     }

@@ -2545,4 +2545,6 @@
     <string name="palette_amber">琥珀金</string>
     <string name="palette_midnight">午夜靛</string>
     <string name="common_delete">删除</string>
+    <string name="icon_scale_percent">图标倍率</string>
+    <string name="icon_scale_percent_value">%1$d%%</string>
 </resources>

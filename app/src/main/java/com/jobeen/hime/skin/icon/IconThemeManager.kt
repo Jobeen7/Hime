@@ -121,7 +121,10 @@ object IconThemeManager {
                 value,
                 "toolbar",
                 KeyIconLoadOptions(
-                    scales = IconScales(keyIconScale = scale),
+                    scales = IconScales(
+                        keyIconScale = scale,
+                        userIconScalePercent = SkinLibraryPrefs.getIconScalePercent(context),
+                    ),
                     baseWidthPx = basePx,
                     baseHeightPx = basePx,
                 ),

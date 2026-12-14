@@ -2479,4 +2479,6 @@
     <string name="keyboard_more_group">More keyboard settings</string>
     <string name="row_sub_fonts">Font used by the personalized keyboard</string>
     <string name="common_delete">Delete</string>
+    <string name="icon_scale_percent">Icon scale</string>
+    <string name="icon_scale_percent_value">%1$d%%</string>
 </resources>

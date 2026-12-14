@@ -462,6 +462,12 @@ object SkinImageStore {
     }
 
     private fun openStream(context: Context, assetId: String): InputStream? {
+        // 风景整套素材懒安装：scenery/<套>/<名>.png 首次取图时解包
+        // 只补缺失（后台解码线程内，不在按键热路径）；失败不拦供给，
+        // 继续走库目录/内置资产回落。
+        if (assetId.startsWith("scenery/") && assetId.count { it == '/' } >= 2) {
+            runCatching { SceneryPack.installIfNeeded(context) }
+        }
         val names = SkinImageStoreLogic.candidateNames(assetId)
         // 1. 皮肤库目录（用户皮肤资产）
         val library = runCatching { App.skinLibraryDir }.getOrNull()

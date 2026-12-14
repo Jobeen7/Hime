@@ -143,4 +143,24 @@ object SkinLibraryPrefs {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit { putInt(KEY_ICON_THEME_REVISION, prefs.getInt(KEY_ICON_THEME_REVISION, 0) + 1) }
     }
+
+    /** 用户图标倍率偏好键（与对端 iconScalePercent 同名，百分比）。 */
+    const val KEY_ICON_SCALE_PERCENT = "iconScalePercent"
+
+    /** 用户图标倍率（70–160，缺省/非法 100；取用时双 clamp 再夹）。 */
+    fun getIconScalePercent(context: Context): Int {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_ICON_SCALE_PERCENT, 100)
+        return if (raw > 0) raw.coerceIn(70, 160) else 100
+    }
+
+    /** 写用户图标倍率并 bump 代次，通知已建键盘按新倍率重读图标。 */
+    fun setIconScalePercent(context: Context, percent: Int) {
+        val value = percent.coerceIn(70, 160)
+        if (getIconScalePercent(context) == value) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putInt(KEY_ICON_SCALE_PERCENT, value)
+        }
+        bumpIconThemeRevision(context)
+    }
 }
