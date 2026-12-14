@@ -6,8 +6,8 @@ import kotlin.math.sqrt
 
 /**
  * F15 候选栏计算器：无编码或特定算式输入时计算表达式。
- * 支持 + - * / ^ ! √、比较 < > <= >= = ==、括号、一元正负号与小数；
- * 不支持函数、百分号。
+ * 支持 + - * /（× ÷ − 同义）^ ! √ %、比较 < > <= >= = ==、括号、
+ * 一元正负号与小数；不支持函数。
  * 阶乘：后缀 !，仅非负整数，操作数 ≤1000（1000! 本身溢出 Double 时仍返回 null，
  * 见 evaluate 的有限性口径）；幂：右结合，指数绝对值 ≤10000；开方：前缀 √，
  * 负数返回 null；比较：最低优先级，真值 1.0、假值 0.0。
@@ -37,19 +37,20 @@ object CalculatorExpression {
     /**
      * 直送提交（数字键盘等 CommitAction）后的计算器候选：落屏后
      * 前文尾部是合法四则算式时返回结果与算式；否则 null。
-     * 只取尾部算式字符（数字 / `.` / `+ - * / ( )` / 空白 / 末尾 `=`），
-     * 遇其他字符即断；首尾空白不计入算式（点选只删算式本身，留分隔空格）。
+     * 只取尾部算式字符（数字 / `.` / `+ - * / × ÷ − √ % ^ ! < > ( )` /
+     * 空白 / 末尾 `=`），遇其他字符即断；首尾空白不计入算式
+     * （点选只删算式本身，留分隔空格）。
      * 末尾空白表示用户已离开算式（继续打了空格），返回 null。
      * 纯函数：不读输入法状态。复用 [resolveCandidate] 的运算口径
-     * （只认四则、括号、一元正负、小数；纯数字不是算式；除零 null）。
+     * （纯数字不是算式；除零 null）。
      */
     fun resolveCommittedCandidate(beforeCursor: String): CommittedCalculator? {
         if (beforeCursor.isEmpty() || beforeCursor.last().isWhitespace()) return null
         var start = beforeCursor.length
         while (start > 0) {
             val c = beforeCursor[start - 1]
-            if (c.isDigit() || c == '.' || c == '+' || c == '-' || c == '*' || c == '/' ||
-                c == '(' || c == ')' || c.isWhitespace() || c == '='
+            if (c.isDigit() || c == '.' || c in "+-*/×÷−√%^!<>()" ||
+                c.isWhitespace() || c == '='
             ) {
                 start--
             } else {
@@ -69,8 +70,8 @@ object CalculatorExpression {
         if (s.none { it.isDigit() }) return false
         // 裸数字不是算式：九键原始输入恒为数字串，无运算符的输入
         // 不应被当作表达式求值拼到候选首。
-        if (s.none { it == '+' || it == '-' || it == '*' || it == '/' || it == '^' || it == '!' || it == '√' || it == '<' || it == '>' || it == '=' }) return false
-        return s.all { it.isDigit() || it == '.' || it == '+' || it == '-' || it == '*' || it == '/' || it == '^' || it == '!' || it == '√' || it == '<' || it == '>' || it == '=' || it == '(' || it == ')' || it.isWhitespace() }
+        if (s.none { it in "+-*/×÷−√%^!<>=" }) return false
+        return s.all { it.isDigit() || it == '.' || it in "+-*/×÷−√%^!<>=()" || it.isWhitespace() }
     }
 
     /** 计算 [input]（可带末尾 '='）；非法或除零返回 null。 */
@@ -78,7 +79,11 @@ object CalculatorExpression {
         val s = input.trim().trimEnd('=').trim()
         if (!isLikelyExpression(s)) return null
         return try {
-            val v = Parser(s.replace(" ", "")).parse()
+            // × ÷ − 为显示兼上屏字形，归一为 * / - 再解析；其余运算符
+            // 恒半角进计算器，不做全角标点换算。
+            val normalized = s.replace(" ", "")
+                .replace('×', '*').replace('÷', '/').replace('−', '-')
+            val v = Parser(normalized).parse()
             if (v.isFinite()) v else null
         } catch (e: Exception) {
             null
@@ -88,10 +93,22 @@ object CalculatorExpression {
     /** 调用方直接可用的候选文本：格式化后的结果，失败返回 null。 */
     fun resolveCandidate(input: String): String? {
         val v = evaluate(input) ?: return null
-        // 整数去尾零，避免 46.000000；保留至多 6 位小数，半数上舍入由 toString 保证可读。
-        // 科学计数法不剥尾零："1.0E20" 尾部的 0 是指数的一部分，剥掉会变成 "1.0E2"。
-        val s = if (v == v.toLong().toDouble() && v in -9e15..9e15) v.toLong().toString()
-            else v.toString().let { if ('E' in it || 'e' in it) it else it.trimEnd('0').trimEnd('.') }
+        // 整数去尾零；非整数保留至多 6 位小数（HALF_UP），避免 0.1+0.2 长尾。
+        // 超出 Long 安全整数范围的整数结果保留科学计数法原样：
+        // "1.0E20" 尾部的 0 是指数的一部分，剥掉会变成 "1.0E2"。
+        val s = if (v == v.toLong().toDouble() && v in -9e15..9e15) {
+            v.toLong().toString()
+        } else if (v == v.toLong().toDouble()) {
+            v.toString()
+        } else {
+            val scaled = java.math.BigDecimal.valueOf(v)
+                .setScale(6, java.math.RoundingMode.HALF_UP)
+            if (scaled.signum() == 0 && v != 0.0) {
+                java.math.BigDecimal.valueOf(v).stripTrailingZeros().toPlainString()
+            } else {
+                scaled.stripTrailingZeros().toPlainString()
+            }
+        }
         return s.ifEmpty { null }
     }
 
@@ -154,40 +171,42 @@ object CalculatorExpression {
             }
             return base
         }
+        // 后缀 %（除以 100）与 !（阶乘）同级，可连写：50%%、5!%。
         private fun parseFactor(): Double {
+            var v = parsePrimary()
+            while (pos < s.length && (s[pos] == '%' || s[pos] == '!')) {
+                if (s[pos] == '%') { pos++; v /= 100.0 } else { pos++; v = factorial(v) }
+            }
+            return v
+        }
+        private fun parsePrimary(): Double {
             if (pos >= s.length) throw IllegalArgumentException("eof")
-            if (s[pos] == '-') { pos++; return -parseFactor() }
-            if (s[pos] == '+') { pos++; return parseFactor() }
+            if (s[pos] == '-') { pos++; return -parsePrimary() }
+            if (s[pos] == '+') { pos++; return parsePrimary() }
             if (s[pos] == '√') {
                 pos++
-                val v = parseFactor()
+                val v = parsePrimary()
                 if (v < 0.0) throw IllegalArgumentException("sqrt")
                 return sqrt(v)
             }
-            var v: Double
             if (s[pos] == '(') {
                 pos++
-                v = parseExpr()
+                val v = parseExpr()
                 if (pos >= s.length || s[pos] != ')') throw IllegalArgumentException("paren")
                 pos++
-            } else {
-                val start = pos
-                var dot = false
-                while (pos < s.length && (s[pos].isDigit() || s[pos] == '.')) {
-                    if (s[pos] == '.') {
-                        if (dot) throw IllegalArgumentException("dot")
-                        dot = true
-                    }
-                    pos++
+                return v
+            }
+            val start = pos
+            var dot = false
+            while (pos < s.length && (s[pos].isDigit() || s[pos] == '.')) {
+                if (s[pos] == '.') {
+                    if (dot) throw IllegalArgumentException("dot")
+                    dot = true
                 }
-                if (start == pos) throw IllegalArgumentException("number")
-                v = s.substring(start, pos).toDouble()
-            }
-            while (pos < s.length && s[pos] == '!') {
                 pos++
-                v = factorial(v)
             }
-            return v
+            if (start == pos) throw IllegalArgumentException("number")
+            return s.substring(start, pos).toDouble()
         }
         // 阶乘仅非负整数，操作数 ≤1000；中途溢出即非法。
         private fun factorial(v: Double): Double {
