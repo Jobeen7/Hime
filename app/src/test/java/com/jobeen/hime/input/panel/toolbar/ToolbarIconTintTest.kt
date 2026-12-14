@@ -14,9 +14,11 @@ class ToolbarIconTintTest {
 
     @Test fun fullColorValuesDoNotNeedTint() {
         assertFalse(toolbarIconValueNeedsTint("data:image/png;base64,iVBORw0KGgo="))
-        assertFalse(toolbarIconValueNeedsTint("<svg viewBox='0 0 32 32'></svg>"))
-        assertFalse(toolbarIconValueNeedsTint("<?xml version='1.0'?><svg></svg>"))
-        assertFalse(toolbarIconValueNeedsTint("svg:<svg></svg>"))
+        // 三修改口径：无 fill/stroke 的 SVG 是默认黑单色，须染色
+        // （旧口径不染，深色皮肤上黑字形不可见）。
+        assertTrue(toolbarIconValueNeedsTint("<svg viewBox='0 0 32 32'></svg>"))
+        assertTrue(toolbarIconValueNeedsTint("<?xml version='1.0'?><svg></svg>"))
+        assertTrue(toolbarIconValueNeedsTint("svg:<svg></svg>"))
     }
 
     @Test fun tintTrueAndMonochromeSvgNeedTint() {
