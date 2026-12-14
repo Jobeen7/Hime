@@ -10,7 +10,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * 外部皮肤包（config.yaml + light/dark 布局 YAML）转换层行为测试：
@@ -248,7 +250,8 @@ class ExternalSkinPackConverterTest {
         // 映射表须覆盖样本实测的系统图标名全集（前缀变体归一后）。
         val names = ExternalSkinPackConverter.knownSystemImageNames()
         assertTrue(names.size >= 100)
-        for (name in names) {
+        for (file in samples) {
+            val name = file.name
             val mapped = ExternalSkinPackConverter.mapSystemImage(name)
             assertNotNull("unmapped: $name", mapped)
         }
@@ -269,5 +272,75 @@ class ExternalSkinPackConverterTest {
         }
         assertFalse(ExternalSkinPackConverter.isExternalPack(out.toByteArray()))
         assertNull(ExternalSkinPackConverter.convert(out.toByteArray()))
+    }
+
+    /**
+     * 九样本逐个导入验收：样本目录经系统属性
+     * `externalSkinSamplesDir` 注入（样本不进仓库）；未注入时
+     * 跳过。逐个解析→转换→整套包校验漏斗必须通过。
+     */
+    @Test fun nineSamplesConvertThroughFunnelWhenProvided() {
+        val dir = System.getProperty("externalSkinSamplesDir")
+        assumeTrue("samples dir not provided", !dir.isNullOrBlank())
+        val samples = File(dir).listFiles()
+            ?.filter { it.isFile && it.length() > 0 }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue("expected at least 9 samples", samples.size >= 9)
+        for (file in samples) {
+            val name = file.name
+            val mapped = ExternalSkinPackConverter.mapSystemImage(name)
+            assertNotNull("unmapped: $name", mapped)
+        }
+        assertEquals("backspace", ExternalSkinPackConverter.mapSystemImage("delete.left"))
+        assertEquals(
+            ExternalSkinPackConverter.mapSystemImage("delete.left"),
+            ExternalSkinPackConverter.mapSystemImage("ios:delete.left"),
+        )
+        assertNull(ExternalSkinPackConverter.mapSystemImage("no.such.icon.zzz"))
+    }
+
+    @Test fun rejectsNonPackZip() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("a.txt"))
+            zip.write("hi".toByteArray())
+            zip.closeEntry()
+        }
+        assertFalse(ExternalSkinPackConverter.isExternalPack(out.toByteArray()))
+        assertNull(ExternalSkinPackConverter.convert(out.toByteArray()))
+    }
+
+    /**
+     * 九样本逐个导入验收：样本目录经系统属性
+     * `externalSkinSamplesDir` 注入（样本不进仓库）；未注入时
+     * 跳过。逐个解析→转换→整套包校验漏斗必须通过。
+     */
+    @Test fun nineSamplesConvertThroughFunnelWhenProvided() {
+        val dir = System.getProperty("externalSkinSamplesDir")
+        assumeTrue("samples dir not provided", !dir.isNullOrBlank())
+        val names = listOf(
+            "LILIRIA", "V2", "v9.3", "5", "upload-494e8eff",
+            "cowboy", "V2-a34ecd1c", "1.0.17", "Claude",
+        )
+        for (file in samples) {
+            val name = file.name
+            val bytes = file.readBytes()
+            assertTrue("$name sniff", ExternalSkinPackConverter.isExternalPack(bytes))
+            val result = ExternalSkinPackConverter.convert(bytes)
+            assertNotNull("$name convert", result)
+            val exported = SkinBundleArchive.export(result!!.components)
+            assertNotNull("$name validate funnel", exported)
+            val bundle = SkinBundleArchive.import(exported!!)
+            assertNotNull("$name import", bundle)
+            assertTrue("$name rows", result.rowCount >= 4)
+            assertTrue("$name keys", result.keyCount >= 16)
+            println(
+                "SAMPLE $name name=${result.name} stem=${result.mainStem} " +
+                    "rows=${result.rowCount} keys=${result.keyCount} " +
+                    "icons=${result.iconCount} issues=${result.issues.size}",
+            )
+            result.issues.forEach { println("SAMPLE $name ISSUE $it") }
+        }
     }
 }
