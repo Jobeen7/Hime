@@ -418,18 +418,35 @@ object KeyboardManager {
             // 生效音效（皮肤第一批 A，覆盖不改写）：主题绑定覆盖
             // 用户音效设置，无绑定字段回用户值；反馈层读生效值，
             // 设置页仍读用户值。
+            // 生效音效：绑定显式字段 ＞ 绑定音效集（注册表按名解析）
+            // ＞ 用户选择；集名解析不到回用户值，不静音、不崩。
+            private fun boundSoundSet(
+                context: Context,
+            ): com.jobeen.hime.data.keyboard.theme.NamedSets.SoundSet? =
+                BoundThemeOverrides.soundSet(context)?.let {
+                    com.jobeen.hime.data.keyboard.theme.NamedSets
+                        .soundSet(context, it)
+                }
+
             fun getEffectiveSoundEnabled(context: Context): Boolean =
-                BoundThemeOverrides.soundEnabled(context) ?: getSoundEnabled(context)
+                BoundThemeOverrides.soundEnabled(context)
+                    ?: boundSoundSet(context)?.enabled
+                    ?: getSoundEnabled(context)
 
             fun getEffectiveSoundVolume(context: Context): Int =
-                BoundThemeOverrides.soundVolume(context) ?: getSoundVolume(context)
+                BoundThemeOverrides.soundVolume(context)
+                    ?: boundSoundSet(context)?.volume
+                    ?: getSoundVolume(context)
 
             fun isEffectiveCustomSoundEnabled(context: Context): Boolean =
                 BoundThemeOverrides.customSoundEnabled(context)
+                    ?: boundSoundSet(context)?.customEnabled
                     ?: isCustomSoundEnabled(context)
 
             fun getEffectiveCustomSoundPath(context: Context): String =
-                BoundThemeOverrides.customSoundPath(context) ?: getCustomSoundPath(context)
+                BoundThemeOverrides.customSoundPath(context)
+                    ?: boundSoundSet(context)?.customPath
+                    ?: getCustomSoundPath(context)
 
             fun setCustomSoundPath(context: Context, path: String) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {

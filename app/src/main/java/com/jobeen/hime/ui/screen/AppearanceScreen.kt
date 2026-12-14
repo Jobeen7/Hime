@@ -43,6 +43,8 @@ import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.data.keyboard.theme.FontChoice
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
+import com.jobeen.hime.data.keyboard.theme.NamedSets
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.skin.font.BundledThemeFonts
 import android.text.format.Formatter
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
@@ -78,6 +80,9 @@ fun AppearanceScreen(onBack: () -> Unit) {
     var managedFonts by remember { mutableStateOf<List<GlobalFonts.ImportedFont>>(emptyList()) }
     var fontDeleteTarget by remember { mutableStateOf<GlobalFonts.ImportedFont?>(null) }
     var pendingFontRole by remember { mutableStateOf<FontRole?>(null) }
+    var fontSets by remember { mutableStateOf(NamedSets.fontSets(context)) }
+    var showSaveFontSet by remember { mutableStateOf(false) }
+    var fontSetName by remember { mutableStateOf("") }
     val fontPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -163,6 +168,39 @@ fun AppearanceScreen(onBack: () -> Unit) {
                             )
                         }
                         NavRow(
+                            title = stringResource(R.string.font_set_save_current),
+                            onClick = { fontSetName = ""; showSaveFontSet = true },
+                        )
+                        for ((setName, setChoices) in fontSets) {
+                            NavRow(
+                                title = setName,
+                                onClick = {
+                                    GlobalFonts.setChoices(context, setChoices)
+                                    fontChoices = FontRole.entries.associateWith {
+                                        GlobalFonts.getChoice(context, it)
+                                    }
+                                },
+                                trailing = {
+                                    Box(
+                                        modifier = Modifier.size(48.dp).clickable {
+                                            NamedSets.deleteFontSet(context, setName)
+                                            fontSets = NamedSets.fontSets(context)
+                                        },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = stringResource(
+                                                R.string.named_set_delete,
+                                            ),
+                                            tint = prismColors.secondaryLabel,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                        NavRow(
                             title = stringResource(R.string.font_manage_imported),
                             onClick = {
                                 managedFonts = GlobalFonts.listImported(context)
@@ -170,6 +208,41 @@ fun AppearanceScreen(onBack: () -> Unit) {
                             },
                         )
                     }
+    }
+
+    if (showSaveFontSet) {
+        SettingsDialog(
+            onDismissRequest = { showSaveFontSet = false },
+            title = stringResource(R.string.font_set_save_current),
+            body = {
+                PrismTextField(
+                    value = fontSetName,
+                    onValueChange = { fontSetName = it },
+                    label = { Text(stringResource(R.string.font_set_name)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+            },
+            actions = listOf(
+                SettingsDialogAction(
+                    text = stringResource(R.string.cancel),
+                    onClick = { showSaveFontSet = false },
+                ),
+                SettingsDialogAction(
+                    text = stringResource(R.string.save),
+                    onClick = {
+                        if (NamedSets.saveFontSet(
+                                context, fontSetName,
+                                GlobalFonts.getAllChoices(context),
+                            )
+                        ) {
+                            fontSets = NamedSets.fontSets(context)
+                        }
+                        showSaveFontSet = false
+                    },
+                ),
+            ),
+        )
     }
 
     // 导入字体管理（施工单 9 特征 2）：列表＋逐个删除确认；删除后 purge

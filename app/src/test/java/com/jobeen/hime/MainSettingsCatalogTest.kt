@@ -236,6 +236,7 @@ class MainSettingsCatalogTest {
             "assistant" to "ai",
             "ai_theme_assistant" to "ai",
             "external_dir" to "files",
+            "fonts" to "appearance",
         )
         for ((alias, parent) in aliases) {
             assertEquals(alias, parent, parentPageKey(alias))
@@ -413,17 +414,15 @@ class MainSettingsCatalogTest {
 
     @Test
     fun realCatalog_appearanceRows_focusToCategoryRow() {
-        // 外观与主题页行：桌面图标 + 应用语言 + 字体（应用外观／外观编辑已删）。
+        // 外观与主题页行：桌面图标 + 应用语言；字体行落键盘字体页（fonts）。
         val rows = catalogRows().filter { it.pageKey == "appearance" }
-        assertEquals(3, rows.size)
+        assertEquals(2, rows.size)
         assertEquals(
-            listOf(R.string.launcher_icon_title, R.string.app_language, R.string.fonts_title),
+            listOf(R.string.launcher_icon_title, R.string.app_language),
             rows.map { it.titleRes },
         )
-        assertEquals(
-            listOf(R.string.launcher_icon_title, R.string.app_language, R.string.appearance_title),
-            rows.map { it.sectionRes },
-        )
+        val fontRow = catalogRows().single { it.titleRes == R.string.fonts_title }
+        assertEquals("fonts", fontRow.pageKey)
     }
 
     @Test

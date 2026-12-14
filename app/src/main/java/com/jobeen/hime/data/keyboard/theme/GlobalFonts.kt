@@ -116,6 +116,10 @@ object GlobalFonts {
      */
     fun getEffectiveChoice(context: Context, role: FontRole): FontChoice {
         BoundThemeOverrides.fontSet(context)?.let { setName ->
+            // 命名字体集注册表优先（逐角色）；集内未写角色回落用户值。
+            NamedSets.fontSet(context, setName)?.let { set ->
+                return set[role] ?: getChoice(context, role)
+            }
             resolveFontSetName(setName)?.let { return it }
         }
         BoundThemeOverrides.font(context)?.let { return FontChoice.parse(it) }

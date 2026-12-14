@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AspectRatio
@@ -29,7 +30,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.feedback.InputFeedbacks
+import com.jobeen.hime.data.keyboard.theme.NamedSets
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.input.AutoPunctPrefs
@@ -146,6 +149,9 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
         mutableStateOf(KeyboardManager.Keyboard.Feedback.getCustomSoundPath(context))
     }
     var customSoundError by remember { mutableStateOf(false) }
+    var soundSets by remember { mutableStateOf(NamedSets.soundSets(context)) }
+    var showSaveSoundSet by remember { mutableStateOf(false) }
+    var soundSetName by remember { mutableStateOf("") }
     var vibrationDurationMs by remember {
         mutableFloatStateOf(KeyboardManager.Keyboard.Feedback.getVibrationDurationMs(context).toFloat())
     }
@@ -300,6 +306,46 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
         return
     }
 
+    if (showSaveSoundSet) {
+        SettingsDialog(
+            onDismissRequest = { showSaveSoundSet = false },
+            title = stringResource(R.string.sound_set_save_current),
+            body = {
+                PrismTextField(
+                    value = soundSetName,
+                    onValueChange = { soundSetName = it },
+                    label = { Text(stringResource(R.string.sound_set_name)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+            },
+            actions = listOf(
+                SettingsDialogAction(
+                    text = stringResource(R.string.cancel),
+                    onClick = { showSaveSoundSet = false },
+                ),
+                SettingsDialogAction(
+                    text = stringResource(R.string.save),
+                    onClick = {
+                        if (NamedSets.saveSoundSet(
+                                context, soundSetName,
+                                NamedSets.SoundSet(
+                                    enabled = keySoundEnabled,
+                                    volume = soundVolume.toInt(),
+                                    customEnabled = customSoundEnabled,
+                                    customPath = customSoundPath,
+                                ),
+                            )
+                        ) {
+                            soundSets = NamedSets.soundSets(context)
+                        }
+                        showSaveSoundSet = false
+                    },
+                ),
+            ),
+        )
+    }
+
     SettingsPageScaffold(
         title = stringResource(R.string.keyboard_settings),
         onBack = { if (category != null) category = null else onBack() },
@@ -389,6 +435,35 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     )
                                 },
                             )
+                            NavRow(
+                                title = stringResource(R.string.sound_set_save_current),
+                                onClick = { soundSetName = ""; showSaveSoundSet = true },
+                            )
+                            for ((setName, set) in soundSets) {
+                                NavRow(
+                                    title = setName,
+                                        trailing = {
+                                        PrismSmallButton(
+                                            text = stringResource(R.string.named_set_delete),
+                                            onClick = {
+                                                NamedSets.deleteSoundSet(context, setName)
+                                                soundSets = NamedSets.soundSets(context)
+                                            },
+                                        )
+                                    },
+                                    onClick = {
+                                        keySoundEnabled = set.enabled
+                                        soundVolume = set.volume.toFloat()
+                                        customSoundEnabled = set.customEnabled
+                                        customSoundPath = set.customPath
+                                        val fb = KeyboardManager.Keyboard.Feedback
+                                        fb.setSoundEnabled(context, set.enabled)
+                                        fb.setSoundVolume(context, set.volume)
+                                        fb.setCustomSoundEnabled(context, set.customEnabled)
+                                        fb.setCustomSoundPath(context, set.customPath)
+                                    },
+                                )
+                            }
                             if (customSoundError) {
                                 Text(
                                     text = stringResource(R.string.key_custom_sound_error),

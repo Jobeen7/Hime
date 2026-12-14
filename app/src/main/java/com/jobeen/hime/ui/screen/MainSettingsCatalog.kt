@@ -118,6 +118,7 @@ fun parentPageKey(key: String): String = when (key) {
     "clipboard_sync" -> "clipboard"
     "neural_rerank", "assistant", "ai_theme_assistant" -> "ai"
     "external_dir" -> "files"
+    "fonts" -> "appearance"
     else -> key
 }
 
@@ -299,7 +300,8 @@ fun catalogRows(): List<CatalogRow> = listOf(
     // 外观与主题页内行：桌面图标、应用语言（应用外观／外观编辑已删）。
     CatalogRow(R.string.launcher_icon_title, "appearance", R.string.launcher_icon_title),
     CatalogRow(R.string.app_language, "appearance", R.string.app_language, R.string.app_language),
-    CatalogRow(R.string.fonts_title, "appearance", R.string.appearance_title),
+    // 字体行落点是键盘字体页（fonts），不是外观与主题页（appearance）。
+    CatalogRow(R.string.fonts_title, "fonts", R.string.keyboard_fonts),
     // P2-2：8 个零行目录页补静态行（标题稳定的开关／入口行），每页至少一行。
     // 输入方案父页：父页列表的 3 个子页入口行（方案管理本身是动态方案列表，
     // 不进索引）。
@@ -342,7 +344,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "poetry", "kb_screenshot", "contacts",
     "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "external_dir",
-    "skin", "js_toolbar_plugins",
+    "skin", "js_toolbar_plugins", "fonts",
     // 分类迁移：多语言／助手是父页内分段（别名键），布局页嵌导入分段。
     "assistant", "ai_theme_assistant", "layout_editor",
 )
