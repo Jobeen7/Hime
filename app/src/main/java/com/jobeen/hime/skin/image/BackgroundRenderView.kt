@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.jobeen.hime.skin.image
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.view.View
+
+/**
+ * 背景图渲染层：摆放框＋动态变换＋镜像填充＋轮播淡入，一层画完。
+ *
+ * 两种形态共用同一绘制：卡内层（铺满键盘卡，摆放框没盖满时
+ * 镜像瓦填两侧与底部导航区）与卡外镜像层（根视图里垫在键盘
+ * 卡下，卡窄于根时两侧/下方镜像延伸，接缝同色）。动态变换
+ * （缩放/平移）作用于整层绘制，镜像与主图一起动、接缝不裂。
+ * 玻璃模糊由窗口对本层挂 RenderEffect（只作用背景层）。
+ *
+ * 热路径约束：onDraw 不分配（Paint/RectF/Path 预分配）、不解码、
+ * 不读盘；位图由窗口在主题刷新/换图时异步解码后喂入，内存
+ * 上限＝当前＋淡出中上一张（窗口持有，本层只引用）。
+ */
+class BackgroundRenderView(context: Context) : View(context) {
+
+    /** 当前位图（窗口喂入；null 时只铺底色）。 */
+    var bitmap: Bitmap? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** 当前位图的摆放；null 表示按旧主题 mode 摆放。 */
+    var placement: BackgroundStudioLogic.Placement? = null
+
+    /** 旧主题 backgroundImageMode（placement 为 null 时用）。 */
+    var legacyMode: String = "fill"
+
+    /** 玻璃路旧几何：fill 为居中裁剪（非玻璃为拉伸铺满）。 */
+    var legacyGlassCrop: Boolean = false
+
+    /** 轮播淡出中的上一张（淡入完成由窗口清掉引用）。 */
+    var previousBitmap: Bitmap? = null
+    var previousPlacement: BackgroundStudioLogic.Placement? = null
+
+    /** 当前图淡入透明度 0..1（1＝无淡入）。 */
+    var fadeAlpha: Float = 1f
+
+    /** 动态变换（窗口时钟喂入；恒等时静止）。 */
+    var motion: BackgroundStudioLogic.MotionTransform =
+        BackgroundStudioLogic.MotionTransform.Identity
+
+    /** 镜像延伸开关（框内填充＋卡外延伸同开关）。 */
+    var mirrorEnabled: Boolean = false
+
+    /** 底色（图没盖满/未解码时铺）。 */
+    var baseColor: Int = 0
+
+    /**
+     * 卡外镜像形态：非空时本层是根坐标系镜像层，矩形为键盘卡
+     * 在根内的位置（left/top/width/height）；null 为卡内层。
+     */
+    var outsideCard: RectF? = null
+
+    /** 亮度色滤镜（与 ImageView 同口径的设置口，窗口玻璃路用）。 */
+    var colorFilter: ColorFilter? = null
+        set(value) {
+            field = value
+            paint.colorFilter = value
+            invalidate()
+        }
+
+    fun clearColorFilter() {
+        colorFilter = null
+    }
+
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    // 镜像瓦缓存：同一摆放/框尺寸下逐帧复用，不在绘制里重算分配。
+    private var tileCacheKey: String? = null
+    private var tileCache: List<BackgroundStudioLogic.MirrorTile> = emptyList()
+
+    private fun mirrorTiles(
+        w: Float,
+        h: Float,
+        frame: BackgroundStudioLogic.Frame,
+    ): List<BackgroundStudioLogic.MirrorTile> {
+        val key = "$w,$h,${frame.left},${frame.top},${frame.width},${frame.height}"
+        if (key != tileCacheKey) {
+            tileCacheKey = key
+            tileCache = BackgroundStudioLogic.mirrorTiles(w, h, frame)
+        }
+        return tileCache
+    }
+    private val dstRect = RectF()
+    private val clipPath = Path()
+
+    init {
+        isClickable = false
+        isFocusable = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val card = outsideCard
+        if (card == null) {
+            drawCardContent(canvas, w, h)
+            return
+        }
+        // 卡外镜像：只画卡外区域，卡内由卡内层与键盘本体盖住。
+        if (!mirrorEnabled || bitmap == null || card.width() <= 0f || card.height() <= 0f) {
+            return
+        }
+        val tiles = BackgroundStudioLogic.outsideMirrorTiles(
+            w, h, card.left, card.top, card.width(), card.height(),
+        )
+        if (tiles.isEmpty()) return
+        canvas.save()
+        clipPath.reset()
+        clipPath.addRect(0f, 0f, w, h, Path.Direction.CW)
+        clipPath.addRect(card, Path.Direction.CCW)
+        canvas.clipPath(clipPath)
+        for (tile in tiles) {
+            canvas.save()
+            canvas.translate(tile.left, tile.top)
+            canvas.scale(
+                if (tile.flipX) -1f else 1f,
+                if (tile.flipY) -1f else 1f,
+                card.width() / 2f, card.height() / 2f,
+            )
+            drawCardContent(canvas, card.width(), card.height())
+            canvas.restore()
+        }
+        canvas.restore()
+    }
+
+    /** 在 [w]×[h] 框内画底色＋镜像瓦＋主图（动态变换作用于整框）。 */
+    private fun drawCardContent(canvas: Canvas, w: Float, h: Float) {
+        canvas.drawColor(baseColor)
+        val current = bitmap ?: return
+        if (current.isRecycled) return
+        canvas.save()
+        // 动态变换：绕框中心缩放再平移；|shift|≤(scale-1)/2 时
+        // 盖满的图四边不露底（轨迹已保证）。
+        val m = motion
+        if (!m.isIdentity) {
+            canvas.translate(m.shiftX * w, m.shiftY * h)
+            canvas.scale(m.scale, m.scale, w / 2f, h / 2f)
+        }
+        val previous = previousBitmap
+        if (previous != null && !previous.isRecycled && fadeAlpha < 1f) {
+            drawPlaced(canvas, previous, previousPlacement, w, h, alpha = 1f)
+            drawPlaced(canvas, current, placement, w, h, alpha = fadeAlpha)
+        } else {
+            drawPlaced(canvas, current, placement, w, h, alpha = 1f)
+            // 放大/缩小走到头的渐变回起点：同图按 fadeScale 再盖一层。
+            val fadeScale = m.fadeScale
+            if (fadeScale != null && m.fadeAlpha > 0f) {
+                canvas.save()
+                val ratio = fadeScale / m.scale
+                canvas.scale(ratio, ratio, w / 2f, h / 2f)
+                drawPlaced(canvas, current, placement, w, h, alpha = m.fadeAlpha)
+                canvas.restore()
+            }
+        }
+        canvas.restore()
+    }
+
+    /** 按摆放画一张图；镜像开时先平铺镜像瓦填没盖满处。 */
+    private fun drawPlaced(
+        canvas: Canvas,
+        bmp: Bitmap,
+        place: BackgroundStudioLogic.Placement?,
+        w: Float,
+        h: Float,
+        alpha: Float,
+    ) {
+        val frame = if (place != null) {
+            BackgroundStudioLogic.place(
+                bmp.width.toFloat(), bmp.height.toFloat(), w, h, place,
+            )
+        } else {
+            BackgroundStudioLogic.legacyFrame(
+                bmp.width.toFloat(), bmp.height.toFloat(), w, h, legacyMode,
+                glassCrop = legacyGlassCrop,
+            )
+        }
+        paint.alpha = (alpha.coerceIn(0f, 1f) * 255f).toInt()
+        if (mirrorEnabled) {
+            for (tile in mirrorTiles(w, h, frame)) {
+                canvas.save()
+                canvas.scale(
+                    if (tile.flipX) -1f else 1f,
+                    if (tile.flipY) -1f else 1f,
+                    tile.left + frame.width / 2f,
+                    tile.top + frame.height / 2f,
+                )
+                dstRect.set(tile.left, tile.top, tile.left + frame.width, tile.top + frame.height)
+                canvas.drawBitmap(bmp, null, dstRect, paint)
+                canvas.restore()
+            }
+        }
+        dstRect.set(frame.left, frame.top, frame.right, frame.bottom)
+        canvas.drawBitmap(bmp, null, dstRect, paint)
+        paint.alpha = 255
+    }
+}
