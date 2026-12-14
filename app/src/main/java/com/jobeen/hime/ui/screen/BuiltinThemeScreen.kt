@@ -100,6 +100,7 @@ import com.jobeen.hime.data.keyboard.theme.ThemeImport
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.compat.CustomLayoutStore
+import com.jobeen.hime.skin.compat.ExternalSkinPackConverter
 import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.image.SceneryBackgrounds
 import com.jobeen.hime.skin.image.SkinImageStoreLogic
@@ -869,6 +870,23 @@ fun BuiltinThemeScreen(
         packFailures = ThemePackStore.failures()
         return installed.themePacks.firstOrNull()?.name ?: bundle.name
     }
+
+    // 外部皮肤包（config.yaml + light/dark 布局 YAML）导入：
+    // 转换层组装整套包组件，经同一 validate→installer 漏斗
+    // 落盘；不自动切换，与整套包同口径。降级登记只进诊断日志。
+    suspend fun importExternalPackBytes(bytes: ByteArray): String? {
+        val converted = withContext(Dispatchers.IO) {
+            ExternalSkinPackConverter.convert(bytes)
+        } ?: return null
+        val exported = SkinBundleArchive.export(converted.components)
+            ?: return null
+        converted.issues.forEach { issue ->
+            com.jobeen.hime.base.log.DiagLog.w(
+                "ExternalSkinPack", issue,
+            )
+        }
+        return importBundleBytes(exported)
+    }
     // 皮肤导入唯一入口（再核查 C 组：此前归档 ZIP／批量／直读三入口
     // 分散，用户须先知道文件形态）：单文件与多文件同一选择器，按
     // 内容嗅探分流——整套包走整套导入、单主题归档走归档导入（单
@@ -926,6 +944,16 @@ fun BuiltinThemeScreen(
                                 String.format(bundleImportedFormat, name)
                         }
                     }
+                    bytes != null &&
+                        ExternalSkinPackConverter.isExternalPack(bytes) -> {
+                        val name = importExternalPackBytes(bytes)
+                        if (name == null) {
+                            dialogText = archiveInvalidTitleText to archiveInvalidBodyText
+                        } else {
+                            dialogText = archiveImportedTitleText to
+                                String.format(bundleImportedFormat, name)
+                        }
+                    }
                     bytes != null && bytes.size <= ThemeArchive.MAX_ARCHIVE_BYTES &&
                         ThemeArchive.importWithAssets(bytes) != null -> {
                         applyArchiveImport(ThemeArchive.importWithAssets(bytes)!!)
@@ -946,6 +974,8 @@ fun BuiltinThemeScreen(
                 val name = when {
                     bytes == null -> null
                     SkinBundleArchive.isBundle(bytes) -> importBundleBytes(bytes)
+                    ExternalSkinPackConverter.isExternalPack(bytes) ->
+                        importExternalPackBytes(bytes)
                     else -> {
                         val archive = bytes
                             .takeIf { it.size <= ThemeArchive.MAX_ARCHIVE_BYTES }

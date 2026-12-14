@@ -1,0 +1,1549 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.jobeen.hime.skin.compat
+
+import com.jobeen.hime.base.util.JsonUtil
+import com.jobeen.hime.data.merge.LayoutImport
+import com.jobeen.hime.engine.event.KeyModifier
+import com.jobeen.hime.engine.event.KeyModifiers
+import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.skin.icon.HimeIconTheme
+import com.jobeen.hime.skin.layout.LayoutKeyModel
+import com.jobeen.hime.skin.layout.LayoutModel
+import com.jobeen.hime.skin.model.SkinAction
+import com.jobeen.hime.skin.model.WhitelistAction
+import com.jobeen.hime.skin.pack.SkinBundleArchive
+import com.jobeen.hime.skin.runtime.KeyVariant
+import com.jobeen.hime.skin.runtime.VariantCondition
+import java.io.ByteArrayInputStream
+import java.util.Base64
+import java.util.zip.ZipInputStream
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * 外部皮肤包转换层：吃「单顶层目录 + config.yaml + light/dark
+ * 布局 YAML」的外部皮肤包（内容嗅探，不看扩展名），组装现有
+ * [SkinBundleArchive.Components]（双模主题 + 图标主题 + 主布局
+ * + 按键音），走既有 validate→installer 漏斗，不新造格式、
+ * 不新入口。
+ *
+ * 一期口径（与消费面核查结论一致）：
+ * - 主键盘面（pinyin 手机竖屏）转 layout.json 并绑定；其余键盘
+ *   面 / 横屏 / 平板 / 浮动声明登记为 issue，不硬塞。
+ * - 逐键色归并为普通/特殊/重音三档进主题角色，昼夜双模天然
+ *   成立；几何数值（圆角/边框/边距/字号）现无包字段，登记。
+ * - 系统图标名经映射表转自有 Material 图标名，由方案色染色，
+ *   昼夜自动跟随；图片前景转 PNG data URI 图标槽。
+ * - 动作逐项对应白名单；不可直译项（深链/短语名/脚本名/浮动
+ *   面板/皮肤自有状态等）剔除并登记，绝不静默。
+ * - v1 状态写法（notification / uppercasedState* / 条件前景）
+ *   与 v2（states / uppercased / capsLocked）双吃归一。
+ * - 悬空引用（样式/按键/文件缺失）容错：占位或回落 + 登记，
+ *   不崩、不整包拒绝（config 或主布局双模缺失除外）。
+ */
+object ExternalSkinPackConverter {
+
+    /** 整包上限与整套包导入同口径。 */
+    const val MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+    private const val MAX_ENTRIES = 5000
+    private const val MAX_TOTAL_BYTES = 128L * 1024 * 1024
+    private const val MAX_ENTRY_BYTES = 32 * 1024 * 1024
+    private const val MAX_LAYOUT_BYTES = 2 * 1024 * 1024
+    private const val MAX_ICON_IMAGE_BYTES = 24 * 1024
+    private const val MAX_ISSUES = 200
+
+    data class Result(
+        val components: SkinBundleArchive.Components,
+        /** 缺失/降级登记（去重计数后的人读条目）。 */
+        val issues: List<String>,
+        val name: String,
+        val mainStem: String,
+        val rowCount: Int,
+        val keyCount: Int,
+        val iconCount: Int,
+    )
+
+    /** issue 收集器：同类合并计数，上限截断并登记截断本身。 */
+    internal class Issues {
+        private val counts = LinkedHashMap<String, Int>()
+        fun add(issue: String) {
+            counts[issue] = (counts[issue] ?: 0) + 1
+        }
+        fun list(): List<String> {
+            val out = counts.entries.map { (k, v) -> if (v > 1) "$k ×$v" else k }
+            return if (out.size > MAX_ISSUES) {
+                out.take(MAX_ISSUES) + "其余登记条目已截断（共 ${out.size} 类）"
+            } else {
+                out
+            }
+        }
+    }
+
+    // ---- 内容嗅探 -------------------------------------------------
+
+    /**
+     * 内容判定：ZIP 内含 `config.yaml` 且同根下有 light/ 与
+     * dark/ 布局 YAML。不看扩展名；整套包（manifest.json）
+     * 不命中本判定（嗅探链中整套包在先）。
+     */
+    fun isExternalPack(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty() || bytes.size > MAX_ARCHIVE_BYTES) return false
+        if (bytes.size < 4 || bytes[0] != 'P'.code.toByte() || bytes[1] != 'K'.code.toByte()) {
+            return false
+        }
+        val names = runCatching { entryNames(bytes) }.getOrNull() ?: return false
+        val root = configRoot(names) ?: return false
+        val hasLight = names.any { it.startsWith(root + "light/") && it.endsWith(".yaml") }
+        val hasDark = names.any { it.startsWith(root + "dark/") && it.endsWith(".yaml") }
+        return hasLight && hasDark
+    }
+
+    private fun entryNames(bytes: ByteArray): List<String>? {
+        val names = ArrayList<String>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                if (names.size >= MAX_ENTRIES) return null
+                names += entry.name.replace('\\', '/')
+                entry = zip.nextEntry
+            }
+        }
+        return names
+    }
+
+    /** config.yaml 所在根（"" 或 "顶层目录/"）；多份取最浅。 */
+    private fun configRoot(names: List<String>): String? =
+        names.filter { it == "config.yaml" || it.endsWith("/config.yaml") }
+            .minByOrNull { it.count { c -> c == '/' } }
+            ?.removeSuffix("config.yaml")
+
+    // ---- 解包 -----------------------------------------------------
+
+    private class Pack(
+        val root: String,
+        val files: Map<String, ByteArray>,
+        val names: List<String>,
+    ) {
+        fun text(path: String): String? =
+            files[root + path]?.toString(Charsets.UTF_8)
+        fun bytes(path: String): ByteArray? = files[root + path]
+        fun exists(path: String): Boolean = names.any { it == root + path }
+    }
+
+    private fun unzip(bytes: ByteArray, issues: Issues): Pack? {
+        val files = LinkedHashMap<String, ByteArray>()
+        val names = ArrayList<String>()
+        var total = 0L
+        val ok = runCatching {
+            ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (names.size >= MAX_ENTRIES) return@use false
+                    val name = entry.name.replace('\\', '/')
+                    names += name
+                    if (!entry.isDirectory && isSafeEntryName(name)) {
+                        val data = readCapped(zip, MAX_ENTRY_BYTES)
+                        if (data == null) {
+                            issues.add("条目超限跳过：$name")
+                        } else {
+                            total += data.size
+                            if (total > MAX_TOTAL_BYTES) return@use false
+                            // 只留转换要用的小文件；大图/字体不整读进内存表。
+                            if (shouldKeep(name, data.size)) files[name] = data
+                        }
+                    } else if (!entry.isDirectory) {
+                        issues.add("不安全条目名跳过：$name")
+                        readCapped(zip, MAX_ENTRY_BYTES)
+                    }
+                    entry = zip.nextEntry
+                }
+                true
+            }
+        }.getOrDefault(false)
+        if (!ok) return null
+        val root = configRoot(names) ?: return null
+        return Pack(root, files, names)
+    }
+
+    private fun isSafeEntryName(name: String): Boolean =
+        name.isNotBlank() && !name.startsWith("/") &&
+            name.split('/').none { it == ".." } &&
+            !Regex("^[A-Za-z]:").containsMatchIn(name)
+
+    /** 保留：config、双模布局 YAML、音效、resources 小图。 */
+    private fun shouldKeep(name: String, size: Int): Boolean = when {
+        name.endsWith("config.yaml") -> size <= MAX_LAYOUT_BYTES
+        (name.contains("/light/") || name.contains("/dark/")) &&
+            name.endsWith(".yaml") && !name.contains("/resources/") ->
+            size <= MAX_LAYOUT_BYTES
+        name.contains("/sound/") || name.contains("/sounds/") -> size <= 4 * 1024 * 1024
+        name.contains("/resources/") && name.endsWith(".png") ->
+            size <= MAX_ICON_IMAGE_BYTES
+        else -> false
+    }
+
+    private fun readCapped(zip: ZipInputStream, cap: Int): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val n = zip.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > cap) {
+                // 读完剩余以便继续下一条目，但不保留。
+                var m = zip.read(buf)
+                while (m >= 0) m = zip.read(buf)
+                return null
+            }
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    // ---- YAML 节点小工具 ------------------------------------------
+
+    private typealias YMap = Map<String, LayoutImport.YamlNode>
+
+    private fun LayoutImport.YamlNode?.asMap(): YMap? =
+        (this as? LayoutImport.MapNode)?.entries?.toMap()
+
+    private fun LayoutImport.YamlNode?.asList(): List<LayoutImport.YamlNode> =
+        (this as? LayoutImport.ListNode)?.items ?: emptyList()
+
+    private fun LayoutImport.YamlNode?.scalar(): String? =
+        (this as? LayoutImport.Scalar)?.text?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun YMap?.get(key: String): LayoutImport.YamlNode? = this?.get(key)
+
+    private fun parseYaml(text: String?): YMap? =
+        text?.let { LayoutImport.parseTree(it) }.asMap()
+
+    // ---- 主入口 ---------------------------------------------------
+
+    fun convert(bytes: ByteArray): Result? {
+        if (!isExternalPack(bytes)) return null
+        val issues = Issues()
+        val pack = unzip(bytes, issues) ?: return null
+        val config = parseYaml(pack.text("config.yaml")) ?: return null
+        val author = config.get("author").scalar()?.take(64) ?: ""
+        val folderName = pack.root.trim('/').substringAfterLast('/')
+            .takeIf { it.isNotBlank() && !it.contains('\uFFFD') }
+        val name = config.get("name").scalar()?.take(64)
+            ?: folderName?.take(64)
+            ?: author.takeIf { it.isNotBlank() }?.let { "$it 皮肤" }
+            ?: "外部皮肤"
+        val schemaV2 = config.get("schemaVersion").scalar() == "2"
+        issues.add(
+            if (schemaV2) "状态写法：v2（states）" else "状态写法：v1（notification）",
+        )
+        registerUnboundFaces(config, issues)
+        registerExtras(pack, config, issues)
+
+        val stem = mainStem(config) ?: return null
+        val lightDoc = parseYaml(pack.text("light/$stem.yaml")) ?: return null
+        val darkDoc = parseYaml(pack.text("dark/$stem.yaml"))
+        if (darkDoc == null) issues.add("dark 主布局缺失：$stem（深色回落浅色配色）")
+
+        val sounds = convertSounds(pack, config, issues)
+        val lightTheme = themeJson(
+            name = name, isDark = false, doc = lightDoc,
+            soundRefs = sounds.refs, issues = issues,
+        )
+        val darkTheme = themeJson(
+            name = name, isDark = true, doc = darkDoc ?: lightDoc,
+            soundRefs = sounds.refs, issues = issues,
+        )
+        val layout = convertLayout(name, lightDoc, pack, issues)
+        val iconJson = iconThemeJson(name, author, layout.icons, issues)
+        val components = SkinBundleArchive.Components(
+            name = name.take(128),
+            lightThemeJson = lightTheme,
+            darkThemeJson = darkTheme,
+            iconThemeJson = iconJson,
+            layoutJson = LayoutModelJson.encode(layout.model).toByteArray(Charsets.UTF_8),
+            sounds = sounds.files,
+        )
+        return Result(
+            components = components,
+            issues = issues.list(),
+            name = name,
+            mainStem = stem,
+            rowCount = layout.model.rows.size,
+            keyCount = layout.model.rows.sumOf { it.size },
+            iconCount = layout.icons.size,
+        )
+    }
+
+    /** 主键盘面：pinyin 手机竖屏优先，逐级回落。 */
+    private fun mainStem(config: YMap): String? {
+        val types = listOf("pinyin", "pinyin26", "alphabetic", "numeric", "symbolic", "symbolics")
+        val devices = listOf("phone", "iPhone", "pad", "iPad")
+        for (type in types) {
+            val byDevice = config.get(type).asMap() ?: continue
+            for (device in devices) {
+                val stem = byDevice.get(device).asMap().get("portrait").scalar()
+                if (stem != null) return stem
+            }
+        }
+        // 任意类型/设备/方向的第一个声明。
+        for ((_, v) in config) {
+            val byDevice = v.asMap() ?: continue
+            for ((_, dv) in byDevice) {
+                val stem = dv.asMap().get("portrait").scalar()
+                if (stem != null) return stem
+            }
+        }
+        return null
+    }
+
+    private val KNOWN_TYPES = setOf(
+        "pinyin", "pinyin26", "alphabetic", "numeric", "symbolic",
+        "symbolics", "emoji", "emojis", "kaomoji", "panel",
+    )
+
+    private fun registerUnboundFaces(config: YMap, issues: Issues) {
+        for ((type, v) in config) {
+            val byDevice = v.asMap() ?: continue
+            if (type in setOf("name", "author", "description", "schemaVersion", "fontFace", "keySound")) {
+                continue
+            }
+            val stems = LinkedHashSet<String>()
+            for ((device, dv) in byDevice) {
+                for ((orientation, stemNode) in dv.asMap().orEmpty()) {
+                    val stem = stemNode.scalar() ?: continue
+                    stems += "$device/$orientation=$stem"
+                }
+            }
+            if (stems.isNotEmpty()) {
+                val note = if (type in KNOWN_TYPES) {
+                    "键盘面未绑定（一期只绑主面）：$type（${stems.joinToString()}）"
+                } else {
+                    "自定义键盘面无对应类型，未绑定：$type（${stems.joinToString()}）"
+                }
+                issues.add(note)
+            }
+        }
+        issues.add("toolbarLayout 工具栏声明无消费面，未生效（工具栏走固定池）")
+        issues.add("几何数值（圆角/边框/边距/主字号）主题包无字段，未生效")
+    }
+
+    private fun registerExtras(pack: Pack, config: YMap, issues: Issues) {
+        val rel = pack.names.map { it.removePrefix(pack.root) }
+        if (rel.any { it == "demo.png" || it.endsWith("/demo.png") }) {
+            issues.add("demo 预览图无包条目，丢弃登记")
+        }
+        if (rel.any { it.startsWith("jsonnet/") }) {
+            issues.add("jsonnet 源码不消费（只吃已生成布局），未编译的布局变体拿不到")
+        }
+        if (config.get("fontFace") != null) {
+            issues.add("fontFace 字体未导入（一期登记）")
+        }
+        val pngs = rel.count { it.endsWith(".png") }
+        if (pngs > 20) issues.add("图片资源 $pngs 件：仅主面小图转图标，其余登记未导入")
+    }
+
+    // ---- 按键音 ---------------------------------------------------
+
+    private class Sounds(val refs: Map<String, String>, val files: Map<String, ByteArray>)
+
+    private fun convertSounds(pack: Pack, config: YMap, issues: Issues): Sounds {
+        val keySound = config.get("keySound").asMap() ?: return Sounds(emptyMap(), emptyMap())
+        val tiers = listOf("input" to "click", "delete" to "delete", "system" to "modifier")
+        val refs = LinkedHashMap<String, String>()
+        val files = LinkedHashMap<String, ByteArray>()
+        for ((srcKey, tier) in tiers) {
+            val file = keySound.get(srcKey).scalar() ?: continue
+            val ext = file.substringAfterLast('.', "").lowercase()
+            if (ext !in setOf("wav", "mp3", "ogg", "flac", "m4a", "aac")) {
+                issues.add("按键音格式不支持，丢弃：$file")
+                continue
+            }
+            val data = pack.bytes("sound/$file") ?: pack.bytes("sounds/$file")
+                ?: pack.bytes(file)
+            if (data == null) {
+                issues.add("按键音文件缺失，丢弃：$file")
+                continue
+            }
+            val ref = "sounds/$tier.$ext"
+            refs[tier] = ref
+            files[ref] = data
+        }
+        val actions = keySound.get("actions").asList()
+        if (actions.isNotEmpty()) {
+            issues.add("keySound.actions 逐动作音效无对应档位，登记未导入 ×${actions.size}")
+        }
+        return Sounds(refs, files)
+    }
+
+    // ---- 配色推导 -------------------------------------------------
+
+    /** 色值：#RRGGBB / #RRGGBBAA（alpha 末尾）/ 缺 # 容错。 */
+    internal fun parseColor(raw: String?): Int? {
+        var s = raw?.trim() ?: return null
+        if (s.startsWith("#")) s = s.substring(1)
+        if (!s.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+        return when (s.length) {
+            6 -> (0xFF shl 24) or s.toInt(16)
+            8 -> {
+                val v = s.toLong(16)
+                val rgb = (v shr 8).toInt()
+                val a = (v and 0xFF).toInt()
+                // 近透明色（玻璃/图片皮肤的占位底）按缺源色处理。
+                if (a < 0x10) null else (a shl 24) or rgb
+            }
+            else -> null
+        }
+    }
+
+    private fun styleOf(doc: YMap, name: String?): YMap? =
+        name?.let { doc.get(it).asMap() }
+
+    private fun geometryColor(doc: YMap, styleName: String?, field: String): Int? =
+        parseColor(styleOf(doc, styleName).get(field).scalar())
+            ?.takeIf { (it ushr 24) >= 0x10 }
+
+    /** 前景样式名列表（字符串/数组/条件对象三形态归一，取默认支）。 */
+    private fun foregroundNames(node: LayoutImport.YamlNode?, issues: Issues): List<String> {
+        val out = ArrayList<String>()
+        fun addOne(n: LayoutImport.YamlNode?) {
+            when {
+                n == null -> Unit
+                n is LayoutImport.Scalar -> n.scalar()?.let { out += it }
+                n is LayoutImport.ListNode -> n.items.forEach { addOne(it) }
+                n is LayoutImport.MapNode -> {
+                    // 条件前景 {conditionKey, conditionValue, styleName}：
+                    // 默认支（false/0）取用，其余支登记。
+                    val m = n.asMap() ?: return
+                    val value = m.get("conditionValue").scalar()
+                    val isDefault = value == null || value == "false" ||
+                        value == "0" || value.startsWith("[0")
+                    if (isDefault) {
+                        addOne(m.get("styleName"))
+                    } else {
+                        issues.add(
+                            "条件前景非默认支登记未生效：" +
+                                "${m.get("conditionKey").scalar()}=$value",
+                        )
+                    }
+                }
+            }
+        }
+        addOne(node)
+        return out
+    }
+
+    private fun foregroundStyles(
+        doc: YMap,
+        button: YMap,
+        issues: Issues,
+    ): List<YMap> = foregroundNames(button.get("foregroundStyle"), issues)
+        .mapNotNull { name ->
+            val style = styleOf(doc, name)
+            if (style == null) issues.add("悬空前景样式引用：$name")
+            style
+        }
+
+    private fun modeOf(values: List<Int>): Int? =
+        values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+
+    private class Palette(
+        val bg: Int, val keyBg: Int, val altBg: Int, val accentBg: Int,
+        val keyText: Int, val altText: Int, val accentText: Int,
+        val press: Int, val shadow: Int, val divider: Int,
+        val candidateText: Int, val candidateComment: Int,
+        val candidateLabel: Int, val preferredText: Int?,
+        val candidateTextSize: Double?, val enterNeutralBg: Int?,
+        val enterNeutralText: Int?, val altTextColor: Int?,
+        val iconColor: Int?, val spaceBg: Int?,
+    )
+
+    private fun derivePalette(doc: YMap, isDark: Boolean, issues: Issues): Palette {
+        val layoutCells = mainCells(doc)
+        val buttons = layoutCells.mapNotNull { doc.get(it).asMap() }
+            .filter { it.get("action") != null }
+        fun isCharKey(b: YMap): Boolean {
+            val a = b.get("action")
+            return a.asMap()?.get("character") != null
+        }
+        fun bgOf(b: YMap): Int? =
+            geometryColor(doc, b.get("backgroundStyle").scalar(), "normalColor")
+        fun fgColors(b: YMap): List<Int> = foregroundStyles(doc, b, issues)
+            .mapNotNull { parseColor(it.get("normalColor").scalar()) }
+
+        val keyboardBgName = doc.get("keyboardStyle").asMap()
+            .get("backgroundStyle").scalar()
+            ?: doc.get("toolbarStyle").asMap().get("backgroundStyle").scalar()
+            ?: "keyboardBackgroundStyle"
+        val charButtons = buttons.filter { isCharKey(it) }
+        val sysButtons = buttons.filter { !isCharKey(it) }
+        val keyBg = modeOf(charButtons.mapNotNull { bgOf(it) })
+            ?: modeOf(buttons.mapNotNull { bgOf(it) })
+        val bg = geometryColor(doc, keyboardBgName, "normalColor") ?: keyBg
+        val altBg = modeOf(sysButtons.mapNotNull { bgOf(it) }.filter { it != keyBg })
+            ?: modeOf(sysButtons.mapNotNull { bgOf(it) }) ?: keyBg
+        // 回车重音：notification/states 覆盖的背景，或回车键自身异色底。
+        val enter = buttons.firstOrNull { it.get("action").scalar() == "enter" }
+        var accentBg: Int? = null
+        var accentText: Int? = null
+        var enterNeutralBg: Int? = null
+        var enterNeutralText: Int? = null
+        if (enter != null) {
+            enterNeutralBg = bgOf(enter)
+            enterNeutralText = fgColors(enter).firstOrNull()
+            for (override in stateOverrides(enter)) {
+                val obg = geometryColor(
+                    doc, override.get("backgroundStyle").scalar(), "normalColor",
+                )
+                if (obg != null && obg != enterNeutralBg) {
+                    accentBg = obg
+                    accentText = foregroundNames(
+                        override.get("foregroundStyle"), issues,
+                    ).firstNotNullOfOrNull { name ->
+                        parseColor(styleOf(doc, name).get("normalColor").scalar())
+                    }
+                }
+            }
+            if (accentBg == null && enterNeutralBg != null &&
+                enterNeutralBg != keyBg && enterNeutralBg != altBg
+            ) {
+                accentBg = enterNeutralBg
+                accentText = enterNeutralText
+            }
+        }
+        val candidate = doc.get("candidateStyle").asMap()
+            ?: doc.get("horizontalCandidateStyle").asMap()
+        val preferred = parseColor(candidate.get("preferredTextColor").scalar())
+        if (accentBg == null) accentBg = preferred ?: altBg ?: keyBg
+        val keyText = modeOf(charButtons.flatMap { fgColors(it) })
+            ?: modeOf(buttons.flatMap { fgColors(it) })
+        val altText = modeOf(sysButtons.flatMap { fgColors(it) }) ?: keyText
+        if (accentText == null) accentText = altText
+        val keyGeoName = charButtons.firstOrNull {
+            bgOf(it) == keyBg
+        }?.get("backgroundStyle").scalar()
+        val press = geometryColor(doc, keyGeoName, "highlightColor") ?: altBg
+        val shadow = geometryColor(doc, keyGeoName, "normalLowerEdgeColor") ?: bg
+        val divider = geometryColor(doc, keyGeoName, "normalBorderColor") ?: shadow
+        val space = buttons.firstOrNull { it.get("action").scalar() == "space" }
+        // 副字色：字符键前景中字号最小的 text 样式色。
+        val altTextColor = charButtons.flatMap { b ->
+            foregroundStyles(doc, b, issues).filter {
+                it.get("buttonStyleType").scalar() == "text"
+            }
+        }.minByOrNull {
+            it.get("fontSize").scalar()?.toDoubleOrNull() ?: 99.0
+        }?.let { parseColor(it.get("normalColor").scalar()) }
+        val iconColor = buttons.flatMap { b ->
+            foregroundStyles(doc, b, issues).filter {
+                it.get("buttonStyleType").scalar() == "systemImage"
+            }
+        }.mapNotNull { parseColor(it.get("normalColor").scalar()) }
+            .let { modeOf(it) }
+        // 图片皮肤（键面为图片、无几何色）等缺源色时按昼夜中性
+        // 回落并登记，不冒充推导色。
+        val fallback = if (isDark) 0xFF2A2A2A.toInt() else 0xFFF2F2F2.toInt()
+        if (bg == null || keyBg == null || keyText == null) {
+            issues.add("配色推导缺源色（图片键面/近透明底），缺项按昼夜中性回落登记")
+        }
+        return Palette(
+            bg = bg ?: fallback,
+            keyBg = keyBg ?: bg ?: fallback,
+            altBg = altBg ?: keyBg ?: fallback,
+            accentBg = accentBg ?: fallback,
+            keyText = keyText ?: if (isDark) 0xFFEEEEEE.toInt() else 0xFF111111.toInt(),
+            altText = altText ?: keyText ?: fallback,
+            accentText = accentText ?: fallback,
+            press = press ?: fallback,
+            shadow = shadow ?: fallback,
+            divider = divider ?: fallback,
+            candidateText = parseColor(candidate.get("textColor").scalar())
+                ?: keyText ?: fallback,
+            candidateComment = parseColor(candidate.get("commentColor").scalar())
+                ?: altText ?: fallback,
+            candidateLabel = parseColor(candidate.get("indexColor").scalar())
+                ?: altText ?: fallback,
+            preferredText = preferred,
+            candidateTextSize = candidate.get("textFontSize").scalar()?.toDoubleOrNull(),
+            enterNeutralBg = enterNeutralBg,
+            enterNeutralText = enterNeutralText,
+            altTextColor = altTextColor,
+            iconColor = iconColor,
+            spaceBg = space?.let { bgOf(it) },
+        )
+    }
+
+    private fun themeJson(
+        name: String,
+        isDark: Boolean,
+        doc: YMap,
+        soundRefs: Map<String, String>,
+        issues: Issues,
+    ): ByteArray {
+        val p = derivePalette(doc, isDark, issues)
+        val colors = linkedMapOf<String, Int>(
+            "backgroundColor" to p.bg,
+            "barColor" to p.bg,
+            "keyboardColor" to p.bg,
+            "keyBackgroundColor" to p.keyBg,
+            "keyTextColor" to p.keyText,
+            "candidateTextColor" to p.candidateText,
+            "candidateLabelColor" to p.candidateLabel,
+            "candidateCommentColor" to p.candidateComment,
+            "altKeyBackgroundColor" to p.altBg,
+            "altKeyTextColor" to p.altText,
+            "accentKeyBackgroundColor" to p.accentBg,
+            "accentKeyTextColor" to p.accentText,
+            "keyPressHighlightColor" to p.press,
+            "keyShadowColor" to p.shadow,
+            "popupBackgroundColor" to p.keyBg,
+            "popupTextColor" to p.keyText,
+            "spaceBarColor" to (p.spaceBg ?: p.keyBg),
+            "dividerColor" to p.divider,
+            "clipboardEntryColor" to p.altBg,
+            "genericActiveBackgroundColor" to p.accentBg,
+            "genericActiveForegroundColor" to p.accentText,
+        )
+        p.preferredText?.let { colors["preferredCandidateTextColor"] = it }
+        p.altTextColor?.let { colors["keyAltTextColor"] = it }
+        p.iconColor?.let {
+            colors["keyIconColor"] = it
+            colors["altKeyIconColor"] = it
+            colors["backspaceKeyIconColor"] = it
+        }
+        colors["accentKeyIconColor"] = p.accentText
+        p.enterNeutralBg?.let { colors["enterKeyNeutralBackgroundColor"] = it }
+        p.enterNeutralText?.let { colors["enterKeyNeutralTextColor"] = it }
+        colors["enterKeyAccentBackgroundColor"] = p.accentBg
+        colors["enterKeyAccentTextColor"] = p.accentText
+
+        val root = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
+        root["name"] = JsonPrimitive(name)
+        root["isDark"] = JsonPrimitive(isDark)
+        root["version"] = JsonPrimitive("2.1")
+        for ((k, v) in colors) root[k] = JsonPrimitive(v)
+        p.candidateTextSize?.takeIf { it in 8.0..28.0 }?.let {
+            root["candidateTextSize"] = JsonPrimitive(it)
+        }
+        heightPercent(doc)?.let { pct ->
+            root["keyboardHeight"] = JsonObject(
+                mapOf("heightPercent" to JsonPrimitive(pct)),
+            )
+        }
+        if (soundRefs.isNotEmpty()) {
+            root["keySounds"] = JsonObject(
+                soundRefs.mapValues { JsonPrimitive(it.value) },
+            )
+        }
+        return JsonObject(root).toString().toByteArray(Charsets.UTF_8)
+    }
+
+    /** keyboardHeight pt → 百分比（216pt 基线=100）；vh 同理换算。 */
+    private fun heightPercent(doc: YMap): Double? {
+        val raw = doc.get("keyboardHeight").scalar() ?: return null
+        val num = raw.removeSuffix("vh").removeSuffix("pt").toDoubleOrNull() ?: return null
+        val pct = if (raw.endsWith("vh")) num / 23.7 * 100 else num / 216.0 * 100
+        return pct.takeIf { it in 50.0..200.0 }
+    }
+
+    /** v1 notification + v2 states 归一为覆盖对象列表。 */
+    private fun stateOverrides(button: YMap): List<YMap> {
+        val out = ArrayList<YMap>()
+        for (n in button.get("notification").asList()) n.asMap()?.let { out += it }
+        button.get("notification").asMap()?.let { out += it }
+        for (n in button.get("states").asList()) n.asMap()?.let { out += it }
+        return out
+    }
+
+    // ---- 布局转换 -------------------------------------------------
+
+    private class LayoutResult(
+        val model: LayoutModel,
+        val icons: Map<String, String>,
+    )
+
+    /** 主布局全部 Cell 名（行式与列式都收）。 */
+    private fun mainCells(doc: YMap): List<String> {
+        val out = ArrayList<String>()
+        fun walk(node: LayoutImport.YamlNode?) {
+            when (node) {
+                is LayoutImport.ListNode -> node.items.forEach { walk(it) }
+                is LayoutImport.MapNode -> {
+                    val m = node.asMap() ?: return
+                    m.get("Cell").scalar()?.let { out += it }
+                    for (key in listOf("HStack", "VStack")) {
+                        m.get(key).asMap().get("subviews").asList()
+                            .forEach { walk(it) }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        walk(doc.get("keyboardLayout"))
+        return out
+    }
+
+    private data class Placed(
+        val cell: String,
+        val width: Double,
+        val rowSpan: Int = 1,
+    )
+
+    /**
+     * 布局树 → 行矩阵。两种实测形态：
+     * - 行式：顶层 HStack 列表（26 键等），每栈一行；
+     * - 列式：顶层 VStack 列表（九键），每栈一列，列内 Cell/HStack
+     *   按高度分数转 rowSpan 拼回行矩阵。
+     * 嵌套 stack 递归拍平；悬空 Cell 占位保留几何。
+     */
+    private fun layoutRows(doc: YMap, issues: Issues): List<List<Placed>> {
+        val top = doc.get("keyboardLayout").asList()
+        if (top.isEmpty()) {
+            issues.add("keyboardLayout 缺失或为空")
+            return emptyList()
+        }
+        val stacks = top.mapNotNull { it.asMap() }
+        val allV = stacks.isNotEmpty() && stacks.all { it.get("VStack") != null }
+        return if (allV) columnRows(doc, stacks, issues) else rowRows(doc, top, issues)
+    }
+
+    private fun stackSubviews(stack: YMap, kind: String): List<LayoutImport.YamlNode> =
+        stack.get(kind).asMap().get("subviews").asList()
+
+    private fun rowRows(
+        doc: YMap,
+        top: List<LayoutImport.YamlNode>,
+        issues: Issues,
+    ): List<List<Placed>> {
+        val rows = ArrayList<List<Placed>>()
+        fun cellsOf(node: LayoutImport.YamlNode): List<String> {
+            val out = ArrayList<String>()
+            val m = node.asMap() ?: return out
+            m.get("Cell").scalar()?.let { out += it }
+            for (kind in listOf("HStack", "VStack")) {
+                if (m.get(kind) != null) {
+                    for (sub in stackSubviews(m, kind)) out += cellsOf(sub)
+                }
+            }
+            return out
+        }
+        for (node in top) {
+            val m = node.asMap() ?: continue
+            when {
+                m.get("HStack") != null -> {
+                    val cells = stackSubviews(m, "HStack").flatMap { cellsOf(it) }
+                    if (cells.isNotEmpty()) rows += placedRow(doc, cells)
+                }
+                m.get("VStack") != null -> {
+                    // 行式中的列栈：逐子项成行拍平登记。
+                    issues.add("布局嵌套 VStack 拍平为行")
+                    for (sub in stackSubviews(m, "VStack")) {
+                        val cells = cellsOf(sub)
+                        if (cells.isNotEmpty()) rows += placedRow(doc, cells)
+                    }
+                }
+                m.get("Cell") != null -> rows += placedRow(doc, cellsOf(node))
+            }
+        }
+        return rows
+    }
+
+    private fun columnRows(
+        doc: YMap,
+        columns: List<YMap>,
+        issues: Issues,
+    ): List<List<Placed>> {
+        // 每列：(行段列表, 列宽分数)。行段 = (cells, 高度分数)。
+        data class Segment(val cells: List<String>, val height: Double?)
+        val colSegments = ArrayList<List<Segment>>()
+        val colWidths = ArrayList<Double?>()
+        for (col in columns) {
+            val styleName = col.get("VStack").asMap().get("style").scalar()
+            colWidths += sizeFraction(styleOf(doc, styleName).get("size").asMap(), "width")
+            val segments = ArrayList<Segment>()
+            for (sub in stackSubviews(col, "VStack")) {
+                val m = sub.asMap() ?: continue
+                when {
+                    m.get("Cell") != null -> {
+                        val cell = m.get("Cell").scalar() ?: continue
+                        val h = sizeFraction(
+                            doc.get(cell).asMap().get("size").asMap(), "height",
+                        )
+                        segments += Segment(listOf(cell), h)
+                    }
+                    m.get("HStack") != null -> {
+                        val cells = stackSubviews(m, "HStack")
+                            .mapNotNull { it.asMap().get("Cell").scalar() }
+                        if (cells.isNotEmpty()) segments += Segment(cells, null)
+                    }
+                    m.get("VStack") != null -> {
+                        issues.add("列式布局内嵌 VStack 拍平")
+                        for (inner in stackSubviews(m, "VStack")) {
+                            inner.asMap().get("Cell").scalar()?.let {
+                                segments += Segment(listOf(it), null)
+                            }
+                        }
+                    }
+                }
+            }
+            colSegments += segments
+        }
+        // 高度分数 → rowSpan 单位：最小正分数为 1 单位；无分数段
+        // 按剩余均分；总单位取各列最大值。
+        fun spansOf(segments: List<Segment>): List<Int> {
+            val known = segments.mapNotNull { it.height }.filter { it > 0 }
+            val unit = known.minOrNull() ?: (1.0 / segments.size.coerceAtLeast(1))
+            val remaining = (1.0 - known.sum()).coerceAtLeast(0.0)
+            val unknownCount = segments.count { it.height == null }
+            return segments.map { seg ->
+                val h = seg.height
+                    ?: if (unknownCount > 0) remaining / unknownCount else unit
+                maxOf(1, Math.round(h / unit).toInt())
+            }
+        }
+        val colSpans = colSegments.map { spansOf(it) }
+        val totalRows = colSpans.maxOfOrNull { it.sum() } ?: 0
+        if (totalRows == 0) return emptyList()
+        // 列宽：声明分数优先，余量均分给未声明列。
+        val knownWidth = colWidths.filterNotNull().sum()
+        val unknownCols = colWidths.count { it == null }
+        val widths = colWidths.map {
+            it ?: if (unknownCols > 0) {
+                (1.0 - knownWidth).coerceAtLeast(0.1) / unknownCols
+            } else {
+                1.0 / columns.size
+            }
+        }
+        val rows = Array(totalRows) { ArrayList<Placed>() }
+        for ((ci, segments) in colSegments.withIndex()) {
+            var row = 0
+            for ((si, seg) in segments.withIndex()) {
+                val span = colSpans[ci][si]
+                if (row >= totalRows) break
+                val cellWidths = seg.cells.map { cell ->
+                    sizeFraction(doc.get(cell).asMap().get("size").asMap(), "width")
+                }
+                val known = cellWidths.filterNotNull().sum()
+                val unknown = cellWidths.count { it == null }
+                for ((ki, cell) in seg.cells.withIndex()) {
+                    val frac = cellWidths[ki]
+                        ?: if (unknown > 0) {
+                            (1.0 - known).coerceAtLeast(0.05) / unknown
+                        } else {
+                            1.0 / seg.cells.size
+                        }
+                    rows[row] += Placed(
+                        cell = cell,
+                        width = widths[ci] * frac,
+                        rowSpan = span,
+                    )
+                }
+                row += span
+            }
+        }
+        return rows.filter { it.isNotEmpty() }
+    }
+
+    /** size.width/height 分数：{percentage:x} / "a/b" / 数值(≤1 分数，>1 为 pt 忽略)。 */
+    private fun sizeFraction(size: YMap?, field: String): Double? {
+        val node = size.get(field) ?: return null
+        node.asMap().get("percentage").scalar()?.toDoubleOrNull()?.let {
+            return it.takeIf { v -> v > 0 }
+        }
+        val s = node.scalar() ?: return null
+        if (s.contains('/')) {
+            val parts = s.split('/')
+            val a = parts.getOrNull(0)?.toDoubleOrNull()
+            val b = parts.getOrNull(1)?.toDoubleOrNull()
+            if (a != null && b != null && b != 0.0) return (a / b).takeIf { it > 0 }
+            return null
+        }
+        val v = s.toDoubleOrNull() ?: return null
+        return v.takeIf { it > 0 && it <= 1.0 }
+    }
+
+    private fun placedRow(doc: YMap, cells: List<String>): List<Placed> {
+        val widths = cells.map { cell ->
+            sizeFraction(doc.get(cell).asMap().get("size").asMap(), "width")
+        }
+        val known = widths.filterNotNull().sum()
+        val unknown = widths.count { it == null }
+        val placed = cells.mapIndexed { i, cell ->
+            val w = widths[i] ?: if (unknown > 0) {
+                (1.0 - known).coerceAtLeast(0.02) / unknown
+            } else {
+                1.0 / cells.size
+            }
+            Placed(cell, w)
+        }
+        // 行宽归一到 ≤1（布局模型口径），比例不变。
+        val sum = placed.sumOf { it.width }
+        return if (sum > 1.0) {
+            placed.map { it.copy(width = it.width / sum) }
+        } else {
+            placed
+        }
+    }
+
+    private fun convertLayout(
+        name: String,
+        doc: YMap,
+        pack: Pack,
+        issues: Issues,
+    ): LayoutResult {
+        val icons = LinkedHashMap<String, String>()
+        val rows = layoutRows(doc, issues).take(64).map { row ->
+            row.take(128).map { placed ->
+                convertKey(placed, doc, pack, icons, issues)
+            }
+        }.filter { it.isNotEmpty() }
+        val model = LayoutModel(
+            layoutId = "external-main",
+            name = name,
+            rows = rows,
+            heightPercent = heightPercent(doc),
+        )
+        return LayoutResult(model, icons)
+    }
+
+    private fun convertKey(
+        placed: Placed,
+        doc: YMap,
+        pack: Pack,
+        icons: MutableMap<String, String>,
+        issues: Issues,
+    ): LayoutKeyModel {
+        val button = doc.get(placed.cell).asMap()
+        if (button == null) {
+            issues.add("悬空按键引用占位：${placed.cell}")
+            return LayoutKeyModel(
+                stableId = stableId(placed.cell), label = "",
+                widthWeight = placed.width, rowSpan = placed.rowSpan,
+                alignSpanEnd = false,
+                tap = SkinAction.Command(WhitelistAction.NONE),
+                swipeUp = null, swipeDown = null, longPress = null,
+            )
+        }
+        if (button.get("type") != null && button.get("action") == null) {
+            issues.add("集合类单元格无对应消费，占位：${placed.cell}（${button.get("type").scalar()}）")
+            return LayoutKeyModel(
+                stableId = stableId(placed.cell), label = "",
+                widthWeight = placed.width, rowSpan = placed.rowSpan,
+                alignSpanEnd = false,
+                tap = SkinAction.Command(WhitelistAction.NONE),
+                swipeUp = null, swipeDown = null, longPress = null,
+            )
+        }
+        val styles = foregroundStyles(doc, button, issues)
+        val textStyles = styles.filter {
+            it.get("buttonStyleType").scalar() == "text" &&
+                !it.get("text").scalar().isNullOrBlank() &&
+                it.get("text").scalar() != "\$returnKeyType"
+        }
+        // 主字 = 字号最大 text；副字 = 其余最小字号 text。
+        val mainText = textStyles.maxByOrNull {
+            it.get("fontSize").scalar()?.toDoubleOrNull() ?: 0.0
+        }
+        val secondary = textStyles.filter { it !== mainText }
+            .minByOrNull { it.get("fontSize").scalar()?.toDoubleOrNull() ?: 99.0 }
+            ?.get("text").scalar()
+        val tap = convertAction(button.get("action"), issues)
+            ?: SkinAction.Command(WhitelistAction.NONE)
+        var label = mainText?.get("text").scalar() ?: ""
+        if (label.isEmpty()) {
+            label = when (tap) {
+                is SkinAction.Text -> tap.value
+                is SkinAction.Command ->
+                    if (tap.action == WhitelistAction.SYMBOL) tap.value ?: "" else ""
+                else -> ""
+            }
+        }
+        // 图标：systemImage/fileImage/assetImage 前景 → 槽位。
+        var iconSlot: String? = null
+        for (style in styles) {
+            when (style.get("buttonStyleType").scalar()) {
+                "systemImage" -> {
+                    val rawName = systemImageName(style.get("systemImageName"))
+                    val mapped = rawName?.let { mapSystemImage(it) }
+                    if (rawName != null && mapped == null) {
+                        issues.add("系统图标名未映射：$rawName")
+                    }
+                    if (mapped != null) {
+                        iconSlot = assignIconSlot(
+                            placed.cell, tap, mapped, icons,
+                        )
+                    }
+                }
+                "fileImage" -> {
+                    val file = style.get("normalImage").asMap().get("file").scalar()
+                        ?: style.get("normalImage").scalar()
+                    val data = file?.let {
+                        pack.bytes("light/resources/$it.png")
+                            ?: pack.bytes("dark/resources/$it.png")
+                    }
+                    if (file != null && data == null) {
+                        issues.add("图片前景文件缺失或超限：$file")
+                    }
+                    if (data != null) {
+                        val uri = "data:image/png;base64," +
+                            Base64.getEncoder().encodeToString(data)
+                        if (uri.length <= HimeIconTheme.MAX_VALUE_CHARS) {
+                            iconSlot = assignIconSlot(
+                                placed.cell, tap, uri, icons,
+                            )
+                        } else {
+                            issues.add("图片前景超图标值上限，丢弃：$file")
+                        }
+                    }
+                }
+                "assetImage" -> {
+                    val asset = style.get("assetImageName").scalar()
+                    // 内置中英状态图 → 文字标签回落。
+                    if (label.isEmpty()) {
+                        label = when {
+                            asset?.contains("english", true) == true -> "英"
+                            asset?.contains("chinese", true) == true -> "中"
+                            else -> label
+                        }
+                    }
+                    issues.add("assetImage 内置图以文字回落：$asset")
+                }
+                "geometry" -> Unit // 前景几何层（玻璃/高光）归并登记见主题
+            }
+        }
+        // 长按：hintSymbolsStyle 的 symbolStyles 文本 → symbol 动作列表。
+        val longPress = longPressActions(doc, button, issues)
+        // 大写态：v2 uppercased / v1 uppercasedStateAction。
+        val uppercasedTap = convertAction(
+            button.get("uppercased").asMap().get("action")
+                ?: button.get("uppercasedStateAction"),
+            issues,
+        )
+        // 预编辑态动作：whenPreeditChanged / preeditStateAction /
+        // notification preeditChanged。
+        var preeditTap = convertAction(
+            button.get("whenPreeditChanged").asMap().get("action")
+                ?: button.get("preeditStateAction"),
+            issues,
+        )
+        val variants = ArrayList<KeyVariant>()
+        for (override in stateOverrides(button)) {
+            val whenMap = override.get("when").asMap()
+            val notifType = override.get("notificationType").scalar()
+            val actionNode = override.get("action")
+            when {
+                notifType == "preeditChanged" -> {
+                    if (preeditTap == null) {
+                        preeditTap = convertAction(actionNode, issues)
+                    }
+                }
+                whenMap?.get("rimeOption") != null -> {
+                    val option = whenMap.get("rimeOption").scalar()
+                    val value = whenMap.get("value").scalar()
+                    if (option != null) {
+                        val cond = if (value == "false") {
+                            VariantCondition(noneOf = listOf("option:$option"))
+                        } else {
+                            VariantCondition(allOf = listOf("option:$option"))
+                        }
+                        val fgLabel = foregroundNames(
+                            override.get("foregroundStyle"), issues,
+                        ).firstNotNullOfOrNull { n ->
+                            styleOf(doc, n).get("text").scalar()
+                        }
+                        if (fgLabel != null) {
+                            variants += KeyVariant(cond, label = fgLabel)
+                        } else {
+                            issues.add("rimeOption 状态样式无文字面，登记：$option")
+                        }
+                    }
+                }
+                whenMap?.get("skinState") != null ->
+                    issues.add("皮肤自有状态位无对应，登记：${whenMap.get("skinState").scalar()}")
+                whenMap?.get("returnKeyType") != null || notifType == "returnKeyType" ->
+                    Unit // 回车两档已进主题角色
+                whenMap?.get("rimeSchema") != null ->
+                    issues.add("rimeSchema 状态覆盖登记未生效")
+                whenMap?.get("symbolicKeyboardLocked") != null ||
+                    notifType == "symbolicKeyboardLockedState" ->
+                    issues.add("符号板锁定状态覆盖登记未生效")
+                notifType == "rime" ->
+                    issues.add("rime 通知状态覆盖登记未生效")
+                else -> issues.add("未知状态覆盖登记未生效")
+            }
+            if (override.get("swipeUpAction") != null ||
+                override.get("swipeDownAction") != null
+            ) {
+                issues.add("状态内滑动动作覆盖登记未生效")
+            }
+        }
+        if (button.get("animation") != null) {
+            issues.add("按键动画降级丢弃（纯视觉）")
+        }
+        if (button.get("hintStyle") != null || button.get("hintSymbolsGridStyle") != null) {
+            issues.add("长按气泡样式无对应，登记（动作面已转 longPress）")
+        }
+        return LayoutKeyModel(
+            stableId = stableId(placed.cell),
+            label = label,
+            widthWeight = placed.width.coerceIn(0.01, 1.0),
+            rowSpan = placed.rowSpan,
+            alignSpanEnd = false,
+            tap = tap,
+            swipeUp = convertAction(button.get("swipeUpAction"), issues),
+            swipeDown = convertAction(button.get("swipeDownAction"), issues),
+            longPress = longPress,
+            preeditTap = preeditTap,
+            uppercasedTap = uppercasedTap,
+            repeat = convertAction(button.get("repeatAction"), issues),
+            secondaryLabel = secondary,
+            iconSlot = iconSlot,
+            variants = variants,
+        )
+    }
+
+    private fun stableId(cell: String): String =
+        cell.replace(Regex("[^A-Za-z0-9_-]"), "_").take(64)
+            .ifBlank { "key" }
+
+    private fun longPressActions(
+        doc: YMap,
+        button: YMap,
+        issues: Issues,
+    ): List<SkinAction>? {
+        val hintName = button.get("hintSymbolsStyle").scalar() ?: return null
+        val hint = styleOf(doc, hintName)
+        if (hint == null) {
+            issues.add("悬空长按样式引用：$hintName")
+            return null
+        }
+        val actions = hint.get("symbolStyles").asList().mapNotNull { node ->
+            val styleName = node.scalar()
+            val text = styleName?.let { styleOf(doc, it).get("text").scalar() }
+                ?: node.asMap().get("text").scalar()
+            text?.takeIf { it.isNotBlank() }?.let {
+                SkinAction.Command(WhitelistAction.SYMBOL, it)
+            }
+        }.take(16)
+        return actions.takeIf { it.isNotEmpty() }
+    }
+
+    /** systemImageName：字符串或 {ios, android} 对象（优先 android 名）。 */
+    private fun systemImageName(node: LayoutImport.YamlNode?): String? {
+        node.scalar()?.let { return it }
+        val m = node.asMap() ?: return null
+        m.get("android").scalar()?.let { return "android:$it" }
+        m.get("ios").scalar()?.let { return "ios:$it" }
+        return null
+    }
+
+    /**
+     * 图标槽位：标准动作槽优先（退格/大写/回车/空格/语言），
+     * 其余用 keys.custom.<键名> 专属槽 + 布局 iconSlot 点名，
+     * 保证逐键图标不互相覆盖。
+     */
+    private fun assignIconSlot(
+        cell: String,
+        tap: SkinAction,
+        value: String,
+        icons: MutableMap<String, String>,
+    ): String {
+        val standard = when {
+            tap is SkinAction.Command && tap.action == WhitelistAction.DELETE ->
+                "keys.backspace"
+            tap is SkinAction.Command && tap.action == WhitelistAction.CAPS ->
+                "keys.capslock.none"
+            tap is SkinAction.Command && tap.action == WhitelistAction.ENTER ->
+                "keys.return.default"
+            tap is SkinAction.Command && tap.action == WhitelistAction.SPACE ->
+                "keys.space"
+            tap is SkinAction.Command &&
+                tap.action == WhitelistAction.TOGGLE_ASCII_MODE -> "keys.language"
+            tap is SkinAction.KeyboardType && tap.type == "emojis" -> "keys.emoji"
+            tap is SkinAction.KeyboardType && tap.type == "symbolic" -> "keys.symbols"
+            tap is SkinAction.KeyboardType && tap.type == "numeric" -> "keys.numpad"
+            else -> null
+        }
+        val slot = standard ?: "keys.custom.${stableId(cell)}"
+        if (slot !in icons) icons[slot] = value
+        return slot
+    }
+
+    private fun iconThemeJson(
+        name: String,
+        author: String,
+        icons: Map<String, String>,
+        issues: Issues,
+    ): ByteArray? {
+        if (icons.isEmpty()) {
+            issues.add("主面无系统图标，图标主题省略")
+            return null
+        }
+        val capped = icons.entries.take(HimeIconTheme.MAX_ICONS)
+            .associate { it.key to it.value }
+        if (capped.size < icons.size) {
+            issues.add("图标槽超上限截断：${icons.size} → ${capped.size}")
+        }
+        val theme = HimeIconTheme(
+            name = name.take(HimeIconTheme.MAX_NAME_CHARS),
+            author = author,
+            icons = capped,
+        )
+        return JsonUtil.lenient.encodeToString(theme).toByteArray(Charsets.UTF_8)
+    }
+
+    // ---- 动作转换 -------------------------------------------------
+
+    /**
+     * 动作逐项对应：12 字符串枚举 + 13 类对象动作 + shortcut
+     * 指令集。不可直译项剔除登记（返回 null 或 NONE）。
+     */
+    internal fun convertAction(
+        node: LayoutImport.YamlNode?,
+        issues: Issues,
+    ): SkinAction? {
+        if (node == null) return null
+        node.scalar()?.let { return stringAction(it, issues) }
+        val m = node.asMap() ?: return null
+        val (kind, valueNode) = m.entries.firstOrNull() ?: return null
+        val value = valueNode.scalar()
+        return when (kind) {
+            "character" -> value?.let { SkinAction.Text(it) }
+            "symbol" -> value?.let {
+                SkinAction.Command(WhitelistAction.SYMBOL, it)
+            }
+            "shortcut", "shortcutCommand" -> {
+                val action = value?.let { WhitelistAction.fromFormatName(it) }
+                if (action == null) {
+                    issues.add("shortcut 无对应白名单，剔除：$value")
+                    SkinAction.Command(WhitelistAction.NONE)
+                } else {
+                    SkinAction.Command(action)
+                }
+            }
+            "keyboardType" -> value?.let {
+                val type = normalizeKeyboardType(it)
+                if (type == null) {
+                    issues.add("keyboardType 无对应类型，剔除：$it")
+                    SkinAction.Command(WhitelistAction.NONE)
+                } else {
+                    SkinAction.KeyboardType(type)
+                }
+            }
+            "combine" -> {
+                val parts = valueNode.asList().mapNotNull { part ->
+                    val pm = part.asMap()
+                    val delay = pm.get("delay").scalar()?.toIntOrNull()
+                    if (delay != null) {
+                        SkinAction.Delay(delay.coerceIn(0, 1000))
+                    } else {
+                        convertAction(part, issues)
+                    }
+                }
+                if (parts.isEmpty()) null else SkinAction.Combine(parts)
+            }
+            "sendKeys" -> value?.let { sendKeysAction(it, issues) }
+            "openURL" -> {
+                if (value != null &&
+                    (value.startsWith("https://") || value.startsWith("http://"))
+                ) {
+                    SkinAction.Command(WhitelistAction.OPEN_URL, value)
+                } else {
+                    issues.add("openURL 深链非 http(s)，剔除登记")
+                    SkinAction.Command(WhitelistAction.NONE)
+                }
+            }
+            "switchRimeSchema" -> value?.let {
+                SkinAction.Command(WhitelistAction.SWITCH_SCHEMA, it)
+            }
+            "floatKeyboardType" -> {
+                issues.add("floatKeyboardType 浮动面板无消费，剔除登记：$value")
+                SkinAction.Command(WhitelistAction.NONE)
+            }
+            "phrase" -> {
+                issues.add("phrase 短语名引用无短语库对应，剔除登记：$value")
+                SkinAction.Command(WhitelistAction.NONE)
+            }
+            "runScriptSilently" -> {
+                issues.add("runScriptSilently 脚本名引用无对应，剔除登记：$value")
+                SkinAction.Command(WhitelistAction.NONE)
+            }
+            "setSkinState" -> {
+                issues.add("setSkinState 皮肤自有状态无对应，剔除登记")
+                SkinAction.Command(WhitelistAction.NONE)
+            }
+            "delay" -> value?.toIntOrNull()?.let {
+                SkinAction.Delay(it.coerceIn(0, 1000))
+            }
+            else -> {
+                issues.add("未知动作类型，剔除登记：$kind")
+                SkinAction.Command(WhitelistAction.NONE)
+            }
+        }
+    }
+
+    private fun stringAction(name: String, issues: Issues): SkinAction? =
+        when (name) {
+            "backspace" -> SkinAction.Command(WhitelistAction.DELETE)
+            "enter" -> SkinAction.Command(WhitelistAction.ENTER)
+            "space" -> SkinAction.Command(WhitelistAction.SPACE)
+            "shift" -> SkinAction.Command(WhitelistAction.CAPS)
+            "tab" -> SkinAction.Command(WhitelistAction.TAB)
+            "dismissKeyboard" -> SkinAction.Command(WhitelistAction.DISMISS_KEYBOARD)
+            "nextKeyboard" -> SkinAction.Command(WhitelistAction.SWITCH_SYSTEM_IME)
+            "returnLastKeyboard" ->
+                SkinAction.Command(WhitelistAction.RETURN_LAST_KEYBOARD)
+            "returnPrimaryKeyboard" ->
+                SkinAction.Command(WhitelistAction.RETURN_PRIMARY_KEYBOARD)
+            "settings" -> SkinAction.Command(WhitelistAction.SETTINGS)
+            "none" -> SkinAction.Command(WhitelistAction.NONE)
+            "symbolicKeyboardLockStateToggle" -> {
+                issues.add("符号板锁定切换无对应（板锁已删），登记为无操作")
+                SkinAction.Command(WhitelistAction.NONE)
+            }
+            else -> {
+                issues.add("未知字符串动作，剔除登记：$name")
+                SkinAction.Command(WhitelistAction.NONE)
+            }
+        }
+
+    private fun normalizeKeyboardType(raw: String): String? = when (raw) {
+        "pinyin", "pinyin26" -> "pinyin"
+        "alphabetic" -> "alphabetic"
+        "numeric" -> "numeric"
+        "symbolic", "symbolics" -> "symbolic"
+        "emoji", "emojis", "kaomoji" -> "emojis"
+        "panel" -> null
+        else -> null
+    }
+
+    /**
+     * sendKeys：组合键（Control+t）/ 功能键名（Tab）/ 裸字母串
+     * （orq 等引擎指令串，逐字母送键）三形态。
+     */
+    private fun sendKeysAction(value: String, issues: Issues): SkinAction? {
+        val v = value.trim()
+        if (v.isEmpty()) {
+            issues.add("sendKeys 空值剔除")
+            return SkinAction.Command(WhitelistAction.NONE)
+        }
+        fun keyCode(token: String): Int? {
+            val t = token.lowercase()
+            return when {
+                t.length == 1 && t[0] in 'a'..'z' -> 29 + (t[0] - 'a')
+                t.length == 1 && t[0] in '0'..'9' -> 7 + (t[0] - '0')
+                else -> mapOf(
+                    "tab" to 61, "enter" to 66, "return" to 66,
+                    "space" to 62, "del" to 67, "backspace" to 67,
+                    "esc" to 111, "escape" to 111, "home" to 122,
+                    "end" to 123, "left" to 21, "right" to 22,
+                    "up" to 19, "down" to 20,
+                )[t]
+            }
+        }
+        val combos = ArrayList<KeyboardAction.SendKeyCombo>()
+        if (v.contains('+')) {
+            val tokens = v.split('+').map { it.trim() }
+            val code = tokens.lastOrNull()?.let { keyCode(it) }
+            if (code == null) {
+                issues.add("sendKeys 组合键无法解析，剔除：$v")
+                return SkinAction.Command(WhitelistAction.NONE)
+            }
+            var mods = KeyModifiers.Empty
+            for (mod in tokens.dropLast(1)) {
+                mods += when (mod.lowercase()) {
+                    "control", "ctrl" -> KeyModifier.Control
+                    "shift" -> KeyModifier.Shift
+                    "alt", "option" -> KeyModifier.Alt
+                    "command", "meta", "super" -> KeyModifier.Meta
+                    else -> {
+                        issues.add("sendKeys 未知修饰键登记：$mod")
+                        KeyModifier.None
+                    }
+                }
+            }
+            combos += KeyboardAction.SendKeyCombo(code, mods)
+        } else if (keyCode(v) != null && v.length > 1) {
+            combos += KeyboardAction.SendKeyCombo(keyCode(v)!!)
+        } else {
+            for (c in v) {
+                val code = keyCode(c.toString())
+                if (code == null) {
+                    issues.add("sendKeys 字符无法解析登记：$c")
+                } else {
+                    combos += KeyboardAction.SendKeyCombo(code)
+                }
+            }
+        }
+        if (combos.isEmpty()) return SkinAction.Command(WhitelistAction.NONE)
+        return SkinAction.SendKeys(combos.take(32))
+    }
+
+    // ---- 系统图标映射表 -------------------------------------------
+    // 样本实测 149 个系统图标名（含 ios:/android: 前缀变体）
+    // → 自有 Material 图标名（注册表内）。语义近似者登记在
+    // 报告映射表；映射不到的未来新名返回 null 由调用方登记。
+
+    fun knownSystemImageNames(): Set<String> = SYSTEM_IMAGE_MAP.keys
+
+    fun mapSystemImage(name: String): String? {
+        SYSTEM_IMAGE_MAP[name]?.let { return it }
+        val base = name.substringAfter(':', name)
+        return SYSTEM_IMAGE_MAP[base]
+            ?: SYSTEM_IMAGE_MAP["ios:$base"]
+            ?: SYSTEM_IMAGE_MAP["android:$base"]
+    }
+
+    private val SYSTEM_IMAGE_MAP: Map<String, String> = mapOf(
+        "android:apparel" to "palette",
+        "android:arrow_back" to "arrow_back",
+        "android:arrow_circle_down" to "expand_more",
+        "android:chevron_forward" to "chevron_right",
+        "android:content_copy" to "content_copy",
+        "android:content_cut" to "content_cut",
+        "android:content_paste" to "content_paste",
+        "android:content_paste_search" to "search",
+        "android:description" to "edit",
+        "android:eco" to "star",
+        "android:edit_square" to "edit",
+        "android:favorite" to "favorite",
+        "android:folder" to "menu",
+        "android:handyman" to "settings",
+        "android:hexagon" to "grid_view",
+        "android:keyboard" to "keyboard",
+        "android:keyboard_arrow_down" to "keyboard_arrow_down",
+        "android:keyboard_external_input" to "keyboard",
+        "android:keyboard_return" to "keyboard_return",
+        "android:keyboard_tab" to "arrow_forward",
+        "android:mobile_hand" to "menu",
+        "android:mobile_hand_left" to "chevron_left",
+        "android:mobile_vibrate" to "volume_up",
+        "android:numbers" to "numbers",
+        "android:orbit" to "history",
+        "android:palette" to "palette",
+        "android:refresh" to "history",
+        "android:select_all" to "select_all",
+        "android:set_meal" to "star",
+        "android:shift_lock" to "keyboard_arrow_up",
+        "android:space_bar" to "space_bar",
+        "android:split_scene" to "grid_view",
+        "android:swap_driving_apps_wheel" to "history",
+        "android:swap_horiz" to "arrow_forward",
+        "android:terminal" to "abc",
+        "android:toggle_on" to "check",
+        "android:undo" to "undo",
+        "android:upload" to "upload",
+        "android:wifi" to "share",
+        "arrow.backward" to "arrow_back",
+        "arrow.down.circle" to "expand_more",
+        "arrow.left" to "arrow_back",
+        "arrow.right" to "arrow_forward",
+        "arrow.triangle.2.circlepath" to "history",
+        "arrow.turn.down.left" to "subdirectory_arrow_left",
+        "arrow.up" to "arrow_upward",
+        "arrow.up.and.down.and.arrow.left.and.right" to "grid_view",
+        "arrow.up.circle" to "expand_less",
+        "arrow.uturn.backward" to "undo",
+        "arrow.uturn.left" to "undo",
+        "atom" to "star",
+        "button.horizontal.top.press" to "keyboard",
+        "capslock.fill" to "keyboard_arrow_up",
+        "capsule.fill" to "space_bar",
+        "checkmark.icloud" to "check",
+        "chevron.down" to "expand_more",
+        "chevron.forward" to "chevron_right",
+        "chevron.left.forwardslash.chevron.right" to "abc",
+        "chevron.up" to "expand_less",
+        "chevron.up.circle" to "expand_less",
+        "circle.fill" to "check",
+        "circle.grid.3x3.fill" to "grid_view",
+        "clipboard" to "content_paste",
+        "command" to "keyboard",
+        "delete.left" to "backspace",
+        "doc.on.clipboard" to "content_paste",
+        "doc.on.doc" to "content_copy",
+        "ellipsis.circle" to "more_horiz",
+        "face.dashed" to "mood",
+        "face.smiling" to "sentiment_satisfied",
+        "folder" to "menu",
+        "function" to "abc",
+        "gearshape" to "settings",
+        "globe" to "language",
+        "hand.draw" to "edit",
+        "hexagon.righthalf.filled" to "grid_view",
+        "ios:arrow.backward" to "arrow_back",
+        "ios:arrow.down.circle" to "expand_more",
+        "ios:arrow.left.and.right" to "arrow_forward",
+        "ios:arrow.right.to.line" to "arrow_forward",
+        "ios:arrow.uturn.left" to "undo",
+        "ios:atom" to "star",
+        "ios:capslock.fill" to "keyboard_arrow_up",
+        "ios:chevron.down" to "expand_more",
+        "ios:chevron.forward" to "chevron_right",
+        "ios:clipboard" to "content_paste",
+        "ios:command.circle" to "keyboard",
+        "ios:doc.on.clipboard" to "content_paste",
+        "ios:doc.on.doc" to "content_copy",
+        "ios:fish" to "star",
+        "ios:folder" to "menu",
+        "ios:heart" to "favorite",
+        "ios:hexagon.righthalf.filled" to "grid_view",
+        "ios:icloud" to "upload",
+        "ios:iphone.radiowaves.left.and.right" to "share",
+        "ios:keyboard" to "keyboard",
+        "ios:keyboard.badge.ellipsis" to "more_horiz",
+        "ios:keyboard.onehanded.left" to "chevron_left",
+        "ios:keyboard.onehanded.right" to "chevron_right",
+        "ios:leaf" to "star",
+        "ios:number" to "numbers",
+        "ios:return" to "keyboard_return",
+        "ios:scissors" to "content_cut",
+        "ios:selection.pin.in.out" to "select_all",
+        "ios:space" to "space_bar",
+        "ios:speedometer" to "tune",
+        "ios:square.and.line.vertical.and.square" to "grid_view",
+        "ios:square.and.pencil" to "edit",
+        "ios:switch.2" to "tune",
+        "ios:terminal" to "abc",
+        "ios:tshirt" to "palette",
+        "ios:wifi" to "share",
+        "ios:wrench.and.screwdriver" to "settings",
+        "iphone.radiowaves.left.and.right" to "share",
+        "keyboard" to "keyboard",
+        "keyboard.badge.ellipsis" to "more_horiz",
+        "keyboard.chevron.compact.down" to "keyboard_hide",
+        "keyboard.onehanded.left" to "chevron_left",
+        "keyboard.onehanded.right" to "chevron_right",
+        "link" to "share",
+        "list.bullet" to "menu",
+        "lock" to "check",
+        "lock.open" to "visibility",
+        "magnifyingglass" to "search",
+        "memorychip" to "settings",
+        "menubar.rectangle" to "menu",
+        "number" to "numbers",
+        "paintpalette" to "palette",
+        "quote.bubble" to "edit",
+        "rectangle.2.swap" to "arrow_forward",
+        "return" to "keyboard_return",
+        "scissors" to "content_cut",
+        "selection.pin.in.out" to "select_all",
+        "shift" to "keyboard_arrow_up",
+        "shift.fill" to "keyboard_arrow_up",
+        "slider.horizontal.3" to "tune",
+        "space" to "space_bar",
+        "speedometer" to "tune",
+        "square.and.line.vertical.and.square" to "grid_view",
+        "square.and.pencil" to "edit",
+        "square.grid.2x2" to "grid_view",
+        "square.stack.3d.up" to "grid_view",
+        "switch.2" to "tune",
+        "terminal" to "abc",
+        "text.bubble" to "edit",
+        "textformat.size" to "abc",
+        "trash.fill" to "delete",
+        "tshirt" to "palette",
+        "wrench.and.screwdriver" to "settings",
+    )
+}

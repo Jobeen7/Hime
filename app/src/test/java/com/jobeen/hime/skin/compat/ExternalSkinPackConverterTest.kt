@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.jobeen.hime.skin.compat
+
+import com.jobeen.hime.skin.pack.SkinBundleArchive
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 外部皮肤包（config.yaml + light/dark 布局 YAML）转换层行为测试：
+ * 内容嗅探、双模主题、主布局、图标映射、动作对应、悬空引用容错，
+ * 产物走整套包 validate→import 漏斗。
+ */
+class ExternalSkinPackConverterTest {
+
+    private fun layoutYaml(bg: String, keyBg: String, keyText: String, accent: String): String = """
+        keyboardHeight: 216
+        toolbarHeight: 44
+        preeditHeight: 20
+        keyboardStyle:
+          backgroundStyle: "keyboardBackgroundStyle"
+        keyboardBackgroundStyle:
+          buttonStyleType: "geometry"
+          normalColor: "$bg"
+        keyBackgroundStyle:
+          buttonStyleType: "geometry"
+          normalColor: "$keyBg"
+          highlightColor: "$bg"
+          cornerRadius: 7
+          normalBorderColor: "$keyText"
+          normalLowerEdgeColor: "$keyText"
+        sysBackgroundStyle:
+          buttonStyleType: "geometry"
+          normalColor: "$bg"
+          highlightColor: "$keyBg"
+        enterBackgroundStyle:
+          buttonStyleType: "geometry"
+          normalColor: "$accent"
+          highlightColor: "$accent"
+        candidateStyle:
+          textColor: "$keyText"
+          commentColor: "$keyText"
+          indexColor: "$keyText"
+          preferredTextColor: "$accent"
+          textFontSize: 18
+        keyboardLayout:
+          - HStack:
+              subviews:
+                - Cell: "qButton"
+                - Cell: "wButton"
+                - Cell: "backspaceButton"
+          - HStack:
+              subviews:
+                - Cell: "shiftButton"
+                - Cell: "spaceButton"
+                - Cell: "enterButton"
+                - Cell: "ghostButton"
+        qButton:
+          action: {character: "q"}
+          backgroundStyle: "keyBackgroundStyle"
+          foregroundStyle: ["qFg", "qUpFg"]
+          size: {width: {percentage: 0.3333}}
+          swipeUpAction: {symbol: "1"}
+          uppercasedStateAction: {character: "Q"}
+          uppercasedStateForegroundStyle: "qUpperFg"
+        qFg:
+          buttonStyleType: "text"
+          text: "q"
+          fontSize: 22
+          normalColor: "$keyText"
+        qUpperFg:
+          buttonStyleType: "text"
+          text: "Q"
+          fontSize: 22
+          normalColor: "$keyText"
+        qUpFg:
+          buttonStyleType: "text"
+          text: "1"
+          fontSize: 10
+          normalColor: "$keyText"
+        wButton:
+          action: {character: "w"}
+          backgroundStyle: "keyBackgroundStyle"
+          foregroundStyle: "wFg"
+          size: {width: "1/3"}
+        wFg:
+          buttonStyleType: "text"
+          text: "w"
+          fontSize: 22
+          normalColor: "$keyText"
+        backspaceButton:
+          action: "backspace"
+          repeatAction: "backspace"
+          backgroundStyle: "sysBackgroundStyle"
+          foregroundStyle: "backspaceFg"
+          size: {width: {percentage: 0.3333}}
+        backspaceFg:
+          buttonStyleType: "systemImage"
+          systemImageName: "delete.left"
+          fontSize: 20
+          normalColor: "$keyText"
+        shiftButton:
+          action: "shift"
+          backgroundStyle: "sysBackgroundStyle"
+          foregroundStyle: "shiftFg"
+          size: {width: {percentage: 0.25}}
+          states:
+            - when: {rimeOption: "ascii_mode", value: true}
+              foregroundStyle: "shiftLockFg"
+        shiftFg:
+          buttonStyleType: "systemImage"
+          systemImageName: "shift"
+          fontSize: 20
+          normalColor: "$keyText"
+        shiftLockFg:
+          buttonStyleType: "systemImage"
+          systemImageName: "capslock.fill"
+          fontSize: 20
+          normalColor: "$accent"
+        spaceButton:
+          action: "space"
+          backgroundStyle: "keyBackgroundStyle"
+          foregroundStyle: "spaceFg"
+          size: {width: {percentage: 0.5}}
+        spaceFg:
+          buttonStyleType: "systemImage"
+          systemImageName: "space"
+          fontSize: 20
+          normalColor: "$keyText"
+        enterButton:
+          action: "enter"
+          backgroundStyle: "sysBackgroundStyle"
+          foregroundStyle: "enterFg"
+          size: {width: {percentage: 0.25}}
+          notification:
+            - notificationType: "returnKeyType"
+              returnKeyType: [1, 4]
+              backgroundStyle: "enterBackgroundStyle"
+              foregroundStyle: "enterAccentFg"
+        enterFg:
+          buttonStyleType: "systemImage"
+          systemImageName: "return"
+          fontSize: 20
+          normalColor: "$keyText"
+        enterAccentFg:
+          buttonStyleType: "systemImage"
+          systemImageName: "return"
+          fontSize: 20
+          normalColor: "#FFFFFF"
+    """.trimIndent()
+
+    private fun packBytes(schemaV2: Boolean = false): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            fun put(name: String, text: String) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(text.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            put(
+                "DemoSkin/config.yaml",
+                """
+                name: "DemoSkin"
+                author: "Tester"
+                ${if (schemaV2) "schemaVersion: 2" else ""}
+                pinyin:
+                  phone:
+                    portrait: "pinyin_26_portrait"
+                    landscape: "pinyin_26_landscape"
+                alphabetic:
+                  phone:
+                    portrait: "alphabetic_26_portrait"
+                numeric:
+                  phone:
+                    portrait: "numeric_9_portrait"
+                """.trimIndent(),
+            )
+            put(
+                "DemoSkin/light/pinyin_26_portrait.yaml",
+                layoutYaml("#EEEEEE", "#FFFFFF", "#111111", "#3366FF"),
+            )
+            put(
+                "DemoSkin/dark/pinyin_26_portrait.yaml",
+                layoutYaml("#111111", "#222222", "#EEEEEE", "#88AAFF"),
+            )
+            put("DemoSkin/light/alphabetic_26_portrait.yaml", layoutYaml("#EEEEEE", "#FFFFFF", "#111111", "#3366FF"))
+            put("DemoSkin/dark/alphabetic_26_portrait.yaml", layoutYaml("#111111", "#222222", "#EEEEEE", "#88AAFF"))
+            put("DemoSkin/demo.png", "not-a-png")
+        }
+        return out.toByteArray()
+    }
+
+    @Test fun sniffByContentNotExtension() {
+        assertTrue(ExternalSkinPackConverter.isExternalPack(packBytes()))
+        assertFalse(ExternalSkinPackConverter.isExternalPack(byteArrayOf(1, 2, 3)))
+        assertFalse(ExternalSkinPackConverter.isExternalPack(ByteArray(0)))
+    }
+
+    @Test fun convertsDualModeThroughBundleFunnel() {
+        val result = ExternalSkinPackConverter.convert(packBytes())
+        assertNotNull(result)
+        result!!
+        assertEquals("DemoSkin", result.components.name)
+        // 产物必须过整套包校验漏斗（export 内部 validateComponents）。
+        val exported = SkinBundleArchive.export(result.components)
+        assertNotNull(exported)
+        val bundle = SkinBundleArchive.import(exported!!)
+        assertNotNull(bundle)
+        bundle!!
+        assertEquals(false, bundle.lightTheme?.isDark)
+        assertEquals(true, bundle.darkTheme?.isDark)
+        assertTrue(
+            bundle.lightTheme!!.colors["backgroundColor"] !=
+                bundle.darkTheme!!.colors["backgroundColor"],
+        )
+        assertEquals(0xFF3366FF.toInt(), bundle.lightTheme.colors["accentKeyBackgroundColor"])
+        assertEquals(0xFF88AAFF.toInt(), bundle.darkTheme.colors["accentKeyBackgroundColor"])
+        // 主布局：2 行，悬空 ghostButton 容错为占位键不崩。
+        val rows = bundle.layout!!.model.rows
+        assertEquals(2, rows.size)
+        assertEquals(3, rows[0].size)
+        assertEquals(4, rows[1].size)
+        assertEquals("q", rows[0][0].label)
+        assertEquals("1", rows[0][0].secondaryLabel)
+        // 图标：delete.left/shift/space/return 映射到自有图标槽位。
+        val icons = bundle.iconTheme!!.icons
+        assertEquals("backspace", icons["keys.backspace"])
+        assertEquals("space_bar", icons["keys.space"])
+        assertTrue(icons.values.all { it.isNotBlank() })
+        // 未绑定的键盘面与 demo 图登记为 issue，不静默。
+        assertTrue(result.issues.any { it.contains("alphabetic") })
+        assertTrue(result.issues.any { it.contains("demo") })
+    }
+
+    @Test fun v2SchemaStatesAccepted() {
+        val result = ExternalSkinPackConverter.convert(packBytes(schemaV2 = true))
+        assertNotNull(result)
+        assertNotNull(SkinBundleArchive.export(result!!.components))
+    }
+
+    @Test fun iconMappingCoversKnownNames() {
+        // 映射表须覆盖样本实测的系统图标名全集（前缀变体归一后）。
+        val names = ExternalSkinPackConverter.knownSystemImageNames()
+        assertTrue(names.size >= 100)
+        for (name in names) {
+            val mapped = ExternalSkinPackConverter.mapSystemImage(name)
+            assertNotNull("unmapped: $name", mapped)
+        }
+        assertEquals("backspace", ExternalSkinPackConverter.mapSystemImage("delete.left"))
+        assertEquals(
+            ExternalSkinPackConverter.mapSystemImage("delete.left"),
+            ExternalSkinPackConverter.mapSystemImage("ios:delete.left"),
+        )
+        assertNull(ExternalSkinPackConverter.mapSystemImage("no.such.icon.zzz"))
+    }
+
+    @Test fun rejectsNonPackZip() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("a.txt"))
+            zip.write("hi".toByteArray())
+            zip.closeEntry()
+        }
+        assertFalse(ExternalSkinPackConverter.isExternalPack(out.toByteArray()))
+        assertNull(ExternalSkinPackConverter.convert(out.toByteArray()))
+    }
+}
