@@ -210,6 +210,50 @@ object KeyIconValueParser {
 
     const val MAX_ICON_SIDE_PX = 2048L
     const val MAX_ICON_PIXELS = 4_194_304L
+
+    private val SVG_VIEW_BOX = Regex(
+        """viewBox\s*=\s*["']\s*[-+0-9.]+\s+[-+0-9.]+\s+([0-9.]+)\s+([0-9.]+)""",
+    )
+    private val VECTOR_VIEWPORT = Regex(
+        """viewportWidth\s*=\s*["']([0-9.]+)["'][^>]*viewportHeight\s*=\s*["']([0-9.]+)["']""",
+    )
+
+    /**
+     * 图标值固有尺寸（宽 to 高，未知返回 null）：PNG 只解码
+     * base64 头部读 IHDR（不全量解码，缓存判定前可用），SVG 读
+     * viewBox，Vector 读 viewport。供加载器按固有宽高比定目标
+     * 尺寸——方形基准框曾把宽贴图（空格 264x72）压成正方形。
+     */
+    fun intrinsicSize(value: String, codec: Base64Codec): Pair<Float, Float>? {
+        val trimmed = value.trim()
+        if (trimmed.startsWith("data:image/png;")) {
+            val payload = trimmed.substringAfter(',', "")
+            if (payload.isBlank()) return null
+            // IHDR 宽高在字节 16..23，base64 前 32 字符足够。
+            val head = payload.take(32)
+            val bytes = runCatching { codec.decode(head) }.getOrNull() ?: return null
+            if (bytes.size < 24 || !isPng(bytes)) return null
+            fun be32(at: Int): Long =
+                ((bytes[at].toLong() and 0xFF) shl 24) or
+                    ((bytes[at + 1].toLong() and 0xFF) shl 16) or
+                    ((bytes[at + 2].toLong() and 0xFF) shl 8) or
+                    (bytes[at + 3].toLong() and 0xFF)
+            val w = be32(16)
+            val h = be32(20)
+            if (w !in 1..MAX_ICON_SIDE_PX || h !in 1..MAX_ICON_SIDE_PX) return null
+            return w.toFloat() to h.toFloat()
+        }
+        val body = if (trimmed.startsWith("svg:")) {
+            trimmed.removePrefix("svg:").trimStart()
+        } else {
+            trimmed
+        }
+        val match = SVG_VIEW_BOX.find(body) ?: VECTOR_VIEWPORT.find(body) ?: return null
+        val w = match.groupValues[1].toFloatOrNull() ?: return null
+        val h = match.groupValues[2].toFloatOrNull() ?: return null
+        if (w <= 0f || h <= 0f || !w.isFinite() || !h.isFinite()) return null
+        return w to h
+    }
 }
 
 /**
@@ -268,6 +312,31 @@ data class IconScales(
                 (widthPx * scale).roundToInt().coerceAtLeast(1),
                 (heightPx * scale).roundToInt().coerceAtLeast(1),
             )
+        }
+
+        /**
+         * 按固有宽高比算目标像素尺寸：高 = 基准高 × 缩放，
+         * 宽 = 高 × clamp(固有比, [MIN_ASPECT], [MAX_ASPECT])。
+         * 方形图宽 = 高，与旧方形基准框行为一致；宽贴图不再被
+         * 压扁。固有尺寸未知时回落 [scaledSize] 基准框口径。
+         */
+        fun aspectSize(
+            baseWidthPx: Int,
+            baseHeightPx: Int,
+            scale: Float,
+            intrinsic: Pair<Float, Float>?,
+        ): Pair<Int, Int> {
+            if (baseWidthPx <= 0 || baseHeightPx <= 0) return 0 to 0
+            val (intrinsicWidth, intrinsicHeight) = intrinsic
+                ?: return scaledSize(baseWidthPx, baseHeightPx, scale)
+            if (intrinsicWidth <= 0f || intrinsicHeight <= 0f) {
+                return scaledSize(baseWidthPx, baseHeightPx, scale)
+            }
+            val height = (baseHeightPx * scale).roundToInt().coerceAtLeast(1)
+            val aspect = (intrinsicWidth / intrinsicHeight)
+                .coerceIn(MIN_ASPECT, MAX_ASPECT)
+            val width = (height * aspect).roundToInt().coerceAtLeast(1)
+            return width to height
         }
     }
 }
@@ -393,8 +462,10 @@ class KeyIconLoader(
     @Synchronized
     fun load(value: String, slot: String, options: KeyIconLoadOptions = KeyIconLoadOptions()): Drawable? {
         val scale = IconScales.scaleForSlot(slot, options.scales)
-        val (targetWidth, targetHeight) =
-            IconScales.scaledSize(options.baseWidthPx, options.baseHeightPx, scale)
+        val (targetWidth, targetHeight) = IconScales.aspectSize(
+            options.baseWidthPx, options.baseHeightPx, scale,
+            KeyIconValueParser.intrinsicSize(value, codec),
+        )
         // 先查缓存（含失败的负缓存），命中不再解析/base64 解码/正则扫描。
         val key = CacheKey(slot, options.tintColor, targetWidth, targetHeight, value)
         if (cache.containsKey(key)) return cache[key]
