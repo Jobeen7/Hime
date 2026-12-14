@@ -150,16 +150,22 @@ class ThemeEditorState(
     val canUndo: Boolean get() = undoStack.isNotEmpty()
     val undoDepth: Int get() = undoStack.size
 
-    /** 当前预览的键盘行结构（出厂 buildLayout + 草稿单键补丁）。 */
+    /** 当前预览的键盘行结构（出厂 buildLayout + 草稿单键补丁 +
+     * 草稿 keyStyles 逐键贴图装配，与真机自创布局键盘同一
+     * [KeyFaceImageResolver]；无样式引用时原样返回，零开销）。 */
     fun previewKeyDefs(colors: KeyboardColors.ColorScheme): List<List<KeyDef>> {
         val (layoutId, base) = EditorKeyboards.defs(previewLayout)
         val patches = draft.patches.filterKeys { it.layoutId == layoutId }
-        if (patches.isEmpty()) return base
-        val resolver = SkinColorResolver(SkinColorRoles.schemeToRoleMap(colors))
-        return KeyPatchApplier.apply(
-            layoutId, base, patches,
-            KeyPatchApplier.defaultResolveColor(resolver),
-        )
+        val patched = if (patches.isEmpty()) {
+            base
+        } else {
+            val resolver = SkinColorResolver(SkinColorRoles.schemeToRoleMap(colors))
+            KeyPatchApplier.apply(
+                layoutId, base, patches,
+                KeyPatchApplier.defaultResolveColor(resolver),
+            )
+        }
+        return KeyFaceImageResolver.applyToRows(patched, draft.style.keyStyles)
     }
 
     /** 当前预览的配色方案（草稿样式 → 方案；供预览与几何共用）。
@@ -193,6 +199,16 @@ class ThemeEditorState(
             },
             keyShadowDp = draft.style.keycap.shadowDp?.toFloat() ?: 0f,
             keyShadowDyDp = draft.style.keycap.shadowDyDp?.toFloat() ?: 0f,
+            // 草稿背景图/模糊/亮度进预览方案：与真机
+            // KeyboardColors.applySnapshotColors 同投影（深色取
+            // darkBackgroundImage 回落浅色、裸文件名补皮肤内资产
+            // id、模糊钳制 0–25、亮度钳制 0–2、未指定回落基线）。
+            // 不投影时编辑背景后预览仍画旧图/无图，所见非所得。
+            backgroundImageAsset = draftBackgroundAsset() ?: base.backgroundImageAsset,
+            backgroundBlurRadiusDp = draft.style.backgroundBlurRadius?.toFloat()
+                ?.coerceIn(0f, 25f) ?: base.backgroundBlurRadiusDp,
+            backgroundBrightness = draft.style.backgroundBrightness?.toFloat()
+                ?.coerceIn(0f, 2f) ?: base.backgroundBrightness,
         )
         val style = appearanceStyle ?: return drafted
         return com.jobeen.hime.skin.appearance.AppearanceStyleMapping.applyToScheme(
@@ -200,6 +216,16 @@ class ThemeEditorState(
             style,
             draft.schemeId == ThemeDraft.DARK,
         )
+    }
+
+    /** 草稿背景资产 id（真机 applySnapshotColors 同口径）；未指定返回 null。 */
+    private fun draftBackgroundAsset(): String? {
+        val raw = if (draft.schemeId == ThemeDraft.DARK) {
+            draft.style.darkBackgroundImage ?: draft.style.backgroundImage
+        } else {
+            draft.style.backgroundImage
+        } ?: return null
+        return if ('/' in raw) raw else "${draft.themeId}/assets/$raw"
     }
 
     /** 草稿渲染上下文（预览取色用；代次随草稿走）。 */

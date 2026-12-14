@@ -1093,6 +1093,10 @@
     <string name="layout_editor_preset">Preset</string>
     <string name="layout_editor_preset_layouts">Preset keyboard layout packs</string>
     <string name="layout_editor_preview">Preview</string>
+    <string name="layout_editor_inspector">Key inspector</string>
+    <string name="layout_editor_inspector_hint">Tap a key in the preview to edit it</string>
+    <string name="layout_editor_inspector_grid">Row %1$d, key %2$d</string>
+    <string name="layout_editor_inspector_aux">Side rail key %1$d</string>
     <string name="layout_editor_rename">Rename</string>
     <string name="layout_editor_rename_failed">Rename failed</string>
     <string name="layout_editor_renamed">Renamed to \"%1$s\"</string>

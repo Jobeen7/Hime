@@ -209,6 +209,10 @@
     <string name="layout_editor_delete">删除</string>
     <string name="layout_editor_delete_confirm">确定删除布局“%1$s”吗？正在使用的布局会恢复为方案默认主键盘。</string>
     <string name="layout_editor_preview">预览</string>
+    <string name="layout_editor_inspector">按键检查器</string>
+    <string name="layout_editor_inspector_hint">点选预览中的按键进行编辑</string>
+    <string name="layout_editor_inspector_grid">第 %1$d 行第 %2$d 键</string>
+    <string name="layout_editor_inspector_aux">侧栏第 %1$d 键</string>
     <string name="layout_editor_layout">布局</string>
     <string name="layout_editor_height_hint">布局高度百分比（50–200，留空为未指定）</string>
     <string name="layout_editor_height_desc">留空时走皮肤／应用设置的键盘高度；填 50–200 覆盖它。</string>

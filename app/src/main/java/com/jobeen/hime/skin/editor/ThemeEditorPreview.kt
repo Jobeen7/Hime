@@ -33,10 +33,13 @@ import com.jobeen.hime.skin.model.SkinStyle
  * [KeyFacePainter]（与 KeyView 同一个 Drawable 构造），
  * 配色走 [SkinRenderContext]（草稿上下文，不碰全局单例）。
  *
- * 预览局限（M-R11）：只画颜色键面，不画逐键贴图
- * （normalImage／pressedImage／左连／右连贴图），不画背景图——
- * 贴图／背景图渲染须异步解码进 Compose Canvas，属功能级工作，
- * 本批只明确标注，不补渲染。编辑贴图／背景图后请以真机键盘为准。
+ * 逐键贴图与背景图同链绘制（皮肤第一批 C 组，取代 M-R11 局限）：
+ * 贴图经 [rememberPreviewKeyImages] 异步装载（精灵槽点九/裁剪、
+ * 整图资产回落，与 KeyView 面层同口径），盖在颜色键面之上、
+ * 文字/图标之下；背景图经 [rememberPreviewBackground] 装载
+ * （有效资产决议、模糊/亮度变换、摆放模式与窗口同口径），
+ * 垫在候选栏与键盘之下。未就绪/解码失败时回落纯色底与颜色
+ * 键面，与真机一致，绝不空白。
  * 图标主题 keys.* 已同口径绘制（KeyIconResolver 与真机同一
  * 解析器：退格／大小写／回车／空格等有主题图时画主题图，
  * 文字键有主题图时藏主文字，与真机 TextKeyView 一致）。
@@ -94,6 +97,9 @@ fun ThemeEditorPreview(
     val keyIconResolver = remember(context, revision) {
         KeyIconResolver.forActiveTheme(context)
     }
+    // 逐键贴图 + 背景图（与真机同一装载链，见 PreviewFaceImages）。
+    val keyImages = rememberPreviewKeyImages(keyDefs, revision)
+    val backgroundBitmap = rememberPreviewBackground(scheme, revision)
 
     Canvas(
         modifier = modifier.pointerInput(keyDefs, state.previewMode) {
@@ -135,6 +141,8 @@ fun ThemeEditorPreview(
                 popupPath = popupPath,
                 labelPaint = labelPaint,
                 keyIconResolver = keyIconResolver,
+                keyImages = keyImages,
+                backgroundBitmap = backgroundBitmap,
                 onGeometry = { lastGeometry = it },
             )
         }.onFailure { e ->
@@ -218,6 +226,8 @@ private fun DrawScope.drawPreviewContent(
     popupPath: KeyLayoutGeometry.KeyPath?,
     labelPaint: Paint,
     keyIconResolver: KeyIconResolver,
+    keyImages: Map<Pair<Int, Int>, PreviewFaceImages.KeyImages>,
+    backgroundBitmap: android.graphics.Bitmap?,
     onGeometry: (PreviewGeometry) -> Unit,
 ) {
     val w = size.width
@@ -265,8 +275,15 @@ private fun DrawScope.drawPreviewContent(
         native.save()
         native.translate(tx, ty)
         native.scale(scale, scale)
-        // 键盘底色
+        // 键盘底色 + 背景图（真机窗口同口径：先纯色底，图就绪后
+        // 盖图；候选栏半透明时透出背景，与真机一致）。
         native.drawColor(scheme.background)
+        if (backgroundBitmap != null) {
+            drawPreviewBackground(
+                native, backgroundBitmap,
+                RectF(0f, 0f, w, candH + kbHeight + 8f * density), scheme,
+            )
+        }
         // 候选栏（示意词固定，样式全取方案）
         drawCandidateBar(native, w, candH, scheme, density)
         native.translate(0f, candH)
@@ -276,6 +293,17 @@ private fun DrawScope.drawPreviewContent(
             val pressed = pressedPath == rect.path
             val faceRect = RectF(rect.faceLeft, rect.faceTop, rect.faceRight, rect.faceBottom)
             KeyFacePainter.drawFace(native, faceRect, face, pressed, density)
+            // 逐键贴图盖在颜色键面之上（真机 KeyView 面层同层序）；
+            // 按压有独立贴图时换按压图，无则沿用常态图。
+            val images = keyImages[rect.path.row to rect.path.column]
+            val faceImage = if (pressed) images?.pressed ?: images?.normal else images?.normal
+            if (faceImage != null) {
+                faceImage.setBounds(
+                    faceRect.left.toInt(), faceRect.top.toInt(),
+                    faceRect.right.toInt(), faceRect.bottom.toInt(),
+                )
+                faceImage.draw(native)
+            }
             val label = KeyFacePainter.labelOf(rect.def)
             // 文字键有主题图时藏主文字（真机 TextKeyView 同口径，
             // 如空格装饰图）；图标键本无主文字，不受影响。

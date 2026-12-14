@@ -45,6 +45,7 @@ import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.ai.assistant.AssistantConversationState
 import com.jobeen.hime.data.ai.assistant.layout.LayoutAssistantState
 import com.jobeen.hime.data.ai.assistant.layout.LayoutAssistantWorkspace
+import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.compat.LayoutModelJson
@@ -126,6 +127,35 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
     }
     var issues by remember { mutableStateOf<List<LayoutIssue>>(emptyList()) }
     var editingKey by rememberSaveable { mutableStateOf<Pair<Int, Int>?>(null) }
+    var editingAux by rememberSaveable { mutableStateOf<Int?>(null) }
+    // 整页预览选中键（检查器对象）；编码进 rememberSaveable 防旋转丢失。
+    var selectedCode by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected: LayoutPreviewSelection? = selectedCode?.let { code ->
+        when {
+            code.startsWith("aux:") -> code.removePrefix("aux:").toIntOrNull()
+                ?.let { LayoutPreviewSelection.Aux(it) }
+            code.startsWith("grid:") -> code.removePrefix("grid:").split(":")
+                .takeIf { it.size == 2 }
+                ?.let {
+                    val row = it[0].toIntOrNull()
+                    val col = it[1].toIntOrNull()
+                    if (row != null && col != null) {
+                        LayoutPreviewSelection.Grid(row, col)
+                    } else {
+                        null
+                    }
+                }
+            else -> null
+        }
+    }
+    fun selectKey(selection: LayoutPreviewSelection) {
+        selectedCode = when (selection) {
+            is LayoutPreviewSelection.Grid -> "grid:${selection.row}:${selection.column}"
+            is LayoutPreviewSelection.Aux -> "aux:${selection.index}"
+        }
+    }
+    // 预览配色与真机同一决议（当前生效主题/皮肤快照）。
+    val previewScheme = remember { KeyboardColors.resolve(context) }
     var heightText by rememberSaveable { mutableStateOf("") }
     var nameText by rememberSaveable { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
@@ -339,9 +369,151 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(12.dp))
                 }
-                // 实时预览：与键盘同一组占比。
+                // 整页真键盘预览：左栏+全部行同屏，点选进检查器。
                 ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_preview)) {
-                    LayoutPreviewRows(model)
+                    LayoutFullPreview(
+                        model = model,
+                        scheme = previewScheme,
+                        selected = selected,
+                        onSelect = { selectKey(it) },
+                    )
+                }
+                // 按键检查器：选中键的标签/宽度/动作摘要 + 编辑/移动/删除，
+                // 编辑走既有键编辑对话框（不另造第二套编辑入口）。
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_inspector)) {
+                    val inspectedKey = when (val sel = selected) {
+                        is LayoutPreviewSelection.Grid ->
+                            model.rows.getOrNull(sel.row)?.getOrNull(sel.column)
+                        is LayoutPreviewSelection.Aux ->
+                            model.auxBar?.keys?.getOrNull(sel.index)
+                        null -> null
+                    }
+                    if (selected == null || inspectedKey == null) {
+                        Text(stringResource(R.string.layout_editor_inspector_hint))
+                    } else {
+                        Text(
+                            when (val sel = selected) {
+                                is LayoutPreviewSelection.Grid -> stringResource(
+                                    R.string.layout_editor_inspector_grid,
+                                    sel.row + 1, sel.column + 1,
+                                )
+                                is LayoutPreviewSelection.Aux -> stringResource(
+                                    R.string.layout_editor_inspector_aux, sel.index + 1,
+                                )
+                            } + " · " + inspectedKey.label.ifEmpty { "·" },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.layout_editor_width) + " " +
+                                trimNumber(inspectedKey.widthWeight) + " · " +
+                                stringResource(R.string.layout_editor_tap) + " " +
+                                describeAction(inspectedKey.tap.toEdit()),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrismSmallButton(
+                                text = stringResource(R.string.layout_editor_edit_key),
+                                onClick = {
+                                    when (val sel = selected) {
+                                        is LayoutPreviewSelection.Grid ->
+                                            editingKey = sel.row to sel.column
+                                        is LayoutPreviewSelection.Aux -> editingAux = sel.index
+                                    }
+                                },
+                            )
+                            when (val sel = selected) {
+                                is LayoutPreviewSelection.Grid -> {
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.layout_editor_move_left),
+                                        onClick = {
+                                            val moved = draft!!.moveKey(
+                                                sel.row, sel.column, sel.column - 1,
+                                            )
+                                            if (moved != null) {
+                                                draft = moved
+                                                selectKey(
+                                                    LayoutPreviewSelection.Grid(
+                                                        sel.row, sel.column - 1,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                        enabled = sel.column > 0,
+                                    )
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.layout_editor_move_right),
+                                        onClick = {
+                                            val moved = draft!!.moveKey(
+                                                sel.row, sel.column, sel.column + 1,
+                                            )
+                                            if (moved != null) {
+                                                draft = moved
+                                                selectKey(
+                                                    LayoutPreviewSelection.Grid(
+                                                        sel.row, sel.column + 1,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                        enabled = sel.column <
+                                            (model.rows.getOrNull(sel.row)?.size ?: 0) - 1,
+                                    )
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.layout_editor_delete_key),
+                                        onClick = {
+                                            val removed = draft!!.removeKey(sel.row, sel.column)
+                                                ?.withEqualWidths(sel.row)
+                                            if (removed != null) {
+                                                draft = removed
+                                                selectedCode = null
+                                            }
+                                        },
+                                        enabled = (model.rows.getOrNull(sel.row)?.size ?: 0) > 1,
+                                    )
+                                }
+                                is LayoutPreviewSelection.Aux -> {
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.layout_editor_move_up),
+                                        onClick = {
+                                            val moved = draft!!.moveAuxKey(sel.index, -1)
+                                            if (moved != null) {
+                                                draft = moved
+                                                selectKey(
+                                                    LayoutPreviewSelection.Aux(sel.index - 1),
+                                                )
+                                            }
+                                        },
+                                        enabled = sel.index > 0,
+                                    )
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.layout_editor_move_down),
+                                        onClick = {
+                                            val moved = draft!!.moveAuxKey(sel.index, 1)
+                                            if (moved != null) {
+                                                draft = moved
+                                                selectKey(
+                                                    LayoutPreviewSelection.Aux(sel.index + 1),
+                                                )
+                                            }
+                                        },
+                                        enabled = sel.index <
+                                            (model.auxBar?.keys?.size ?: 0) - 1,
+                                    )
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.layout_editor_delete_key),
+                                        onClick = {
+                                            val removed = draft!!.removeAuxKey(sel.index)
+                                            if (removed != null) {
+                                                draft = removed
+                                                selectedCode = null
+                                            }
+                                        },
+                                        enabled = (model.auxBar?.keys?.size ?: 0) > 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 // 布局名与高度。
                 ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_layout)) {
@@ -469,6 +641,42 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                 if (moved != null) {
                     draft = moved
                     editingKey = rowIdx to target
+                }
+            },
+        )
+    }
+
+    editingAux?.let { auxIdx ->
+        val key = draft?.model?.auxBar?.keys?.getOrNull(auxIdx) ?: run {
+            editingAux = null
+            return@let
+        }
+        KeyEditorDialog(
+            key = key,
+            customLayouts = customLayouts,
+            viewModel = editVm,
+            onDismiss = { editVm.clearDialogActions(); editingAux = null },
+            onConfirm = { updated ->
+                val updatedDraft = draft!!.updateAuxKey(auxIdx, updated)
+                if (updatedDraft != null) draft = updatedDraft
+                editVm.clearDialogActions()
+                editingAux = null
+            },
+            onDelete = {
+                val updatedDraft = draft!!.removeAuxKey(auxIdx)
+                if (updatedDraft != null) {
+                    draft = updatedDraft
+                    selectedCode = null
+                }
+                editVm.clearDialogActions()
+                editingAux = null
+            },
+            onMove = { delta ->
+                val moved = draft!!.moveAuxKey(auxIdx, delta)
+                if (moved != null) {
+                    draft = moved
+                    editingAux = auxIdx + delta
+                    selectKey(LayoutPreviewSelection.Aux(auxIdx + delta))
                 }
             },
         )

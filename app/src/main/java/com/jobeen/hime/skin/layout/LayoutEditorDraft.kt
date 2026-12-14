@@ -111,6 +111,34 @@ class LayoutEditorDraft(
         return LayoutEditorDraft(model.copy(rows = rows), sourceTree)
     }
 
+    /** 侧栏键更新（整页预览检查器）：stableId 不符/无栏/越界拒绝。 */
+    fun updateAuxKey(index: Int, key: LayoutKeyModel): LayoutEditorDraft? {
+        val bar = model.auxBar ?: return null
+        if (index !in bar.keys.indices) return null
+        if (key.stableId != bar.keys[index].stableId) return null
+        val keys = bar.keys.mapIndexed { i, k -> if (i != index) k else key }
+        return LayoutEditorDraft(model.copy(auxBar = bar.copy(keys = keys)), sourceTree)
+    }
+
+    /** 侧栏键上下移（检查器）：越界拒绝。 */
+    fun moveAuxKey(index: Int, delta: Int): LayoutEditorDraft? {
+        val bar = model.auxBar ?: return null
+        val target = index + delta
+        if (index !in bar.keys.indices || target !in bar.keys.indices) return null
+        val keys = bar.keys.toMutableList()
+        val moved = keys.removeAt(index)
+        keys.add(target, moved)
+        return LayoutEditorDraft(model.copy(auxBar = bar.copy(keys = keys)), sourceTree)
+    }
+
+    /** 侧栏键删除（检查器）：最后一键拒绝，栏不留空壳。 */
+    fun removeAuxKey(index: Int): LayoutEditorDraft? {
+        val bar = model.auxBar ?: return null
+        if (index !in bar.keys.indices || bar.keys.size <= 1) return null
+        val keys = bar.keys.filterIndexed { i, _ -> i != index }
+        return LayoutEditorDraft(model.copy(auxBar = bar.copy(keys = keys)), sourceTree)
+    }
+
     companion object {
         /** 新键 id：8 位随机 hex，随文件落盘，与行列坐标分离。 */
         fun newStableId(): String = UUID.randomUUID().toString().replace("-", "").take(8)
