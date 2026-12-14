@@ -30,6 +30,7 @@ import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.keySoundKindForPressAction
 import com.jobeen.hime.input.keyboard.key.KeyActionListener
 import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.input.keyboard.key.KeyIds
 import com.jobeen.hime.input.keyboard.key.KeyPreviewPopup
 import com.jobeen.hime.input.keyboard.key.KeyboardPopup
 import com.jobeen.hime.input.keyboard.key.KeyView
@@ -159,6 +160,8 @@ abstract class BaseKeyboard(
     /** 空格键的皮肤文案（建键时记下的布局 label；空串 = 皮肤未定义）。 */
     private var spaceKeySkinText: String? = null
     private var returnKeyView: ImageKeyView? = null
+    /** 回车键的稳定键 ID（建键时记下；数字键盘回车恒显出厂状态字形，见 updateEditorInfo）。 */
+    private var returnKeyDefId: String? = null
 
     /**
      * F07 分体配置（默认读偏好）：激活态默认 automatic（仅宽面
@@ -367,6 +370,9 @@ abstract class BaseKeyboard(
      * tint 取键的图标染色，基准边取键的图标尺寸（无则 24dp）。
      */
     private fun applyKeyThemeIcon(view: KeyView, def: KeyDef) {
+        // 数字键盘底行符号键恒显出厂 !?# 字形、回车恒显出厂状态字形
+        // （发送／搜索／换行），不取图标主题图盖住。
+        if (def.id == KeyIds.Number.NUM_SYMBOL || def.id == KeyIds.Number.NUM_ENTER) return
         // 布局显式 iconSlot 优先于动作映射（drawableForKey 内决议）。
         val drawable = keyIconResolver.drawableForKey(
             def = def,
@@ -697,6 +703,7 @@ abstract class BaseKeyboard(
         }.apply {
             if (def.appearance.viewId == KeyView.button_return && this is ImageKeyView) {
                 returnKeyView = this
+                returnKeyDefId = def.id
             }
             if (def.appearance.viewId == KeyView.button_space && this is TextKeyView) {
                 spaceKeyView = this
@@ -1600,7 +1607,9 @@ abstract class BaseKeyboard(
                 EnterFieldBoundary.toEditorAction(displayOutcome.action)
             else -> EditorInfo.IME_ACTION_UNSPECIFIED
         }
-        val returnThemeDrawable = returnKeyView?.let { view ->
+        val returnThemeDrawable = if (returnKeyDefId == KeyIds.Number.NUM_ENTER) {
+            null
+        } else returnKeyView?.let { view ->
             keyIconResolver.drawableFor(
                 action = KeyboardAction.ReturnAction(),
                 editorAction = returnEditorAction,

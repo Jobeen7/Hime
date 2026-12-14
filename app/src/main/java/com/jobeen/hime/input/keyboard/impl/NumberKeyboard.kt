@@ -2,25 +2,28 @@ package com.jobeen.hime.input.keyboard.impl
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.Configuration
+import android.content.Intent
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.input.keyboard.key.KeyDef
-import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.KeyIds
-import com.jobeen.hime.skin.runtime.SkinColorMode
+import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.atKey
 import com.jobeen.hime.input.keyboard.key.backspaceKey
 import com.jobeen.hime.input.keyboard.key.clearKey
 import com.jobeen.hime.input.keyboard.key.commitKey
-import com.jobeen.hime.input.keyboard.key.layoutSwitchKey
 import com.jobeen.hime.input.keyboard.key.symbolSwitchKey
 import com.jobeen.hime.input.keyboard.key.miniSpaceKey
 import com.jobeen.hime.input.keyboard.key.resumeLayoutKey
 import com.jobeen.hime.input.keyboard.key.returnKey
 import com.jobeen.hime.skin.runtime.EnterKeyVariant
+import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
+import com.jobeen.hime.skin.symbol.UserSymbolBarOps
+import com.jobeen.hime.skin.symbol.UserSymbolBarStore
+import com.jobeen.hime.ui.SymbolBarSettingsActivity
+import com.jobeen.hime.skin.symbol.SymbolBarKind
 import com.jobeen.hime.input.keyboard.key.sidePannelKey
 
 @SuppressLint("ViewConstructor")
@@ -38,15 +41,31 @@ class NumberKeyboard(
     NAME,
 ), ISidePanelKeyboard {
 
+    /** 左侧符号栏独立列表（与九宫格各改各的），共用编辑器与“自定义”入口。 */
+    private val userSymbolStore: UserSymbolBarStore =
+        SharedPrefsUserSymbolBarStore.numberStore(context)
+
     init {
         this.onPossibleCandidatePinYin(emptyList())
         this.setSidePanelItemListener { action -> this.onAction(action) }
     }
 
     override fun onAttach() {
-        // 设置页改完数字符号后回来即跟变（与九宫格同口径）。
+        // 设置页改完符号后回来即跟变（与九宫格同口径）。
         this.onPossibleCandidatePinYin(emptyList())
         super.onAttach()
+    }
+
+    /** “自定义”入口就地处理：直接起符号设置页（与九宫格同款）。 */
+    override fun onAction(action: KeyboardAction) {
+        if (action is KeyboardAction.OpenSymbolBarSettingsAction) {
+            val intent = Intent(context, SymbolBarSettingsActivity::class.java)
+                .putExtra(SymbolBarSettingsActivity.EXTRA_KIND, SymbolBarKind.NUMBER.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+            return
+        }
+        super.onAction(action)
     }
 
     companion object {
@@ -64,19 +83,14 @@ class NumberKeyboard(
             return raw
         }
 
-        // 行宽账（行内和＋跨行键宽约 1.0，实测 0.99999，0.00001 为舍入差，
-        // base 起即如此）：右列与 T9 对齐为
+        // 行宽账（行内和＋跨行键宽须恰为 1.0）：右列与 T9 对齐为
         // 0.18，数字列随之由 0.23333 收为 0.22333（与 T9 字母列
         // 同宽）；底行回车涨到 0.18 后，从宽键「0」扣回 0.03
         // （0.23333→0.20333），其余底行键不变
         // 布局按构造时主题现算（不再是类加载时单例）：回车变体
         // 随主题取，静态单例会在主题间串色——正是本次要修的根因
-        // [splitHalf]（§3.2-19 九键分体数字半）：拆开后「返回」回九键
-        // 没用（九键就在旁边那半），去掉、0 补上它的宽。
-        // §3.1-7：底行新增「%」键（0.10），再从宽键「0」扣回
-        // 0.10（0.20333→0.10333，与「,」/「@」同宽），其余底行
-        // 键不变；「%」长按出「‰」（见下方 popups）。分体时「0」
-        // 再补「返回」让出的 0.15（0.10333→0.25333）。
+        // [splitHalf]（九键分体数字半，Hime 独有面）：拆开后「返回」回九键
+        // 没用（九键就在旁边那半），去掉、0 补上它的宽（0.20333+0.15）。
         fun buildLayout(
             returnVariant: Variant,
             splitHalf: Boolean = false,
@@ -107,37 +121,14 @@ class NumberKeyboard(
                 commitKey(",", variant = Variant.Alternative, percentWidth = 0.10333f, id = KeyIds.Number.NUM_COMMA),
                 commitKey(
                     "0",
-                    percentWidth = if (splitHalf) 0.25333f else 0.10333f,
+                    percentWidth = if (splitHalf) 0.35333f else 0.20333f,
                     variant = Variant.Alternative,
                     id = KeyIds.Number.NUM_KEY_0,
                 ),
-                percentKey(percentWidth = 0.10f, id = KeyIds.Number.NUM_PERCENT),
                 commitKey(".", percentWidth = 0.13f, variant = Variant.Alternative, id = KeyIds.Number.NUM_DOT),
                 atKey(percentWidth = 0.10333f, id = KeyIds.Number.NUM_AT),
                 returnKey(percentWidth = 0.18f, variant = returnVariant, id = KeyIds.Number.NUM_ENTER),
             ),
-        )
-
-        /**
-         * 百分号键（§3.1-7）：点按提交「%」，长按弹窗单项「‰」
-         *（initialSelectedIndex = 0，单项恒选中，松手即提交）。
-         */
-        private fun percentKey(percentWidth: Float, id: String?): KeyDef = KeyDef(
-            appearance = KeyDef.Appearance.Text(
-                displayText = "%",
-                textSize = 20f,
-                variant = Variant.Alternative,
-                percentWidth = percentWidth,
-            ),
-            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction("%"))),
-            popups = arrayOf(
-                KeyDef.Popup.Keyboard(
-                    label = "%",
-                    keys = listOf(KeyboardAction.CommitAction("‰")),
-                    initialSelectedIndex = 0,
-                ),
-            ),
-            id = id,
         )
     }
 
@@ -146,13 +137,23 @@ class NumberKeyboard(
     }
 
     override fun onPossibleCandidatePinYin(data: List<CandidatePinYin>) {
-        // 数字左栏不吃拼音候选：恒喂数字独立符号列＋末尾“自定义”
-        // 入口（与中文九键两份数据、各改各的，共用编辑器）；
+        // 数字左栏不吃拼音候选：恒喂数字独立符号列＋末尾“自定义”入口，
+        // 构建与九宫格共用（SymbolKeyboard.buildSidePanelItemDefs）。
         // * 显示 ×、/ 显示 ÷，上屏同字形，计算器口径一致。
-        super.updateSidePanel(SidePanelSymbols.numberItems(context))
+        val displays = userSymbolStore.load().symbols.map { ch ->
+            when (ch) {
+                "*" -> "×"
+                "/" -> "÷"
+                // 数字栏不走标点换算：全角模式下 + - = % 等仍半角上屏，
+                // 否则计算器不认（旧数字栏写死半角口径）。
+                else -> ch
+            }
+        }
+        super.updateSidePanel(SymbolKeyboard.buildSidePanelItemDefs(displays, SymbolBarKind.NUMBER))
     }
 
-    // 数字栏符号不随标点模式换算（运算符恒半角）：整板不下发
-    // 全角换算，主网格 , . @ % 键面亦恒半角（既有口径）。
-    override fun updatePunctuationMode(mode: PunctuationMode)= run { }
+    override fun updatePunctuationMode(mode: PunctuationMode) {
+        // 数字栏符号不随标点模式换算（运算符恒半角），只走基类。
+        super.updatePunctuationMode(mode)
+    }
 }
