@@ -284,6 +284,8 @@ object LayoutPackReader {
             swipeDown = null,
             longPress = null,
             preeditTap = preeditTap,
+            iconSlot = (keyObj["iconSlot"] as? JsonPrimitive)?.contentOrNull
+                ?.takeIf { it.isNotBlank() },
         )
         return when (type) {
             "AlphabetKey" -> {

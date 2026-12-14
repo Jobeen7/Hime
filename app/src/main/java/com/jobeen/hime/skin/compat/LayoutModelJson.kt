@@ -345,6 +345,7 @@ object LayoutModelJson {
             repeat = action("repeat"),
             landscapeWidthWeight = keyObj["landscapeWidthWeight"]?.asSafePrimitive()?.doubleOrNull,
             styleRef = keyObj["styleRef"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() },
+            iconSlot = keyObj["iconSlot"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() },
             styleOverrides = styleOverrides,
         )
         return RawKey(model, width)
@@ -403,7 +404,7 @@ object LayoutModelJson {
             "swipeLeft", "swipeRight", "longPress", "preeditTap", "preeditSwipeUp",
             "preeditSwipeDown", "preeditSwipeLeft", "preeditSwipeRight",
             "uppercasedTap", "repeat", "rowSpan", "alignSpanEnd", "spanCol",
-            "spanColEnd", "landscapeWidthWeight", "styleRef", "styleOverrides",
+            "spanColEnd", "landscapeWidthWeight", "styleRef", "styleOverrides", "iconSlot",
         )
         val out = (base?.filterKeys { it !in known } ?: emptyMap()).toMutableMap()
         out["stableId"] = JsonPrimitive(key.stableId)
@@ -440,6 +441,7 @@ object LayoutModelJson {
         key.landscapeWidthWeight?.let { out["landscapeWidthWeight"] = JsonPrimitive(it) }
             ?: out.remove("landscapeWidthWeight")
         key.styleRef?.let { out["styleRef"] = JsonPrimitive(it) } ?: out.remove("styleRef")
+        key.iconSlot?.let { out["iconSlot"] = JsonPrimitive(it) } ?: out.remove("iconSlot")
         if (key.styleOverrides != null) {
             out["styleOverrides"] = JsonObject(
                 key.styleOverrides.entries.associate { (role, value) -> role.name to JsonPrimitive(value) },

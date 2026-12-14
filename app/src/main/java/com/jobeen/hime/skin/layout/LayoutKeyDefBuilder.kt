@@ -193,6 +193,7 @@ object LayoutKeyDefBuilder {
             behaviors += KeyDef.Behavior.SwipeMoveCursor
         }
         val def = KeyDef(appearance = appearance, behaviors = behaviors, id = id)
+        def.skinIconSlot = key.iconSlot
         def.skinStyleRef = key.styleRef
         def.skinStyleOverrides = key.styleOverrides?.entries
             ?.associate { (role, value) -> role.jsonName to value }

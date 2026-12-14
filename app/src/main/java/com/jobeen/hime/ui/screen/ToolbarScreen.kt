@@ -59,7 +59,6 @@ import com.jobeen.hime.input.panel.toolbar.ToolbarUserData
 import com.jobeen.hime.input.panel.toolbar.ToolbarUserStore
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import androidx.activity.ComponentActivity
-import androidx.lifecycle.ViewModelProvider
 import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
@@ -203,13 +202,6 @@ fun ToolbarScreen(onBack: () -> Unit) {
     var toolbarFormOpen by rememberSaveable { mutableStateOf(false) }
     // 选择自定义工具栏对话框（切换唯一入口；管理页不再行内切换）。
     var selectDialog by rememberSaveable { mutableStateOf(false) }
-    // 图标主题编辑子页（图标主题组已挪本页，编辑收进本页子页）。
-    var showIconEditor by rememberSaveable { mutableStateOf(false) }
-    val iconEditorVm = remember(context) {
-        (context as? ComponentActivity)?.let {
-            ViewModelProvider(it)[IconThemeEditorViewModel::class.java]
-        } ?: IconThemeEditorViewModel()
-    }
 
     fun persist(next: ToolbarUserData) {
         data = next
@@ -312,17 +304,6 @@ fun ToolbarScreen(onBack: () -> Unit) {
         }
     }
 
-    BackHandler(enabled = showIconEditor) {
-        iconEditorVm.discardEditing()
-        showIconEditor = false
-    }
-    if (showIconEditor) {
-        IconThemeEditorScreen(
-            onBack = { iconEditorVm.discardEditing(); showIconEditor = false },
-        )
-        return
-    }
-
     SettingsPageScaffold(
         title = stringResource(R.string.toolbar_title),
         onBack = {
@@ -348,7 +329,6 @@ fun ToolbarScreen(onBack: () -> Unit) {
                     toolbarFormId = null
                     toolbarFormOpen = true
                 },
-                onOpenIconEditor = { showIconEditor = true },
             )
             ToolbarPage.EDIT -> ToolbarEditPage(
                 title = editTitle(),
@@ -607,7 +587,6 @@ private fun ToolbarMainPage(
     onEditCurrent: () -> Unit,
     onOpenToolbars: () -> Unit,
     onNewToolbar: () -> Unit,
-    onOpenIconEditor: () -> Unit,
 ) {
     val state = data.skins[skinId] ?: ToolbarSkinState()
     val context = LocalContext.current
@@ -662,8 +641,6 @@ private fun ToolbarMainPage(
             onClick = onNewToolbar,
         )
     }
-    // 图标主题组（2026-12-12 从键盘皮肤页挪来，带预览图）。
-    IconThemeSection(onOpenEditor = onOpenIconEditor)
     // 说明文字进卡（原来裸在极光背景上，与全应用卡片体系断裂）。
     Spacer(Modifier.height(16.dp))
     ScreenComponent.GroupCard {

@@ -133,7 +133,6 @@ fun MergedLayoutImportSection() {
     var layoutId by remember { mutableStateOf("") }
     var fuzzyResult by remember { mutableStateOf("") }
     var bdsResult by remember { mutableStateOf("") }
-    var skinResult by remember { mutableStateOf("") }
     var customLayoutName by remember { mutableStateOf(MergeWiring.currentCustomLayout(context)) }
     val scope = rememberCoroutineScope()
     val emptyResultText = stringResource(R.string.merged_empty_result)
@@ -143,8 +142,6 @@ fun MergedLayoutImportSection() {
     val fuzzyFailText = stringResource(R.string.merged_fuzzy_fail)
     val bdsOkText = stringResource(R.string.merged_bds_ok)
     val bdsFailText = stringResource(R.string.merged_bds_fail)
-    val skinOkText = stringResource(R.string.merged_skin_ok)
-    val skinFailText = stringResource(R.string.merged_skin_fail)
     val bdsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val bytes = runCatching {
@@ -156,32 +153,6 @@ fun MergedLayoutImportSection() {
             bdsResult = if (ok) bdsOkText else bdsFailText
         }
     }
-    val skinPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val bytes = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { readCappedSkinBytes(it) }
-            }.getOrNull()
-            val fileName = runCatching {
-                uri.lastPathSegment?.substringAfterLast('/') ?: "skin"
-            }.getOrDefault("skin")
-            if (bytes == null || bytes.isEmpty()) {
-                skinResult = skinFailText
-            } else {
-                val result = MergeWiring.importSkin(context, bytes, fileName)
-                val skinId = result.skinId
-                val ok = skinId != null && result.snapshot != null &&
-                    MergeWiring.activateSkin(context, skinId)
-                if (ok) customLayoutName = skinId
-                skinResult = if (ok) {
-                    skinOkText
-                } else {
-                    val reason = result.issues.firstOrNull()?.let { it.text(context.resources) }
-                    if (reason != null) "$skinFailText（$reason）" else skinFailText
-                }
-            }
-        }
-    }
-
     MergedGateRow(MergeFeatureGate.Feature.LAYOUT_CONVERT, standalone = true)
     ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_import_title)) {
         PrismTextField(
@@ -267,16 +238,9 @@ fun MergedLayoutImportSection() {
                 text = stringResource(R.string.merged_apply_bds),
                 onClick = { bdsPicker.launch(arrayOf("*/*")) },
             )
-            PrismSmallButton(
-                text = stringResource(R.string.merged_skin_import),
-                onClick = { skinPicker.launch(arrayOf("*/*")) },
-            )
         }
         if (bdsResult.isNotEmpty()) {
             Text(bdsResult, style = MaterialTheme.typography.bodySmall)
-        }
-        if (skinResult.isNotEmpty()) {
-            Text(skinResult, style = MaterialTheme.typography.bodySmall)
         }
         Row(
             modifier = Modifier.fillMaxWidth(),

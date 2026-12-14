@@ -122,8 +122,8 @@ object KeyboardStateManager {
     // ---- 按方案记忆键盘（§3.1-20）：方案 id → 键盘运行时名 ----
     // 只记偏离方案默认的主键盘（中英主类型）；回到方案默认时忘掉。
     // 恢复优先级见 resolveSchemeKeyboardTarget（主题显式选择 >
-    // 按方案记忆 > 全局记忆 > 默认）。开关默认开，读写口留给新
-    // 设置页接线，本轮不碰设置页。
+    // 按方案记忆 > 全局记忆 > 默认）。开关默认开，入口在键盘设置
+    // 行为分类（KeyboardSettingsScreen）。
     private const val KEY_SCHEME_KEYBOARD_MEMORY_ENABLED = "scheme_keyboard_memory_enabled"
     private const val KEY_SCHEME_KEYBOARD_PREFIX = "scheme_keyboard."
     /**

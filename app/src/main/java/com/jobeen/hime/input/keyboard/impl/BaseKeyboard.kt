@@ -355,11 +355,9 @@ abstract class BaseKeyboard(
      * tint 取键的图标染色，基准边取键的图标尺寸（无则 24dp）。
      */
     private fun applyKeyThemeIcon(view: KeyView, def: KeyDef) {
-        val action = def.behaviors.firstNotNullOfOrNull { behavior ->
-            (behavior as? KeyDef.Behavior.Press)?.action
-        } ?: return
-        val drawable = keyIconResolver.drawableFor(
-            action = action,
+        // 布局显式 iconSlot 优先于动作映射（drawableForKey 内决议）。
+        val drawable = keyIconResolver.drawableForKey(
+            def = def,
             tintColor = view.themeIconTintColor,
             baseWidthPx = view.themeIconBasePx,
             baseHeightPx = view.themeIconBasePx,

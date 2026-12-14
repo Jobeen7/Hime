@@ -532,9 +532,11 @@ fun ThemeEditorScreen(
                         pickerTarget = target
                     }) { tick++ }
                     EditorTabs.FONT_SIZE -> FontSizeTab(state, { mutate { state.beginChange() } }) { tick++ }
-                    EditorTabs.CANDIDATE -> CandidateTab(state, baseScheme, { target ->
-                        pickerTarget = target
-                    }, { mutate { state.resetColor(it) } })
+                    EditorTabs.CANDIDATE -> CandidateTab(
+                        state, baseScheme, { mutate { state.beginChange() } },
+                        { target -> pickerTarget = target },
+                        { mutate { state.resetColor(it) } },
+                    ) { tick++ }
                     EditorTabs.SHADOW -> ShadowTab(state, { mutate { state.beginChange() } }, { target ->
                         pickerTarget = target
                     }, { mutate { state.resetColor(it) } }) { tick++ }
@@ -1188,10 +1190,51 @@ private fun FontSizeTab(
 private fun CandidateTab(
     state: ThemeEditorState,
     baseScheme: KeyboardColors.ColorScheme,
+    onDragStart: () -> Unit,
     onPick: (ColorTarget) -> Unit,
     onReset: (String) -> Unit,
+    onChanged: () -> Unit,
 ) {
+    val style = state.draft.style
     EditorGroup(title = stringResource(R.string.theme_editor_section_candidate)) {
+    // 候选字号滑杆（8–28sp 步进 1，随主题走；未指定显示基线 18，
+    // 拖动即写草稿 typography.candidateSize，预览与真机同投影）。
+    SliderRow(
+        title = stringResource(R.string.theme_editor_slider_candidate_size),
+        value = style.typography.candidateSize?.toFloat()
+            ?: baseScheme.candidateTextSizeSp ?: 18f,
+        range = 8f..28f,
+        step = 1f,
+        format = { "${it.toInt()}sp" },
+        onDragStart = onDragStart,
+        onValueChange = { v ->
+            state.updateStyleDirect {
+                it.copy(typography = it.typography.copy(candidateSize = v.toDouble()))
+            }
+            onChanged()
+        },
+        onDragEnd = {},
+    )
+    // 点九开关：主题带表面图时决定切片方式（开 = 点九切片，
+    // 关 = 整图拉伸）；无表面图时不改纯色渲染。
+    ScreenComponent.SwitchRow(
+        title = stringResource(R.string.theme_editor_candidate_nine_patch),
+        checked = style.candidateBarUsesNinePatch
+            ?: baseScheme.panel.candidateBarUsesNinePatch,
+        onCheckedChange = { v ->
+            state.updateStyle { it.copy(candidateBarUsesNinePatch = v) }
+            onChanged()
+        },
+    )
+    ScreenComponent.SwitchRow(
+        title = stringResource(R.string.theme_editor_floating_nine_patch),
+        checked = style.floatingCandidatesUseNinePatch
+            ?: baseScheme.panel.floatingCandidatesUseNinePatch,
+        onCheckedChange = { v ->
+            state.updateStyle { it.copy(floatingCandidatesUseNinePatch = v) }
+            onChanged()
+        },
+    )
     ColorRowsGroup(CANDIDATE_COLOR_ROWS, state, baseScheme, onPick, onReset)
     }
 }

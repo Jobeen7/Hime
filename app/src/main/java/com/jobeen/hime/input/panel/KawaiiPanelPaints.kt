@@ -3,6 +3,7 @@ package com.jobeen.hime.input.panel
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
@@ -126,6 +127,36 @@ class Paints(context: Context) {
     var preferredText: Int? = null
     var preferredComment: Int? = null
     var preferredIndex: Int? = null
+    /**
+     * 候选表面图 drawable（主题带表面图时由 updateColors 异步加载；
+     * 点九开关决定切片/拉伸）。null = 无表面图，药丸底走纯色。
+     * 加载完成经 [onCandidateSurfaceChanged] 通知视图重绘。
+     */
+    var candidateSurfaceDrawable: Drawable? = null
+        private set
+    var onCandidateSurfaceChanged: (() -> Unit)? = null
+    private var candidateSurfaceKey: String? = null
+
+    private fun syncCandidateSurface(
+        context: Context,
+        panel: KeyboardColors.ColorScheme.PanelColors,
+    ) {
+        val asset = panel.candidateSurfaceImageAsset?.takeIf { it.isNotBlank() }
+        val key = asset?.let { "$it|${panel.candidateBarUsesNinePatch}" }
+        if (key == candidateSurfaceKey) return
+        candidateSurfaceKey = key
+        candidateSurfaceDrawable = null
+        if (asset == null) return
+        com.jobeen.hime.skin.image.requestSurfaceDrawable(
+            context, asset, panel.candidateBarUsesNinePatch,
+        ) { drawable ->
+            // 主题已再切换时丢弃过期结果（key 对不上）。
+            if (candidateSurfaceKey == key) {
+                candidateSurfaceDrawable = drawable
+                onCandidateSurfaceChanged?.invoke()
+            }
+        }
+    }
 
     fun updateColors(context: Context, type: String? = null) {
         val scheme = panelColorScheme(context, type)
@@ -155,8 +186,10 @@ class Paints(context: Context) {
         // 单元格全字段优先于旧顶层字号字段，缺失回落 Hime 默认。
         candidateIndexSizeDp = CANDIDATE_INDEX_DP
         candidateCommentSizeDp = CANDIDATE_COMMENT_DP
-        // 候选主文字字号（S9；主文字无旧顶层字段，只读横条样式）。
-        candidateTextSizeDp = CANDIDATE_TEXT_DP
+        // 候选主文字字号：主题指定值（编辑器候选栏页滑杆，随主题走）
+        // 优先，未指定回落 18 基线；用户候选缩放再乘在其上。
+        candidateTextSizeDp = scheme.candidateTextSizeSp ?: CANDIDATE_TEXT_DP
+        syncCandidateSurface(context, panel)
         // 候选栏缩放（H2-3）：用户倍率，读 prefs（updateColors
         // 只同步变量，实际画笔字号由 applyDensity 写）。
         candidateScale = com.jobeen.hime.data.manager.CandidateManager.getCandidateScale(context)

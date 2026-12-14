@@ -39,6 +39,13 @@ open class KeyDef(
     var skinStyleOverrides: Map<String, String>? = null
 
     /**
+     * 图标槽位显式指定（布局文件 `iconSlot`，自创布局构建器写入）：
+     * 非空时渲染取此槽位图标，优先于动作→槽位映射；出厂 def 恒
+     * 为 null → 按动作映射，行为不变。
+     */
+    var skinIconSlot: String? = null
+
+    /**
      * KeyDef 级 var 槽位抄写（SK-M1：KeyFaceImageResolver 与 KeyPatchApplier
      * 两处同体 copyDefVars 的唯一实现；加槽时只改此处，否则复制后丢槽）。
      */
@@ -47,6 +54,7 @@ open class KeyDef(
         skinSoundMuted = source.skinSoundMuted
         skinStyleRef = source.skinStyleRef
         skinStyleOverrides = source.skinStyleOverrides
+        skinIconSlot = source.skinIconSlot
     }
     sealed class Appearance(
         val percentWidth: Float,

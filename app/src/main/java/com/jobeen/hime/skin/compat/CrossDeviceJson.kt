@@ -104,6 +104,7 @@ object CrossDeviceJson {
         val longPress: List<WireOption>? = null,
         val titleMode: String? = null,
         val codes: String? = null,
+        val iconSlot: String? = null,
     ) {
         val widthWeight: Double get() = width ?: 1.0
     }
@@ -199,6 +200,7 @@ object CrossDeviceJson {
                         swipeDown = null,
                         longPress = longPress,
                         secondaryLabel = key.secondaryLabel,
+                        iconSlot = key.iconSlot,
                     )
                 }
             }
@@ -391,6 +393,8 @@ object CrossDeviceJson {
             longPress = longPress,
             titleMode = titleMode,
             codes = obj["codes"]?.asSafePrimitive()?.contentOrNull,
+            iconSlot = obj["iconSlot"]?.asSafePrimitive()?.contentOrNull
+                ?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -520,6 +524,7 @@ object CrossDeviceJson {
             width = key.widthWeight.takeIf { it != 1.0 },
             action = action,
             longPress = longPress,
+            iconSlot = key.iconSlot,
         )
     }
 
@@ -649,6 +654,7 @@ object CrossDeviceJson {
         val out = mutableMapOf<String, JsonElement>()
         out["label"] = JsonPrimitive(key.label)
         key.secondaryLabel?.let { out["secondaryLabel"] = JsonPrimitive(it) }
+        key.iconSlot?.let { out["iconSlot"] = JsonPrimitive(it) }
         key.width?.let { out["width"] = num(it, sourceKey?.get("width")) }
         val action = mutableMapOf<String, JsonElement>()
         action["type"] = JsonPrimitive(key.action.type)

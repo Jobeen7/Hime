@@ -91,6 +91,8 @@ class ThemeDraft(
             style.backgroundImage != baseStyle.backgroundImage ||
             style.backgroundBlurRadius != baseStyle.backgroundBlurRadius ||
             style.backgroundBrightness != baseStyle.backgroundBrightness ||
+            style.candidateBarUsesNinePatch != baseStyle.candidateBarUsesNinePatch ||
+            style.floatingCandidatesUseNinePatch != baseStyle.floatingCandidatesUseNinePatch ||
             normalizedPatches(patches) != normalizedPatches(basePatches)
 
     /** 改当前槽一个配色角色键（hex 串；非法 hex 由调用方先校验）。 */
@@ -206,6 +208,11 @@ class ThemeDraft(
             style.spacing.visualInsetX?.let { put("keyHMarginDp", JsonPrimitive(it.toFloat())) }
             style.spacing.visualInsetY?.let { put("keyVMarginDp", JsonPrimitive(it.toFloat())) }
             style.typography.keySize?.let { put("keySizeSp", JsonPrimitive(it.toFloat())) }
+            style.typography.candidateSize?.let { put("candidateSizeSp", JsonPrimitive(it.toFloat())) }
+            style.candidateBarUsesNinePatch?.let { put("candidateBarUsesNinePatch", JsonPrimitive(it)) }
+            style.floatingCandidatesUseNinePatch?.let {
+                put("floatingCandidatesUseNinePatch", JsonPrimitive(it))
+            }
             put("keyPatches", keyPatches)
         }
     }
@@ -267,6 +274,14 @@ class ThemeDraft(
         num("keySizeSp", 8f..40f)?.let { v ->
             style = style.copy(typography = style.typography.copy(keySize = v.toDouble()))
         }
+        num("candidateSizeSp", 8f..28f)?.let { v ->
+            style = style.copy(typography = style.typography.copy(candidateSize = v.toDouble()))
+        }
+        (patch["candidateBarUsesNinePatch"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+            ?.let { style = style.copy(candidateBarUsesNinePatch = it) }
+        (patch["floatingCandidatesUseNinePatch"] as? JsonPrimitive)?.content
+            ?.toBooleanStrictOrNull()
+            ?.let { style = style.copy(floatingCandidatesUseNinePatch = it) }
         val keyPatches = patch["keyPatches"] as? JsonObject ?: return
         var patchCount = 0
         for ((layoutId, byKey) in keyPatches.entries.take(16)) {

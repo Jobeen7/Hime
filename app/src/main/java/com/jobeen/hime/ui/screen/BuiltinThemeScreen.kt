@@ -247,6 +247,12 @@ fun BuiltinThemeScreen(
     // 二维码对话框的主题（空＝当前生效主题，风景导出时置为被导出的主题）。
     var qrTheme by dialogVm.qrThemeState
     var showThemeEditor by rememberSaveable { mutableStateOf(false) }
+    var showIconEditor by rememberSaveable { mutableStateOf(false) }
+    val iconEditorVm = remember(context) {
+        (context as? ComponentActivity)?.let {
+            ViewModelProvider(it)[IconThemeEditorViewModel::class.java]
+        } ?: IconThemeEditorViewModel()
+    }
     // 布局感知预览行：初值通用示意行；解析出当前布局后换真实行键结构。
     var previewRows by remember { mutableStateOf(genericPreviewRows()) }
     LaunchedEffect(Unit) {
@@ -805,11 +811,58 @@ fun BuiltinThemeScreen(
         }
     }
 
-    // 应用内子页（主题样式编辑收进皮肤库页内；图标主题已挪工具栏设置页）：
+    // 皮肤文件直读导入（皮肤页唯一入口）：嗅探识别后落盘并激活。
+    val skinOkText = stringResource(R.string.merged_skin_ok)
+    val skinFailText = stringResource(R.string.merged_skin_fail)
+    val skinImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val bytes = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use {
+                        readCappedSkinBytes(it)
+                    }
+                }.getOrNull()
+                if (bytes == null) {
+                    null
+                } else {
+                    val imported = MergeWiring.importSkin(context, bytes)
+                    if (imported is com.jobeen.hime.data.merge.SkinImportResult.Ok) {
+                        MergeWiring.activateSkin(context, imported.skinId)
+                    }
+                    imported
+                }
+            }
+            if (result is com.jobeen.hime.data.merge.SkinImportResult.Ok) {
+                activeSkin = MergeWiring.activeSkin()
+                ToastUtil.showToast(skinOkText)
+            } else {
+                val reason = (result as? com.jobeen.hime.data.merge.SkinImportResult.Failed)
+                    ?.issues?.firstOrNull()?.message
+                ToastUtil.showToast(
+                    if (reason.isNullOrBlank()) skinFailText else "$skinFailText：$reason",
+                )
+            }
+        }
+    }
+
+    // 应用内子页（主题样式编辑、图标主题编辑收进皮肤库页内）：
     // 子页打开时不渲染库页脚手架，返回即回库页。
     BackHandler(enabled = showThemeEditor) { showThemeEditor = false }
     if (showThemeEditor) {
         ThemeEditorPage(onBack = { showThemeEditor = false })
+        return
+    }
+    BackHandler(enabled = showIconEditor) {
+        iconEditorVm.discardEditing()
+        showIconEditor = false
+    }
+    if (showIconEditor) {
+        IconThemeEditorScreen(
+            onBack = { iconEditorVm.discardEditing(); showIconEditor = false },
+        )
         return
     }
 
@@ -1159,6 +1212,11 @@ fun BuiltinThemeScreen(
                     }
                 },
             )
+            // 皮肤文件直读导入：皮肤页唯一入口（布局页旧入口已撤）。
+            NavRow(
+                title = stringResource(R.string.merged_skin_import),
+                onClick = { skinImportLauncher.launch(arrayOf("*/*")) },
+            )
             if (userPacks.isNotEmpty() || customThemes.isNotEmpty() || corruptUserPacks.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (pack in userPacks) {
@@ -1186,6 +1244,8 @@ fun BuiltinThemeScreen(
                 }
             }
         }
+        // 图标主题组（皮肤页唯一入口；工具栏页旧入口已撤）。
+        IconThemeSection(onOpenEditor = { showIconEditor = true })
     }
 
     // ---- 对话框组（原库页 1158-1172） ----

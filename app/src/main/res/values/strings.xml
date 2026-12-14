@@ -2573,4 +2573,10 @@
     <string name="palette_amber">琥珀金</string>
     <string name="palette_midnight">午夜靛</string>
     <string name="common_delete">删除</string>
+    <string name="theme_editor_slider_candidate_size">候选字号</string>
+    <string name="theme_editor_candidate_nine_patch">候选栏点九贴图</string>
+    <string name="theme_editor_floating_nine_patch">悬浮候选点九贴图</string>
+    <string name="scheme_keyboard_memory">按方案记忆键盘布局</string>
+    <string name="layout_editor_icon_slot">图标槽位</string>
+    <string name="layout_editor_icon_slot_none">无（按动作）</string>
 </resources>

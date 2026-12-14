@@ -183,7 +183,8 @@ class ThemeEditorState(
         } else {
             draft.style.colors
         }
-        val drafted = SkinColorRoles.roleMapToScheme(base, roles).copy(
+        val roleScheme = SkinColorRoles.roleMapToScheme(base, roles)
+        val drafted = roleScheme.copy(
             cornerRadius = draft.style.keycap.cornerRadius?.toFloat() ?: 5f,
             keyBorderWidthDp = draft.style.keycap.borderWidth?.toFloat() ?: 1f,
             keyHMargin = draft.style.spacing.visualInsetX?.toFloat() ?: 3f,
@@ -209,6 +210,20 @@ class ThemeEditorState(
                 ?.coerceIn(0f, 25f) ?: base.backgroundBlurRadiusDp,
             backgroundBrightness = draft.style.backgroundBrightness?.toFloat()
                 ?.coerceIn(0f, 2f) ?: base.backgroundBrightness,
+            // 候选字号与点九开关/表面图进预览方案（与真机投影同口径）：
+            // 草稿指定值优先，未指定回落基线。
+            candidateTextSizeSp = draft.style.typography.candidateSize?.toFloat()
+                ?.coerceIn(8f, 28f) ?: base.candidateTextSizeSp,
+            panel = roleScheme.panel.copy(
+                candidateBarUsesNinePatch = draft.style.candidateBarUsesNinePatch
+                    ?: roleScheme.panel.candidateBarUsesNinePatch,
+                floatingCandidatesUseNinePatch = draft.style.floatingCandidatesUseNinePatch
+                    ?: roleScheme.panel.floatingCandidatesUseNinePatch,
+                candidateSurfaceImageAsset = draft.style.candidateSurfaceImage
+                    ?: roleScheme.panel.candidateSurfaceImageAsset,
+                floatingSurfaceImageAsset = draft.style.floatingSurfaceImage
+                    ?: roleScheme.panel.floatingSurfaceImageAsset,
+            ),
         )
         val style = appearanceStyle ?: return drafted
         return com.jobeen.hime.skin.appearance.AppearanceStyleMapping.applyToScheme(

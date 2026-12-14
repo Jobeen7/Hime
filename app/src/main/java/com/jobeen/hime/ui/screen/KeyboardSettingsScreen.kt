@@ -36,6 +36,7 @@ import com.jobeen.hime.input.AutoPunctPrefs
 import com.jobeen.hime.input.SymbolPairingPrefs
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.input.keyboard.window.OneHandMode
 import com.jobeen.hime.skin.layout.SplitConfiguration
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
@@ -86,6 +87,10 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
     // 自动标点（E06）：总开关，默认关；模型未装时开了也不触发。
     var autoPunctEnabled by remember {
         mutableStateOf(AutoPunctPrefs.load(context).enabled)
+    }
+    // 按方案记忆键盘布局：机制在 KeyboardStateManager，默认开。
+    var schemeKeyboardMemoryEnabled by remember {
+        mutableStateOf(KeyboardStateManager.isSchemeKeyboardMemoryEnabled())
     }
     var mnemonicEnabled by remember {
         mutableStateOf(KeyboardManager.Keyboard.Mnemonic.isEnabled(context))
@@ -711,6 +716,14 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                 onCheckedChange = {
                                     autoPunctEnabled = it
                                     AutoPunctPrefs.setEnabled(context, it)
+                                },
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.scheme_keyboard_memory),
+                                checked = schemeKeyboardMemoryEnabled,
+                                onCheckedChange = {
+                                    schemeKeyboardMemoryEnabled = it
+                                    KeyboardStateManager.setSchemeKeyboardMemoryEnabled(it)
                                 },
                             )
                         }

@@ -256,14 +256,11 @@ private fun DrawScope.drawPreviewContent(
     // 取图标尺寸）；无图回落现有文字／src 图标，绝不留空白键。
     val themedIcons = HashMap<KeyLayoutGeometry.KeyPath, android.graphics.drawable.Drawable>()
     for (rect in geometry.rects) {
-        val action = rect.def.behaviors.firstNotNullOfOrNull { behavior ->
-            (behavior as? KeyDef.Behavior.Press)?.action
-        } ?: continue
         val face = KeyFacePainter.resolveFace(scheme, rect.def)
         val basePx = (KeyFacePainter.iconSizeDpOf(rect.def) * density)
             .toInt().coerceAtLeast(1)
-        keyIconResolver.drawableFor(
-            action = action,
+        keyIconResolver.drawableForKey(
+            def = rect.def,
             tintColor = if (pressedPath == rect.path) face.pressedTextColor else face.textColor,
             baseWidthPx = basePx,
             baseHeightPx = basePx,
@@ -451,15 +448,17 @@ private fun drawCandidateBar(
         color = scheme.panel.candidateBackground
     }
     canvas.drawRect(0f, 0f, widthPx, heightPx, bg)
+    // 候选字号与真机同投影：主题指定值优先，未指定回落 18 基线。
+    val candidateTextSize = (scheme.candidateTextSizeSp ?: 18f) * density
     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 16f * density
+        textSize = candidateTextSize
         color = scheme.panel.candidateText
     }
     val hiBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = scheme.panel.preferredBackground ?: scheme.background
     }
     val hiText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 16f * density
+        textSize = candidateTextSize
         color = scheme.panel.preferredText ?: scheme.panel.candidateText
     }
     val fm = textPaint.fontMetrics

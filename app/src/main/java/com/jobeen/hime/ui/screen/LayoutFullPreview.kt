@@ -282,18 +282,13 @@ private fun drawKeyForeground(
     keyIconResolver: KeyIconResolver,
     context: android.content.Context,
 ) {
-    val action = def.behaviors.firstNotNullOfOrNull { behavior ->
-        (behavior as? KeyDef.Behavior.Press)?.action
-    }
     val basePx = (KeyFacePainter.iconSizeDpOf(def) * density).toInt().coerceAtLeast(1)
-    val themed = action?.let {
-        keyIconResolver.drawableFor(
-            action = it,
-            tintColor = if (pressed) face.pressedTextColor else face.textColor,
-            baseWidthPx = basePx,
-            baseHeightPx = basePx,
-        )
-    }
+    val themed = keyIconResolver.drawableForKey(
+        def = def,
+        tintColor = if (pressed) face.pressedTextColor else face.textColor,
+        baseWidthPx = basePx,
+        baseHeightPx = basePx,
+    )
     val label = KeyFacePainter.labelOf(def)
     if (label.isNotEmpty() && themed == null) {
         val mainRect = if (KeyFacePainter.altLabelOf(def).isNotEmpty()) {

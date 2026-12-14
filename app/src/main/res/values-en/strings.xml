@@ -2507,4 +2507,10 @@
     <string name="keyboard_more_group">More keyboard settings</string>
     <string name="row_sub_fonts">Font used by the personalized keyboard</string>
     <string name="common_delete">Delete</string>
+    <string name="theme_editor_slider_candidate_size">Candidate font size</string>
+    <string name="theme_editor_candidate_nine_patch">Candidate bar nine-patch</string>
+    <string name="theme_editor_floating_nine_patch">Floating candidate nine-patch</string>
+    <string name="scheme_keyboard_memory">Remember keyboard layout per schema</string>
+    <string name="layout_editor_icon_slot">Icon slot</string>
+    <string name="layout_editor_icon_slot_none">None (by action)</string>
 </resources>

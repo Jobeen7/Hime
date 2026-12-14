@@ -77,6 +77,11 @@ object KeyboardColors {
          */
         val keyTextScale: Float = 1f,
         /**
+         * 候选主文字字号（sp，主题编辑器候选栏页滑杆 8–28，随主题走）：
+         * null = 主题未指定，渲染回落 18dp 基线再乘用户候选缩放。
+         */
+        val candidateTextSizeSp: Float? = null,
+        /**
          * 键阴影（主题编辑器阴影页；颜色 null 或大小 0 = 无阴影）。
          * 只由快照分支写入；无快照时恒关闭，旧渲染路径不变。
          */
@@ -191,6 +196,10 @@ object KeyboardColors {
              * 候选窗外框；false = 现行纯色（默认）。
              */
             val floatingCandidatesUseNinePatch: Boolean = false,
+            /** 候选表面图资产 id（null = 无表面图，开关不改纯色渲染）。 */
+            val candidateSurfaceImageAsset: String? = null,
+            /** 悬浮候选表面图资产 id（null = 无表面图）。 */
+            val floatingSurfaceImageAsset: String? = null,
         )
 
         @Serializable
@@ -385,6 +394,15 @@ object KeyboardColors {
             // 选中候选文字色：快照色表有该角色时覆盖，否则保持包/内置值。
             selectedCandidateText = color("preferredCandidateTextColor")
                 ?: base.panel.selectedCandidateText,
+            // 点九开关与表面图：样式指定值优先，未指定保持基线（包值）。
+            candidateBarUsesNinePatch = style.candidateBarUsesNinePatch
+                ?: base.panel.candidateBarUsesNinePatch,
+            floatingCandidatesUseNinePatch = style.floatingCandidatesUseNinePatch
+                ?: base.panel.floatingCandidatesUseNinePatch,
+            candidateSurfaceImageAsset = style.candidateSurfaceImage
+                ?: base.panel.candidateSurfaceImageAsset,
+            floatingSurfaceImageAsset = style.floatingSurfaceImage
+                ?: base.panel.floatingSurfaceImageAsset,
         )
         val result = base.copy(
             keyBackground = color("key") ?: base.keyBackground,
@@ -425,6 +443,8 @@ object KeyboardColors {
                 ?: base.backgroundBlurRadiusDp,
             backgroundBrightness = style.backgroundBrightness?.toFloat()?.coerceIn(0f, 2f)
                 ?: base.backgroundBrightness,
+            candidateTextSizeSp = style.typography.candidateSize?.toFloat()?.coerceIn(8f, 28f)
+                ?: base.candidateTextSizeSp,
             panel = panel,
             backgroundImageAsset = backgroundImageAsset ?: base.backgroundImageAsset,
         )

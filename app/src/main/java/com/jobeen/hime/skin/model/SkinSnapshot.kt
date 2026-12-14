@@ -118,6 +118,18 @@ data class SkinStyle(
      */
     val backgroundBlurRadius: Double? = null,
     val backgroundBrightness: Double? = null,
+    /**
+     * 点九表面图开关（主题编辑器候选栏页；null = 未指定、走包/基线值）：
+     * true = 候选药丸/悬浮候选底画表面图并按点九切片，false = 表面图
+     * 整图拉伸（无表面图时两开关都不改纯色渲染）。表面图资产 id 见
+     * [candidateSurfaceImage] / [floatingSurfaceImage]。
+     */
+    val candidateBarUsesNinePatch: Boolean? = null,
+    val floatingCandidatesUseNinePatch: Boolean? = null,
+    /** 候选表面图资产逻辑 id（包内相对路径或皮肤资产 id）；null = 无表面图。 */
+    val candidateSurfaceImage: String? = null,
+    /** 悬浮候选表面图资产逻辑 id；null = 无表面图。 */
+    val floatingSurfaceImage: String? = null,
     val typography: Typography = Typography(),
     val keycap: Keycap = Keycap(),
     val spacing: Spacing = Spacing(),
@@ -237,6 +249,13 @@ data class SkinStyle(
         backgroundImage = backgroundImage ?: base.backgroundImage,
         darkBackgroundImage = darkBackgroundImage ?: base.darkBackgroundImage,
         backgroundColor = backgroundColor ?: base.backgroundColor,
+        backgroundBlurRadius = backgroundBlurRadius ?: base.backgroundBlurRadius,
+        backgroundBrightness = backgroundBrightness ?: base.backgroundBrightness,
+        candidateBarUsesNinePatch = candidateBarUsesNinePatch ?: base.candidateBarUsesNinePatch,
+        floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch
+            ?: base.floatingCandidatesUseNinePatch,
+        candidateSurfaceImage = candidateSurfaceImage ?: base.candidateSurfaceImage,
+        floatingSurfaceImage = floatingSurfaceImage ?: base.floatingSurfaceImage,
         typography = Typography(
             keySize = typography.keySize ?: base.typography.keySize,
             secondarySize = typography.secondarySize ?: base.typography.secondarySize,
@@ -280,7 +299,7 @@ data class SkinStyle(
         }
         range("typography.keySize", typography.keySize, 16.0..28.0)
         range("typography.secondarySize", typography.secondarySize, 10.0..16.0)
-        range("typography.candidateSize", typography.candidateSize, 16.0..30.0)
+        range("typography.candidateSize", typography.candidateSize, 8.0..30.0)
         range("keycap.cornerRadius", keycap.cornerRadius, 0.0..16.0)
         range("keycap.borderWidth", keycap.borderWidth, 0.0..2.0)
         range("keycap.shadowDp", keycap.shadowDp, 0.0..8.0)

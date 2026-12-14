@@ -113,6 +113,15 @@ class CandidateGridView(
      */
     var userWordSpaceDp: Float? = null
     var candidateScale: Float = 1f
+    /** 主题候选字号（sp；refreshTheme 同步，未指定回落 18 基线）。 */
+    var themeCandidateTextSizeDp: Float =
+        com.jobeen.hime.input.panel.Paints.CANDIDATE_TEXT_DP
+    /**
+     * 悬浮候选表面图（主题带表面图时 refreshTheme 异步加载，点九
+     * 开关决定切片/拉伸）；null = 网格底走纯色。
+     */
+    var floatingSurfaceDrawable: android.graphics.drawable.Drawable? = null
+    private var floatingSurfaceKey: String? = null
 
     /** 按偏好同步行策略（候选到达时调用，偏好变化下次候选到达生效） */
     private fun syncLinePolicy() {
@@ -594,7 +603,7 @@ class CandidateGridView(
             // 候选字号（H2-3）：缩放后字号单源在此写（onSizeChanged
             // 同走这里；1.0 时与旧写死值逐值一致）。
             textPaint.textSize = CandidateSpacingPolicy.scaledTextSizeDp(
-                com.jobeen.hime.input.panel.Paints.CANDIDATE_TEXT_DP, candidateScale,
+                themeCandidateTextSizeDp, candidateScale,
             ) * d
             // 候选项内边距单源：尺寸变化与主题刷新都走这里重算，
             // 避免 onSizeChanged 与 refreshTheme 各写一份漂移。
@@ -634,6 +643,11 @@ class CandidateGridView(
         override fun onDraw(canvas: Canvas) {
             if (width <= 0 || height <= 0) return
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+            // 悬浮表面图盖在纯色底之上（解出前/无图时纯色，永不空白）。
+            floatingSurfaceDrawable?.let { surface ->
+                surface.setBounds(0, 0, width, height)
+                surface.draw(canvas)
+            }
 
             // 区样式内缩（审计 B 项）：内容在 (leftPx, topPx) 平移后的
             // 网格坐标系内绘制，裁剪到可用区；拖动图一并在系内画。
@@ -1414,8 +1428,31 @@ class CandidateGridView(
 
     private fun mES(size: Int, mode: Int) = MeasureSpec.makeMeasureSpec(size, mode)
 
+    private fun syncFloatingSurface(
+        context: Context,
+        panel: KeyboardColors.ColorScheme.PanelColors,
+    ) {
+        val asset = panel.floatingSurfaceImageAsset?.takeIf { it.isNotBlank() }
+        val key = asset?.let { "$it|${panel.floatingCandidatesUseNinePatch}" }
+        if (key == floatingSurfaceKey) return
+        floatingSurfaceKey = key
+        floatingSurfaceDrawable = null
+        if (asset == null) return
+        com.jobeen.hime.skin.image.requestSurfaceDrawable(
+            context, asset, panel.floatingCandidatesUseNinePatch,
+        ) { drawable ->
+            if (floatingSurfaceKey == key) {
+                floatingSurfaceDrawable = drawable
+                gridCanvas.invalidate()
+            }
+        }
+    }
+
     fun refreshTheme(context: Context, type: String? = null) {
         val colors = panelColorScheme(context, type)
+        themeCandidateTextSizeDp = colors.candidateTextSizeSp
+            ?: com.jobeen.hime.input.panel.Paints.CANDIDATE_TEXT_DP
+        syncFloatingSurface(context, colors.panel)
         refreshTheme(colors)
         candidateRadiusDp = 6f
         // 区样式（审计 B 项）：insets 变化但尺寸不变时，onSizeChanged

@@ -55,6 +55,16 @@ class KeyIconResolver(
         baseHeightPx: Int = 0,
     ): Drawable? {
         val slot = KeyIconSlotMap.slotFor(action, editorAction, capsState) ?: return null
+        return drawableForSlot(slot, tintColor, baseWidthPx, baseHeightPx)
+    }
+
+    /** 按槽位名直取图标（布局 `iconSlot` 显式指定）；无图返回 null。 */
+    fun drawableForSlot(
+        slot: String,
+        tintColor: Int? = null,
+        baseWidthPx: Int = 0,
+        baseHeightPx: Int = 0,
+    ): Drawable? {
         val value = runCatching { iconValueForSlot(slot) }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: return null
         return runCatching {
@@ -69,6 +79,27 @@ class KeyIconResolver(
                 ),
             )
         }.getOrNull()
+    }
+
+    /**
+     * 键级取图：布局显式槽位（[com.jobeen.hime.input.keyboard.key.KeyDef.skinIconSlot]）
+     * 优先，显式槽无图时回落动作映射，再无图返回 null（调用方回落文字）。
+     */
+    fun drawableForKey(
+        def: com.jobeen.hime.input.keyboard.key.KeyDef,
+        editorAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
+        capsState: KeyIconSlotMap.CapsIconState = KeyIconSlotMap.CapsIconState.NONE,
+        tintColor: Int? = null,
+        baseWidthPx: Int = 0,
+        baseHeightPx: Int = 0,
+    ): Drawable? {
+        def.skinIconSlot?.takeIf { it.isNotBlank() }?.let { slot ->
+            drawableForSlot(slot, tintColor, baseWidthPx, baseHeightPx)?.let { return it }
+        }
+        val action = def.behaviors.firstNotNullOfOrNull { behavior ->
+            (behavior as? com.jobeen.hime.input.keyboard.key.KeyDef.Behavior.Press)?.action
+        } ?: return null
+        return drawableFor(action, editorAction, capsState, tintColor, baseWidthPx, baseHeightPx)
     }
 
     companion object {

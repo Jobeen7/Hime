@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -50,6 +53,8 @@ import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.input.panel.AssistantConversationPanel
+import com.jobeen.hime.skin.icon.HimeIconTheme
+import com.jobeen.hime.skin.icon.KeyIconResolver
 import com.jobeen.hime.skin.layout.LayoutEditorDraft
 import com.jobeen.hime.skin.layout.LayoutIssue
 import com.jobeen.hime.skin.layout.LayoutKeyModel
@@ -875,6 +880,7 @@ private fun KeyEditorDialog(
     val longPress = dialogActions.longPress
     val longPressNote = (key.longPress?.size ?: 0) > 1
     var picking by rememberSaveable(key.stableId) { mutableStateOf<String?>(null) }
+    var iconSlot by rememberSaveable(key.stableId) { mutableStateOf(key.iconSlot) }
     // 组合期预取的文案（回调里只用这些 val，不直接读资源）。
     val widthRangeError = stringResource(R.string.layout_editor_width_range)
 
@@ -914,6 +920,25 @@ private fun KeyEditorDialog(
                 ActionField(stringResource(R.string.layout_editor_swipe_up), swipeUp) { picking = "swipeUp" }
                 ActionField(stringResource(R.string.layout_editor_swipe_down), swipeDown) { picking = "swipeDown" }
                 ActionField(stringResource(R.string.layout_editor_long_press), longPress) { picking = "longPress" }
+                // 图标槽位：显式点名图标主题槽位，优先于动作映射；
+                // 无 = 按动作取图（旧行为）。
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { picking = "iconSlot" }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.layout_editor_icon_slot),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        iconSlot ?: stringResource(R.string.layout_editor_icon_slot_none),
+                        color = prismColors.secondaryLabel,
+                    )
+                }
                 if (longPressNote) {
                     Text(stringResource(R.string.layout_editor_long_press_truncated))
                 }
@@ -957,6 +982,7 @@ private fun KeyEditorDialog(
                             swipeUp = swipeUp.toAction(),
                             swipeDown = swipeDown.toAction(),
                             longPress = longPress.toAction()?.let { listOf(it) },
+                            iconSlot = iconSlot,
                         ),
                     )
                 },
@@ -1003,6 +1029,11 @@ private fun KeyEditorDialog(
             onDismiss = { picking = null },
             onConfirm = { viewModel.updateDialogActions(dialogActions.copy(longPress = it)); picking = null },
         )
+        "iconSlot" -> IconSlotPickerDialog(
+            current = iconSlot,
+            onDismiss = { picking = null },
+            onPick = { iconSlot = it; picking = null },
+        )
         else -> Unit
     }
 }
@@ -1022,6 +1053,94 @@ private fun ActionField(label: String, edit: ActionEdit, onPick: () -> Unit) {
             describeAction(edit),
             color = prismColors.secondaryLabel,
         )
+    }
+}
+
+/**
+ * 图标槽位选择器：无（按动作）+ 键槽位词表逐项列出，带当前图标
+ * 主题的槽位预览图（无图槽只显槽名）；已选槽打勾。当前值不在词表
+ * 内（如 text_editor.*）时单列一行保留，不静默丢弃。
+ */
+@Composable
+private fun IconSlotPickerDialog(
+    current: String?,
+    onDismiss: () -> Unit,
+    onPick: (String?) -> Unit,
+) {
+    val context = LocalContext.current
+    val resolver = remember(context) { KeyIconResolver.forActiveTheme(context) }
+    val slots = remember(current) {
+        val base = HimeIconTheme.KEY_SLOTS
+        if (current != null && current !in base) listOf(current) + base else base
+    }
+    GlassAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.layout_editor_icon_slot)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                IconSlotRow(
+                    label = stringResource(R.string.layout_editor_icon_slot_none),
+                    selected = current == null,
+                    drawable = null,
+                    onClick = { onPick(null) },
+                )
+                for (slot in slots) {
+                    val drawable = remember(slot) {
+                        resolver.drawableForSlot(slot, baseWidthPx = 72, baseHeightPx = 72)
+                    }
+                    IconSlotRow(
+                        label = slot,
+                        selected = current == slot,
+                        drawable = drawable,
+                        onClick = { onPick(slot) },
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            PrismTextButton(
+                text = stringResource(android.R.string.cancel),
+                onClick = onDismiss,
+            )
+        },
+    )
+}
+
+@Composable
+private fun IconSlotRow(
+    label: String,
+    selected: Boolean,
+    drawable: android.graphics.drawable.Drawable?,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (drawable != null) {
+            androidx.compose.foundation.Image(
+                bitmap = remember(drawable) {
+                    val bmp = android.graphics.Bitmap.createBitmap(
+                        72, 72, android.graphics.Bitmap.Config.ARGB_8888,
+                    )
+                    val canvas = android.graphics.Canvas(bmp)
+                    drawable.setBounds(0, 0, 72, 72)
+                    drawable.draw(canvas)
+                    bmp.asImageBitmap()
+                },
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(label, modifier = Modifier.weight(1f))
+        if (selected) {
+            Text("✓", color = MaterialTheme.colorScheme.primary)
+        }
     }
 }
 

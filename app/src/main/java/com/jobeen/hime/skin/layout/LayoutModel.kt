@@ -84,6 +84,12 @@ data class LayoutKeyModel(
      * null = 无副标。渲染侧有副标时按 AltText 口径显示。
      */
     val secondaryLabel: String? = null,
+    /**
+     * 图标槽位（布局文件 `iconSlot`）：显式点名活动图标主题的槽位，
+     * 渲染时优先于动作→槽位映射；null = 按动作映射。布局编辑器
+     * 键编辑对话框可选（词表 HimeIconTheme.KEY_SLOTS）。
+     */
+    val iconSlot: String? = null,
 )
 
 /**

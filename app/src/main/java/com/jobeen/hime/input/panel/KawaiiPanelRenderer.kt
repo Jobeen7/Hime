@@ -538,6 +538,15 @@ class ComposingRenderer(
                             pill.left, pillY, pill.right, pillY + pillH, pillR, pillR,
                             preferredBgPaint,
                         )
+                    } else if (paints.candidateSurfaceDrawable != null) {
+                        // 主题表面图（点九开关已在加载时决定切片/拉伸）：
+                        // 常态药丸底画表面图，按压/首选仍走色底反馈。
+                        val surface = paints.candidateSurfaceDrawable!!
+                        surface.setBounds(
+                            pill.left.toInt(), pillY.toInt(),
+                            pill.right.toInt(), (pillY + pillH).toInt(),
+                        )
+                        surface.draw(canvas)
                     } else if (candidateBorder) {
                         drawRoundRect(
                             pill.left, pillY, pill.right, pillY + pillH, pillR, pillR,

@@ -459,7 +459,7 @@ object AppearanceJsonReader {
         if (doc.typography.weight !in setOf("regular", "medium", "semibold")) return null
         if (!doc.typography.keySize.isFinite() || doc.typography.keySize !in 16.0..28.0) return null
         if (!doc.typography.secondarySize.isFinite() || doc.typography.secondarySize !in 10.0..16.0) return null
-        if (!doc.typography.candidateSize.isFinite() || doc.typography.candidateSize !in 16.0..30.0) return null
+        if (!doc.typography.candidateSize.isFinite() || doc.typography.candidateSize !in 8.0..30.0) return null
         if (!doc.keycap.cornerRadius.isFinite() || doc.keycap.cornerRadius !in 0.0..16.0) return null
         if (!doc.keycap.borderWidth.isFinite() || doc.keycap.borderWidth !in 0.0..2.0) return null
         if (doc.keycap.shadow !in setOf("none", "subtle")) return null

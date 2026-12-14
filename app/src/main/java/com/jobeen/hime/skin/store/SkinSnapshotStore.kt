@@ -259,7 +259,8 @@ object SkinSnapshotStore {
         } else {
             snapshot.style.backgroundImage
         }
-        return SkinColorRoles.roleMapToScheme(base, roles).copy(
+        val drafted = SkinColorRoles.roleMapToScheme(base, roles)
+        return drafted.copy(
             backgroundImageAsset = backgroundImage ?: base.backgroundImageAsset,
             cornerRadius = snapshot.style.keycap.cornerRadius?.toFloat() ?: 5f,
             keyBorderWidthDp = snapshot.style.keycap.borderWidth?.toFloat() ?: 1f,
@@ -283,6 +284,18 @@ object SkinSnapshotStore {
                 ?: base.backgroundBlurRadiusDp,
             backgroundBrightness = snapshot.style.backgroundBrightness?.toFloat()?.coerceIn(0f, 2f)
                 ?: base.backgroundBrightness,
+            candidateTextSizeSp = snapshot.style.typography.candidateSize?.toFloat()
+                ?.coerceIn(8f, 28f) ?: base.candidateTextSizeSp,
+            panel = drafted.panel.copy(
+                candidateBarUsesNinePatch = snapshot.style.candidateBarUsesNinePatch
+                    ?: drafted.panel.candidateBarUsesNinePatch,
+                floatingCandidatesUseNinePatch = snapshot.style.floatingCandidatesUseNinePatch
+                    ?: drafted.panel.floatingCandidatesUseNinePatch,
+                candidateSurfaceImageAsset = snapshot.style.candidateSurfaceImage
+                    ?: drafted.panel.candidateSurfaceImageAsset,
+                floatingSurfaceImageAsset = snapshot.style.floatingSurfaceImage
+                    ?: drafted.panel.floatingSurfaceImageAsset,
+            ),
         )
     }
 
@@ -321,9 +334,16 @@ object SkinSnapshotStore {
                 ?.content?.toFloatOrNull()?.coerceIn(0f, 25f)?.toDouble(),
             backgroundBrightness = (overrides["backgroundBrightness"] as? JsonPrimitive)
                 ?.content?.toFloatOrNull()?.coerceIn(0f, 2f)?.toDouble(),
+            candidateBarUsesNinePatch = (overrides["candidateBarUsesNinePatch"] as? JsonPrimitive)
+                ?.content?.toBooleanStrictOrNull(),
+            floatingCandidatesUseNinePatch =
+                (overrides["floatingCandidatesUseNinePatch"] as? JsonPrimitive)
+                    ?.content?.toBooleanStrictOrNull(),
             typography = SkinStyle.Typography(
                 keySize = (overrides["keySizeSp"] as? JsonPrimitive)
                     ?.content?.toFloatOrNull()?.toDouble() ?: 22.0,
+                candidateSize = (overrides["candidateSizeSp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.coerceIn(8f, 28f)?.toDouble(),
             ),
             keycap = SkinStyle.Keycap(
                 cornerRadius = (overrides["cornerRadiusDp"] as? JsonPrimitive)

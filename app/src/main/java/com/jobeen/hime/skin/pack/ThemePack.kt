@@ -96,6 +96,19 @@ data class ThemePack(
      * 百分比与布局级同语义（手机竖／横、平板竖／横，域 50–200）。
      */
     val keyboardHeight: KeyboardHeightTiers? = null,
+    /**
+     * 候选主文字字号（sp，可选；包 JSON `candidateTextSize`，钳制
+     * 8–28 与主题编辑器滑杆同域；缺失 = 未指定，渲染回落 18 基线）。
+     */
+    val candidateTextSize: Float? = null,
+    /**
+     * 候选/悬浮表面图（可选；包 JSON `surfaceImages` 对象的
+     * `candidate` / `floating` 两键，值为包内相对路径，校验与
+     * backgroundImage 同口径，不安全路径整包失败；缺失 = 无表面图，
+     * 点九开关不改纯色渲染）。
+     */
+    val candidateSurfaceImage: String? = null,
+    val floatingSurfaceImage: String? = null,
 ) {
     /** 角色色值取用：缺失返回 null（调用方按缺失处理，不补默认值）。 */
     fun color(role: String): Int? = colors[role]
@@ -341,6 +354,9 @@ object ThemePackParser {
         )
         addAll(listOf("backgroundBlurRadius", "backgroundBrightness"))
         add("keySounds")
+        add("keyboardHeight")
+        add("candidateTextSize")
+        add("surfaceImages")
     }
 
     /**
@@ -494,6 +510,23 @@ object ThemePackParser {
         // M-R5/M-Y3 主题级键盘高度：可选对象；缺失／非对象／全档
         // 越界 = 不覆盖（不拒整包，与点九开关同口径）。
         val keyboardHeight = KeyboardHeightTiers.parse(root["keyboardHeight"])
+        // 候选字号：可选数字，钳制 8–28（编辑器滑杆同域）；畸形 = 未指定。
+        val candidateTextSize = (root["candidateTextSize"] as? JsonPrimitive)?.doubleOrNull
+            ?.takeIf { it.isFinite() }?.toFloat()?.coerceIn(8f, 28f)
+        // 表面图：可选对象 candidate/floating 两键；路径不安全整包失败
+        //（与 backgroundImage 同口径，不静默收下越界引用）。
+        val surfaceImages = root["surfaceImages"] as? JsonObject
+        fun surfaceImage(key: String): String? =
+            (surfaceImages?.get(key) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+        val candidateSurfaceImage = surfaceImage("candidate")
+        val floatingSurfaceImage = surfaceImage("floating")
+        for (path in listOfNotNull(candidateSurfaceImage, floatingSurfaceImage)) {
+            if (!ThemeKeySoundsParser.isSafeRelativeSoundRef(path)) {
+                return ThemePackResult.Failed(
+                    "invalid_surface_image", "surfaceImages path is not a safe relative path",
+                )
+            }
+        }
         return ThemePackResult.Ok(
             ThemePack(
                 skinId = skinId,
@@ -510,6 +543,9 @@ object ThemePackParser {
                 backgroundBrightness = backgroundBrightness,
                 keySounds = keySounds,
                 keyboardHeight = keyboardHeight,
+                candidateTextSize = candidateTextSize,
+                candidateSurfaceImage = candidateSurfaceImage,
+                floatingSurfaceImage = floatingSurfaceImage,
             ),
             unknownKeys = unknownKeys,
         )
@@ -599,7 +635,10 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
             candidateComment = role("candidateCommentColor"),
             candidateBarUsesNinePatch = candidateBarUsesNinePatch,
             floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch,
+            candidateSurfaceImageAsset = candidateSurfaceImage,
+            floatingSurfaceImageAsset = floatingSurfaceImage,
         ),
+        candidateTextSizeSp = candidateTextSize,
         keyboardHeight = keyboardHeight,
         pinner = KeyboardColors.ColorScheme.PinnerColors(
             background = role("keyBackgroundColor"),
@@ -622,7 +661,11 @@ fun ThemePack.toSkinStyle(): SkinStyle = SkinStyle(
     darkColors = emptyMap(),
     backgroundImage = backgroundImage,
     backgroundColor = colors["backgroundColor"]?.toRgbHex(),
-    typography = SkinStyle.Typography(),
+    candidateBarUsesNinePatch = candidateBarUsesNinePatch,
+    floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch,
+    candidateSurfaceImage = candidateSurfaceImage,
+    floatingSurfaceImage = floatingSurfaceImage,
+    typography = SkinStyle.Typography(candidateSize = candidateTextSize?.toDouble()),
     keycap = SkinStyle.Keycap(),
     spacing = SkinStyle.Spacing(),
     keyStyles = emptyMap(),

@@ -386,6 +386,8 @@ class KawaiiPanelView(context: Context) : View(context) {
     private val screenDensity = resources.displayMetrics.density
 
     init {
+        // 候选表面图异步加载完成时重绘横条（解出前药丸底走纯色）。
+        paints.onCandidateSurfaceChanged = { invalidate() }
         paints.updateColors(context)
         barSharedBackground = paints.windowBackgroundShared
         paints.applyDensity(screenDensity)
