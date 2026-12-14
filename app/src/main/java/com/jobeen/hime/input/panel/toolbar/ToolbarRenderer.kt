@@ -15,6 +15,8 @@ import com.jobeen.hime.input.panel.KawaiiPanel
 import com.jobeen.hime.input.panel.Paints
 import com.jobeen.hime.input.panel.component.ClipboardTab
 import com.jobeen.hime.skin.icon.IconAlias
+import com.jobeen.hime.skin.icon.IconDrawableInfo
+import com.jobeen.hime.skin.icon.KeyIconValueParser
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.skin.model.MenuAction
@@ -117,7 +119,10 @@ class ToolbarRenderer(
      * 基准尺寸与默认图标同为 24dp）；null = 不解码，覆盖回落默认图，
      * 不许把 SVG 全文当符号名查注册表后把按钮过滤掉。
      */
-    private val iconValueProvider: ((String) -> Drawable?)? = null,
+    private val iconValueProvider:
+        ((String, Int?, String) -> IconDrawableInfo?)? = null,
+    /** 工具栏图标墨色（多色图近黑换墨用；建钮时求值）。 */
+    private val toolbarInkColorProvider: (() -> Int?)? = null,
     /**
      * M-R3：皮肤工具栏已删——皮肤工具栏样式与布局字段全仓零赋值点
      * （解析函数已随皮肤 v3 死壳删除），工具栏定制只走
@@ -233,7 +238,7 @@ class ToolbarRenderer(
 
     /** 固定槽主题图缓存（槽 id → 图+是否染色；null = 无主题图回落内置）。 */
     private val fixedDrawableCache =
-        mutableMapOf<String, Pair<Drawable, Boolean>?>()
+        mutableMapOf<String, Pair<Int?, Pair<Drawable, Boolean>?>>()
 
     /** 中央钮构建时的简繁态（开关翻转时换 alt 图重建，见 draw）。 */
     private var builtTraditionalEnabled: Boolean? =
@@ -396,7 +401,7 @@ class ToolbarRenderer(
                     if (disabled) {
                         paints.toolbarIconColor = (savedColor and 0x00FFFFFF) or 0x62000000.toInt()
                     }
-                    val themed = iconForThemed(item.action, userCenterIconOverrides)
+                    val themed = iconForThemed(item.action, userCenterIconOverrides, paints.toolbarIconColor)
                     val uploaded = userCenterIconDrawables[
                         ToolbarConfig.POOL.find { it.action == item.action }?.id
                     ]
@@ -515,7 +520,8 @@ class ToolbarRenderer(
             fallbackCenterIconOverrides
         }
         return fallbackCenterActions.mapNotNull { action ->
-            iconForThemed(action, overrides)?.let { (drawable, applyTint) ->
+            iconForThemed(action, overrides, toolbarInkColorProvider?.invoke())
+                ?.let { (drawable, applyTint) ->
                 ImageButton(
                     drawable, action, iconScale = iconScale, applyTint = applyTint,
                 )
@@ -530,16 +536,16 @@ class ToolbarRenderer(
      * tint 判定与中央池钮同口径（全彩不染、tint=1 单色染）。
      * 结果缓存，热更新时清。
      */
-    private fun fixedThemed(id: String): Pair<Drawable, Boolean>? {
-        if (fixedDrawableCache.containsKey(id)) return fixedDrawableCache[id]
-        val value = fallbackFixedIconOverrides[id]
-        val drawable = value?.let { drawableForIconId(it) }
-        val result = if (value != null && drawable != null) {
-            drawable to toolbarIconValueNeedsTint(value)
-        } else {
-            null
+    private fun fixedThemed(id: String, inkColor: Int?): Pair<Drawable, Boolean>? {
+        fixedDrawableCache[id]?.let { (cachedInk, result) ->
+            if (cachedInk == inkColor) return result
         }
-        fixedDrawableCache[id] = result
+        val value = fallbackFixedIconOverrides[id]
+        val info = value?.let {
+            drawableInfoForIconId(it, inkColor, FIXED_SLOT_HINTS[id] ?: "toolbar.$id")
+        }
+        val result = info?.let { it.drawable to it.tintWithTheme }
+        fixedDrawableCache[id] = inkColor to result
         return result
     }
 
@@ -562,7 +568,7 @@ class ToolbarRenderer(
         rotate180: Boolean = false,
         heightDp: Float? = null,
     ) {
-        val themed = fixedThemed(id)
+        val themed = fixedThemed(id, paints.toolbarIconColor)
         val drawable = themed?.first ?: fallback ?: return
         val applyTint = themed?.second ?: true
         val tintColor = if (dim) dimColor(paints.toolbarIconColor)
@@ -640,70 +646,104 @@ class ToolbarRenderer(
         val actionId = ToolbarConfig.POOL.find { it.action == action }?.id ?: return null
         userCenterIconDrawables[actionId]?.let { return it }
         val iconId = userCenterIconOverrides[actionId] ?: actionId
-        return drawableForIconId(iconId)
-            ?: if (iconId != actionId) drawableForIconId(actionId) else null
+        val ink = toolbarInkColorProvider?.invoke()
+        return drawableInfoForIconId(iconId, ink, slotHintFor(actionId))?.drawable
+            ?: if (iconId != actionId) {
+                drawableInfoForIconId(actionId, ink, slotHintFor(actionId))?.drawable
+            } else {
+                null
+            }
     }
 
     /**
-     * 按钮图标：先查该动作的图标覆盖（换图标），无覆盖则用动作
-     * 自身图标。图标 id 与动作 id 共用命名空间，结构图标
-     * （菜单/返回/收起/删除/搜索）同理。
-     */
-    /**
-     * 图标 + 是否需要染工具栏图标色。全彩主题图自带颜色不染色；
-     * `tint=1` 的单色 PNG 必须染色（与键面传 tintColor 同口径）——
-     * 原图为黑色，不染色时深色工具栏上等于看不见。覆盖解不出
-     * 回落默认图时照常染色。
+     * 图标 + 是否染工具栏图标色（四修 Info 化）：tint 判定由
+     * 解码侧随图返回，消费侧不再正则重算、不再靠同一性判定
+     * 主题图是否生效；覆盖解不出回落默认图时照常染色。
      */
     private fun iconForThemed(
         action: PanelAction,
         iconOverrides: Map<String, String>,
+        inkColor: Int?,
     ): Pair<Drawable, Boolean>? {
-        val actionId = ToolbarConfig.POOL.find { it.action == action }?.id
-        val override = actionId?.let { iconOverrides[it] }
-        val drawable = iconFor(action, iconOverrides) ?: return null
-        val themedApplied = override != null && isRenderableIconValue(override) &&
-            drawableForIconId(override) === drawable
-        val applyTint = !themedApplied || toolbarIconValueNeedsTint(override)
-        return drawable to applyTint
+        val info = iconInfoFor(action, iconOverrides, inkColor) ?: return null
+        return info.drawable to info.tintWithTheme
     }
 
-    private fun iconFor(action: PanelAction, iconOverrides: Map<String, String>): Drawable? {
+    private fun iconFor(action: PanelAction, iconOverrides: Map<String, String>): Drawable? =
+        iconInfoFor(action, iconOverrides, toolbarInkColorProvider?.invoke())?.drawable
+
+    private fun iconInfoFor(
+        action: PanelAction,
+        iconOverrides: Map<String, String>,
+        inkColor: Int?,
+    ): IconDrawableInfo? {
         // JS 工具栏插件按钮（F16）：插件自带图标尚未接入，先用命令面板
         // 通用图标占位，按钮文字标签见设置页目录；不得画空白按钮。
-        if (action is PanelAction.JsPluginApp) return resources.commandPanel
+        if (action is PanelAction.JsPluginApp) {
+            return resources.commandPanel?.let { IconDrawableInfo(it, true) }
+        }
         val actionId = ToolbarConfig.POOL.find { it.action == action }?.id ?: return null
         val iconId = iconOverrides[actionId] ?: actionId
         // 覆盖值解不出（坏 SVG／未知名）时回落默认图标，按钮不消失、
         // 不错位；缺图日志仍记，便于诊断。
-        val drawable = drawableForIconId(iconId)
-            ?: if (iconId != actionId) drawableForIconId(actionId) else null
-        if (drawable == null && iconId != actionId) {
-            // 覆盖值既非资产 id 又不在符号注册表内：空白按钮（与缺
-            // 图标既有行为一致）+ 一条日志（只记动作与图标名元数据；
-            // 构造/热更新期调用，非绘制热路径）。
+        val info = drawableInfoForIconId(iconId, inkColor, slotHintFor(actionId))
+            ?: if (iconId != actionId) {
+                drawableInfoForIconId(actionId, inkColor, slotHintFor(actionId))
+            } else {
+                null
+            }
+        if (info == null && iconId != actionId) {
             com.jobeen.hime.base.log.DiagLog.w(
                 "toolbar", "toolbar_icon_unresolved",
                 mapOf("actionId" to actionId, "icon" to iconId),
             )
         }
-        if (drawable == null && iconId == actionId) {
-            // m5：动作自身的默认图标缺失（资源未传齐）：此前静默返回
-            // null，调用方画空白按钮；现记一条日志，调用方跳过该钮。
+        if (info == null && iconId == actionId) {
             com.jobeen.hime.base.log.DiagLog.w(
                 "toolbar", "toolbar_icon_missing",
                 mapOf("actionId" to actionId),
             )
         }
-        return drawable
+        return info
     }
 
-    private fun drawableForIconId(iconId: String): Drawable? =
-        if (isRenderableIconValue(iconId)) {
-            iconValueProvider?.invoke(iconId)
+    /** 池钮 id → 缩放槽位提示（text_editor. 归 key scale，来源仓口径）。 */
+    private fun slotHintFor(actionId: String): String = when (actionId) {
+        "select_all", "copy", "paste" -> "text_editor.$actionId"
+        "emoji" -> "keys.emoji"
+        "symbol" -> "keys.symbols"
+        "phrases" -> "keys.quickphrase"
+        "voice" -> "system.voice_input"
+        "cursor" -> "toolbar.cursor_move"
+        "palette" -> "toolbar.theme"
+        "traditional_chinese" -> "toolbar.chinese_conversion.traditional"
+        "command_panel" -> "toolbar.js_tools"
+        "assistant_panel" -> "toolbar.ai_assistant"
+        else -> "toolbar.$actionId"
+    }
+
+    /**
+     * 图标值 → Info：内联可渲染值/file/短文本走 provider
+     * （解码侧判定 tint），资产 id/符号名走内置表恒染色。
+     */
+    private fun drawableInfoForIconId(
+        iconId: String,
+        inkColor: Int?,
+        slotHint: String,
+    ): IconDrawableInfo? {
+        val trimmed = iconId.trim()
+        val themedValue = isRenderableIconValue(trimmed) ||
+            KeyIconValueParser.isFileIconValue(trimmed) ||
+            (trimmed !in NAMED_ICON_IDS &&
+                IconAlias.resolve(trimmed, MaterialSymbols.NAMES.keys)
+                    !in MaterialSymbols.NAMES.keys &&
+                KeyIconValueParser.textIconValue(trimmed) != null)
+        return if (themedValue) {
+            iconValueProvider?.invoke(trimmed, inkColor, slotHint)
         } else {
-            drawableForNamedIconId(iconId)
+            drawableForNamedIconId(trimmed)?.let { IconDrawableInfo(it, true) }
         }
+    }
 
     /** 覆盖值是否为图标主题内联值（与校验侧同一前缀口径）。 */
     private fun isRenderableIconValue(value: String): Boolean {
@@ -747,6 +787,26 @@ class ToolbarRenderer(
     }
 
     companion object {
+        /** 内置资产 id（与 drawableForNamedIconId 分支同源）。 */
+        private val NAMED_ICON_IDS: Set<String> = setOf(
+            "emoji", "select_all", "copy", "paste", "clipboard", "symbol",
+            "phrases", "voice", "cursor", "undo", "redo", "palette",
+            "traditional_chinese", "command_panel", "assistant_panel",
+            "voice_plugin", "kb_screenshot", "random_theme", "menu",
+            "arrow", "expand", "clear", "search",
+        )
+
+        /** 固定槽 id → 缩放槽位提示。 */
+        private val FIXED_SLOT_HINTS: Map<String, String> = mapOf(
+            "menu" to "toolbar.more",
+            "back" to "system.back",
+            "close" to "system.hide_keyboard",
+            "add_phrase" to "toolbar.add_word",
+            "clipboard_search" to "system.clipboard_search",
+            "clipboard_clear" to "system.clipboard_delete",
+            "clipboard_pill" to "toolbar.clipboard",
+        )
+
         /**
          * 文本编辑态下禁用的中央按钮：与顺序无关、按动作判定
          * （旧实现按下标 i>=2 写死，中央区可排序后必然错位）。
@@ -872,7 +932,7 @@ class ToolbarRenderer(
             val gap = 8f * density
             // 复制药丸剪贴板图标接图标主题 toolbar.clipboard，
             // 无主题图回落内置图（旧口径恒内置恒染色）。
-            val pillThemed = fixedThemed("clipboard_pill")
+            val pillThemed = fixedThemed("clipboard_pill", paints.toolbarIconColor)
             val pillIcon = pillThemed?.first ?: resources.clipboard
             val iconW =
                 (pillIcon?.intrinsicWidth?.takeIf { it > 0 }?.toFloat()
@@ -1072,7 +1132,7 @@ class ToolbarRenderer(
                 paints, density, dim = true, heightDp = 18f,
             )
         } else {
-            if (fixedThemed("add_phrase") != null) {
+            if (fixedThemed("add_phrase", paints.toolbarIconColor) != null) {
                 // 常用语新增接图标主题 toolbar.add_word。
                 drawFixedIcon(
                     canvas, "add_phrase", null,
@@ -1497,30 +1557,4 @@ class ToolbarRenderer(
     }
 
     var showArrow: Boolean = false
-}
-
-/**
- * 图标主题覆盖值是否需要染工具栏图标色（纯函数）：带染色标记
- * 的单色 PNG 与全灰阶单色 SVG 需要（与键面传 tintColor 同
- * 口径，判定与 KeyIconValueParser 共用一份）；全彩图不需要；
- * 非可渲染值（资产 id／符号名）走默认图口径，需要。
- */
-internal fun toolbarIconValueNeedsTint(value: String?): Boolean {
-    val trimmed = value?.trim() ?: return true
-    if (trimmed.startsWith("data:image/png;")) {
-        return com.jobeen.hime.skin.icon.KeyIconValueParser
-            .pngHeaderNeedsTint(trimmed.substringBefore(','))
-    }
-    val svgBody = when {
-        trimmed.startsWith("<svg") -> trimmed
-        trimmed.startsWith("svg:") ->
-            trimmed.removePrefix("svg:").trimStart().takeIf { it.startsWith("<svg") }
-        trimmed.startsWith("<?xml") && "<svg" in trimmed -> trimmed
-        else -> null
-    }
-    if (svgBody != null) {
-        return com.jobeen.hime.skin.icon.KeyIconValueParser.svgIsMonochrome(svgBody)
-    }
-    return !(trimmed.startsWith("<vector") ||
-        (trimmed.startsWith("<?xml") && "<vector" in trimmed))
 }

@@ -54,6 +54,22 @@ object DiagPackage {
         val lastSchemaId: String?,
         val lastKeyboardName: String?,
         val lastKeyboardType: String?,
+        /** 图标主题活动名（用户所选）；无选择为 null。 */
+        val iconThemeActiveName: String? = null,
+        /** 图标主题包 id（用户所选记录）。 */
+        val iconThemePackId: String? = null,
+        /** 绑定覆盖图标 id/name；无绑定为 null。 */
+        val iconThemeBoundId: String? = null,
+        val iconThemeBoundName: String? = null,
+        /** 生效图标主题名与图标数（绑定优先于用户所选）。 */
+        val iconThemeEffectiveName: String? = null,
+        val iconThemeIconCount: Int? = null,
+        /** 生效套禁用分类。 */
+        val iconThemeDisabledCategories: Set<String> = emptySet(),
+        /** 图标主题代次（刷新推送计数）。 */
+        val iconThemeRevision: Int? = null,
+        /** 落盘副本清单：名/槽数/哈希前缀，逐行。 */
+        val storedIconThemes: List<String> = emptyList(),
     )
 
     /**
@@ -87,6 +103,43 @@ object DiagPackage {
             lastSchemaId = prefs.getString(KEY_LAST_SCHEMA_ID, null),
             lastKeyboardName = prefs.getString(KEY_LAST_KEYBOARD_NAME, null),
             lastKeyboardType = prefs.getString(KEY_LAST_KEYBOARD_TYPE, null),
+            iconThemeActiveName = runCatching {
+                com.jobeen.hime.skin.icon.IconThemeStore.getActiveName(appContext)
+            }.getOrNull(),
+            iconThemePackId = runCatching {
+                SkinLibraryPrefs.getActiveIconTheme(appContext)
+            }.getOrNull(),
+            iconThemeBoundId = runCatching {
+                com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
+                    .iconThemeId(appContext)
+            }.getOrNull(),
+            iconThemeBoundName = runCatching {
+                com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
+                    .iconThemeName(appContext)
+            }.getOrNull(),
+            iconThemeEffectiveName = runCatching {
+                com.jobeen.hime.skin.icon.IconThemeManager
+                    .activeTheme(appContext).name
+            }.getOrNull(),
+            iconThemeIconCount = runCatching {
+                com.jobeen.hime.skin.icon.IconThemeManager
+                    .activeTheme(appContext).icons.size
+            }.getOrNull(),
+            iconThemeDisabledCategories = runCatching {
+                com.jobeen.hime.skin.icon.IconThemeManager
+                    .activeTheme(appContext).disabledCategories
+            }.getOrDefault(emptySet()),
+            iconThemeRevision = runCatching {
+                SkinLibraryPrefs.getIconThemeRevision(appContext)
+            }.getOrNull(),
+            storedIconThemes = runCatching {
+                com.jobeen.hime.skin.icon.IconThemeStore.list(appContext)
+                    .map { theme ->
+                        val hash = com.jobeen.hime.skin.icon.IconThemeStore
+                            .canonicalHash(theme).take(8)
+                        "${theme.name} 槽=${theme.icons.size} 哈希=$hash"
+                    }
+            }.getOrDefault(emptyList()),
         )
     }
 
@@ -122,6 +175,28 @@ object DiagPackage {
         appendLine("最后已知方案：${s.lastSchemaId ?: "未知"}")
         appendLine("最后已知键盘：${s.lastKeyboardName ?: "未知"}")
         appendLine("最后已知键盘类型：${s.lastKeyboardType ?: "未知"}")
+        appendLine("图标主题活动名：${s.iconThemeActiveName ?: "无"}")
+        appendLine("图标主题包 id：${s.iconThemePackId ?: "无"}")
+        appendLine(
+            "图标主题绑定覆盖：" +
+                if (s.iconThemeBoundId == null) "无"
+                else "${s.iconThemeBoundId}/${s.iconThemeBoundName ?: "?"}",
+        )
+        appendLine(
+            "图标主题生效套：${s.iconThemeEffectiveName ?: "未知"}" +
+                "（图标 ${s.iconThemeIconCount ?: "?"} 个）",
+        )
+        appendLine(
+            "图标主题禁用分类：" +
+                s.iconThemeDisabledCategories.ifEmpty { setOf("无") }
+                    .joinToString(","),
+        )
+        appendLine("图标主题代次：${s.iconThemeRevision ?: "未知"}")
+        appendLine(
+            "图标主题落盘副本：" +
+                if (s.storedIconThemes.isEmpty()) "无"
+                else s.storedIconThemes.joinToString("；"),
+        )
     }
 
     /**

@@ -50,6 +50,8 @@ enum class IconValueKind {
     INLINE_SVG,
     /** Android Vector XML（`<vector xmlns:android=…>`）。 */
     ANDROID_VECTOR,
+    /** `file:button_icons/<name>` 文件图标（四修放行，来源仓同口径）。 */
+    FILE_ICON,
     /** 非空但无法识别的值。 */
     UNSUPPORTED,
 }
@@ -120,7 +122,35 @@ object KeyIconValueParser {
                 )
             }
         }
+        if (isFileIconValue(trimmed)) {
+            return ParsedIconValue(kind = IconValueKind.FILE_ICON, svgText = trimmed)
+        }
         return ParsedIconValue(kind = IconValueKind.UNSUPPORTED)
+    }
+
+    /** `file:` 图标值（只认规范相对形，路径穿越在解析层即拒）。 */
+    fun isFileIconValue(value: String): Boolean {
+        val trimmed = value.trim()
+        if (!trimmed.startsWith("file:button_icons/")) return false
+        val name = trimmed.removePrefix("file:button_icons/")
+        return name.isNotBlank() && '/' !in name && "\\" !in name &&
+            name != "." && name != ".."
+    }
+
+    /**
+     * 短文本/表情图标值（四修放行）：非可渲染值、非 file、长度
+     * 不超过 32 的短串按文本图标渲染（来源仓文本值直接上屏）；
+     * 资产 id／符号名由消费侧先行解析，不进此路。
+     */
+    fun textIconValue(value: String): String? {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty() || trimmed.length > 32) return null
+        if (trimmed.startsWith("data:") || trimmed.startsWith("<") ||
+            trimmed.startsWith("svg:") || trimmed.startsWith("file:")
+        ) {
+            return null
+        }
+        return trimmed
     }
 
     /**
@@ -130,33 +160,78 @@ object KeyIconValueParser {
     internal fun pngHeaderNeedsTint(header: String): Boolean =
         header.split(';').any { it.trim().lowercase() in setOf("tint=1", "tint=true") }
 
-    private val SVG_COLOR = Regex(
-        """(?i)(?:fill|stroke|stop-color)\s*[:=]\s*["']?\s*(#[0-9a-f]{3,8}|rgba?\([^)]*\)|[a-z]+)""",
+    // 只认 fill/stroke 属性（来源仓口径）：style 里的色与渐变
+    // stop-color 不计入单色判定，渐变靠近黑换墨保留。
+    private val SVG_COLOR_ATTR = Regex(
+        """(?i)(?:fill|stroke)\s*=\s*["']([^"']*)["']""",
     )
 
     /**
-     * 内联 SVG 是否单色：扫全部 fill/stroke/stop-color，任一颜色
-     * R/G/B 不等即非单色；全为灰阶即单色。none/currentColor/
-     * transparent 不计色；无可判定颜色（默认黑填充）同样按单色
-     * 染色——对照来源仓 D isSvgMonochrome（无色返回 true），
-     * 否则深色皮肤上黑字形不可见（三修截图判读）。
+     * 内联 SVG 是否单色（四修照来源仓 isSvgMonochrome 移植）：
+     * 扫全部 fill/stroke 属性，任一非灰阶即多色；多灰阶同样
+     * 判多色（灰阶可编码高光/阴影，整图染色会压平，近黑部分
+     * 走换墨路）；none/currentColor/transparent/inherit 与
+     * 解析不了的值（url(#g) 等）跳过不判多色；无可判定颜色
+     * （默认黑填充）按单色染色。
      */
     internal fun svgIsMonochrome(svg: String): Boolean {
-        for (match in SVG_COLOR.findAll(svg)) {
-            val raw = match.groupValues[1].lowercase()
+        val grays = mutableSetOf<Int>()
+        for (match in SVG_COLOR_ATTR.findAll(svg)) {
+            val raw = match.groupValues[1].trim().lowercase()
             if (raw in setOf("none", "currentcolor", "transparent", "inherit")) continue
-            val rgb = parseSvgColor(raw) ?: return false
+            val rgb = parseSvgColor(raw) ?: continue
             if (rgb.first != rgb.second || rgb.second != rgb.third) return false
+            grays.add(rgb.first)
+            if (grays.size > 1) return false
         }
         return true
     }
 
+    /** 近黑阈值（来源仓 NEAR_BLACK_MAX）：每通道不超过此值即近黑。 */
+    internal const val NEAR_BLACK_MAX = 0x30
+
+    /**
+     * 近黑换墨（四修照来源仓 recolorNearBlack 移植）：多色 SVG
+     * 的近黑 fill/stroke 换成墨色（键/工具栏图标色），色点、
+     * 渐变、透明度原样保留；深色底上黑笔画可见，浅色底墨色
+     * 本就近黑观感不变。
+     */
+    internal fun recolorNearBlack(svg: String, inkColor: Int): String {
+        val hex = "#%06X".format(inkColor and 0xFFFFFF)
+        return SVG_COLOR_ATTR.replace(svg) { match ->
+            val raw = match.groupValues[1].trim().lowercase()
+            val rgb = parseSvgColor(raw) ?: return@replace match.value
+            val nearBlack = rgb.first <= NEAR_BLACK_MAX &&
+                rgb.second <= NEAR_BLACK_MAX && rgb.third <= NEAR_BLACK_MAX
+            if (!nearBlack) {
+                match.value
+            } else {
+                val attr = match.value.substringBefore('=')
+                val quote = if ('"' in match.value) '"' else '\''
+                "$attr=$quote$hex$quote"
+            }
+        }
+    }
+
+    /**
+     * SVG 颜色解析：#rgb/#rrggbb（带 alpha 的 #argb/#aarrggbb
+     * 全透明跳过）、rgb()/rgba()、命名色全表（与平台
+     * Color.parseColor 同表）；解析不了返回 null（调用方跳过）。
+     */
     private fun parseSvgColor(raw: String): Triple<Int, Int, Int>? {
         if (raw.startsWith("#")) {
             val hex = raw.drop(1)
             val full = when (hex.length) {
-                3, 4 -> hex.take(3).map { "$it$it" }.joinToString("")
-                6, 8 -> hex.take(6)
+                3 -> hex.map { "$it$it" }.joinToString("")
+                4 -> {
+                    if (hex[0] == '0') return null
+                    hex.drop(1).map { "$it$it" }.joinToString("")
+                }
+                6 -> hex
+                8 -> {
+                    if (hex.take(2) == "00") return null
+                    hex.drop(2)
+                }
                 else -> return null
             }
             return Triple(
@@ -167,23 +242,48 @@ object KeyIconValueParser {
         }
         if (raw.startsWith("rgb")) {
             val parts = raw.substringAfter('(').substringBefore(')')
-                .split(',').map { it.trim().removeSuffix("%").toIntOrNull() }
-            if (parts.size < 3 || parts.take(3).any { it == null }) return null
-            return Triple(parts[0]!!, parts[1]!!, parts[2]!!)
+                .split(',').map { it.trim() }
+            if (parts.size < 3) return null
+            if (parts.size >= 4 && (parts[3].toFloatOrNull() ?: 1f) == 0f) return null
+            val channels = parts.take(3).map {
+                if (it.endsWith("%")) {
+                    it.dropLast(1).toFloatOrNull()?.let { v -> (v * 255f / 100f).toInt() }
+                } else {
+                    it.toIntOrNull()
+                }
+            }
+            if (channels.any { it == null }) return null
+            return Triple(channels[0]!!, channels[1]!!, channels[2]!!)
         }
-        return when (raw) {
-            "black" -> Triple(0, 0, 0)
-            "white" -> Triple(255, 255, 255)
-            "gray", "grey" -> Triple(128, 128, 128)
-            "silver" -> Triple(192, 192, 192)
-            "dimgray", "dimgrey" -> Triple(105, 105, 105)
-            "darkgray", "darkgrey" -> Triple(169, 169, 169)
-            "lightgray", "lightgrey" -> Triple(211, 211, 211)
-            "whitesmoke" -> Triple(245, 245, 245)
-            "gainsboro" -> Triple(220, 220, 220)
-            else -> null
-        }
+        return NAMED_SVG_COLORS[raw]
     }
+
+    /** 命名色表（平台 Color.parseColor 同表，值抄 CSS 标准色）。 */
+    private val NAMED_SVG_COLORS: Map<String, Triple<Int, Int, Int>> = mapOf(
+        "black" to Triple(0, 0, 0),
+        "darkgray" to Triple(0x44, 0x44, 0x44),
+        "darkgrey" to Triple(0x44, 0x44, 0x44),
+        "gray" to Triple(0x88, 0x88, 0x88),
+        "grey" to Triple(0x88, 0x88, 0x88),
+        "lightgray" to Triple(0xCC, 0xCC, 0xCC),
+        "lightgrey" to Triple(0xCC, 0xCC, 0xCC),
+        "white" to Triple(0xFF, 0xFF, 0xFF),
+        "red" to Triple(0xFF, 0, 0),
+        "green" to Triple(0, 0xFF, 0),
+        "blue" to Triple(0, 0, 0xFF),
+        "yellow" to Triple(0xFF, 0xFF, 0),
+        "cyan" to Triple(0, 0xFF, 0xFF),
+        "magenta" to Triple(0xFF, 0, 0xFF),
+        "aqua" to Triple(0, 0xFF, 0xFF),
+        "fuchsia" to Triple(0xFF, 0, 0xFF),
+        "lime" to Triple(0, 0xFF, 0),
+        "maroon" to Triple(0x80, 0, 0),
+        "navy" to Triple(0, 0, 0x80),
+        "olive" to Triple(0x80, 0x80, 0),
+        "purple" to Triple(0x80, 0, 0x80),
+        "silver" to Triple(0xC0, 0xC0, 0xC0),
+        "teal" to Triple(0, 0x80, 0x80),
+    )
 
     /** PNG 魔数判定（编辑器选图与解析侧同口径）。 */
     internal fun isPngBytes(bytes: ByteArray): Boolean = isPng(bytes)
@@ -254,6 +354,8 @@ object KeyIconValueParser {
 data class IconScales(
     val keyIconScale: Float = 1.0f,
     val spaceIconScale: Float = 1.0f,
+    /** 工具栏图标缩放（toolbar./system. 槽；缺省跟 keyIconScale）。 */
+    val toolbarIconScale: Float? = null,
     /** 用户图标倍率（百分比，偏好 iconScalePercent；缺省 100）。 */
     val userIconScalePercent: Int = 100,
 ) {
@@ -279,9 +381,18 @@ data class IconScales(
             return product.coerceAtMost(MAX_SCALE)
         }
 
-        /** 空格键用 space scale，其余槽位用 key scale，再乘用户倍率（双 clamp）。 */
+        /**
+         * 槽位缩放分流（来源仓口径）：空格用 space scale，
+         * keys./text_editor. 用 key scale，其余（toolbar./
+         * system.）用 toolbar scale，再乘用户倍率（双 clamp）。
+         */
         fun scaleForSlot(slot: String, scales: IconScales): Float {
-            val raw = if (slot == SPACE_SLOT) scales.spaceIconScale else scales.keyIconScale
+            val raw = when {
+                slot == SPACE_SLOT -> scales.spaceIconScale
+                slot.startsWith("keys.") || slot.startsWith("text_editor.") ->
+                    scales.keyIconScale
+                else -> scales.toolbarIconScale ?: scales.keyIconScale
+            }
             return effectiveScale(raw, scales.userIconScalePercent)
         }
 
@@ -334,7 +445,12 @@ data class IconScales(
 
 /** 一次加载的调用方参数。 */
 data class KeyIconLoadOptions(
-    /** tint=1 图标的着色（键文字色）；null = 不着色。 */
+    /**
+     * 墨色（键/工具栏图标色）：只对多色 SVG 近黑换墨生效；
+     * 单色图 tint 由消费侧按 [IconDrawableInfo.tintWithTheme]
+     * 同色落 setTint/imageTintList，加载器不烘焙（四修）。
+     * null = 不换墨。
+     */
     val tintColor: Int? = null,
     /** 主题 JSON 顶层的 key / space 缩放。 */
     val scales: IconScales = IconScales(),
@@ -413,6 +529,17 @@ class AndroidPngIconRenderer(
 }
 
 /**
+ * 取图结果（四修照来源仓 IconDrawableInfo 移植）：图与
+ * 「是否随主题染色」标志同行，判定在解码侧一次算清，
+ * 消费侧不再正则重算。每次返回的 drawable 都是
+ * clone+mutate 的独立实例，tint/bounds 不串扰。
+ */
+data class IconDrawableInfo(
+    val drawable: Drawable,
+    val tintWithTheme: Boolean,
+)
+
+/**
  * 图标加载器：值解析 → 分发（PNG / SVG / Vector）→ 内存缓存。
  * 缓存 key = 槽位 + 着色 + 目标尺寸 + 图标值全文；同一图标不重复解码。
  * LRU 上限默认 64 条（图标值全文约数 KB，键内存可忽略；Drawable 本身
@@ -424,6 +551,8 @@ class KeyIconLoader(
     private val pngRenderer: PngIconRenderer,
     private val svgRenderer: SvgRenderer = NoOpSvgRenderer,
     private val maxCacheEntries: Int = 64,
+    /** file: 图标解析（生产由持有 Context 的一方注入）；null = 不支持。 */
+    private val fileIconLoader: ((String, Int?) -> IconDrawableInfo?)? = null,
 ) {
     /** 生产用构造：PNG 走 [AndroidPngIconRenderer]，SVG 走 [AndroidSvgRenderer]。 */
     constructor(
@@ -431,12 +560,18 @@ class KeyIconLoader(
         codec: Base64Codec = AndroidBase64Codec,
         svgRenderer: SvgRenderer = AndroidSvgRenderer(resources),
         maxCacheEntries: Int = 64,
-    ) : this(codec, AndroidPngIconRenderer(resources), svgRenderer, maxCacheEntries)
+        fileIconLoader: ((String, Int?) -> IconDrawableInfo?)? = null,
+    ) : this(
+        codec, AndroidPngIconRenderer(resources), svgRenderer,
+        maxCacheEntries, fileIconLoader,
+    )
 
-    private val cache = object : LinkedHashMap<CacheKey, Drawable?>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, Drawable?>?): Boolean =
-            size > maxCacheEntries
-    }
+    private val cache =
+        object : LinkedHashMap<CacheKey, IconDrawableInfo?>(16, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<CacheKey, IconDrawableInfo?>?,
+            ): Boolean = size > maxCacheEntries
+        }
 
     /**
      * 加载图标值对应的 Drawable；非法值 / 解码失败返回 null
@@ -451,32 +586,73 @@ class KeyIconLoader(
         val value: String,
     )
 
+    /**
+     * 加载图标值对应的 Drawable；非法值 / 解码失败返回 null
+     * （调用方保留默认图标），不抛异常。
+     */
     @Synchronized
-    fun load(value: String, slot: String, options: KeyIconLoadOptions = KeyIconLoadOptions()): Drawable? {
+    fun load(value: String, slot: String, options: KeyIconLoadOptions = KeyIconLoadOptions()): Drawable? =
+        loadInfo(value, slot, options)?.drawable
+
+    /**
+     * 取图 Info 化（四修）：tint 判定解码侧一次算清随图返回；
+     * 单色图不烘焙（消费侧落 tint），多色 SVG 近黑换墨后
+     * 光栅化；返回前 clone+mutate，缓存实例不外借。
+     */
+    @Synchronized
+    fun loadInfo(
+        value: String,
+        slot: String,
+        options: KeyIconLoadOptions = KeyIconLoadOptions(),
+    ): IconDrawableInfo? {
         val scale = IconScales.scaleForSlot(slot, options.scales)
         // 先查缓存（含失败的负缓存），命中不再解析/base64 解码/正则扫描；
         // 缓存键用基准尺寸+缩放（目标尺寸由其与固有比唯一决定），
-        // 固有尺寸解码只在未命中时做。
+        // 固有尺寸解码只在未命中时做。墨色入键（换墨结果随色变）。
         val key = CacheKey(
             slot, options.tintColor,
             options.baseWidthPx, options.baseHeightPx, scale, value,
         )
-        if (cache.containsKey(key)) return cache[key]
+        if (cache.containsKey(key)) return cache[key]?.cloned()
         val parsed = KeyIconValueParser.parse(value, codec)
         val (targetWidth, targetHeight) = IconScales.aspectSize(
             options.baseWidthPx, options.baseHeightPx, scale,
             KeyIconValueParser.intrinsicSize(parsed),
         )
-        val tint = if (parsed?.tint == true) options.tintColor else null
-        val drawable: Drawable? = when (parsed?.kind) {
-            IconValueKind.PNG_DATA_URI ->
-                parsed.pngBytes?.let { pngRenderer.render(it, targetWidth, targetHeight, tint) }
-            IconValueKind.INLINE_SVG, IconValueKind.ANDROID_VECTOR ->
-                parsed.svgText?.let { svgRenderer.render(it, targetWidth, targetHeight, tint) }
+        val info: IconDrawableInfo? = when (parsed?.kind) {
+            IconValueKind.PNG_DATA_URI -> parsed.pngBytes?.let { bytes ->
+                pngRenderer.render(bytes, targetWidth, targetHeight, null)
+                    ?.let { IconDrawableInfo(it, parsed.tint) }
+            }
+            IconValueKind.INLINE_SVG -> parsed.svgText?.let { svg ->
+                val ink = options.tintColor?.takeIf { !parsed.tint }
+                val body = if (ink != null) {
+                    KeyIconValueParser.recolorNearBlack(svg, ink)
+                } else {
+                    svg
+                }
+                svgRenderer.render(body, targetWidth, targetHeight, null)
+                    ?.let { IconDrawableInfo(it, parsed.tint) }
+            }
+            IconValueKind.ANDROID_VECTOR -> parsed.svgText?.let { xml ->
+                svgRenderer.render(xml, targetWidth, targetHeight, null)
+                    ?.let { IconDrawableInfo(it, true) }
+            }
+            IconValueKind.FILE_ICON -> parsed.svgText?.let { fileValue ->
+                fileIconLoader?.invoke(fileValue, options.tintColor)
+            }
             else -> null
         }
-        cache[key] = drawable
-        return drawable
+        cache[key] = info
+        return info?.cloned()
+    }
+
+    /** clone+mutate（来源仓口径）：消费侧改 tint/bounds 不串缓存。 */
+    private fun IconDrawableInfo.cloned(): IconDrawableInfo {
+        val copy = runCatching {
+            (drawable.constantState?.newDrawable() ?: drawable).mutate()
+        }.getOrNull() ?: drawable
+        return if (copy === drawable) this else IconDrawableInfo(copy, tintWithTheme)
     }
 
     /** 缓存条数（单测用）。 */

@@ -243,7 +243,7 @@ class GenericLayoutKeyboard(
         capsView: KeyView,
         state: QwertyKeyboard.CapsState,
     ) {
-        val themeDrawable = keyIconResolver.drawableFor(
+        val themeDrawable = keyIconResolver.drawableInfoFor(
             action = KeyboardAction.CapsAction,
             capsState = QwertyKeyboard.capsIconStateOf(state),
             tintColor = capsView.themeIconTintColor,
@@ -252,8 +252,8 @@ class GenericLayoutKeyboard(
         )
         if (themeDrawable != null) {
             when (capsView) {
-                is ImageKeyView -> capsView.applyThemeIcon(themeDrawable)
-                is TextKeyView -> capsView.applyThemeIcon(themeDrawable)
+                is ImageKeyView -> capsView.applyThemeIcon(themeDrawable, capsView.themeIconTintColor)
+                is TextKeyView -> capsView.applyThemeIcon(themeDrawable, capsView.themeIconTintColor)
                 else -> return
             }
         } else {

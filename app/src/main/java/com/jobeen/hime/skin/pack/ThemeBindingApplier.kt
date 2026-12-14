@@ -280,8 +280,35 @@ object ThemeBindingApplier {
             return true
         }
         if (overrideFamily == familyId) {
-            // 层在且同家族：只自愈空串图标覆盖，其余不动。
-            return BoundThemeOverrides.healBlankIconOverride(context)
+            // 层在且同家族：自愈空串图标覆盖；再核图标覆盖内容
+            // 与当前绑定一致且文件可加载（四修，来源仓每次现算
+            // 的等价自愈）：绑定目标已删/损坏/升级变更时重应用。
+            // 用户显式清图标（图标两键为 null）不压回。
+            if (BoundThemeOverrides.healBlankIconOverride(context)) return true
+            val boundId = BoundThemeOverrides.iconThemeId(context)
+                ?: return false
+            val binding = runCatching { bindingOf(familyId) }.getOrNull()
+                ?: return false
+            val expectedId = binding.iconThemeId?.takeIf { it.isNotBlank() }
+                ?: return false
+            val boundName = BoundThemeOverrides.iconThemeName(context)
+            val loadable = boundName != null && runCatching {
+                com.jobeen.hime.skin.icon.IconThemeStore.load(context, boundName)
+            }.getOrNull() != null
+            if (boundId == expectedId && loadable) return false
+            return runCatching {
+                if (iconThemeBytesOf != null) {
+                    applyBinding(context, familyId, binding, iconPackOf, iconThemeBytesOf)
+                } else {
+                    applyBinding(context, familyId, binding, iconPackOf)
+                }
+                true
+            }.onFailure {
+                DiagLog.w(
+                    "theme-binding", "binding_resync_failed",
+                    mapOf("error" to (it.message ?: "?")),
+                )
+            }.getOrDefault(false)
         }
         val binding = runCatching { bindingOf(familyId) }.onFailure {
             DiagLog.w(

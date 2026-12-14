@@ -265,12 +265,12 @@ private fun DrawScope.drawPreviewContent(
     // 图标主题 keys.* 主题图（与真机 BaseKeyboard.applyKeyThemeIcon
     // 同口径：取第一个 Press 动作查槽位，tint 取键文字色，基准边
     // 取图标尺寸）；无图回落现有文字／src 图标，绝不留空白键。
-    val themedIcons = HashMap<KeyLayoutGeometry.KeyPath, android.graphics.drawable.Drawable>()
+    val themedIcons = HashMap<KeyLayoutGeometry.KeyPath, com.jobeen.hime.skin.icon.IconDrawableInfo>()
     for (rect in geometry.rects) {
         val face = KeyFacePainter.resolveFace(scheme, rect.def)
         val basePx = (KeyFacePainter.iconSizeDpOf(rect.def) * density)
             .toInt().coerceAtLeast(1)
-        keyIconResolver.drawableForKey(
+        keyIconResolver.drawableInfoForKey(
             def = rect.def,
             tintColor = if (pressedPath == rect.path) face.pressedTextColor else face.textColor,
             baseWidthPx = basePx,
@@ -354,8 +354,16 @@ private fun DrawScope.drawPreviewContent(
             val face = KeyFacePainter.resolveFace(scheme, rect.def)
             val pressed = pressedPath == rect.path
             val faceRect = RectF(rect.faceLeft, rect.faceTop, rect.faceRight, rect.faceBottom)
-            val themed = themedIcons[rect.path]
+            val themedInfo = themedIcons[rect.path]
+            val themed = themedInfo?.drawable
             if (themed != null) {
+                if (themedInfo.tintWithTheme) {
+                    themed.setTint(
+                        if (pressed) face.pressedTextColor else face.textColor,
+                    )
+                } else {
+                    themed.setTintList(null)
+                }
                 val side = KeyFacePainter.iconSizeDpOf(rect.def) * density
                 val cx = faceRect.centerX()
                 val cy = faceRect.centerY()

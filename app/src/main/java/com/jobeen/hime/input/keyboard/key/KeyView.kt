@@ -37,6 +37,7 @@ import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.widget.SidePanelRender
 import com.jobeen.hime.input.keyboard.key.widget.SidePanelView
 import com.jobeen.hime.skin.editor.KeyFacePainter
+import com.jobeen.hime.skin.icon.IconDrawableInfo
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.skin.image.toScaleType
 import splitties.dimensions.dp
@@ -1576,6 +1577,7 @@ class TextKeyView(
      */
     private var themeIconShown = false
     private var themeIconAddedImg = false
+    private var themeIconAppliedTint: Int? = null
 
     /** 隐藏按键符号设置（建键时取值，下次键盘重建生效；与 ImageKeyView 同口径）。 */
     private val hideSymbol: Boolean = KeyboardManager.Keyboard.Display.isHideSymbol(ctx)
@@ -1588,8 +1590,17 @@ class TextKeyView(
         isFocusable = false
     }
 
-    fun applyThemeIcon(drawable: Drawable) {
-        if (themeIconShown && img.drawable === drawable) return
+    fun applyThemeIcon(info: IconDrawableInfo, tintColor: Int) {
+        val drawable = info.drawable
+        // clone 实例每次不同：以 constantState+tint 去重刷新。
+        val appliedTint = if (info.tintWithTheme) tintColor else null
+        if (themeIconShown && appliedTint == themeIconAppliedTint &&
+            drawable.constantState != null &&
+            img.drawable?.constantState === drawable.constantState
+        ) {
+            return
+        }
+        themeIconAppliedTint = appliedTint
         mainText.visibility = android.view.View.GONE
         if (img.parent == null) {
             // M-H3：lParams 须在 appearanceView.apply {} 内取
@@ -1602,7 +1613,11 @@ class TextKeyView(
             }
             themeIconAddedImg = true
         }
-        img.imageTintList = null
+        // 四修去烘焙：单色图按 tintWithTheme 落 imageTintList
+        // （位图/矢量必然生效），全彩图清 tint 保原色。先设
+        // tintList 再 setImageDrawable，顺序不可反（清 tint 会
+        // 把烘焙色抹掉正是四修断环 2）。
+        img.imageTintList = appliedTint?.let { ColorStateList.valueOf(it) }
         img.setImageDrawable(drawable)
         img.visibility = if (hideSymbol) android.view.View.INVISIBLE else android.view.View.VISIBLE
         themeIconShown = true
@@ -2116,6 +2131,7 @@ class ImageKeyView(
 
     /** 主题图标是否在显示（见 [applyThemeIcon]）。 */
     private var themeIconShown = false
+    private var themeIconAppliedTint: Int? = null
 
     /** 主题图标是否由本方法把 img 挂进键面（有字形视图时 img 原本不在键面内）。 */
     private var themeIconAddedImg = false
@@ -2129,8 +2145,16 @@ class ImageKeyView(
      * - 隐藏按键符号设置下图标不可见（与既有口径一致）。
      * - 同一 Drawable 实例重复传入时不重设（刷新去重）。
      */
-    fun applyThemeIcon(drawable: Drawable) {
-        if (themeIconShown && img.drawable === drawable) return
+    fun applyThemeIcon(info: IconDrawableInfo, tintColor: Int) {
+        val drawable = info.drawable
+        val appliedTint = if (info.tintWithTheme) tintColor else null
+        if (themeIconShown && appliedTint == themeIconAppliedTint &&
+            drawable.constantState != null &&
+            img.drawable?.constantState === drawable.constantState
+        ) {
+            return
+        }
+        themeIconAppliedTint = appliedTint
         if (symbolView != null) {
             symbolView.visibility = android.view.View.GONE
             if (img.parent == null) {
@@ -2149,7 +2173,7 @@ class ImageKeyView(
                 themeIconAddedImg = true
             }
         }
-        img.imageTintList = null
+        img.imageTintList = appliedTint?.let { ColorStateList.valueOf(it) }
         img.setImageDrawable(drawable)
         img.visibility = if (hideSymbol) android.view.View.INVISIBLE else android.view.View.VISIBLE
         themeIconShown = true

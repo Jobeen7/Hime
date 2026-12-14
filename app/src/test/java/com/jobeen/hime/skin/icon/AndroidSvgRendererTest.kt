@@ -54,10 +54,21 @@ class AndroidSvgRendererTest {
     }
 
     @Test
-    fun documentSizeForTarget_overridesSvgDeclaredSize() {
-        // 带 width=24 的 SVG 渲染到 96px 时文档尺寸须改到目标边，
-        // 否则图只占左上 24px（预览/键面/工具栏图标极小）。
-        assertEquals(96 to 96, AndroidSvgRenderer.documentSizeForTarget(96, 96))
-        assertEquals(72 to 48, AndroidSvgRenderer.documentSizeForTarget(72, 48))
+    fun normalizeSvgContent_stripsDeclaredSizeAndPrefixes() {
+        // 四修光栅化：开标签 width/height 去掉，内容按目标画布
+        // 铺满（旧 PictureDrawable 路靠改文档尺寸，同效）；
+        // BOM/XML 声明/前导注释一并去掉，xlink 未声明时补。
+        val normalized = AndroidSvgRenderer.normalizeSvgContent(
+            "\uFEFF<?xml version=\"1.0\"?>\n<!-- c -->" +
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" " +
+                "height='24' viewBox=\"0 0 24 24\">" +
+                "<use xlink:href=\"#a\"/></svg>",
+        )
+        assertFalse(normalized.contains("width="))
+        assertFalse(normalized.contains("height="))
+        assertFalse(normalized.contains("<?xml"))
+        assertFalse(normalized.contains("<!--"))
+        assertTrue(normalized.contains("xmlns:xlink"))
+        assertTrue(normalized.startsWith("<svg"))
     }
 }

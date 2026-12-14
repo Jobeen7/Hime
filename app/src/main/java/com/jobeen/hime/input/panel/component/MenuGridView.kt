@@ -22,7 +22,6 @@ import com.jobeen.hime.input.panel.menu.KeyboardMenuConfigOps
 import com.jobeen.hime.input.panel.menu.KeyboardMenuEntries
 import com.jobeen.hime.input.panel.menu.SharedPrefsKeyboardMenuStore
 import com.jobeen.hime.input.panel.toolbar.isToolbarActionVisible
-import com.jobeen.hime.input.panel.toolbar.toolbarIconValueNeedsTint
 import com.jobeen.hime.skin.icon.IconAlias
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.MaterialSymbols
@@ -63,7 +62,8 @@ class MenuGridView(
     // 换主题后下次打开即生效，不等键盘重建。内联值解析与工具栏
     // 共用 provider（同缩放）；符号名查 Material Symbols 注册表。
     private var iconOverrides: Map<String, String> = IconThemeManager.menuOverrides(context)
-    private val iconValueProvider: (String) -> android.graphics.drawable.Drawable? =
+    private val iconValueProvider:
+        (String, Int?, String) -> com.jobeen.hime.skin.icon.IconDrawableInfo? =
         IconThemeManager.toolbarIconValueProvider(context)
 
     private fun buildMenuItems(): Array<Array<MenuItem>> {
@@ -411,14 +411,16 @@ class MenuGridView(
      */
     private fun applyItemIcon(view: ImageView, item: MenuItem) {
         val override = iconOverrides[item.id]
-        val themed = override?.let { themedDrawable(it) }
+        val themed = override?.let { themedInfo(it, item) }
         if (themed != null) {
-            view.setImageDrawable(themed)
-            view.imageTintList = if (toolbarIconValueNeedsTint(override)) {
+            // 四修 Info 化：tint 判定随图，单色图落 imageTintList
+            // （光栅化位图必然生效），全彩图清 tint。
+            view.imageTintList = if (themed.tintWithTheme) {
                 ColorStateList.valueOf(itemIconColor(item))
             } else {
                 null
             }
+            view.setImageDrawable(themed.drawable)
             return
         }
         val res = if (isToggleAction(item.action)) {
@@ -430,18 +432,30 @@ class MenuGridView(
         view.imageTintList = ColorStateList.valueOf(itemIconColor(item))
     }
 
-    private fun themedDrawable(value: String): android.graphics.drawable.Drawable? {
+    private fun themedInfo(
+        value: String,
+        item: MenuItem,
+    ): com.jobeen.hime.skin.icon.IconDrawableInfo? {
         val trimmed = value.trim()
         val renderable = trimmed.startsWith("data:image/png;") ||
             trimmed.startsWith("<svg") || trimmed.startsWith("<vector") ||
             trimmed.startsWith("svg:") ||
-            (trimmed.startsWith("<?xml") && ("<svg" in trimmed || "<vector" in trimmed))
-        if (renderable) return runCatching { iconValueProvider(value) }.getOrNull()
+            (trimmed.startsWith("<?xml") && ("<svg" in trimmed || "<vector" in trimmed)) ||
+            com.jobeen.hime.skin.icon.KeyIconValueParser.isFileIconValue(trimmed) ||
+            (IconAlias.resolve(trimmed, MaterialSymbols.NAMES.keys)
+                !in MaterialSymbols.NAMES.keys &&
+                com.jobeen.hime.skin.icon.KeyIconValueParser
+                    .textIconValue(trimmed) != null)
+        if (renderable) {
+            return runCatching {
+                iconValueProvider(trimmed, itemIconColor(item), "toolbar.${item.id}")
+            }.getOrNull()
+        }
         val name = IconAlias.resolve(value, MaterialSymbols.NAMES.keys) ?: value
         return MaterialSymbols.drawable(
             context, name,
             (24f * context.resources.displayMetrics.density).toInt().coerceAtLeast(1),
-        )
+        )?.let { com.jobeen.hime.skin.icon.IconDrawableInfo(it, true) }
     }
 
     private fun isToggleAction(action: PanelAction?): Boolean =

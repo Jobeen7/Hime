@@ -3,7 +3,6 @@
 package com.jobeen.hime.skin.icon
 
 import android.content.Context
-import android.graphics.drawable.Drawable
 import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.ui.theme.LauncherIcon
@@ -151,30 +150,119 @@ object IconThemeManager {
     /**
      * 工具栏内联图标值解析器（渲染器构造期注入）：与键面同一
      * [KeyIconLoader] 解码 SVG／PNG，基准边长与默认工具栏图标
-     * 同为 24dp，缩放取主题 toolbar_icon_scale——图标不偏、不缩小。
+     * 同为 24dp，缩放按槽位分流（text_editor. 归 key scale、
+     * toolbar./system. 归 toolbar scale，来源仓口径）。
+     * 返回 [IconDrawableInfo]：tint 判定随图，消费侧落 tint；
+     * [inkColor] 只做多色图近黑换墨。短文本值渲染为文本位图、
+     * file: 值读 button_icons 目录（四修放行）。
      * 加载器随解析器持有缓存，主题切换后渲染器重建即换新缓存。
      */
-    fun toolbarIconValueProvider(context: Context): (String) -> Drawable? {
-        val loader = KeyIconLoader(context.resources)
+    fun toolbarIconValueProvider(
+        context: Context,
+    ): (String, Int?, String) -> IconDrawableInfo? {
+        val loader = KeyIconLoader(
+            context.resources,
+            fileIconLoader = { value, ink -> loadFileIcon(context, value, ink) },
+        )
         val density = context.resources.displayMetrics.density
         val basePx = (24f * density).toInt().coerceAtLeast(1)
-        return { value ->
+        return { value, inkColor, slot ->
             // 缩放每次取活动主题（内存缓存无 IO）：渲染器长驻、
             // 主题切换不重建 provider，构造期捕获会用旧主题缩放。
-            val scale = activeTheme(context).toolbarIconScale
-            loader.load(
+            val theme = activeTheme(context)
+            val info = loader.loadInfo(
                 value,
-                "toolbar",
+                slot,
                 KeyIconLoadOptions(
+                    tintColor = inkColor,
                     scales = IconScales(
-                        keyIconScale = scale,
-                        userIconScalePercent = SkinLibraryPrefs.getIconScalePercent(context),
+                        keyIconScale = theme.keyIconScale,
+                        spaceIconScale = theme.spaceIconScale ?: theme.keyIconScale,
+                        toolbarIconScale = theme.toolbarIconScale,
+                        userIconScalePercent =
+                            SkinLibraryPrefs.getIconScalePercent(context),
                     ),
                     baseWidthPx = basePx,
                     baseHeightPx = basePx,
                 ),
             )
+            info ?: KeyIconValueParser.textIconValue(value)?.let { text ->
+                textIconInfo(context, text, inkColor, basePx)
+            }
         }
+    }
+
+    /** 短文本/表情图标渲染为位图（与图图标同尺寸同消费路）。 */
+    private fun textIconInfo(
+        context: Context,
+        text: String,
+        inkColor: Int?,
+        basePx: Int,
+    ): IconDrawableInfo? = runCatching {
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkColor ?: android.graphics.Color.BLACK
+            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = basePx * 0.92f
+        }
+        val width = maxOf(basePx, paint.measureText(text).toInt() + 2)
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            width, basePx, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val canvas = android.graphics.Canvas(bitmap)
+        val y = basePx / 2f - (paint.descent() + paint.ascent()) / 2f
+        canvas.drawText(text, width / 2f, y, paint)
+        IconDrawableInfo(
+            android.graphics.drawable.BitmapDrawable(context.resources, bitmap),
+            tintWithTheme = false,
+        )
+    }.getOrNull()
+
+    /**
+     * file: 图标加载（四修）：只认规范相对形
+     * `file:button_icons/<name>`，在外部文件目录 button_icons
+     * 下取文件（无路径穿越）；位图直解、SVG/Vector 文本经同一
+     * 加载器，tint 口径照来源仓（xml 染、svg 单色染、位图不染）。
+     */
+    internal fun loadFileIcon(
+        context: Context,
+        value: String,
+        inkColor: Int?,
+    ): IconDrawableInfo? {
+        if (!KeyIconValueParser.isFileIconValue(value)) return null
+        val name = value.trim().removePrefix("file:button_icons/")
+        val dir = java.io.File(
+            context.getExternalFilesDir(null) ?: return null, "button_icons",
+        )
+        val file = java.io.File(dir, name)
+        if (!file.isFile || file.length() > IconThemeStore.MAX_FILE_BYTES) return null
+        val lower = name.lowercase()
+        return runCatching {
+            when {
+                lower.endsWith(".svg") || lower.endsWith(".xml") -> {
+                    val text = file.readText(Charsets.UTF_8)
+                    val loader = KeyIconLoader(context.resources)
+                    val basePx = (24f * context.resources.displayMetrics.density)
+                        .toInt().coerceAtLeast(1)
+                    loader.loadInfo(
+                        text, "toolbar",
+                        KeyIconLoadOptions(
+                            tintColor = inkColor,
+                            baseWidthPx = basePx, baseHeightPx = basePx,
+                        ),
+                    )
+                }
+                else -> {
+                    val bitmap = android.graphics.BitmapFactory.decodeFile(file.path)
+                        ?: return@runCatching null
+                    IconDrawableInfo(
+                        android.graphics.drawable.BitmapDrawable(
+                            context.resources, bitmap,
+                        ),
+                        tintWithTheme = false,
+                    )
+                }
+            }
+        }.getOrNull()
     }
 
     /**

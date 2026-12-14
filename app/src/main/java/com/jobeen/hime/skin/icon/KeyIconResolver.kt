@@ -49,9 +49,21 @@ class KeyIconResolver(
         tintColor: Int? = null,
         baseWidthPx: Int = 0,
         baseHeightPx: Int = 0,
-    ): Drawable? {
+    ): Drawable? = drawableInfoFor(
+        action, editorAction, capsState, tintColor, baseWidthPx, baseHeightPx,
+    )?.drawable
+
+    /** 键级取图 Info 化（四修）：tint 标志随图，消费侧落 tint。 */
+    fun drawableInfoFor(
+        action: KeyboardAction,
+        editorAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
+        capsState: KeyIconSlotMap.CapsIconState = KeyIconSlotMap.CapsIconState.NONE,
+        tintColor: Int? = null,
+        baseWidthPx: Int = 0,
+        baseHeightPx: Int = 0,
+    ): IconDrawableInfo? {
         val slot = KeyIconSlotMap.slotFor(action, editorAction, capsState) ?: return null
-        return drawableForSlot(slot, tintColor, baseWidthPx, baseHeightPx)
+        return drawableInfoForSlot(slot, tintColor, baseWidthPx, baseHeightPx)
     }
 
     /** 按槽位名直取图标（布局 `iconSlot` 显式指定）；无图返回 null。 */
@@ -60,11 +72,20 @@ class KeyIconResolver(
         tintColor: Int? = null,
         baseWidthPx: Int = 0,
         baseHeightPx: Int = 0,
-    ): Drawable? {
+    ): Drawable? =
+        drawableInfoForSlot(slot, tintColor, baseWidthPx, baseHeightPx)?.drawable
+
+    /** 按槽位名直取图标 Info（布局显式槽位）；无图返回 null。 */
+    fun drawableInfoForSlot(
+        slot: String,
+        tintColor: Int? = null,
+        baseWidthPx: Int = 0,
+        baseHeightPx: Int = 0,
+    ): IconDrawableInfo? {
         val value = runCatching { iconValueForSlot(slot) }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: return null
         return runCatching {
-            loader.load(
+            loader.loadInfo(
                 value,
                 slot,
                 KeyIconLoadOptions(
@@ -88,14 +109,29 @@ class KeyIconResolver(
         tintColor: Int? = null,
         baseWidthPx: Int = 0,
         baseHeightPx: Int = 0,
-    ): Drawable? {
+    ): Drawable? = drawableInfoForKey(
+        def, editorAction, capsState, tintColor, baseWidthPx, baseHeightPx,
+    )?.drawable
+
+    /** 键级取图 Info 化：显式槽优先，动作映射回落。 */
+    fun drawableInfoForKey(
+        def: com.jobeen.hime.input.keyboard.key.KeyDef,
+        editorAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
+        capsState: KeyIconSlotMap.CapsIconState = KeyIconSlotMap.CapsIconState.NONE,
+        tintColor: Int? = null,
+        baseWidthPx: Int = 0,
+        baseHeightPx: Int = 0,
+    ): IconDrawableInfo? {
         def.skinIconSlot?.takeIf { it.isNotBlank() }?.let { slot ->
-            drawableForSlot(slot, tintColor, baseWidthPx, baseHeightPx)?.let { return it }
+            drawableInfoForSlot(slot, tintColor, baseWidthPx, baseHeightPx)
+                ?.let { return it }
         }
         val action = def.behaviors.firstNotNullOfOrNull { behavior ->
             (behavior as? com.jobeen.hime.input.keyboard.key.KeyDef.Behavior.Press)?.action
         } ?: return null
-        return drawableFor(action, editorAction, capsState, tintColor, baseWidthPx, baseHeightPx)
+        return drawableInfoFor(
+            action, editorAction, capsState, tintColor, baseWidthPx, baseHeightPx,
+        )
     }
 
     companion object {
@@ -124,7 +160,12 @@ class KeyIconResolver(
          * 无 IO）；无活动主题时主题为空、逐槽返回 null 全回落。
          */
         fun forActiveTheme(context: Context): KeyIconResolver {
-            val loader = KeyIconLoader(context.resources)
+            val loader = KeyIconLoader(
+                context.resources,
+                fileIconLoader = { value, ink ->
+                    IconThemeManager.loadFileIcon(context, value, ink)
+                },
+            )
             val theme = runCatching { IconThemeManager.activeTheme(context) }
                 .getOrNull() ?: return KeyIconResolver({ null }, loader)
             return KeyIconResolver(
@@ -133,6 +174,7 @@ class KeyIconResolver(
                 scales = IconScales(
                     keyIconScale = theme.keyIconScale,
                     spaceIconScale = theme.spaceIconScale ?: theme.keyIconScale,
+                    toolbarIconScale = theme.toolbarIconScale,
                     userIconScalePercent =
                         SkinLibraryPrefs.getIconScalePercent(context),
                 ),

@@ -374,7 +374,7 @@ abstract class BaseKeyboard(
         // （发送／搜索／换行），不取图标主题图盖住。
         if (def.id == KeyIds.Number.NUM_SYMBOL || def.id == KeyIds.Number.NUM_ENTER) return
         // 布局显式 iconSlot 优先于动作映射（drawableForKey 内决议）。
-        val drawable = keyIconResolver.drawableForKey(
+        val info = keyIconResolver.drawableInfoForKey(
             def = def,
             tintColor = view.themeIconTintColor,
             baseWidthPx = view.themeIconBasePx,
@@ -383,8 +383,8 @@ abstract class BaseKeyboard(
         // M-H3：文字键（出厂空格键 keys.space）同样画主题图标；
         // 其余视图类型无主题图标能力时不动。
         when (view) {
-            is ImageKeyView -> view.applyThemeIcon(drawable)
-            is TextKeyView -> view.applyThemeIcon(drawable)
+            is ImageKeyView -> view.applyThemeIcon(info, view.themeIconTintColor)
+            is TextKeyView -> view.applyThemeIcon(info, view.themeIconTintColor)
             else -> return
         }
     }
@@ -1610,7 +1610,7 @@ abstract class BaseKeyboard(
         val returnThemeDrawable = if (returnKeyDefId == KeyIds.Number.NUM_ENTER) {
             null
         } else returnKeyView?.let { view ->
-            keyIconResolver.drawableFor(
+            keyIconResolver.drawableInfoFor(
                 action = KeyboardAction.ReturnAction(),
                 editorAction = returnEditorAction,
                 tintColor = view.themeIconTintColor,
@@ -1619,7 +1619,9 @@ abstract class BaseKeyboard(
             )
         }
         if (returnThemeDrawable != null) {
-            returnKeyView?.applyThemeIcon(returnThemeDrawable)
+            returnKeyView?.let { view ->
+                view.applyThemeIcon(returnThemeDrawable, view.themeIconTintColor)
+            }
         } else {
             if (returnKeyView?.isThemeIconShown == true) {
                 returnKeyView?.clearThemeIcon()

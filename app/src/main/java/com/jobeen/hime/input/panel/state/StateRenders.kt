@@ -65,6 +65,10 @@ private fun StateRenderContext.buildToolbarRenderer(
             )
         },
         iconValueProvider = IconThemeManager.toolbarIconValueProvider(context),
+            toolbarInkColorProvider = {
+                runCatching { KeyboardColors.resolve(context).panel.toolbarIcon }
+                    .getOrNull()
+            },
         // 开关启用判定（E6）：与菜单网格同口径。
         toggleActive = { action -> ToolbarToggleState.isActive(context, action) },
         // 语音入口可见判定（H2-13）：总开关关时工具栏语音键隐藏。

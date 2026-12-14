@@ -367,6 +367,18 @@ data class HimeIconTheme(
         // 都接受——内置 15 套全是这种值；判定只看前缀（与
         // KeyIconValueParser 同口径，不解码），坏内容渲染侧回落默认图标。
         if (isRenderableIconValue(value)) return null
+        // 四修放行：file: 文件图标任何槽位接受（规范相对形，
+        // 路径穿越拒）；toolbar/system/text_editor 短文本/表情
+        // 值按文本图标接受（来源仓文本值直接上屏）。keys. 键面
+        // 无文本图标渲染路，仍只认注册表名。
+        if (KeyIconValueParser.isFileIconValue(value)) return null
+        if (!isKeySlot(slot) &&
+            KeyIconValueParser.textIconValue(value) != null &&
+            value !in TOOLBAR_ASSET_IDS &&
+            IconAlias.resolve(value, knownMaterialNames) !in knownMaterialNames
+        ) {
+            return null
+        }
         return when {
             isKeySlot(slot) || slot.startsWith("text_editor.") -> {
                 val resolved = IconAlias.resolve(value, knownMaterialNames)

@@ -103,6 +103,12 @@ object IconThemeStore {
                 listOf(displayName, "invalid_name_or_version"),
             )
         }
+        // 文件内容名与请求名不一致即不认（来源仓扫描强制
+        // 文件名=主题名）：碰撞/改名残留不冒充请求主题。
+        // listWithCorrupt 以文件名作 displayName 时不核（只列名）。
+        if (displayName == theme.name || file.name == safeFileName(displayName)) {
+            if (theme.name != displayName) return null
+        }
         return theme.normalized().sanitized(
             launcherSlugs = LauncherIcon.SLUGS.toSet(),
             knownMaterialNames = MaterialSymbols.NAMES.keys,
@@ -130,8 +136,16 @@ object IconThemeStore {
         return themes to corrupt
     }
 
-    /** 损坏文件不进入列表（读时已拒绝）；删除只删文件，不动偏好。 */
+    /**
+     * 删除主题文件；删的正是活动/绑定生效套时清活动名、丢缓存
+     * 并 bump 代次推送已建键盘刷新（四修照来源仓 deleteTheme：
+     * 删生效套即切默认并推送，不留旧图到下次判定）。
+     */
     fun delete(context: Context, name: String): Boolean {
+        val wasActive = getActiveName(context) == name
+        val wasBound =
+            com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
+                .iconThemeName(context) == name
         var deleted = fileFor(context, name).delete()
         if (!deleted) {
             val legacy = File(dir(context), legacyFileName(name))
@@ -139,7 +153,12 @@ object IconThemeStore {
                 .getOrDefault(false)
             if (owned) deleted = legacy.delete()
         }
-        if (getActiveName(context) == name) setActiveName(context, null)
+        if (wasActive) setActiveName(context, null)
+        if (deleted && (wasActive || wasBound)) {
+            IconThemeManager.invalidate()
+            com.jobeen.hime.skin.library.SkinLibraryPrefs
+                .bumpIconThemeRevision(context)
+        }
         return deleted
     }
 

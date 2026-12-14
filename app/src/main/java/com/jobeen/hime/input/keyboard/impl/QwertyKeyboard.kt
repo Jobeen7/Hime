@@ -291,7 +291,7 @@ class QwertyKeyboard(
         // B3 大小写主题图标：按 3 态取槽位，有图则画主题图标，
         // 无图则清主题图标、回落既有 3 态工厂图标。
         val capsView = capsKeyView ?: return
-        val themeDrawable = keyIconResolver.drawableFor(
+        val themeDrawable = keyIconResolver.drawableInfoFor(
             action = KeyboardAction.CapsAction,
             capsState = capsIconStateOf(state),
             tintColor = capsView.themeIconTintColor,
@@ -299,7 +299,7 @@ class QwertyKeyboard(
             baseHeightPx = capsView.themeIconBasePx,
         )
         if (themeDrawable != null) {
-            capsView.applyThemeIcon(themeDrawable)
+            capsView.applyThemeIcon(themeDrawable, capsView.themeIconTintColor)
         } else {
             capsView.clearThemeIcon()
             capsView.img.setImageResource(

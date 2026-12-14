@@ -790,6 +790,8 @@ class ImeInputMethodService : InputMethodService() {
         // 销毁残留——SharedPreferences 强持有监听、监听持有 keyboardWindow。
         skinColorPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         appearancePrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        themeBindingPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        iconThemePrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         // 销毁时若有弹窗在展示必须主动关掉，否则窗口泄漏（WindowLeaked）。
         // 先置空字段再 dismiss：弹窗自带的 onDismiss 回调见字段已空即 no-op，
         // 销毁路径不会因此再跑一次用户回调。

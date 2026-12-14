@@ -142,7 +142,10 @@ class KeyIconLoaderTest {
 
     @Test fun inlineSvg_monochromeNeedsTintColorfulDoesNot() {
         // 对端口径：SVG 全部 fill/stroke 为灰阶才染色，任一彩色不染。
-        val mono = "<svg xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"#333333\" stroke=\"#ffffff\" d=\"M0 0h24v24H0z\"/></svg>"
+        // 四修照来源仓：多灰阶判多色（不整图染色，近黑走换墨）。
+        val multiGray = "<svg xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"#333333\" stroke=\"#ffffff\" d=\"M0 0h24v24H0z\"/></svg>"
+        assertFalse(KeyIconValueParser.parse(multiGray, JdkBase64Codec)!!.tint)
+        val mono = "<svg xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"#000000\" stroke=\"#000000\" d=\"M0 0h24v24H0z\"/></svg>"
         assertTrue(KeyIconValueParser.parse(mono, JdkBase64Codec)!!.tint)
         val color = "<svg xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"#ff0000\" d=\"M0 0h24v24H0z\"/></svg>"
         assertFalse(KeyIconValueParser.parse(color, JdkBase64Codec)!!.tint)
@@ -257,19 +260,23 @@ class KeyIconLoaderTest {
         assertNull(png.lastTint)
     }
 
-    @Test fun pngLoad_tintPassedOnlyWhenFlagAndColor() {
+    @Test fun pngLoad_tintFlagTravelsWithInfoNotBaked() {
+        // 四修去烘焙：tint 标志随 Info 返回，渲染器不收色值，
+        // 消费侧落 imageTintList/setTint。
         val png = FakePngRenderer(unsafeDrawable())
         val l = loader(png = png)
-        // tint=1 + 有色值 → 传色值
-        l.load(pngUri(tint = true), "keys.backspace", KeyIconLoadOptions(tintColor = 0xFF112233.toInt()))
-        assertEquals(0xFF112233.toInt(), png.lastTint)
-        // tint=1 + 无色值 → 不着色
-        l.clearCache()
-        l.load(pngUri(tint = true), "keys.backspace", KeyIconLoadOptions(tintColor = null))
+        val tinted = l.loadInfo(
+            pngUri(tint = true), "keys.backspace",
+            KeyIconLoadOptions(tintColor = 0xFF112233.toInt()),
+        )
+        assertTrue(tinted!!.tintWithTheme)
         assertNull(png.lastTint)
-        // 无 tint 标记 + 有色值 → 不着色
         l.clearCache()
-        l.load(pngUri(tint = false), "keys.backspace", KeyIconLoadOptions(tintColor = 0xFF112233.toInt()))
+        val plain = l.loadInfo(
+            pngUri(tint = false), "keys.backspace",
+            KeyIconLoadOptions(tintColor = 0xFF112233.toInt()),
+        )
+        assertFalse(plain!!.tintWithTheme)
         assertNull(png.lastTint)
     }
 

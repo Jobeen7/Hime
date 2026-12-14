@@ -290,14 +290,14 @@ private fun drawKeyForeground(
     context: android.content.Context,
 ) {
     val basePx = (KeyFacePainter.iconSizeDpOf(def) * density).toInt().coerceAtLeast(1)
-    val themed = keyIconResolver.drawableForKey(
+    val themedInfo = keyIconResolver.drawableInfoForKey(
         def = def,
         tintColor = if (pressed) face.pressedTextColor else face.textColor,
         baseWidthPx = basePx,
         baseHeightPx = basePx,
     )
     val label = KeyFacePainter.labelOf(def)
-    if (label.isNotEmpty() && themed == null) {
+    if (label.isNotEmpty() && themedInfo == null) {
         val mainRect = if (KeyFacePainter.altLabelOf(def).isNotEmpty()) {
             RectF(
                 faceRect.left, faceRect.top,
@@ -325,7 +325,13 @@ private fun drawKeyForeground(
             paint = labelPaint,
         )
     }
+    val themed = themedInfo?.drawable
     if (themed != null) {
+        if (themedInfo.tintWithTheme) {
+            themed.setTint(if (pressed) face.pressedTextColor else face.textColor)
+        } else {
+            themed.setTintList(null)
+        }
         val side = KeyFacePainter.iconSizeDpOf(def) * density
         val cx = faceRect.centerX()
         val cy = faceRect.centerY()
