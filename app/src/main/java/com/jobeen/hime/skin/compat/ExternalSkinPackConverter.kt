@@ -325,7 +325,7 @@ object ExternalSkinPackConverter {
                 issues.add(note)
             }
         }
-        issues.add("toolbarLayout 工具栏声明无消费面，未生效（工具栏走固定池）")
+        issues.add("工具栏布局声明无消费面，未生效（工具栏走固定池）")
         issues.add("几何数值（圆角/边框/边距/主字号）主题包无字段，未生效")
     }
 
@@ -474,7 +474,6 @@ object ExternalSkinPackConverter {
 
         val keyboardBgName = doc.get("keyboardStyle").asMap()
             .get("backgroundStyle").scalar()
-            ?: doc.get("toolbarStyle").asMap().get("backgroundStyle").scalar()
             ?: "keyboardBackgroundStyle"
         val charButtons = buttons.filter { isCharKey(it) }
         val sysButtons = buttons.filter { !isCharKey(it) }
