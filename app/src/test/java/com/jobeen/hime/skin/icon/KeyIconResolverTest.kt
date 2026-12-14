@@ -240,7 +240,8 @@ class KeyIconResolverTest {
             baseHeightPx = 80,
         )
         assertTrue(drawable != null)
-        assertEquals(0xFF112233.toInt(), png.lastTint)
+        // 四修去烘焙：tint 标志随 Info，渲染器不收色值。
+        assertNull(png.lastTint)
         // 固有宽高比定尺寸：1x1 方图高=80×0.95=76、宽=高。
         assertEquals(76, png.lastWidth)
         assertEquals(76, png.lastHeight)

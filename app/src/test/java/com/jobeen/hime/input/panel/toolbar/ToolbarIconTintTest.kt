@@ -25,9 +25,9 @@ class ToolbarIconTintTest {
         KeyIconValueParser.parse(value, JdkBase64Codec)?.tint ?: false
 
     @Test fun tintPngNeedsTint() {
-        assertTrue(tintOf("data:image/png;tint=1;base64,iVBORw0KGgo="))
-        assertTrue(tintOf("data:image/png;tint=true;base64,iVBORw0KGgo="))
-        assertFalse(tintOf("data:image/png;base64,iVBORw0KGgo="))
+        assertTrue(tintOf("data:image/png;tint=1;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII="))
+        assertTrue(tintOf("data:image/png;tint=true;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII="))
+        assertFalse(tintOf("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII="))
     }
 
     @Test fun monochromeSvgNeedsTintColorfulDoesNot() {

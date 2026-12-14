@@ -74,10 +74,18 @@ class HimeIconThemeTest {
         assertNull(valid().copy(icons = mapOf("keys.backspace" to "delete")).validate(slugs, known))
     }
 
-    @Test fun toolbarValueOutsideRegistryAndAssets_rejected() {
-        val bad = valid().copy(icons = mapOf("toolbar.undo" to "★"))
+    @Test fun toolbarTextValue_acceptedLongUnknownRejected() {
+        // 四修放行：toolbar 短文本/表情按文本图标接受；
+        // 超长未知串仍拒绝，不静默吞坏数据。
+        assertNull(valid().copy(icons = mapOf("toolbar.undo" to "★")).validate(slugs, known))
+        val bad = valid().copy(
+            icons = mapOf("toolbar.undo" to "x".repeat(64)),
+        )
         assertEquals(
-            IconThemeIssue(R.string.icon_theme_toolbar_unknown, listOf("toolbar.undo", "★")),
+            IconThemeIssue(
+                R.string.icon_theme_toolbar_unknown,
+                listOf("toolbar.undo", "x".repeat(64)),
+            ),
             bad.validate(slugs, known),
         )
     }
