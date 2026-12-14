@@ -18,7 +18,7 @@ import kotlinx.serialization.json.put
  *
  * 来源仓对照：D 字体集管理（命名多套、角色字体、改名同步绑定，
  * input/font/FontSet.kt:11-165）与 A/G 音效包选择
- * （data/soundeffect/SoundEffectManager.kt）；虎鹅解包 boundFontSet／
+ * （data/soundeffect/SoundEffectManager.kt）；对端 boundFontSet／
  * boundSoundSet 为名字段、覆盖不改写用户选择。此前 Hime 只有绑定
  * 字段与覆盖层，名字解析不到注册表即回用户值——集本体不存在，
  * 选择入口也不存在。本注册表补齐：保存当前选择为命名集、按名

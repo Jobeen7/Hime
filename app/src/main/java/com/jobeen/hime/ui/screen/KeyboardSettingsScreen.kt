@@ -442,8 +442,7 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                             for ((setName, set) in soundSets) {
                                 NavRow(
                                     title = setName,
-                                    subtitle = stringResource(R.string.font_set_apply_hint),
-                                    trailing = {
+                                        trailing = {
                                         PrismSmallButton(
                                             text = stringResource(R.string.named_set_delete),
                                             onClick = {

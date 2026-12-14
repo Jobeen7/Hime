@@ -344,7 +344,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "poetry", "kb_screenshot", "contacts",
     "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "external_dir",
-    "skin", "js_toolbar_plugins",
+    "skin", "js_toolbar_plugins", "fonts",
     // 分类迁移：多语言／助手是父页内分段（别名键），布局页嵌导入分段。
     "assistant", "ai_theme_assistant", "layout_editor",
 )

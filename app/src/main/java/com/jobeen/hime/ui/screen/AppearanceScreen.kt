@@ -174,7 +174,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         for ((setName, setChoices) in fontSets) {
                             NavRow(
                                 title = setName,
-                                subtitle = stringResource(R.string.font_set_apply_hint),
                                 onClick = {
                                     GlobalFonts.setChoices(context, setChoices)
                                     fontChoices = FontRole.entries.associateWith {
