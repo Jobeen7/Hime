@@ -207,17 +207,17 @@ class ToolbarIconFix3Test {
         )
     }
 
-    @Test fun editorApplyClearsBindingAndPackId() {
+    @Test fun editorApplyKeepsBindingAndClearsPackId() {
         val source = mainSource("ui/screen/IconThemeEditorScreen.kt")
         val applyBlock = source.substringAfter("IconThemeManager.applyTheme")
         assertTrue(
-            "editor apply must clear bound icon override like settings page",
-            source.contains("clearIconOverride"),
+            "theme priority: editor apply must not clear bound icon override",
+            !source.contains("clearIconOverride"),
         )
         assertTrue(applyBlock.isNotEmpty())
     }
 
-    @Test fun resyncRestoresLostOverrideButKeepsExplicitClear() {
+    @Test fun resyncRestoresLostOverrideButKeepsLegacyClear() {
         val pack = IconThemePack(
             iconThemeId = "icon:wuti",
             assetPath = "skin/bundled/icon_themes/wuti.json",
@@ -242,8 +242,12 @@ class ToolbarIconFix3Test {
             ),
         )
         assertEquals("icon:wuti", BoundThemeOverrides.iconThemeId(context))
-        // 用户显式清图标覆盖后重同步不压回（family 键保留）。
-        BoundThemeOverrides.clearIconOverride(context)
+        // 旧版显式清图标留下的状态（family 在、图标两键空）：
+        // 重同步本体逻辑不变，不压回（切主题时整层重应用恢复绑定）。
+        BoundThemeOverrides.set(
+            context,
+            BoundThemeOverrides.Overrides(familyId = "fam-a"),
+        )
         assertFalse(
             ThemeBindingApplier.resyncCurrentBinding(
                 context, bindingOf = { binding },
@@ -251,6 +255,41 @@ class ToolbarIconFix3Test {
             ),
         )
         assertNull(BoundThemeOverrides.iconThemeId(context))
+    }
+
+    @Test fun boundThemeWinsOverUserSelectionUntilUnbind() {
+        // 主题优先（来源仓口径）：绑定期内用户自选只存待恢复值，
+        // 生效仍是绑定套；解绑（清覆盖层）后自选生效。
+        saveUserTheme("bound-theme")
+        saveUserTheme("user-theme")
+        IconThemeStore.setActiveName(context, "user-theme")
+        BoundThemeOverrides.set(
+            context,
+            BoundThemeOverrides.Overrides(
+                familyId = "fam-a",
+                iconThemeId = "icon:bound-theme",
+                iconThemeName = "bound-theme",
+            ),
+        )
+        assertEquals("bound-theme", IconThemeManager.activeTheme(context).name)
+        // 绑定期内换选另一套（设置页 applyTheme 路径）：不解除绑定。
+        IconThemeManager.applyTheme(
+            context,
+            HimeIconTheme(
+                name = "user-theme-2",
+                icons = mapOf(
+                    "toolbar.clipboard" to "<svg viewBox='0 0 24 24'></svg>",
+                ),
+            ),
+        )
+        assertEquals("bound-theme", IconThemeManager.activeTheme(context).name)
+        assertEquals(
+            "icon:bound-theme", BoundThemeOverrides.iconThemeId(context),
+        )
+        // 切无绑定主题（清覆盖层）：绑定期内的自选生效。
+        BoundThemeOverrides.clear(context)
+        IconThemeManager.invalidate()
+        assertEquals("user-theme-2", IconThemeManager.activeTheme(context).name)
     }
 
     private fun mainSource(relative: String): String {

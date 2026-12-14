@@ -84,11 +84,11 @@ class ToolbarIconFix2Test {
         )
     }
 
-    @Test fun userSwitchClearsBoundIconOverride() {
+    @Test fun userSwitchKeepsBoundIconOverride() {
         val section = mainSource("ui/screen/IconThemeSection.kt")
         assertTrue(
-            "用户显式切换图标主题未清绑定图标覆盖，工具栏纹丝不动却显示已选中",
-            section.contains("clearIconOverride"),
+            "主题优先：用户自选不得清绑定图标覆盖（自选只存待恢复值）",
+            !section.contains("clearIconOverride"),
         )
         // 失效自检须比对用户选择而非绑定生效主题，否则重开页
         // 会把用户包 id 抹掉。

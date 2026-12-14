@@ -3,6 +3,8 @@ package com.jobeen.hime.ui.theme.prism
 
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import java.io.File
 import org.junit.Test
 
 /**
@@ -31,6 +33,38 @@ class PrismGlassMenuPanelSizeTest {
     fun anchoredPanel_rightRowKeepsRightEdgeOnAnchor() {
         val left = anchoredMenuPanelLeft(384.dp, 140.dp, 400.dp)
         assertEquals(244.dp, left)
+    }
+
+    @Test
+    fun scrimAlphaCapsAtDialogLevel() {
+        // 遮罩终值与对话框统一 0.18：0.28 会把整页压暗变色。
+        assertEquals(0.18f, morphScrimAlpha(1f), 0.0001f)
+        assertEquals(0f, morphScrimAlpha(0f), 0.0001f)
+        assertEquals(0.09f, morphScrimAlpha(0.5f), 0.0001f)
+    }
+
+    @Test
+    fun scrimHasNoRippleAndPanelUsesMenuStyleAndExitEaseIn() {
+        // Compose 接线环源码守门（与既有口径一致）：遮罩关波纹、
+        // 板走 menu 档、退场 EaseIn。
+        var dir: File? = File(System.getProperty("user.dir") ?: ".")
+        var src: String? = null
+        repeat(6) {
+            val current = dir ?: return@repeat
+            val candidate = File(
+                current,
+                "app/src/main/java/com/jobeen/hime/ui/theme/prism/PrismGlassMenu.kt",
+            )
+            if (candidate.isFile) src = candidate.readText()
+            dir = current.parentFile
+        }
+        val srcText = src ?: throw AssertionError("PrismGlassMenu.kt not found")
+        val src2 = srcText
+        assertTrue(src2.contains("GlassStyle.menu(prismColors.isDark)"))
+        assertTrue(src2.contains("PrismMotion.EaseIn"))
+        val scrim = src2.substringAfter("morphScrimAlpha(p))")
+            .substringBefore("placement")
+        assertTrue("scrim clickable must disable indication", scrim.contains("indication = null"))
     }
 
     @Test
