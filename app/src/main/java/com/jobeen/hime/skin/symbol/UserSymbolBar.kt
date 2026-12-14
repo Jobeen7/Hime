@@ -157,17 +157,6 @@ interface UserSymbolBarStore {
     fun save(config: UserSymbolBarConfig)
 }
 
-/** 内存实现（默认即 16 默认符号，与偏好实现首 load 一致；单测用）。 */
-class InMemoryUserSymbolBarStore(
-    initial: UserSymbolBarConfig = UserSymbolBarOps.defaultConfig(),
-) : UserSymbolBarStore {
-    private var stored = initial
-    override fun load(): UserSymbolBarConfig = stored
-    override fun save(config: UserSymbolBarConfig) {
-        stored = config
-    }
-}
-
 /**
  * 偏好实现：与符号栏类型记忆共用 `symbol_bar` 偏好文件（键不同），
  * 配置以 JSON 串存一键。
