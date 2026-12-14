@@ -2266,6 +2266,34 @@
     <string name="icon_theme_copy_code">复制码字</string>
     <string name="icon_theme_code_copied">码字已复制</string>
     <string name="icon_theme_name_exists">同名图标主题已存在</string>
+    <string name="icon_theme_slot_editor">图标槽位</string>
+    <string name="icon_theme_category_function">功能按键</string>
+    <string name="icon_theme_category_toolbar">工具栏</string>
+    <string name="icon_theme_category_system">状态区</string>
+    <string name="icon_theme_category_letters">字母键</string>
+    <string name="icon_theme_category_count">已自定义 %1$d / %2$d</string>
+    <string name="icon_theme_category_filter_customized">仅看已改</string>
+    <string name="icon_theme_category_enable_title">启用%1$s自定义图标</string>
+    <string name="icon_theme_category_enabled_description">关闭后，这类按键恢复内置默认图标</string>
+    <string name="icon_theme_category_empty">本分类还没有已自定义的图标</string>
+    <string name="icon_theme_keyboard_keys">键盘按键</string>
+    <string name="icon_theme_numpad_keys">数字键盘</string>
+    <string name="icon_theme_text_editor_keys">文本编辑</string>
+    <string name="icon_theme_toolbar_buttons">工具栏按钮</string>
+    <string name="icon_theme_toolbar_pool">工具栏快捷按钮</string>
+    <string name="icon_theme_system_buttons">系统按钮</string>
+    <string name="icon_theme_letter_keys">字母键</string>
+    <string name="icon_theme_slot_section_count">%1$s（已自定义 %2$d）</string>
+    <string name="icon_theme_slot_current">当前：%1$s</string>
+    <string name="icon_theme_slot_current_default">默认图标</string>
+    <string name="icon_theme_slot_text_label">文字或表情</string>
+    <string name="icon_theme_slot_text_hint">输入文字或表情，留空不改</string>
+    <string name="icon_theme_slot_clear">清除</string>
+    <string name="icon_theme_slot_select">选择图片</string>
+    <string name="icon_theme_slot_invalid_icon">图片无效：请选择 PNG 或 SVG 图标</string>
+    <string name="icon_theme_export_zip">导出 ZIP</string>
+    <string name="icon_theme_exported">图标主题已导出</string>
+    <string name="icon_theme_export_failed">导出失败，请重试</string>
 
     <!-- E04 外语学习 -->
     <string name="language_learning_title">外语学习</string>

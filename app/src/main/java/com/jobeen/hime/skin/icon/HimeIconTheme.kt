@@ -203,6 +203,49 @@ data class HimeIconTheme(
             "system.voice_input",
         )
 
+        /** 字母键槽位（keys.letter.a–z，字母键分类；随包水彩套在位）。 */
+        val LETTER_SLOTS: List<String> by lazy { ('a'..'z').map { "keys.letter.$it" } }
+
+        /** 数字键盘槽位（功能按键分类内单列一节；随包水彩套在位）。 */
+        val NUMPAD_KEY_SLOTS: List<String> by lazy {
+            ('0'..'9').map { "keys.numpad.$it" } + listOf(
+                "keys.numpad.add",
+                "keys.numpad.subtract",
+                "keys.numpad.multiply",
+                "keys.numpad.divide",
+                "keys.numpad.equal",
+                "keys.numpad.decimal",
+                "keys.numpad.at",
+                "keys.numpad.percent",
+                "keys.numpad.space",
+                "keys.numpad.layout",
+            )
+        }
+
+        /**
+         * 文本编辑槽位（功能按键分类；随包主题实测在位）。
+         * categoryForSlot 未命中前缀一律归功能键，与来源仓同口径。
+         */
+        val TEXT_EDITOR_SLOTS: List<String> = listOf(
+            "text_editor.up",
+            "text_editor.down",
+            "text_editor.left",
+            "text_editor.right",
+            "text_editor.backspace",
+            "text_editor.return",
+            "text_editor.clipboard",
+            "text_editor.select_all",
+            "text_editor.select",
+            "text_editor.select_locked",
+            "text_editor.cut",
+            "text_editor.copy",
+            "text_editor.paste",
+            "text_editor.home",
+            "text_editor.end",
+            "text_editor.space",
+            "text_editor.layout",
+        )
+
         /**
          * M-F4：已知槽位前缀。内置 15 套图标主题实测含约 90 个槽位
          * （keys.letter.a–z、keys.numpad.*、标点键、text_editor.*、

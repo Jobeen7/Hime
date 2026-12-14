@@ -186,6 +186,9 @@ object KeyIconValueParser {
         }
     }
 
+    /** PNG 魔数判定（编辑器选图与解析侧同口径）。 */
+    internal fun isPngBytes(bytes: ByteArray): Boolean = isPng(bytes)
+
     private fun isPng(bytes: ByteArray): Boolean {
         if (bytes.size < PNG_MAGIC.size) return false
         return PNG_MAGIC.indices.all { bytes[it] == PNG_MAGIC[it] }

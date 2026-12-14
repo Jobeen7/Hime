@@ -45,13 +45,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.ThemeCode
-import com.jobeen.hime.input.panel.toolbar.ToolbarConfig
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconThemeDiagException
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.IconThemeQrCodec
 import com.jobeen.hime.skin.icon.IconThemeQrImporter
+import com.jobeen.hime.skin.icon.IconSlotEditorLogic
 import com.jobeen.hime.skin.icon.IconThemeStore
+import com.jobeen.hime.skin.icon.IconThemeZipExport
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.theme.LauncherIcon
@@ -69,13 +70,14 @@ import com.jobeen.hime.ui.theme.prism.PrismWideButton
 /**
  * 图标主题编辑页（C25，B1.6）。
  *
- * 可改两项映射（其余槽位只随 QR 导入保留，不在本页开放）：
+ * 可改：
  * 1. 桌面图标：42 项 Alias 登记中的一个 slug，应用时经
  *    LauncherIcon.setSelected 切换，桌面图标随之变化；
- * 2. 工具栏图标：15 个池钮 id → 替换图标名（内置资产 id 或
- *    Material 名），应用后下次新建工具栏渲染器即生效。
+ * 2. 图标槽位（IconSlotEditorSection）：4 分类 tab＋分类禁用
+ *    开关＋槽位选 PNG/SVG 或填文字＋只看已自定义过滤，保存/
+ *    应用后经既有图标主题链路生效（29 槽/tint/分类禁用）。
  * QR 分享／扫码／粘贴码字共用 IconThemeQrCodec + IconThemeQrImporter；
- * 非法码文一律诚实报错、不写盘。
+ * 导出 ZIP 走 IconThemeZipExport；非法内容一律诚实报错、不写盘。
  */
 @Composable
 fun IconThemeEditorScreen(onBack: () -> Unit) {
@@ -111,6 +113,8 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
     val msgDeleted = stringResource(R.string.icon_theme_deleted)
     val msgCodeCopied = stringResource(R.string.icon_theme_code_copied)
     val msgScanPrompt = stringResource(R.string.skin_lib_scan_prompt)
+    val msgExported = stringResource(R.string.icon_theme_exported)
+    val msgExportFailed = stringResource(R.string.icon_theme_export_failed)
     // 导入成功提示带动态名：名进 state，文案组合期解析，nonce 驱动 Toast。
     var importedToastName by rememberSaveable { mutableStateOf<String?>(null) }
     var importedToastSeq by rememberSaveable { mutableIntStateOf(0) }
@@ -200,6 +204,24 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             PackageManager.PERMISSION_GRANTED
         if (granted) qrScanLauncher.launch(qrScanOptions)
         else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    // 导出 ZIP：草稿经 IconThemeZipExport 打包，系统文件选择器落盘。
+    val exportZipLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        val current = editing ?: return@rememberLauncherForActivityResult
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(IconThemeZipExport.export(current))
+                    } ?: throw IllegalStateException("open failed")
+                }.isSuccess
+            }
+            toast(if (ok) msgExported else msgExportFailed)
+        }
     }
 
     fun importPastedCode() {
@@ -328,29 +350,43 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        GroupCard {
-            Column(Modifier.padding(vertical = 8.dp)) {
-                Text(text = stringResource(R.string.icon_theme_toolbar_icons))
-                Spacer(Modifier.height(8.dp))
-                HimeIconTheme.HIME_TOOLBAR_ICON_IDS.forEach { id ->
-                    val label = ToolbarConfig.item(id)?.label ?: id
-                    PrismTextField(
-                        value = draft.icons["toolbar.$id"].orEmpty(),
-                        onValueChange = { value ->
-                            val icons = draft.icons.toMutableMap()
-                            if (value.isBlank()) icons.remove("toolbar.$id")
-                            else icons["toolbar.$id"] = value.trim()
-                            editing = draft.copy(icons = icons)
-                        },
-                        label = { Text(label) },
-                        placeholder = { Text(stringResource(R.string.icon_theme_toolbar_icon_hint)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                    )
-                    Spacer(Modifier.height(8.dp))
+        IconSlotEditorSection(
+            draft = draft,
+            onDraftChange = { editing = it },
+            onCategoryEnabledChange = { categoryKey, enabled ->
+                val updated = IconSlotEditorLogic.setCategoryEnabled(
+                    draft, categoryKey, enabled,
+                )
+                editing = updated
+                // 编辑已有主题时分类开关立即落盘（来源仓
+                // setCategoryEnabled 同口径）：以盘上主题为底只改
+                // 禁用集合，未保存的槽位草稿不被顺带保存；正生效
+                // 时经 applyTheme 刷新缓存与工具栏覆盖。
+                val storedName = originalName
+                if (storedName != null) {
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                val stored = IconThemeStore.load(context, storedName)
+                                    ?: return@withContext
+                                val persisted = IconSlotEditorLogic.setCategoryEnabled(
+                                    stored, categoryKey, enabled,
+                                )
+                                if (IconThemeStore.getActiveName(context) == storedName) {
+                                    IconThemeManager.applyTheme(context, persisted)
+                                } else {
+                                    IconThemeStore.save(context, persisted)
+                                }
+                            }
+                        }.onFailure {
+                            errorText = (it as? IconThemeDiagException)
+                                ?.format(context.resources) ?: it.message
+                        }
+                    }
                 }
-            }
-        }
+            },
+            onError = { errorText = it },
+        )
         errorText?.let {
             Spacer(Modifier.height(8.dp))
             Text(text = it, modifier = Modifier.padding(horizontal = 16.dp))
@@ -441,6 +477,17 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                 icon = Icons.Filled.Share,
                 contentDescription = stringResource(R.string.icon_theme_qr_share),
                 onClick = { showQrDialog = true },
+            )
+            Spacer(Modifier.width(8.dp))
+            PrismTextButton(
+                text = stringResource(R.string.icon_theme_export_zip),
+                onClick = {
+                    if (draft.name.isBlank()) {
+                        errorText = msgNameHint
+                    } else {
+                        exportZipLauncher.launch(IconThemeZipExport.fileName(draft.name))
+                    }
+                },
             )
             Spacer(Modifier.weight(1f))
             PrismIconButton(
