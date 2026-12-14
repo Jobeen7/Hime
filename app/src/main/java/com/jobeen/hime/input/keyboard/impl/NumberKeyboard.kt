@@ -43,6 +43,12 @@ class NumberKeyboard(
         this.setSidePanelItemListener { action -> this.onAction(action) }
     }
 
+    override fun onAttach() {
+        // 设置页改完数字符号后回来即跟变（与九宫格同口径）。
+        this.onPossibleCandidatePinYin(emptyList())
+        super.onAttach()
+    }
+
     companion object {
         const val NAME = "Number"
 
@@ -113,19 +119,6 @@ class NumberKeyboard(
         )
 
         /**
-         * 侧栏符号（§3.1-7，源仓 SymbolColumnItems 口径 17 项 ＋ F4
-         * 回归补回的 `=` 与 `?`，共 19 项，自上而下）：前 5 为九宫格
-         * 运算符（`=` 跟 `/` 后，与旧侧栏同组），其余为括号／比较／
-         * 阶乘／幂／根／冒号／@／#／~／?。侧栏本身已可滚动
-         * （SidePanelView 按内容高算 maxScroll）：19 项＞单屏 4 项即滚；
-         * 横屏双列见 SidePannel.dualColumnInLandscape。
-         */
-        // 构造层与 SymbolKeyboard.buildSidePanelItemDefs 共用单项实现（M4）。
-        internal val SYMBOL_BAR_ITEMS: List<KeyDef> =
-            listOf("+", "-", "*", "/", "=", "(", ")", ">", "<", "≥", "≤", "!", "^", "√", ":", "@", "#", "~", "?")
-                .map { symbol -> SymbolKeyboard.sidePanelItemDef(symbol) }
-
-        /**
          * 百分号键（§3.1-7）：点按提交「%」，长按弹窗单项「‰」
          *（initialSelectedIndex = 0，单项恒选中，松手即提交）。
          */
@@ -153,8 +146,13 @@ class NumberKeyboard(
     }
 
     override fun onPossibleCandidatePinYin(data: List<CandidatePinYin>) {
-        super.updateSidePanel(SYMBOL_BAR_ITEMS)
+        // 数字左栏不吃拼音候选：恒喂数字独立符号列＋末尾“自定义”
+        // 入口（与中文九键两份数据、各改各的，共用编辑器）；
+        // * 显示 ×、/ 显示 ÷，上屏同字形，计算器口径一致。
+        super.updateSidePanel(SidePanelSymbols.numberItems(context))
     }
 
+    // 数字栏符号不随标点模式换算（运算符恒半角）：整板不下发
+    // 全角换算，主网格 , . @ % 键面亦恒半角（既有口径）。
     override fun updatePunctuationMode(mode: PunctuationMode)= run { }
 }

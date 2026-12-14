@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.jobeen.hime.R
 import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
+import com.jobeen.hime.skin.symbol.SymbolBarKind
 import com.jobeen.hime.skin.symbol.UserSymbolBarConfig
 import com.jobeen.hime.skin.symbol.UserSymbolBarOps
 import com.jobeen.hime.ui.theme.prism.PrismMetrics
@@ -61,7 +62,8 @@ import kotlin.math.roundToInt
 /**
  * 自定义符号栏设置页（2026-11-12 符号栏重做）：
  *
- * - 无置顶：列表本身就是符号面板左侧竖栏那排符号，没东西可置顶；
+ * - 中文九键与数字键盘两份独立列表共用本编辑器（[SymbolBarKind]
+ *   定进哪份，各改各的）；无置顶：列表本身就是左侧竖栏那排符号；
  * - 顶部整行输入框（新增符号＋保存）→ 符号列表排在
  *   玻璃卡内，每行左侧 ⋮⋮ 拖动手柄、中间符号、右侧上移／
  *   下移按钮＋垃圾桶；删到空即恢复默认 16 符号（WO30 §3(7)）；
@@ -71,10 +73,11 @@ import kotlin.math.roundToInt
  * （长按后跟手位移、落点按行高取整、拖动时微放大 + 阴影）。
  */
 @Composable
-fun SymbolBarSettingsScreen(onBack: () -> Unit) {
+fun SymbolBarSettingsScreen(onBack: () -> Unit, kind: SymbolBarKind = SymbolBarKind.T9) {
     val context = LocalContext.current
-    val store = remember { SharedPrefsUserSymbolBarStore(context) }
-    var config by remember { mutableStateOf(store.load()) }
+    val defaults = UserSymbolBarOps.defaultsFor(kind)
+    val store = remember(kind) { SharedPrefsUserSymbolBarStore.storeFor(context, kind) }
+    var config by remember(kind) { mutableStateOf(store.load()) }
     var draft by remember { mutableStateOf("") }
 
     fun persist(next: UserSymbolBarConfig) {
@@ -91,7 +94,10 @@ fun SymbolBarSettingsScreen(onBack: () -> Unit) {
     }
 
     SettingsPageScaffold(
-        title = stringResource(R.string.symbol_bar_title),
+        title = stringResource(
+            if (kind == SymbolBarKind.NUMBER) R.string.symbol_bar_number_title
+            else R.string.symbol_bar_t9_title,
+        ),
         onBack = onBack,
     ) {
         ScreenComponent.GroupCard {
@@ -126,7 +132,7 @@ fun SymbolBarSettingsScreen(onBack: () -> Unit) {
             SymbolList(
                 symbols = config.symbols,
                 onMove = { from, to -> persist(UserSymbolBarOps.move(config, from, to)) },
-                onDelete = { index -> persist(UserSymbolBarOps.removeAtOrRestoreDefault(config, index)) },
+                onDelete = { index -> persist(UserSymbolBarOps.removeAtOrRestoreDefault(config, index, defaults)) },
             )
         }
         }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.Dialpad
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Tune
@@ -37,6 +39,7 @@ import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.input.AutoPunctPrefs
 import com.jobeen.hime.input.SymbolPairingPrefs
+import com.jobeen.hime.skin.symbol.SymbolBarKind
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
@@ -212,8 +215,9 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
     // 双拼提示独立页（C19，G01）：入口在显示分类，副标题写当前预设名；
     // 回页时刷新一次快照，副标题与开关态同步。
     var shuangpinOpen by remember { mutableStateOf(false) }
-    // 左侧符号栏自定义（2026-12-12 恢复）：入口在行为分类，就地子页。
-    var symbolBarOpen by remember { mutableStateOf(false) }
+    // 左侧符号栏自定义：入口在输入行为分类底部两行（数字键盘符号／
+    // 中文九键符号各进各的），就地子页共用同一编辑器。
+    var symbolBarKind by remember { mutableStateOf<SymbolBarKind?>(null) }
     var shuangpinRefresh by remember { mutableIntStateOf(0) }
     val shuangpinSnapshot = remember(shuangpinRefresh) {
         MergeWiring.shuangpinSnapshot(context)
@@ -292,8 +296,8 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
 
     // 双拼提示独立页（C19，G01）：与 AboutScreen 嵌 LicenseScreen
     // 同款就地子页（无新 Activity／路由），回页即刷新入口副标题。
-    if (symbolBarOpen) {
-        SymbolBarSettingsScreen(onBack = { symbolBarOpen = false })
+    symbolBarKind?.let { kind ->
+        SymbolBarSettingsScreen(onBack = { symbolBarKind = null }, kind = kind)
         return
     }
     if (shuangpinOpen) {
@@ -937,10 +941,6 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                 },
                                 enabled = symbolPairingEnabled,
                             )
-                            NavRow(
-                                title = stringResource(R.string.symbol_bar_title),
-                                onClick = { symbolBarOpen = true },
-                            )
                             SwitchRow(
                                 title = stringResource(R.string.auto_punct),
                                 checked = autoPunctEnabled,
@@ -956,6 +956,16 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     schemeKeyboardMemoryEnabled = it
                                     KeyboardStateManager.setSchemeKeyboardMemoryEnabled(it)
                                 },
+                            )
+                            NavRow(
+                                title = stringResource(R.string.symbol_bar_number_title),
+                                onClick = { symbolBarKind = SymbolBarKind.NUMBER },
+                                icon = Icons.Outlined.Dialpad,
+                            )
+                            NavRow(
+                                title = stringResource(R.string.symbol_bar_t9_title),
+                                onClick = { symbolBarKind = SymbolBarKind.T9 },
+                                icon = Icons.Outlined.GridView,
                             )
                         }
                     }

@@ -1401,6 +1401,10 @@ abstract class BaseKeyboard(
         // 不下发引擎、不进服务分发（九宫格／紧凑／自创布局共用）。
         if (action is KeyboardAction.OpenSymbolBarSettingsAction) {
             val intent = Intent(context, com.jobeen.hime.ui.SymbolBarSettingsActivity::class.java)
+                .putExtra(
+                    com.jobeen.hime.ui.SymbolBarSettingsActivity.EXTRA_KIND,
+                    action.kind.name,
+                )
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(intent) }
             return
