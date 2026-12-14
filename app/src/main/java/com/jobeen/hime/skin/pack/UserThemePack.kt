@@ -140,6 +140,60 @@ object UserThemePack {
             for ((role, value) in pack.colors) {
                 put(role, value)
             }
+            // 整套皮肤包落盘须全字段往返：绑定五项／点九开关／每皮
+            // 按键音／键盘高度四档此前只解析不写出，导入整套包后
+            // 重启即丢绑定。字段名与 ThemePackParser 读口径一致；
+            // 全空项不写，旧包字节形态不变。
+            val binding = pack.binding
+            binding.font?.let {
+                put(
+                    "bindFont",
+                    com.jobeen.hime.data.keyboard.theme.FontChoice.store(it),
+                )
+            }
+            binding.fontSet?.let { put("bindFontSet", it) }
+            binding.iconThemeId?.let { put("bindIconTheme", it) }
+            binding.layoutId?.let { put("bindLayout", it) }
+            binding.sound?.takeIf { !it.isEmpty }?.let { sound ->
+                put(
+                    "bindSound",
+                    buildJsonObject {
+                        sound.enabled?.let { put("enabled", it) }
+                        sound.volume?.let { put("volume", it) }
+                        sound.customSoundPath?.let { put("customSoundPath", it) }
+                    },
+                )
+                sound.setName?.let { put("boundSoundSet", it) }
+            }
+            if (pack.candidateBarUsesNinePatch) {
+                put("candidateBarUsesNinePatch", true)
+            }
+            if (pack.floatingCandidatesUseNinePatch) {
+                put("floatingCandidatesUseNinePatch", true)
+            }
+            if (!pack.keySounds.isEmpty) {
+                put(
+                    "keySounds",
+                    buildJsonObject {
+                        pack.keySounds.click?.let { put("click", it) }
+                        pack.keySounds.delete?.let { put("delete", it) }
+                        pack.keySounds.modifier?.let { put("modifier", it) }
+                    },
+                )
+            }
+            pack.keyboardHeight?.let { tiers ->
+                put(
+                    "keyboardHeight",
+                    buildJsonObject {
+                        tiers.portrait?.let { put("heightPercent", it) }
+                        tiers.landscape?.let { put("heightPercentLandscape", it) }
+                        tiers.tabletPortrait?.let { put("heightPercentTablet", it) }
+                        tiers.tabletLandscape?.let {
+                            put("heightPercentTabletLandscape", it)
+                        }
+                    },
+                )
+            }
         }
         return JsonUtil.lenientPretty.encodeToString(JsonObject.serializer(), root)
             .toByteArray(Charsets.UTF_8)

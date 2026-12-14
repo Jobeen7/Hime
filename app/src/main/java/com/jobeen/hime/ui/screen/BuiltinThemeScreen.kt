@@ -114,6 +114,8 @@ import com.jobeen.hime.skin.library.genericPreviewRows
 import com.jobeen.hime.skin.library.layoutPreviewRows
 import com.jobeen.hime.skin.library.miniPreviewPalette
 import com.jobeen.hime.skin.library.previewLayoutForName
+import com.jobeen.hime.skin.pack.SkinBundleArchive
+import com.jobeen.hime.skin.pack.SkinBundleInstaller
 import com.jobeen.hime.skin.pack.ThemePack
 import com.jobeen.hime.skin.pack.ThemePackFamily
 import com.jobeen.hime.skin.pack.ThemePackStore
@@ -231,6 +233,10 @@ fun BuiltinThemeScreen(
     var pendingDeleteUserPack by remember { mutableStateOf<ThemePack?>(null) }
     var pendingDeleteCorruptPack by remember { mutableStateOf<ThemePackStore.PackFailure?>(null) }
     var pendingDeleteCustomTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
+    // 整套皮肤包批量管理态：批量删除多选对话框＋二次确认。
+    var showBatchDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var batchDeleteSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBatchDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     // m-02：主题包加载态——异步加载完成前两组不直接隐藏
     // （旧口径无加载标志，空列表时整组消失，用户以为页坏了）。
     var packsLoading by remember {
@@ -340,6 +346,14 @@ fun BuiltinThemeScreen(
         stringResource(R.string.skin_lib_archive_background_missing)
     // 归档导入满槽选槽时，丢图提示随选槽成功弹窗一起给（不静默）。
     var pendingArchiveBackgroundMissing by rememberSaveable { mutableStateOf(false) }
+    val bundleImportedFormat = stringResource(R.string.skin_bundle_imported)
+    val bundleExportFailedText = stringResource(R.string.skin_bundle_export_failed)
+    val bundleNoFamilyText = stringResource(R.string.skin_bundle_no_family)
+    val batchImportLimitFormat = stringResource(R.string.skin_batch_import_limit)
+    val batchImportSummaryFormat = stringResource(R.string.skin_batch_import_summary)
+    val batchDeleteEmptyText = stringResource(R.string.skin_batch_delete_empty)
+    val batchDeleteResultFormat = stringResource(R.string.skin_batch_delete_result)
+    val batchDeleteTitleText = stringResource(R.string.skin_batch_delete)
     // 安全：满槽选槽确认前不落盘随包背景，取消不留已恢复资产。
     var pendingArchiveBackground by remember {
         mutableStateOf<ThemeArchive.BackgroundAsset?>(null)
@@ -778,31 +792,60 @@ fun BuiltinThemeScreen(
         }
     }
 
-    // 归档文件选择：GetContent 取 zip，有界读（超整包上限拒收），
-    // 校验失败弹无效对话框；成功走 applyArchiveImport。
+    // 有界读导入文件字节（超上限拒收，不整份读进内存才拒绝）。
+    suspend fun readImportBytes(uri: Uri, cap: Int): ByteArray? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > cap) return@use null
+                        out.write(buf, 0, n)
+                    }
+                    out.toByteArray()
+                }
+            }.getOrNull()
+        }
+
+    // 整套皮肤包导入：解析校验在 SkinBundleArchive，落盘回滚在
+    // SkinBundleInstaller；成功刷新家族列表（不自动切换生效主题，
+    // 与批量导入同口径，用户在列表里点选生效）。
+    suspend fun importBundleBytes(bytes: ByteArray): String? {
+        val bundle = SkinBundleArchive.import(bytes) ?: return null
+        val installed = withContext(Dispatchers.IO) {
+            SkinBundleInstaller.install(context, bundle)
+        } ?: return null
+        packFamilies = ThemePackStore.families()
+        packFailures = ThemePackStore.failures()
+        return installed.themePacks.firstOrNull()?.name ?: bundle.name
+    }
+
+    // 归档文件选择：GetContent 取 zip，有界读；整套包嗅探分流走
+    // 整套导入，其余走单主题归档 applyArchiveImport。
     val archiveImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val bytes = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        val out = ByteArrayOutputStream()
-                        val buf = ByteArray(8192)
-                        var total = 0
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            total += n
-                            if (total > ThemeArchive.MAX_ARCHIVE_BYTES) return@use null
-                            out.write(buf, 0, n)
-                        }
-                        out.toByteArray()
-                    }
-                }.getOrNull()
+            val bytes = readImportBytes(uri, SkinBundleArchive.MAX_ARCHIVE_BYTES)
+            if (bytes != null && SkinBundleArchive.isBundle(bytes)) {
+                val name = importBundleBytes(bytes)
+                if (name == null) {
+                    dialogText = archiveInvalidTitleText to archiveInvalidBodyText
+                } else {
+                    dialogText = archiveImportedTitleText to
+                        String.format(bundleImportedFormat, name)
+                }
+                return@launch
             }
-            val archive = bytes?.let { ThemeArchive.importWithAssets(it) }
+            val archive = bytes
+                ?.takeIf { it.size <= ThemeArchive.MAX_ARCHIVE_BYTES }
+                ?.let { ThemeArchive.importWithAssets(it) }
             if (archive == null) {
                 dialogText = archiveInvalidTitleText to archiveInvalidBodyText
                 return@launch
@@ -849,6 +892,122 @@ fun BuiltinThemeScreen(
     }
 
     // 应用内子页（主题样式编辑、图标主题编辑收进皮肤库页内）：
+
+    // 批量导入：多选文件（上限 50），逐项整套包／单主题归档分流，
+    // 逐项失败汇总（成功数／失败数＋失败文件名），一项坏不拦其余。
+    // 单主题归档批量口径：只落盘导入不逐项弹选槽——满槽项记失败。
+    val batchImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        if (uris.size > SkinBundleInstaller.MAX_BATCH_IMPORTS) {
+            toast(
+                String.format(
+                    batchImportLimitFormat,
+                    SkinBundleInstaller.MAX_BATCH_IMPORTS,
+                ),
+            )
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val imported = ArrayList<String>()
+            val failures = ArrayList<String>()
+            for (uri in uris) {
+                val fileName = uri.lastPathSegment?.substringAfterLast('/')
+                    ?.takeIf { it.isNotBlank() } ?: "?"
+                val bytes = readImportBytes(uri, SkinBundleArchive.MAX_ARCHIVE_BYTES)
+                val name = when {
+                    bytes == null -> null
+                    SkinBundleArchive.isBundle(bytes) -> importBundleBytes(bytes)
+                    else -> {
+                        val archive = bytes
+                            .takeIf { it.size <= ThemeArchive.MAX_ARCHIVE_BYTES }
+                            ?.let { ThemeArchive.importWithAssets(it) }
+                        if (archive == null) {
+                            null
+                        } else {
+                            when (ThemeImport.import(archive.theme)) {
+                                is ThemeImport.Outcome.Applied -> {
+                                    archive.backgroundAsset?.let { bg ->
+                                        withContext(Dispatchers.IO) {
+                                            restoreArchiveBackground(bg)
+                                        }
+                                    }
+                                    customThemes = KeyboardThemePresets.customThemes
+                                    archive.theme.displayName()
+                                }
+                                is ThemeImport.Outcome.NeedsOverwriteSlot -> null
+                            }
+                        }
+                    }
+                }
+                if (name != null) imported.add(name) else failures.add(fileName)
+            }
+            val lines = buildList {
+                add(
+                    String.format(
+                        batchImportSummaryFormat, imported.size, failures.size,
+                    ),
+                )
+                imported.take(20).forEach { add(it) }
+                failures.take(20).forEach { add(it) }
+            }
+            dialogText = archiveImportedTitleText to lines.joinToString("\n")
+        }
+    }
+
+    // 导出整套皮肤包：当前生效家族（双模主题＋绑定图标／布局／
+    // 字体）打包后走 FileProvider 分享（与单主题归档同路径）。
+    fun shareBundle() {
+        val family = packFamilies.firstOrNull { it.familyId == activePackFamily }
+        if (family == null) {
+            toast(bundleNoFamilyText)
+            return
+        }
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                SkinBundleInstaller.exportFamily(context, family)
+            }
+            when (result) {
+                is SkinBundleInstaller.ExportResult.Failed -> {
+                    DiagLog.w(
+                        "skin-bundle", "export_failed",
+                        mapOf("reason" to result.reason),
+                    )
+                    toast(bundleExportFailedText)
+                }
+                is SkinBundleInstaller.ExportResult.Ok -> {
+                    val file = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val sharedDir = File(context.cacheDir, "shared")
+                                .apply { mkdirs() }
+                            val base = result.fileName.removeSuffix(".zip")
+                            sharedDir.listFiles { f -> f.name.startsWith(base) }
+                                ?.forEach { it.delete() }
+                            File(sharedDir, "$base-${UUID.randomUUID()}.zip")
+                                .apply { writeBytes(result.bytes) }
+                        }.getOrNull()
+                    }
+                    if (file == null) {
+                        toast(bundleExportFailedText)
+                        return@launch
+                    }
+                    val uri = FileProvider.getUriForFile(
+                        context, "${context.packageName}.fileprovider", file,
+                    )
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(
+                        Intent.createChooser(shareIntent, shareChooserTitleText),
+                    )
+                }
+            }
+        }
+    }
+
     // 子页打开时不渲染库页脚手架，返回即回库页。
     BackHandler(enabled = showThemeEditor) { showThemeEditor = false }
     if (showThemeEditor) {
@@ -911,6 +1070,29 @@ fun BuiltinThemeScreen(
                     },
                     PrismGlassMenuItem(stringResource(R.string.skin_lib_export_archive_zip)) {
                         shareArchive(currentTheme())
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.skin_bundle_export)) {
+                        shareBundle()
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.skin_batch_import)) {
+                        batchImportLauncher.launch(
+                            arrayOf(
+                                "application/zip",
+                                "application/octet-stream",
+                                "application/x-zip-compressed",
+                            ),
+                        )
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.skin_batch_delete)) {
+                        val deletable = packFamilies.flatMap { family ->
+                            listOfNotNull(family.light, family.dark)
+                        }.filter { it.skinId.startsWith(UserThemePack.ID_PREFIX) }
+                        if (deletable.isEmpty()) {
+                            toast(batchDeleteEmptyText)
+                        } else {
+                            batchDeleteSelected = emptySet()
+                            showBatchDeleteDialog = true
+                        }
                     },
                     PrismGlassMenuItem(
                         label = stringResource(R.string.skin_lib_reset_builtin),
@@ -1409,6 +1591,110 @@ fun BuiltinThemeScreen(
             onConfirm = {
                 pendingDeleteCorruptPack = null
                 deleteCorruptUserPack(failure)
+            },
+            dismissText = stringResource(R.string.cancel),
+        )
+    }
+    // 批量删除：用户主题包多选（浅／深标注）＋全选，二次确认后
+    // 逐套删除并汇总部分失败（生效家族被删先清家族切回内置）。
+    if (showBatchDeleteDialog) {
+        val deletable = packFamilies.flatMap { family ->
+            listOfNotNull(family.light, family.dark)
+        }.filter { it.skinId.startsWith(UserThemePack.ID_PREFIX) }
+        SettingsDialog(
+            onDismissRequest = { showBatchDeleteDialog = false },
+            title = stringResource(R.string.skin_batch_delete),
+            body = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PrismTextButton(
+                        text = stringResource(
+                            if (batchDeleteSelected.size == deletable.size) {
+                                R.string.skin_batch_clear_selection
+                            } else {
+                                R.string.skin_batch_select_all
+                            },
+                        ),
+                        onClick = {
+                            batchDeleteSelected =
+                                if (batchDeleteSelected.size == deletable.size) {
+                                    emptySet()
+                                } else {
+                                    deletable.map { it.skinId }.toSet()
+                                }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    for (pack in deletable) {
+                        val modeText = stringResource(
+                            if (pack.isDark) {
+                                R.string.skin_batch_dark
+                            } else {
+                                R.string.skin_batch_light
+                            },
+                        )
+                        val mark = if (pack.skinId in batchDeleteSelected) {
+                            "✓ "
+                        } else {
+                            ""
+                        }
+                        PrismTextButton(
+                            text = mark + pack.name + "（" + modeText + "）",
+                            onClick = {
+                                batchDeleteSelected =
+                                    if (pack.skinId in batchDeleteSelected) {
+                                        batchDeleteSelected - pack.skinId
+                                    } else {
+                                        batchDeleteSelected + pack.skinId
+                                    }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            },
+            actions = listOf(
+                SettingsDialogAction(
+                    text = stringResource(R.string.cancel),
+                    onClick = { showBatchDeleteDialog = false },
+                ),
+                SettingsDialogAction(
+                    text = stringResource(R.string.skin_batch_delete_next),
+                    enabled = batchDeleteSelected.isNotEmpty(),
+                    onClick = {
+                        showBatchDeleteDialog = false
+                        showBatchDeleteConfirm = true
+                    },
+                ),
+            ),
+        )
+    }
+    if (showBatchDeleteConfirm) {
+        SettingsConfirmDialog(
+            onDismissRequest = { showBatchDeleteConfirm = false },
+            title = stringResource(R.string.skin_batch_delete_confirm_title),
+            text = String.format(
+                stringResource(R.string.skin_batch_delete_confirm_message),
+                batchDeleteSelected.size,
+            ),
+            confirmText = stringResource(R.string.icon_theme_delete),
+            onConfirm = {
+                showBatchDeleteConfirm = false
+                val targets = packFamilies.flatMap { family ->
+                    listOfNotNull(family.light, family.dark)
+                }.filter { it.skinId in batchDeleteSelected }
+                if (targets.any { familyIdFor(it.name) == activePackFamily }) {
+                    clearPackFamily()
+                }
+                scope.launch {
+                    val (deleted, failed) = withContext(Dispatchers.IO) {
+                        SkinBundleInstaller.batchDeleteUserPacks(targets)
+                    }
+                    packFamilies = ThemePackStore.families()
+                    batchDeleteSelected = emptySet()
+                    dialogText = batchDeleteTitleText to String.format(
+                        batchDeleteResultFormat, deleted.size, failed.size,
+                    )
+                }
             },
             dismissText = stringResource(R.string.cancel),
         )
