@@ -26,6 +26,8 @@ object BundledIconThemeRefresh {
 
     /** 返回实际刷新/补落盘的副本数。 */
     fun refreshBundledCopies(context: Context): Int {
+        // 空串图标覆盖启动自愈（三修 H1）。
+        val healed = BoundThemeOverrides.healBlankIconOverride(context)
         val ids = listOfNotNull(
             SkinLibraryPrefs.getActiveIconTheme(context),
             BoundThemeOverrides.iconThemeId(context)?.takeIf { it.isNotBlank() },
@@ -62,8 +64,10 @@ object BundledIconThemeRefresh {
                 )
             }
         }
-        if (changed > 0) {
-            IconThemeManager.invalidate()
+        // 无变化也丢缓存允许重试加载（三修）：首帧瞬时失败不再
+        // 粘住；代次只在真变化/自愈时 bump，避免无谓重建。
+        IconThemeManager.invalidate()
+        if (changed > 0 || healed) {
             SkinLibraryPrefs.bumpIconThemeRevision(context)
         }
         return changed

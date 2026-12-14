@@ -135,21 +135,20 @@ object KeyIconValueParser {
     )
 
     /**
-     * 内联 SVG 是否单色（对端口径）：扫全部 fill/stroke/stop-color，
-     * 任一颜色 R/G/B 不等即非单色；至少一处可判定颜色且全为灰阶
-     * 才染色。none/currentColor/transparent 不计色，无可判定颜色
-     * 不染色（自带颜色口径，不冒充单色）。
+     * 内联 SVG 是否单色：扫全部 fill/stroke/stop-color，任一颜色
+     * R/G/B 不等即非单色；全为灰阶即单色。none/currentColor/
+     * transparent 不计色；无可判定颜色（默认黑填充）同样按单色
+     * 染色——对照来源仓 D isSvgMonochrome（无色返回 true），
+     * 否则深色皮肤上黑字形不可见（三修截图判读）。
      */
     internal fun svgIsMonochrome(svg: String): Boolean {
-        var sawColor = false
         for (match in SVG_COLOR.findAll(svg)) {
             val raw = match.groupValues[1].lowercase()
             if (raw in setOf("none", "currentcolor", "transparent", "inherit")) continue
             val rgb = parseSvgColor(raw) ?: return false
-            sawColor = true
             if (rgb.first != rgb.second || rgb.second != rgb.third) return false
         }
-        return sawColor
+        return true
     }
 
     private fun parseSvgColor(raw: String): Triple<Int, Int, Int>? {

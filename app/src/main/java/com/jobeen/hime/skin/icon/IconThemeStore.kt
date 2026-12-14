@@ -92,17 +92,21 @@ object IconThemeStore {
         }
         val raw = file.readText(Charsets.UTF_8)
         val theme = json.decodeFromString<HimeIconTheme>(raw)
-        val error = theme.normalized().validate(
+        // 结构性损坏（名空/超长/版本非法）仍拒；槽位级问题逐槽
+        // 丢弃（三修），一槽不合法不再整套回默认。
+        if (theme.name.isBlank() ||
+            theme.name.length > HimeIconTheme.MAX_NAME_CHARS ||
+            theme.version < 1
+        ) {
+            throw IconThemeDiagException(
+                R.string.icon_theme_corrupt,
+                listOf(displayName, "invalid_name_or_version"),
+            )
+        }
+        return theme.normalized().sanitized(
             launcherSlugs = LauncherIcon.SLUGS.toSet(),
             knownMaterialNames = MaterialSymbols.NAMES.keys,
         )
-        if (error != null) {
-            throw IconThemeDiagException(
-                R.string.icon_theme_corrupt,
-                listOf(displayName, error.format(context.resources)),
-            )
-        }
-        return theme
     }
 
     fun list(context: Context): List<HimeIconTheme> = listWithCorrupt(context).first

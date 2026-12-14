@@ -4,6 +4,7 @@ package com.jobeen.hime.skin.icon
 
 import android.content.Context
 import android.graphics.drawable.Drawable
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.ui.theme.LauncherIcon
 
@@ -31,17 +32,41 @@ object IconThemeManager {
     @Synchronized
     fun activeTheme(context: Context): HimeIconTheme {
         // 皮肤第一批 A（覆盖不改写）：主题绑定图标主题覆盖用户所选，
-        // 空串覆盖＝绑「无图标主题」；无绑定回用户所选。缓存键带
+        // 空串覆盖视为无绑定并自愈清除；无绑定回用户所选。缓存键带
         // 覆盖标记，同名绑定/用户主题不串缓存。对照来源仓 D
         // IconThemeManager.syncThemeBinding 的 boundThemeOverrideName。
+        // 空串覆盖自愈（三修 H1）：空串＝无绑定并清除，
+        // 不再整套压住用户选择回默认。
+        com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
+            .healBlankIconOverride(context)
         val overrideName =
             com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.iconThemeName(context)
         val name = overrideName?.takeIf { it.isNotBlank() }
-            ?: if (overrideName != null) null else IconThemeStore.getActiveName(context)
+            ?: IconThemeStore.getActiveName(context)
         val cacheKey = if (overrideName != null) "bound:$name" else name
         if (cachedTheme != null && cachedName == cacheKey) return cachedTheme!!
-        val theme = name?.let { runCatching { IconThemeStore.load(context, it) }.getOrNull() }
-            ?: HimeIconTheme.default()
+        if (name == null) {
+            val theme = HimeIconTheme.default()
+            cachedTheme = theme
+            cachedName = cacheKey
+            return theme
+        }
+        // 加载失败不按名缓存默认（三修）：文件后补好/校验修复后
+        // 同名下次判定重试，不整进程粘性全默认；失败留诊断日志
+        // （只记主题名与原因元数据，不记输入内容）。
+        val loaded = runCatching { IconThemeStore.load(context, name) }
+        val theme = loaded.getOrNull()
+        if (theme == null) {
+            DiagLog.w(
+                "icon-theme", "active_theme_load_failed",
+                mapOf(
+                    "name" to name,
+                    "error" to (loaded.exceptionOrNull()
+                        ?.javaClass?.simpleName ?: "missing"),
+                ),
+            )
+            return HimeIconTheme.default()
+        }
         cachedTheme = theme
         cachedName = cacheKey
         return theme

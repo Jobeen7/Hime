@@ -486,6 +486,14 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                 scope.launch {
                     runCatching {
                         withContext(Dispatchers.IO) {
+                            // 三修：编辑器应用与设置页同口径——显式
+                            // 选择获胜，清绑定图标覆盖；自建主题无
+                            // 随包 id，清包 id 使选中态与生效一致
+                            // （键面/工具栏同读活动名，单源生效）。
+                            com.jobeen.hime.data.keyboard.theme
+                                .BoundThemeOverrides.clearIconOverride(context)
+                            com.jobeen.hime.skin.library.SkinLibraryPrefs
+                                .setActiveIconTheme(context, null)
                             IconThemeManager.applyTheme(context, draft.copy(name = name))
                             if (originalName != null && originalName != name) {
                                 IconThemeStore.delete(context, originalName!!)

@@ -217,6 +217,42 @@ class ToolbarIconFix3Test {
         assertTrue(applyBlock.isNotEmpty())
     }
 
+    @Test fun resyncRestoresLostOverrideButKeepsExplicitClear() {
+        val pack = IconThemePack(
+            iconThemeId = "icon:wuti",
+            assetPath = "skin/bundled/icon_themes/wuti.json",
+            name = "wuti",
+            author = "",
+            version = 1,
+            iconKeys = emptySet(),
+        )
+        val binding = ThemeBinding(iconThemeId = "icon:wuti")
+        val bytes: (IconThemePack) -> ByteArray = {
+            """{"name":"wuti","version":1,"icons":{
+              "toolbar.clipboard":"<svg viewBox='0 0 24 24'></svg>"}"""
+                .toByteArray()
+        }
+        // 生效家族在、覆盖层丢失（还原/旧快照整清）：重同步恢复。
+        context.getSharedPreferences("skin_library", Context.MODE_PRIVATE)
+            .edit().putString("active_pack_family", "fam-a").apply()
+        assertTrue(
+            ThemeBindingApplier.resyncCurrentBinding(
+                context, bindingOf = { binding },
+                iconPackOf = { pack }, iconThemeBytesOf = bytes,
+            ),
+        )
+        assertEquals("icon:wuti", BoundThemeOverrides.iconThemeId(context))
+        // 用户显式清图标覆盖后重同步不压回（family 键保留）。
+        BoundThemeOverrides.clearIconOverride(context)
+        assertFalse(
+            ThemeBindingApplier.resyncCurrentBinding(
+                context, bindingOf = { binding },
+                iconPackOf = { pack }, iconThemeBytesOf = bytes,
+            ),
+        )
+        assertNull(BoundThemeOverrides.iconThemeId(context))
+    }
+
     private fun mainSource(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {

@@ -468,6 +468,8 @@ class ThemeBindingTest {
     }
 
     @Test fun blankIconBindingClearsIcon() {
+        // 三修改口径：空串绑定＝无图标绑定，不写空串覆盖压住
+        // 用户显式选择（旧口径整套回默认且永不自愈）。
         setUserGlobals()
         val binding = ThemeBinding(iconThemeId = "")
         ThemeBindingApplier.onThemeSwitch(
@@ -476,9 +478,8 @@ class ThemeBindingTest {
             iconPackOf = { null },
         )
         assertEquals("icon:sise", SkinLibraryPrefs.getActiveIconTheme(context))
-        assertNull(SkinLibraryPrefs.getEffectiveIconTheme(context))
+        assertEquals("icon:sise", SkinLibraryPrefs.getEffectiveIconTheme(context))
         assertEquals("sise", IconThemeStore.getActiveName(context))
-        assertEquals("默认", IconThemeManager.activeTheme(context).name)
     }
 
     @Test fun blankLayoutBindingClearsLayout() {

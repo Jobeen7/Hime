@@ -361,13 +361,18 @@ object ThemePackStore {
     }
 
     /**
-     * 家族绑定（供切主题时应用，见 [ThemeBindingApplier]）：只读已加载
-     * 缓存，未加载／家族不存在返回 null（启动步已加载包；切换入口
-     * 调用前包已就绪——切换路径上不做 assets IO，不把加载失败变成
-     * 切换失败）。
+     * 家族绑定（供切主题时应用，见 [ThemeBindingApplier]）：未加载
+     * 时先 load 再判（三修，与 [themeForFamily] 同口径）——旧口径
+     * 未加载返回 null 被当「无绑定」清覆盖，配色照常而绑定图标
+     * 全默认且不自愈。加载本身失败抛错，调用方据此保留已有覆盖，
+     * 不把「没加载」误判成「无绑定」；家族不存在返回 null。
      */
-    fun bindingForFamily(familyId: String, isDark: Boolean = false): ThemeBinding? {
-        val report = loadedReport ?: return null
+    fun bindingForFamily(
+        context: Context,
+        familyId: String,
+        isDark: Boolean = false,
+    ): ThemeBinding? {
+        val report = if (isLoaded()) loadedReport!! else load(context)
         return report.families.firstOrNull { it.familyId == familyId }?.binding(isDark)
     }
 

@@ -343,45 +343,81 @@ data class HimeIconTheme(
         }
         if (icons.size > MAX_ICONS) return IconThemeIssue(R.string.icon_theme_too_many_icons)
         for ((slot, value) in icons) {
-            if (!isKnownSlot(slot)) return IconThemeIssue(R.string.icon_theme_unknown_slot, listOf(slot))
-            if (value.isBlank()) return IconThemeIssue(R.string.icon_theme_value_blank, listOf(slot))
-            if (value.length > MAX_VALUE_CHARS) return IconThemeIssue(R.string.icon_theme_value_too_long, listOf(slot))
-            // M-F4：可渲染图标值（内联 SVG／Vector／PNG data URI）任何槽位
-            // 都接受——内置 15 套全是这种值；判定只看前缀（与
-            // KeyIconValueParser 同口径，不解码），坏内容渲染侧回落默认图标。
-            if (isRenderableIconValue(value)) continue
-            when {
-                isKeySlot(slot) -> {
-                    val resolved = IconAlias.resolve(value, knownMaterialNames)
-                    if (resolved == null || resolved !in knownMaterialNames) {
-                        return IconThemeIssue(R.string.icon_theme_key_not_registered, listOf(slot, value))
-                    }
-                }
-                slot.startsWith("text_editor.") -> {
-                    val resolved = IconAlias.resolve(value, knownMaterialNames)
-                    if (resolved == null || resolved !in knownMaterialNames) {
-                        return IconThemeIssue(R.string.icon_theme_key_not_registered, listOf(slot, value))
-                    }
-                }
-                slot.startsWith("toolbar.") -> {
-                    if (value !in TOOLBAR_ASSET_IDS) {
-                        val resolved = IconAlias.resolve(value, knownMaterialNames)
-                        if (resolved == null || resolved !in knownMaterialNames) {
-                            return IconThemeIssue(R.string.icon_theme_toolbar_unknown, listOf(slot, value))
-                        }
-                    }
-                }
-                slot.startsWith("system.") -> {
-                    if (value.length > MAX_SYSTEM_TEXT_CHARS &&
-                        IconAlias.resolve(value, knownMaterialNames) !in knownMaterialNames
-                    ) {
-                        return IconThemeIssue(R.string.icon_theme_system_value_too_long, listOf(slot))
-                    }
-                }
-            }
+            iconValueIssue(slot, value, knownMaterialNames)?.let { return it }
         }
         return null
     }
+
+    /** 单槽校验问题（null＝合法）；[validate] 与 [sanitized] 共用同一口径。 */
+    private fun iconValueIssue(
+        slot: String,
+        value: String,
+        knownMaterialNames: Set<String>,
+    ): IconThemeIssue? {
+        if (!isKnownSlot(slot)) {
+            return IconThemeIssue(R.string.icon_theme_unknown_slot, listOf(slot))
+        }
+        if (value.isBlank()) {
+            return IconThemeIssue(R.string.icon_theme_value_blank, listOf(slot))
+        }
+        if (value.length > MAX_VALUE_CHARS) {
+            return IconThemeIssue(R.string.icon_theme_value_too_long, listOf(slot))
+        }
+        // M-F4：可渲染图标值（内联 SVG／Vector／PNG data URI）任何槽位
+        // 都接受——内置 15 套全是这种值；判定只看前缀（与
+        // KeyIconValueParser 同口径，不解码），坏内容渲染侧回落默认图标。
+        if (isRenderableIconValue(value)) return null
+        return when {
+            isKeySlot(slot) || slot.startsWith("text_editor.") -> {
+                val resolved = IconAlias.resolve(value, knownMaterialNames)
+                if (resolved == null || resolved !in knownMaterialNames) {
+                    IconThemeIssue(
+                        R.string.icon_theme_key_not_registered, listOf(slot, value),
+                    )
+                } else null
+            }
+            slot.startsWith("toolbar.") -> {
+                if (value in TOOLBAR_ASSET_IDS) null
+                else {
+                    val resolved = IconAlias.resolve(value, knownMaterialNames)
+                    if (resolved == null || resolved !in knownMaterialNames) {
+                        IconThemeIssue(
+                            R.string.icon_theme_toolbar_unknown, listOf(slot, value),
+                        )
+                    } else null
+                }
+            }
+            slot.startsWith("system.") -> {
+                if (value.length > MAX_SYSTEM_TEXT_CHARS &&
+                    IconAlias.resolve(value, knownMaterialNames) !in knownMaterialNames
+                ) {
+                    IconThemeIssue(
+                        R.string.icon_theme_system_value_too_long, listOf(slot),
+                    )
+                } else null
+            }
+            else -> null
+        }
+    }
+
+    /**
+     * 逐槽丢弃的宽容形（三修，加载侧用）：一槽未知/素材未登记只丢
+     * 该槽回落内置图，不整套作废回默认——对照来源仓 D
+     * IconTheme.resolveEnabledIcon 逐槽回落（坏槽只丢该槽）。
+     * 未知分类丢弃、未知桌面 slug 清空；保存/导入仍走 [validate]
+     * 严格口径诚实报错，不静默改用户数据。
+     */
+    fun sanitized(
+        launcherSlugs: Set<String>,
+        knownMaterialNames: Set<String>,
+    ): HimeIconTheme = copy(
+        launcherIcon = launcherIcon.takeIf { it in launcherSlugs } ?: "",
+        icons = icons.filter { (slot, value) ->
+            iconValueIssue(slot, value, knownMaterialNames) == null
+        },
+        disabledCategories = disabledCategories.filter { it in ALL_CATEGORIES }
+            .toSet(),
+    )
 
     /**
      * M-F4：值是否为可渲染图标值（内联 SVG／Android Vector／PNG

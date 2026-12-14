@@ -7,9 +7,6 @@ import android.graphics.drawable.Drawable
 import android.view.inputmethod.EditorInfo
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
-import com.jobeen.hime.skin.pack.IconThemeRegistry
-import com.jobeen.hime.skin.pack.ThemePackStore
-import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.floatOrNull
@@ -18,21 +15,20 @@ import kotlinx.serialization.json.jsonObject
 /**
  * B3 键图标解析（外观全接批）：键动作＋状态 → 活动图标主题的 Drawable。
  *
- * 链路：[KeyIconSlotMap.slotFor] 取槽位 → 图标值取图口
- * （[com.jobeen.hime.skin.pack.IconThemeRegistry.svgFor]，按需解析并缓存
- * 单套主题）→ [KeyIconLoader] 解码成 Drawable。任一步无结果返回
+ * 链路：[KeyIconSlotMap.slotFor] 取槽位 → 生效主题逐槽取图
+ * （[HimeIconTheme.resolveEnabledIcon]）→ [KeyIconLoader] 解码成
+ * Drawable。任一步无结果返回
  * null，调用方（KeyView／BaseKeyboard 键路径）回落现有文字／icon
  * 逻辑，绝不留空白键。
  *
- * 图标值来源（生产）：活动图标主题 id 取自
- * [SkinLibraryPrefs.getActiveIconTheme]，只认随包发行的内置图标主题
- * （[ThemePackStore.BUNDLED_ICON_THEMES] 清单）；未选主题／主题不
- * 在清单里／资产读失败时解析器恒返回 null（不读盘、不抛错）。
- * 主题 JSON 顶层的 `key_icon_scale`／`space_icon_scale` 在此读出
- * 经 [IconScales] 传入加载器（B2 勘误：两字段不在 HimeIconTheme 里）。
+ * 图标值来源（生产，三修单源化）：与工具栏同一生效判定
+ * [IconThemeManager.activeTheme]（绑定覆盖＞用户所选，落盘副本），
+ * 自建/导入/编辑器主题与分类禁用对键面同样生效；此前键面按包 id
+ * 直读随包资产的第二源已删除。缩放取主题的 key/space 字段经
+ * [IconScales] 传入加载器。
  *
  * 可测性：解析决策是纯函数（槽位→值→加载），JVM 单测经假值源与
- * 假渲染器覆盖；[forActiveTheme] 的资产 IO 只在真机／CI 编译覆盖。
+ * 假渲染器覆盖；[forActiveTheme] 只读内存生效主题，真机／CI 编译覆盖。
  */
 class KeyIconResolver(
     private val iconValueForSlot: (String) -> String?,
@@ -123,29 +119,22 @@ class KeyIconResolver(
         }
 
         /**
-         * 生产用解析器：活动图标主题的包内资产按需读一次（解析缓存
-         * 在 [IconThemeRegistry.svgFor] 内）；无活动主题／非内置主题／
-         * 资产损坏时返回恒 null 的解析器（调用方全回落）。
+         * 生产用解析器（三修单源化）：取图与工具栏同走
+         * [IconThemeManager.activeTheme] 同一份生效主题（内存缓存，
+         * 无 IO）；无活动主题时主题为空、逐槽返回 null 全回落。
          */
         fun forActiveTheme(context: Context): KeyIconResolver {
             val loader = KeyIconLoader(context.resources)
-            val noIcon = KeyIconResolver({ null }, loader)
-            val activeId = runCatching { SkinLibraryPrefs.getEffectiveIconTheme(context) }
-                .getOrNull()?.takeIf { it.isNotBlank() } ?: return noIcon
-            val fileName = ThemePackStore.BUNDLED_ICON_THEMES
-                .firstOrNull { it.second == activeId }?.first ?: return noIcon
-            val assetPath = "${ThemePackStore.ICON_THEME_ASSET_DIR}/$fileName"
-            val bytes = runCatching {
-                context.assets.open(assetPath).use { it.readBytes() }
-            }.getOrNull() ?: return noIcon
-            val sourceHash = DigestUtil.sha256Hex(bytes)
+            val theme = runCatching { IconThemeManager.activeTheme(context) }
+                .getOrNull() ?: return KeyIconResolver({ null }, loader)
             return KeyIconResolver(
-                iconValueForSlot = { slot ->
-                    IconThemeRegistry.svgFor(activeId, sourceHash, bytes, slot)
-                },
+                iconValueForSlot = { slot -> theme.resolveEnabledIcon(slot) },
                 loader = loader,
-                scales = scalesFromThemeBytes(bytes).copy(
-                    userIconScalePercent = SkinLibraryPrefs.getIconScalePercent(context),
+                scales = IconScales(
+                    keyIconScale = theme.keyIconScale,
+                    spaceIconScale = theme.spaceIconScale ?: theme.keyIconScale,
+                    userIconScalePercent =
+                        SkinLibraryPrefs.getIconScalePercent(context),
                 ),
             )
         }

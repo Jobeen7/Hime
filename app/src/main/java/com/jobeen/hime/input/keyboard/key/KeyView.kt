@@ -148,10 +148,12 @@ abstract class KeyView(
      */
     open val themeIconTintColor: Int
         get() = def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
-            Variant.Normal, Variant.AltForeground -> colors.keyText
-            Variant.Alternative -> colors.specialKeyText
-            Variant.Accent -> colors.accentKeyText
-            Variant.None -> colors.keyText
+            // 三修：键面 tint 用 icon 角色色（resolved* 回落文字色，
+            // 包未指定 icon 色时与旧口径一致）。
+            Variant.Normal, Variant.AltForeground -> colors.resolvedKeyIcon
+            Variant.Alternative -> colors.resolvedAltKeyIcon
+            Variant.Accent -> colors.resolvedAccentKeyIcon
+            Variant.None -> colors.resolvedKeyIcon
         }
 
     /** 主题图标基准边（px）：无 iconSizeDp 的键取 24dp。 */
@@ -743,10 +745,12 @@ abstract class KeyView(
         if (!def.skinShowSwipeIndicators) return
         if (!hasUp && !hasDown) return
         val color = def.skinTextColor ?: when (def.variant) {
-            Variant.Normal, Variant.AltForeground -> colors.keyText
-            Variant.Alternative -> colors.specialKeyText
-            Variant.Accent -> colors.accentKeyText
-            Variant.None -> colors.keyText
+            // 三修：键面 tint 用 icon 角色色（resolved* 回落文字色，
+            // 包未指定 icon 色时与旧口径一致）。
+            Variant.Normal, Variant.AltForeground -> colors.resolvedKeyIcon
+            Variant.Alternative -> colors.resolvedAltKeyIcon
+            Variant.Accent -> colors.resolvedAccentKeyIcon
+            Variant.None -> colors.resolvedKeyIcon
         }
         fun chevron(text: String, top: Boolean) {
             val view = TextView(context).apply {

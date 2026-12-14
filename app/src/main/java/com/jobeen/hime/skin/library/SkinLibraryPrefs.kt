@@ -86,7 +86,20 @@ object SkinLibraryPrefs {
      */
     fun setActivePackFamily(context: Context, familyId: String?) {
         val normalized = familyId?.takeIf { it.isNotBlank() }
-        if (getActivePackFamily(context) == normalized) return
+        if (getActivePackFamily(context) == normalized) {
+            // 同家族重选也重同步绑定（三修）：覆盖层丢失/与家族
+            // 脱节时重选同一皮肤即可自愈，不再被去重早返挡住。
+            // 覆盖层与家族一致时重同步为无操作，不写盘。
+            val isDark = com.jobeen.hime.skin.runtime.SkinColorMode.isDark(context)
+            ThemeBindingApplier.resyncCurrentBinding(
+                context,
+                bindingOf = { id ->
+                    ThemePackStore.bindingForFamily(context, id, isDark)
+                },
+                iconPackOf = { id -> ThemePackStore.iconPackFor(context, id) },
+            )
+            return
+        }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             if (normalized == null) remove(KEY_ACTIVE_PACK_FAMILY)
             else putString(KEY_ACTIVE_PACK_FAMILY, normalized)
@@ -95,7 +108,7 @@ object SkinLibraryPrefs {
         val isDark = com.jobeen.hime.skin.runtime.SkinColorMode.isDark(context)
         ThemeBindingApplier.onThemeSwitch(
             context, normalized,
-            bindingOf = { id -> ThemePackStore.bindingForFamily(id, isDark) },
+            bindingOf = { id -> ThemePackStore.bindingForFamily(context, id, isDark) },
             iconPackOf = { id -> ThemePackStore.iconPackFor(context, id) },
         )
         // M-Y1：绑定切换后装／卸主题按键音（无音家族切走时卸载旧音）。
@@ -112,19 +125,16 @@ object SkinLibraryPrefs {
 
     /**
      * 生效图标主题 id（皮肤第一批 A，覆盖不改写）：主题绑定覆盖
-     * 用户选择，空串覆盖＝绑「无」；无绑定回用户选择。
+     * 用户选择；空串覆盖视为无绑定并自愈清除（三修）；无绑定回
+     * 用户选择。
      */
-    fun getEffectiveIconTheme(context: Context): String? =
-        com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.iconThemeId(context)
-            ?.takeIf { it.isNotBlank() }
-            ?: if (
-                com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
-                    .iconThemeId(context) != null
-            ) {
-                null
-            } else {
-                getActiveIconTheme(context)
-            }
+    fun getEffectiveIconTheme(context: Context): String? {
+        com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
+            .healBlankIconOverride(context)
+        return com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
+            .iconThemeId(context)?.takeIf { it.isNotBlank() }
+            ?: getActiveIconTheme(context)
+    }
 
     fun setActiveIconTheme(context: Context, iconThemeId: String?) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {

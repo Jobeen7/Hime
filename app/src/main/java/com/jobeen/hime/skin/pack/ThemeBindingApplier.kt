@@ -111,7 +111,15 @@ object ThemeBindingApplier {
     }
 
     fun clearSnapshot(context: Context) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
+        // 只清 snapshot.*（三修）：旧口径整文件 clear() 会连
+        // override.* 绑定覆盖层一起抹掉且不自愈。
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            remove(KEY_FAMILY); remove(KEY_ICON_THEME_ID)
+            remove(KEY_ICON_THEME_NAME); remove(KEY_LAYOUT_ID)
+            remove(KEY_SOUND_ENABLED); remove(KEY_SOUND_VOLUME)
+            remove(KEY_CUSTOM_SOUND_ENABLED); remove(KEY_CUSTOM_SOUND_PATH)
+            FontRole.entries.forEach { remove(fontKey(it)) }
+        }
     }
 
     /**
@@ -120,7 +128,7 @@ object ThemeBindingApplier {
      * - 图标：包找得到时全文存入图标主题库（只存文件、不记用户
      *   活动名），覆盖层记包 id＋主题名；包找不到时覆盖层记原
      *   值（名字按名加载、找不到回默认图标，不打回用户主题）；
-     *   空串＝绑「无图标主题」；
+     *   空串＝无图标绑定（不写覆盖，用户选择生效）；
      * - 布局：覆盖 id，空串＝绑「不用自创布局」；
      * - 音效：只覆盖 enabled／volume／customSoundPath／音效集名
      *   写明的项。
@@ -140,8 +148,10 @@ object ThemeBindingApplier {
         var iconName: String? = null
         binding.iconThemeId?.let { id ->
             if (id.isBlank()) {
-                iconId = ""
-                iconName = ""
+                // 空串绑定＝无图标绑定（三修）：不写空串覆盖，
+                // 用户显式选择照常生效。
+                iconId = null
+                iconName = null
             } else {
                 val pack = iconPackOf(id)
                 val full = pack?.let { p ->
@@ -246,6 +256,63 @@ object ThemeBindingApplier {
     }
 
     /**
+     * 绑定重同步（三修，对照来源仓 D 启动扫描后 syncThemeBinding）：
+     * 启动与同家族重选时按当前生效家族核对覆盖层——覆盖层丢失
+     * （family 键不在）或与生效家族脱节时按绑定重应用；无家族而
+     * 覆盖残留时清除；覆盖层与家族一致时无操作（用户显式清图标
+     * 覆盖只删图标两键、family 键保留，不会被重同步压回）。
+     * 查找失败保留现状。返回是否改动了覆盖层。
+     */
+    fun resyncCurrentBinding(
+        context: Context,
+        bindingOf: (String) -> ThemeBinding?,
+        iconPackOf: (String) -> IconThemePack?,
+        iconThemeBytesOf: ((IconThemePack) -> ByteArray?)? = null,
+    ): Boolean {
+        val familyId = SkinLibraryPrefs.getActivePackFamily(context)
+        val overrideFamily = BoundThemeOverrides.familyId(context)
+        if (familyId == null) {
+            if (overrideFamily == null) return false
+            BoundThemeOverrides.clear(context)
+            IconThemeManager.invalidate()
+            SkinLibraryPrefs.bumpIconThemeRevision(context)
+            GlobalFonts.clearCaches()
+            return true
+        }
+        if (overrideFamily == familyId) {
+            // 层在且同家族：只自愈空串图标覆盖，其余不动。
+            return BoundThemeOverrides.healBlankIconOverride(context)
+        }
+        val binding = runCatching { bindingOf(familyId) }.onFailure {
+            DiagLog.w(
+                "theme-binding", "binding_resync_lookup_failed",
+                mapOf("error" to (it.message ?: "?")),
+            )
+        }.getOrElse { return false }
+        if (binding == null || binding.isEmpty) {
+            if (overrideFamily == null) return false
+            BoundThemeOverrides.clear(context)
+            IconThemeManager.invalidate()
+            SkinLibraryPrefs.bumpIconThemeRevision(context)
+            GlobalFonts.clearCaches()
+            return true
+        }
+        return runCatching {
+            if (iconThemeBytesOf != null) {
+                applyBinding(context, familyId, binding, iconPackOf, iconThemeBytesOf)
+            } else {
+                applyBinding(context, familyId, binding, iconPackOf)
+            }
+            true
+        }.onFailure {
+            DiagLog.w(
+                "theme-binding", "binding_resync_failed",
+                mapOf("error" to (it.message ?: "?")),
+            )
+        }.getOrDefault(false)
+    }
+
+    /**
      * 主题切换入口（由 [SkinLibraryPrefs.setActivePackFamily] 在值
      * 真正变化后调）：旧快照一次性恢复清除；新家族无绑定／未知时
      * 清覆盖层回用户选择；有绑定时整层替换覆盖。失败隔离：旧快照
@@ -268,13 +335,18 @@ object ThemeBindingApplier {
             DiagLog.w("theme-binding", "restore_snapshot_failed", mapOf("error" to (it.message ?: "?")))
         }
         if (migrated.isFailure) return
+        // 查找失败（包未加载等）不是「无绑定」（三修）：保留已有
+        // 覆盖层，不清；下次启动/重选重同步自愈。
+        var lookupFailed = false
         val binding = if (newFamilyId == null) {
             null
         } else {
             runCatching { bindingOf(newFamilyId) }.onFailure {
+                lookupFailed = true
                 DiagLog.w("theme-binding", "binding_lookup_failed", mapOf("error" to (it.message ?: "?")))
             }.getOrNull()
         }
+        if (lookupFailed) return
         if (newFamilyId == null || binding == null || binding.isEmpty) {
             // 无覆盖时不写盘不刷新（同值切换去重口径不被绑定层打破）。
             if (BoundThemeOverrides.hasAny(context)) {

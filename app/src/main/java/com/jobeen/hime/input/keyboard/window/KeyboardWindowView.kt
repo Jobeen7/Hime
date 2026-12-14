@@ -927,6 +927,13 @@ class KeyboardWindowView(
     }
 
     fun onConfigChanged(key: String) {
+        // 绑定覆盖层变化（三修）：图标/字体/布局/音效覆盖不进
+        // 配色解析，普通配色路会被门控挡下，须 force 全量刷新
+        // （含工具栏染色 paints 更新）。
+        if (key.startsWith("override.")) {
+            scheduleRefreshDisplaySettings()
+            return
+        }
         when (key) {
             SchemaManager.KEY_ENABLED_IDS -> keyboardStateManager.onConfigChanged(key)
             KeyboardManager.Keyboard.KEY_HEIGHT, KeyboardManager.Keyboard.KEY_HEIGHT_LANDSCAPE, KeyboardManager.Keyboard.Padding.KEY_HORIZONTAL, KeyboardManager.Keyboard.Padding.KEY_BOTTOM, KeyboardManager.Keyboard.KEY_IGNORE_INSETS -> post {
@@ -940,9 +947,17 @@ class KeyboardWindowView(
             // 进程 PerfMonitor，性能面板即读；诊断门控 + 5s 限速，
             // 关时零调用）。风景/莫奈/默认/重置各激活口都经偏好监听
             // 走到此处，不必在各激活口重复采样。
-            KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID, UserBackgroundStore.KEY_OVERRIDE_ASSET, SkinLibraryPrefs.KEY_ACTIVE_PACK_FAMILY, MonetMappingPrefs.KEY_REVISION -> {
+            KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID, UserBackgroundStore.KEY_OVERRIDE_ASSET, MonetMappingPrefs.KEY_REVISION -> {
                 PerfMonitor.sampleMemoryIfDue(context)
                 scheduleRefreshColors()
+            }
+
+            // 家族切换（三修）：绑定图标/字体/布局与工具栏染色
+            // 不在配色门控内（外观层叠加时配色甚至不变），走
+            // force 路全量刷新，不再只比配色跳过整轮。
+            SkinLibraryPrefs.KEY_ACTIVE_PACK_FAMILY -> {
+                PerfMonitor.sampleMemoryIfDue(context)
+                scheduleRefreshDisplaySettings()
             }
 
             KeyboardManager.Keyboard.KeyRadius.KEY, KeyboardManager.Keyboard.Gap.KEY_HORIZONTAL, KeyboardManager.Keyboard.Gap.KEY_VERTICAL -> scheduleRefreshColors()

@@ -137,6 +137,25 @@ class ImeInputMethodService : InputMethodService() {
         getSharedPreferences(AppAppearance.PREFS_NAME, MODE_PRIVATE)
     }
 
+    /**
+     * 绑定覆盖层与图标活动名偏好（三修）：此前不在监听内，只写
+     * 覆盖层/活动名的路径（还原、外部改写、编辑器改名）无
+     * revision bump 时已建键盘永不刷新。
+     */
+    private val themeBindingPrefs: SharedPreferences by lazy {
+        getSharedPreferences(
+            com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.PREFS_NAME,
+            MODE_PRIVATE,
+        )
+    }
+
+    private val iconThemePrefs: SharedPreferences by lazy {
+        getSharedPreferences(
+            com.jobeen.hime.skin.icon.IconThemeStore.PREFS_NAME,
+            MODE_PRIVATE,
+        )
+    }
+
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         keyboardWindow?.onConfigChanged(key.orEmpty())
     }
@@ -204,6 +223,8 @@ class ImeInputMethodService : InputMethodService() {
         candidatePrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         skinColorPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         appearancePrefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        themeBindingPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        iconThemePrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         InputFeedbacks.initFeedbackCache(this)
     }
 

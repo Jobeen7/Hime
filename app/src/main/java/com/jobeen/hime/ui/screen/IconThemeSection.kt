@@ -115,7 +115,12 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
                 userTheme ?: HimeIconTheme.default(),
             )
         ) {
+            // 三修：失效自检名/id 同清——只清 id 时工具栏仍读
+            // 活动名主题图、键面回默认，三处状态互不一致。
             SkinLibraryPrefs.setActiveIconTheme(context, null)
+            IconThemeStore.setActiveName(context, null)
+            IconThemeManager.invalidate()
+            SkinLibraryPrefs.bumpIconThemeRevision(context)
             activeIconTheme = null
         }
     }

@@ -32,7 +32,7 @@ object BoundThemeOverrides {
     private const val KEY_CUSTOM_SOUND_ENABLED = "override.custom_sound_enabled"
     private const val KEY_CUSTOM_SOUND_PATH = "override.custom_sound_path"
 
-    /** 一次绑定的全部覆盖值；null＝该项无绑定（回用户选择），空串＝绑「无」。 */
+    /** 一次绑定的全部覆盖值；null＝该项无绑定（回用户选择），空串＝无绑定（三修自愈清除）。 */
     data class Overrides(
         val familyId: String,
         val font: String? = null,
@@ -61,8 +61,12 @@ object BoundThemeOverrides {
             putString(KEY_FAMILY, overrides.familyId)
             overrides.font?.let { putString(KEY_FONT, it) }
             overrides.fontSet?.let { putString(KEY_FONT_SET, it) }
-            overrides.iconThemeId?.let { putString(KEY_ICON_THEME_ID, it) }
-            overrides.iconThemeName?.let { putString(KEY_ICON_THEME_NAME, it) }
+            // 空串图标绑定＝无绑定（三修）：不落盘空串覆盖，
+            // 否则它会长期压住用户显式选择且永不自愈。
+            overrides.iconThemeId?.takeIf { it.isNotBlank() }
+                ?.let { putString(KEY_ICON_THEME_ID, it) }
+            overrides.iconThemeName?.takeIf { it.isNotBlank() }
+                ?.let { putString(KEY_ICON_THEME_NAME, it) }
             overrides.layoutId?.let { putString(KEY_LAYOUT_ID, it) }
             overrides.soundSet?.let { putString(KEY_SOUND_SET, it) }
             overrides.soundEnabled?.let { putBoolean(KEY_SOUND_ENABLED, it) }
@@ -98,6 +102,24 @@ object BoundThemeOverrides {
         return true
     }
 
+    /**
+     * 空串图标覆盖自愈（三修，H1）：旧版本/导入包写下的空串
+     * id/name 视为无绑定并清除，用户显式选择不再被空串压住。
+     * 名有效而 id 空串的残缺层保留名（渲染按名加载）。
+     * 返回是否清除了空串覆盖。
+     */
+    fun healBlankIconOverride(context: Context): Boolean {
+        val id = iconThemeId(context)
+        val name = iconThemeName(context)
+        val blankName = name != null && name.isBlank()
+        val blankIdNoName = id != null && id.isBlank() && name.isNullOrBlank()
+        if (!blankName && !blankIdNoName) return false
+        prefs(context).edit {
+            remove(KEY_ICON_THEME_ID); remove(KEY_ICON_THEME_NAME)
+        }
+        return true
+    }
+
     /** 只改绑定图标主题名（旧 slug 名自愈为真实主题名，id 不动）。 */
     fun setIconThemeName(context: Context, name: String) {
         if (iconThemeId(context) == null) return
@@ -118,12 +140,12 @@ object BoundThemeOverrides {
     fun fontSet(context: Context): String? =
         prefs(context).takeIf { it.contains(KEY_FONT_SET) }?.getString(KEY_FONT_SET, null)
 
-    /** 绑定图标主题 id；null＝无绑定，空串＝绑「无图标主题」。 */
+    /** 绑定图标主题 id；null＝无绑定，空串＝无绑定（三修自愈清除）。 */
     fun iconThemeId(context: Context): String? =
         prefs(context).takeIf { it.contains(KEY_ICON_THEME_ID) }
             ?.getString(KEY_ICON_THEME_ID, null)
 
-    /** 绑定图标主题名（渲染侧按名加载）；null＝无绑定，空串＝绑「无」。 */
+    /** 绑定图标主题名（渲染侧按名加载）；null＝无绑定，空串＝无绑定（三修自愈清除）。 */
     fun iconThemeName(context: Context): String? =
         prefs(context).takeIf { it.contains(KEY_ICON_THEME_NAME) }
             ?.getString(KEY_ICON_THEME_NAME, null)
