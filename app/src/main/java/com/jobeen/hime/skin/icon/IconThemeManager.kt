@@ -30,14 +30,23 @@ object IconThemeManager {
 
     @Synchronized
     fun activeTheme(context: Context): HimeIconTheme {
-        val name = IconThemeStore.getActiveName(context)
-        if (cachedTheme != null && cachedName == name) return cachedTheme!!
+        // 皮肤第一批 A（覆盖不改写）：主题绑定图标主题覆盖用户所选，
+        // 空串覆盖＝绑「无图标主题」；无绑定回用户所选。缓存键带
+        // 覆盖标记，同名绑定/用户主题不串缓存。对照来源仓 D
+        // IconThemeManager.syncThemeBinding 的 boundThemeOverrideName。
+        val overrideName =
+            com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.iconThemeName(context)
+        val name = overrideName?.takeIf { it.isNotBlank() }
+            ?: if (overrideName != null) null else IconThemeStore.getActiveName(context)
+        val cacheKey = if (overrideName != null) "bound:$name" else name
+        if (cachedTheme != null && cachedName == cacheKey) return cachedTheme!!
         val theme = name?.let { runCatching { IconThemeStore.load(context, it) }.getOrNull() }
             ?: HimeIconTheme.default()
         cachedTheme = theme
-        cachedName = name
+        cachedName = cacheKey
         return theme
     }
+
 
     /** 应用主题：保存 → 记活动 → 刷新缓存 → 切桌面图标。 */
     @Synchronized

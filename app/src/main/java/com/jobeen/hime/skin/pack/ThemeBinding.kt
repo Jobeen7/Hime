@@ -21,8 +21,11 @@ data class ThemeSoundBinding(
     val enabled: Boolean? = null,
     val volume: Int? = null,
     val customSoundPath: String? = null,
+    /** 音效集名（对端 boundSoundSet 名字段）；Hime 无音效集注册表时只记名、回用户音效。 */
+    val setName: String? = null,
 ) {
-    val isEmpty: Boolean get() = enabled == null && volume == null && customSoundPath == null
+    val isEmpty: Boolean get() =
+        enabled == null && volume == null && customSoundPath == null && setName == null
 
     /** 按字段合并（this 优先；合并后全空返回 null）。 */
     fun mergedWith(other: ThemeSoundBinding?): ThemeSoundBinding? {
@@ -30,36 +33,45 @@ data class ThemeSoundBinding(
             enabled = enabled ?: other?.enabled,
             volume = volume ?: other?.volume,
             customSoundPath = customSoundPath ?: other?.customSoundPath,
+            setName = setName ?: other?.setName,
         )
         return if (merged.isEmpty) null else merged
     }
 }
 
 /**
- * 主题绑定（§3.2-9）：主题包可选携带的 4 个绑定字段。
- * - font：一个字体选择，应用时写给全局 8 角色（字体是全局 8 角色，
- *   包里只带一个值，全角色同值）；
- * - iconThemeId：图标主题 id（`icon:<slug>`）；空串＝绑“无图标主题”；
- * - layoutId：自创布局 id；空串＝绑“不用自创布局，走方案默认”；
- * - sound：音效绑定（见 [ThemeSoundBinding]）。
+ * 主题绑定（§3.2-9，皮肤第一批 A 补齐 5 项）：主题包可选携带的
+ * 5 个绑定字段，与对端 bound* 五字段一一对应：
+ * - font（bindFont／boundFont）：一个字体选择，生效时覆盖全局
+ *   8 角色（包里只带一个值，全角色同值）；
+ * - fontSet（bindFontSet／boundFontSet）：字体集名，独立于单字体；
+ *   生效优先级字体集＞单字体（来源仓 D FontSets.syncThemeBinding：
+ *   字体集在时清遗留单字体）；名字解析不到回用户选择，不空白；
+ * - iconThemeId（bindIconTheme／boundIconTheme）：图标主题 id
+ *   （`icon:<slug>`）或对端名字；空串＝绑“无图标主题”；
+ * - layoutId（bindLayout／boundKeyboardLayout）：自创布局 id；
+ *   空串＝绑“不用自创布局，走方案默认”；
+ * - sound（bindSound 对象／boundSoundSet 名）：音效绑定
+ *   （见 [ThemeSoundBinding]）。
  * null＝该项无绑定；isEmpty＝整包无绑定。
- * 分层衔接：绑定只在切主题时写用户全局选择（[ThemeBindingApplier]），
- * 不动“皮肤值＞用户全局＞系统默认”的解析分层本身；换回时恢复切前
- * 保存的用户全局选择。
+ * 分层衔接：绑定只写覆盖层（[ThemeBindingApplier]），不改写用户
+ * 全局选择；生效值＝绑定覆盖＞用户选择，切走清覆盖即回用户选择。
  */
 data class ThemeBinding(
     val font: FontChoice? = null,
+    val fontSet: String? = null,
     val iconThemeId: String? = null,
     val layoutId: String? = null,
     val sound: ThemeSoundBinding? = null,
 ) {
     val isEmpty: Boolean get() =
-        font == null && iconThemeId == null && layoutId == null &&
-            (sound == null || sound.isEmpty)
+        font == null && fontSet == null && iconThemeId == null &&
+            layoutId == null && (sound == null || sound.isEmpty)
 
     /** 按字段合并（this 优先）。 */
     fun mergedWith(other: ThemeBinding): ThemeBinding = ThemeBinding(
         font = font ?: other.font,
+        fontSet = fontSet ?: other.fontSet,
         iconThemeId = iconThemeId ?: other.iconThemeId,
         layoutId = layoutId ?: other.layoutId,
         sound = sound?.mergedWith(other.sound) ?: other.sound,
@@ -88,41 +100,56 @@ fun isSafeRelativeSoundPath(path: String): Boolean {
 object ThemeBindingParser {
 
     /**
-     * 解析包 JSON 里的 4 个可选绑定键（`bindFont`／`bindIconTheme`／
-     * `bindLayout`／`bindSound`）。缺失／null＝无绑定；类型错误或
-     * 音量越界＝整包失败（与 backgroundImage 同款诚实报错口径，
-     * 不静默丢弃写错的绑定）。字体串走 [FontChoice.parse]（未知串
-     * 按既有口径落为跟随，不另立失败码）。
+     * 解析包 JSON 里的 5 个可选绑定项。Hime 键（`bindFont`／
+     * `bindFontSet`／`bindIconTheme`／`bindLayout`／`bindSound`）与
+     * 对端用户主题键（`boundFont`／`boundFontSet`／`boundIconTheme`／
+     * `boundKeyboardLayout`／`boundSoundSet`，均为名字符串）同认，
+     * 导入对端用户主题绑定不丢；两键同在时 Hime 键优先。
+     * 缺失／null＝无绑定；类型错误或音量越界＝整包失败（与
+     * backgroundImage 同款诚实报错口径，不静默丢弃写错的绑定）。
+     * 字体串走 [FontChoice.parse]（未知串按既有口径落为跟随，
+     * 不另立失败码）。
      */
     fun parse(root: JsonObject): ThemeBindingResult {
-        val font = when (val v = root["bindFont"]) {
+        val font = when (val v = root["bindFont"] ?: root["boundFont"]) {
             null, is JsonNull -> null
             is JsonPrimitive ->
                 if (v.isString) FontChoice.parse(v.content)
                 else return ThemeBindingResult.Failed(
-                    "invalid_binding_font", "bindFont is not a string",
+                    "invalid_binding_font", "bindFont/boundFont is not a string",
                 )
             else -> return ThemeBindingResult.Failed(
                 "invalid_binding_font", "bindFont is not a string",
             )
         }
-        val iconThemeId = when (val v = root["bindIconTheme"]) {
+        val fontSet = when (val v = root["bindFontSet"] ?: root["boundFontSet"]) {
+            null, is JsonNull -> null
+            is JsonPrimitive ->
+                if (v.isString) v.content.trim().take(128).takeIf { it.isNotEmpty() }
+                else return ThemeBindingResult.Failed(
+                    "invalid_binding_font_set", "bindFontSet/boundFontSet is not a string",
+                )
+            else -> return ThemeBindingResult.Failed(
+                "invalid_binding_font_set", "bindFontSet/boundFontSet is not a string",
+            )
+        }
+        val iconThemeId = when (val v = root["bindIconTheme"] ?: root["boundIconTheme"]) {
             null, is JsonNull -> null
             is JsonPrimitive ->
                 if (v.isString) v.content.take(128)
                 else return ThemeBindingResult.Failed(
-                    "invalid_binding_icon_theme", "bindIconTheme is not a string",
+                    "invalid_binding_icon_theme", "bindIconTheme/boundIconTheme is not a string",
                 )
             else -> return ThemeBindingResult.Failed(
                 "invalid_binding_icon_theme", "bindIconTheme is not a string",
             )
         }
-        val layoutId = when (val v = root["bindLayout"]) {
+        val layoutId = when (val v = root["bindLayout"] ?: root["boundKeyboardLayout"]) {
             null, is JsonNull -> null
             is JsonPrimitive ->
                 if (v.isString) v.content.take(128)
                 else return ThemeBindingResult.Failed(
-                    "invalid_binding_layout", "bindLayout is not a string",
+                    "invalid_binding_layout", "bindLayout/boundKeyboardLayout is not a string",
                 )
             else -> return ThemeBindingResult.Failed(
                 "invalid_binding_layout", "bindLayout is not a string",
@@ -130,8 +157,27 @@ object ThemeBindingParser {
         }
         val soundResult = parseSound(root["bindSound"])
         if (soundResult is ThemeBindingResult.Failed) return soundResult
-        val sound = (soundResult as ThemeBindingResult.Ok).binding.sound
-        return ThemeBindingResult.Ok(ThemeBinding(font, iconThemeId, layoutId, sound))
+        var sound = (soundResult as ThemeBindingResult.Ok).binding.sound
+        when (val v = root["boundSoundSet"]) {
+            null, is JsonNull -> Unit
+            is JsonPrimitive -> {
+                if (!v.isString) return ThemeBindingResult.Failed(
+                    "invalid_binding_sound", "boundSoundSet is not a string",
+                )
+                val setName = v.content.trim().take(128).takeIf { it.isNotEmpty() }
+                if (setName != null) {
+                    sound = (sound ?: ThemeSoundBinding()).copy(
+                        setName = sound?.setName ?: setName,
+                    )
+                }
+            }
+            else -> return ThemeBindingResult.Failed(
+                "invalid_binding_sound", "boundSoundSet is not a string",
+            )
+        }
+        return ThemeBindingResult.Ok(
+            ThemeBinding(font, fontSet, iconThemeId, layoutId, sound),
+        )
     }
 
     private fun parseSound(raw: JsonElement?): ThemeBindingResult {

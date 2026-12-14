@@ -37,10 +37,11 @@ data class CompactTheme(
         binding?.let {
             com.jobeen.hime.skin.pack.ThemeBinding(
                 font = it.font?.let { raw -> FontChoice.parse(raw) },
+                fontSet = it.fontSet?.trim()?.take(128)?.takeIf { v -> v.isNotEmpty() },
                 iconThemeId = it.iconThemeId?.take(128),
                 layoutId = it.layoutId?.take(128),
                 sound = if (it.soundEnabled == null && it.soundVolume == null &&
-                    it.soundCustomPath == null
+                    it.soundCustomPath == null && it.soundSet == null
                 ) {
                     null
                 } else {
@@ -49,6 +50,8 @@ data class CompactTheme(
                         volume = it.soundVolume,
                         customSoundPath = it.soundCustomPath
                             ?.takeIf { p -> com.jobeen.hime.skin.pack.isSafeRelativeSoundPath(p) },
+                        setName = it.soundSet?.trim()?.take(128)
+                            ?.takeIf { v -> v.isNotEmpty() },
                     )
                 },
             )
@@ -150,11 +153,13 @@ data class CompactTheme(
                 binding = pack.binding.takeIf { !it.isEmpty }?.let {
                     CompactBinding(
                         font = it.font?.let { choice -> FontChoice.store(choice) },
+                        fontSet = it.fontSet,
                         iconThemeId = it.iconThemeId,
                         layoutId = it.layoutId,
                         soundEnabled = it.sound?.enabled,
                         soundVolume = it.sound?.volume,
                         soundCustomPath = it.sound?.customSoundPath,
+                        soundSet = it.sound?.setName,
                     )
                 },
             )
@@ -174,11 +179,13 @@ data class CompactKeySounds(
 @Serializable
 data class CompactBinding(
     @SerialName("f") val font: String? = null,
+    @SerialName("fs") val fontSet: String? = null,
     @SerialName("i") val iconThemeId: String? = null,
     @SerialName("l") val layoutId: String? = null,
     @SerialName("se") val soundEnabled: Boolean? = null,
     @SerialName("sv") val soundVolume: Int? = null,
     @SerialName("sp") val soundCustomPath: String? = null,
+    @SerialName("ss") val soundSet: String? = null,
 )
 
 @Serializable

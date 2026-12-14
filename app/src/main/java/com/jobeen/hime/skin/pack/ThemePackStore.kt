@@ -377,7 +377,13 @@ object ThemePackStore {
      */
     fun iconPackFor(iconThemeId: String): IconThemePack? {
         val report = loadedIcons ?: return null
+        // 对端 boundIconTheme 是主题名而非 icon:<slug> id：id 未中时
+        // 按包名／slug 再认一次，导入对端用户主题绑定不丢。
         return report.iconThemes.firstOrNull { it.iconThemeId == iconThemeId }
+            ?: report.iconThemes.firstOrNull {
+                it.name == iconThemeId ||
+                    it.iconThemeId.removePrefix("icon:") == iconThemeId
+            }
     }
 
     // ---- 内部 ----

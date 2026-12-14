@@ -2,6 +2,7 @@ package com.jobeen.hime.data.manager
 
 import android.content.Context
 import androidx.core.content.edit
+import com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.library.SkinColorMode
@@ -69,6 +70,14 @@ object KeyboardManager {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(KEY_ACTIVE_CUSTOM_LAYOUT, "").orEmpty()
         }
+
+        /**
+         * 生效自创布局 id（皮肤第一批 A，覆盖不改写）：主题绑定
+         * 布局覆盖用户选择，空串覆盖＝绑「不用自创布局」；
+         * 无绑定回用户选择。键盘运行时读本值，设置页仍读用户值。
+         */
+        fun getEffectiveCustomLayoutId(context: Context): String =
+            BoundThemeOverrides.layoutId(context) ?: getActiveCustomLayoutId(context)
 
         fun setActiveCustomLayoutId(context: Context, layoutId: String?) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
@@ -405,6 +414,22 @@ object KeyboardManager {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .getString("$PREFIX.custom_sound_path", "") ?: ""
             }
+
+            // 生效音效（皮肤第一批 A，覆盖不改写）：主题绑定覆盖
+            // 用户音效设置，无绑定字段回用户值；反馈层读生效值，
+            // 设置页仍读用户值。
+            fun getEffectiveSoundEnabled(context: Context): Boolean =
+                BoundThemeOverrides.soundEnabled(context) ?: getSoundEnabled(context)
+
+            fun getEffectiveSoundVolume(context: Context): Int =
+                BoundThemeOverrides.soundVolume(context) ?: getSoundVolume(context)
+
+            fun isEffectiveCustomSoundEnabled(context: Context): Boolean =
+                BoundThemeOverrides.customSoundEnabled(context)
+                    ?: isCustomSoundEnabled(context)
+
+            fun getEffectiveCustomSoundPath(context: Context): String =
+                BoundThemeOverrides.customSoundPath(context) ?: getCustomSoundPath(context)
 
             fun setCustomSoundPath(context: Context, path: String) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {

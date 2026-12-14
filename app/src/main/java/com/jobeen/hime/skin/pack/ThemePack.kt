@@ -31,7 +31,7 @@ import java.io.File
  * backspaceKeyTextColor / backspaceKeyIconColor）+ 可选回车两档底色
  * （enterKeyNeutralBackgroundColor / enterKeyAccentBackgroundColor，
  * 单独解析的可选角色，与 waterRippleColor 同口径）+ 可选绑定
- * bindFont / bindIconTheme / bindLayout / bindSound，见 [ThemeBinding]）+ 可选两个点九开关
+ * bindFont / bindFontSet / bindIconTheme / bindLayout / bindSound 与对端 bound* 五字段，见 [ThemeBinding]）+ 可选两个点九开关
  * candidateBarUsesNinePatch / floatingCandidatesUseNinePatch）+ 可选每皮按键音
  * keySounds（click / delete / modifier 三档，见 [ThemeKeySounds]）+ 可选背景图效果
  * backgroundBlurRadius（dp，0–25，缺失 = 0 不模糊）/
@@ -329,7 +329,13 @@ object ThemePackParser {
         add("preferredCandidateTextColor")
         addAll(OPTIONAL_COLOR_ROLES)
         addAll(ENTER_KEY_BACKGROUND_ROLES)
-        addAll(listOf("bindFont", "bindIconTheme", "bindLayout", "bindSound"))
+        addAll(
+                listOf(
+                    "bindFont", "bindFontSet", "bindIconTheme", "bindLayout", "bindSound",
+                    "boundFont", "boundFontSet", "boundIconTheme",
+                    "boundKeyboardLayout", "boundSoundSet",
+                ),
+            )
         addAll(
             listOf("candidateBarUsesNinePatch", "floatingCandidatesUseNinePatch"),
         )

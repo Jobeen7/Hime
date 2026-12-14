@@ -99,7 +99,7 @@ class KeyIconResolver(
         fun forActiveTheme(context: Context): KeyIconResolver {
             val loader = KeyIconLoader(context.resources)
             val noIcon = KeyIconResolver({ null }, loader)
-            val activeId = runCatching { SkinLibraryPrefs.getActiveIconTheme(context) }
+            val activeId = runCatching { SkinLibraryPrefs.getEffectiveIconTheme(context) }
                 .getOrNull()?.takeIf { it.isNotBlank() } ?: return noIcon
             val fileName = ThemePackStore.BUNDLED_ICON_THEMES
                 .firstOrNull { it.second == activeId }?.first ?: return noIcon

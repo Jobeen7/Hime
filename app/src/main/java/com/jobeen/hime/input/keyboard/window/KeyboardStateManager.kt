@@ -216,7 +216,7 @@ object KeyboardStateManager {
     private fun applySchemeKeyboardMemory(keyboardName: String, keyboardType: String?, isForcedField: Boolean) {
         val schemeId = currentSchema?.id ?: return
         val schemeLayout = currentSchema?.layout ?: defaultKeyboardName
-        val explicitName = KeyboardManager.Keyboard.getActiveCustomLayoutId(appContext)
+        val explicitName = KeyboardManager.Keyboard.getEffectiveCustomLayoutId(appContext)
             .takeIf { it.isNotBlank() }
             ?.let { LayoutTypeRouting.nameFor(it) }
         when (val action = schemeKeyboardMemoryAction(
@@ -672,7 +672,7 @@ object KeyboardStateManager {
         }
         // 主键盘位请求：恢复优先级（§3.1-20）——主题显式选择 >
         // 按方案记忆 > 全局记忆 > 默认；显式层即 F06 改指。
-        val explicitName = KeyboardManager.Keyboard.getActiveCustomLayoutId(appContext)
+        val explicitName = KeyboardManager.Keyboard.getEffectiveCustomLayoutId(appContext)
             .takeIf { it.isNotBlank() }
             ?.let { LayoutTypeRouting.nameFor(it) }
         val schemeId = currentSchema?.id

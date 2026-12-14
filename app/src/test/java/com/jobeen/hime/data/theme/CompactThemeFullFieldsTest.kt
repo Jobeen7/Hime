@@ -59,7 +59,11 @@ class CompactThemeFullFieldsTest {
             "popupTextColor" to 0xFF3A3B3C.toInt(),
         ),
         backgroundImage = null,
-        binding = ThemeBinding(font = FontChoice.System("sans-serif")),
+        binding = ThemeBinding(
+            font = FontChoice.System("sans-serif"),
+            fontSet = "fengchuihe",
+            sound = com.jobeen.hime.skin.pack.ThemeSoundBinding(setName = "pop-set"),
+        ),
         backgroundBlurRadius = 10f,
         backgroundBrightness = 1.5f,
         keySounds = ThemeKeySounds(click = "sounds/click.wav"),
@@ -82,6 +86,10 @@ class CompactThemeFullFieldsTest {
         assertEquals(1.5f, c.backgroundBrightness, 0.001f)
         assertEquals("sounds/click.wav", compact.keySounds?.click)
         assertEquals("sans", compact.binding?.font)
+        assertEquals("fengchuihe", compact.binding?.fontSet)
+        assertEquals("pop-set", compact.binding?.soundSet)
+        assertEquals("fengchuihe", compact.toThemeBinding().fontSet)
+        assertEquals("pop-set", compact.toThemeBinding().sound?.setName)
     }
 
     @Test fun jsonRoundTrip_preservesFullFields() {

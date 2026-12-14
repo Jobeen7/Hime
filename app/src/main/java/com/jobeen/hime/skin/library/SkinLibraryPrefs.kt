@@ -110,6 +110,22 @@ object SkinLibraryPrefs {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_ACTIVE_ICON_THEME, null)?.takeIf { it.isNotBlank() }
 
+    /**
+     * 生效图标主题 id（皮肤第一批 A，覆盖不改写）：主题绑定覆盖
+     * 用户选择，空串覆盖＝绑「无」；无绑定回用户选择。
+     */
+    fun getEffectiveIconTheme(context: Context): String? =
+        com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.iconThemeId(context)
+            ?.takeIf { it.isNotBlank() }
+            ?: if (
+                com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
+                    .iconThemeId(context) != null
+            ) {
+                null
+            } else {
+                getActiveIconTheme(context)
+            }
+
     fun setActiveIconTheme(context: Context, iconThemeId: String?) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             if (iconThemeId.isNullOrBlank()) remove(KEY_ACTIVE_ICON_THEME)

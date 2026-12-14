@@ -106,6 +106,33 @@ object GlobalFonts {
     fun getChoice(context: Context, role: FontRole): FontChoice =
         FontChoice.parse(prefs(context).getString(keyFor(role), null))
 
+    /**
+     * 生效字体选择（皮肤第一批 A，覆盖不改写）：主题绑定字体集＞
+     * 绑定单字体＞用户全局选择。字体集名解析：内置主题字体 id
+     * （大小写不敏感）或 FontChoice 存储串（serif／sans／mono／
+     * file:／bundled:）；解析不到（未知集名）回落下一层，不空白。
+     * 对照来源仓 D FontSets.snapshot 生效优先级与
+     * syncThemeBinding「字体集在时清遗留单字体」。
+     */
+    fun getEffectiveChoice(context: Context, role: FontRole): FontChoice {
+        BoundThemeOverrides.fontSet(context)?.let { setName ->
+            resolveFontSetName(setName)?.let { return it }
+        }
+        BoundThemeOverrides.font(context)?.let { return FontChoice.parse(it) }
+        return getChoice(context, role)
+    }
+
+    /** 字体集名 → 字体选择；未知返回 null（调用方回落）。 */
+    fun resolveFontSetName(setName: String): FontChoice? {
+        val name = setName.trim()
+        if (name.isEmpty()) return null
+        if (com.jobeen.hime.skin.font.BundledThemeFonts.isKnown(name)) {
+            return FontChoice.Bundled(name.lowercase())
+        }
+        val parsed = FontChoice.parse(name)
+        return if (parsed == FontChoice.Follow && name != "follow") null else parsed
+    }
+
     /** 保存选择并把版本＋1（选择与版本同一次编辑提交）。 */
     fun setChoice(context: Context, role: FontRole, choice: FontChoice) {
         val p = prefs(context)
@@ -412,7 +439,7 @@ object GlobalFonts {
             fileCache.clear()
             cachedVersion = v
         }
-        return when (val choice = getChoice(context, role)) {
+        return when (val choice = getEffectiveChoice(context, role)) {
             FontChoice.Follow -> null
             is FontChoice.System -> systemTypeface(choice.family, style)
             is FontChoice.Imported -> importedTypeface(context, choice.fileId, style)
