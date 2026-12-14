@@ -196,6 +196,7 @@ class BackgroundRenderView(context: Context) : View(context) {
     }
 
     /** 在 [w]×[h] 框内画底色＋镜像瓦＋主图（动态变换作用于整框）。 */
+    @SuppressLint("NewApi") // 动图层只在 Android 9+ 非空。
     private fun drawCardContent(canvas: Canvas, w: Float, h: Float) {
         canvas.drawColor(baseColor)
         val current = bitmap ?: return
