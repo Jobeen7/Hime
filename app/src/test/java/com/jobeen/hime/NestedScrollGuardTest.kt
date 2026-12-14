@@ -48,6 +48,9 @@ class NestedScrollGuardTest {
             "SettingsPage.kt",
             "ThemeEditorScreen.kt",
             "RimeFileBrowserScreen.kt",
+            // E 组轮换池/Monet 映射对话框：滚动列均在 SettingsDialog
+            // 内且 heightIn(max) 有界，非脚手架嵌套。
+            "SkinRandomRotationSections.kt",
         )
         val found = main.walkTopDown()
             .filter { it.extension == "kt" }

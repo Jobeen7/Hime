@@ -37,6 +37,7 @@ import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.skin.image.BackgroundRenderView
 import com.jobeen.hime.skin.image.BackgroundStudioLogic
 import com.jobeen.hime.skin.image.BackgroundStudioStore
+import com.jobeen.hime.data.keyboard.theme.MonetMappingPrefs
 import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.image.VideoBackgroundView
 import com.jobeen.hime.skin.image.UserBackgroundStore
@@ -936,7 +937,7 @@ class KeyboardWindowView(
             // 进程 PerfMonitor，性能面板即读；诊断门控 + 5s 限速，
             // 关时零调用）。风景/莫奈/默认/重置各激活口都经偏好监听
             // 走到此处，不必在各激活口重复采样。
-            KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID, UserBackgroundStore.KEY_OVERRIDE_ASSET, SkinLibraryPrefs.KEY_ACTIVE_PACK_FAMILY -> {
+            KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID, UserBackgroundStore.KEY_OVERRIDE_ASSET, SkinLibraryPrefs.KEY_ACTIVE_PACK_FAMILY, MonetMappingPrefs.KEY_REVISION -> {
                 PerfMonitor.sampleMemoryIfDue(context)
                 scheduleRefreshColors()
             }
