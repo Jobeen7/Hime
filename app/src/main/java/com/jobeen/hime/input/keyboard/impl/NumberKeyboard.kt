@@ -32,7 +32,9 @@ class NumberKeyboard(
     colors: KeyboardColors.ColorScheme,
     layout: List<List<KeyDef>> = effectiveLayout(
         context,
-        EnterKeyVariant.resolve(context),
+        // 数字面皮肤/主题照来源仓：回车变体与配色同走内置主题
+        // 口径（resolveBuiltin），不读主题包家族/皮肤层。
+        EnterKeyVariant.resolveBuiltin(context),
     ),
 ) : BaseKeyboard(
     context,

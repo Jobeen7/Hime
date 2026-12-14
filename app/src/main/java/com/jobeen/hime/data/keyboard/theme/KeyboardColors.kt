@@ -497,24 +497,75 @@ object KeyboardColors {
             )
         }
         // v3 快照分支在 resolve() 中优先于本函数；无快照时走下方
-        // 颜色模式唯一决定逻辑（见 effectiveBuiltinThemeId）。
-        //
-        // 深浅判定与快照路径同一口径（2026-11-16 debug 问题 4）：
-        // 旧实现直接读 configuration.uiMode，系统已切深色、回调仍
-        // 报旧值时首帧取浅色槽、快照到后（SkinColorMode.isDark，
-        // UiModeManager 显式值优先）翻成深色——首次浅色、重拉变深。
-        // 此处改传 SkinColorMode.isDark：SYSTEM 模式下它等于已解
-        // 决的系统夜间态（与 effectiveBuiltinThemeId 的 SYSTEM 分支
-        // 所需完全一致），LIGHT/DARK 模式下该参数本就不用，不存在
-        // 模式 double-apply。首帧即按同一决议取槽，快照到后刷新
-        // （KeyboardWindowView.refreshColorsIfChanged）不再翻色。
+        // 内置主题口径（builtinThemeFor，颜色模式唯一决定逻辑）。
+        return builtinThemeFor(context)
+    }
+
+    /**
+     * 内置主题决议（来源仓 themeFor 原样移植）：只认颜色模式
+     * 浅/深槽位，不读主题包家族。深浅判定传 SkinColorMode.isDark
+     * （UiModeManager 显式值优先）：SYSTEM 模式下它等于已解决的
+     * 系统夜间态，LIGHT/DARK 模式下该参数本就不用，不存在模式
+     * double-apply。
+     */
+    fun builtinThemeFor(context: Context): KeyboardTheme {
         val themeId = effectiveBuiltinThemeId(
             SkinLibraryPrefs.getColorMode(context),
             KeyboardManager.Keyboard.getThemeId(context),
             KeyboardManager.Keyboard.getLightThemeId(context),
             KeyboardManager.Keyboard.getDarkThemeId(context),
-            isDark,
+            SkinColorMode.isDark(context),
         )
         return KeyboardTheme.byId(themeId)
+    }
+
+    /**
+     * 数字键盘面配色（来源仓 resolve 原样移植，2026-12-14 真机
+     * 截图：数字面皮肤与主题全部错误）：数字面只认内置主题
+     * （颜色模式槽位）+ 莫奈动态色板 + 用户圆角/键距，不叠
+     * [resolve] 的皮肤快照、编辑器草稿、主题包家族与外观层——
+     * 任一层残留都会把数字面整面盖成与所选主题无关的配色。
+     * 其余键盘面仍走 [resolve] 全层口径，不受本函数影响。
+     */
+    fun resolveBuiltin(context: Context): ColorScheme {
+        val theme = builtinThemeFor(context)
+        // 莫奈色是动态主题：Android 12+ 跟随系统 Material You 取色，
+        // 低版本或取色失败时 MonetPalette 内部回落静态色板。深浅走
+        // SkinColorMode.isDark（与快照路径同口径），不自判 uiMode。
+        val monetScheme = if (theme.id == MonetPalette.ID) {
+            MonetPalette.build(context, dark = SkinColorMode.isDark(context))
+        } else {
+            null
+        }
+        return builtinScheme(
+            theme = theme,
+            monetScheme = monetScheme,
+            userRadius = KeyboardManager.Keyboard.KeyRadius.getDp(context).toFloat(),
+            userHMargin = KeyboardManager.Keyboard.Gap.getHorizontalDp(context).toFloat(),
+            userVMargin = KeyboardManager.Keyboard.Gap.getVerticalDp(context).toFloat(),
+        )
+    }
+
+    /**
+     * [resolveBuiltin] 的纯决议（可 JVM 单测）：莫奈主题取动态
+     * 色板，其余取主题自带配色；圆角/键距一律用户全局值。
+     */
+    fun builtinScheme(
+        theme: KeyboardTheme,
+        monetScheme: ColorScheme?,
+        userRadius: Float,
+        userHMargin: Float,
+        userVMargin: Float,
+    ): ColorScheme {
+        val c = if (theme.id == MonetPalette.ID) {
+            monetScheme ?: theme.colors
+        } else {
+            theme.colors
+        }
+        return c.copy(
+            cornerRadius = userRadius,
+            keyHMargin = userHMargin,
+            keyVMargin = userVMargin,
+        )
     }
 }

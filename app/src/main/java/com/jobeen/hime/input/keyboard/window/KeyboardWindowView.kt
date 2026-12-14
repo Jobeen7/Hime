@@ -1054,7 +1054,12 @@ class KeyboardWindowView(
                     T9Keyboard.NAME -> T9Keyboard(context, cachedColors)
                     SymbolKeyboard.NAME -> SymbolKeyboard(context, cachedColors)
                     EmojiKeyboard.NAME -> EmojiKeyboard(context, cachedColors)
-                    NumberKeyboard.NAME -> NumberKeyboard(context, cachedColors)
+                    // 数字面配色照来源仓 resolve：只认内置主题+莫奈+
+                    // 用户圆角/键距，不吃 cachedColors 的皮肤快照/
+                    // 草稿/主题包/外观叠加层（2026-12-14 真机截图
+                    // 数字面皮肤与主题全部错误）。其余面仍走全层口径。
+                    NumberKeyboard.NAME ->
+                        NumberKeyboard(context, KeyboardColors.resolveBuiltin(context))
                     LayoutSwitchKeyboard.NAME -> LayoutSwitchKeyboard(context, cachedColors)
                     ReturnPathKeyboard.NAME -> ReturnPathKeyboard(context, cachedColors)
                     FloatPanelKeyboard.NAME -> FloatPanelKeyboard(context, cachedColors)
