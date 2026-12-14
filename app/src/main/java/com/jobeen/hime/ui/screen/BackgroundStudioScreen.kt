@@ -59,6 +59,7 @@ import com.jobeen.hime.skin.image.UserBackgroundStore
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.prismColors
 import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -484,7 +485,7 @@ private fun PresetButton(text: String, modifier: Modifier, onClick: () -> Unit) 
         modifier = modifier
             .border(
                 1.dp,
-                MaterialTheme.colorScheme.outlineVariant,
+                prismColors.separator,
                 RoundedCornerShape(20.dp),
             ),
     ) {
@@ -529,7 +530,7 @@ private fun PlacementEditor(
             .fillMaxWidth()
             .aspectRatio(1.66f)
             .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(prismColors.inset)
             .onSizeChanged { boxSize = it }
             .pointerInput(assetId, boxSize, image) {
                 if (image == null || boxSize.width <= 0) return@pointerInput
@@ -605,7 +606,7 @@ private fun PlacementEditor(
     Text(
         text = stringResource(R.string.bg_studio_placement_hint),
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = prismColors.secondaryLabel,
         modifier = Modifier.padding(vertical = 8.dp),
     )
 }
@@ -641,7 +642,7 @@ private fun SlideThumbnail(assetId: String) {
                 .clip(MaterialTheme.shapes.small)
                 .border(
                     1.dp,
-                    MaterialTheme.colorScheme.outlineVariant,
+                    prismColors.separator,
                     MaterialTheme.shapes.small,
                 ),
         )
@@ -650,7 +651,7 @@ private fun SlideThumbnail(assetId: String) {
             Modifier
                 .size(width = 64.dp, height = 40.dp)
                 .clip(MaterialTheme.shapes.small)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(prismColors.inset),
         )
     }
 }
