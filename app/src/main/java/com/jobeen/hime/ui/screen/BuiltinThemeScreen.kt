@@ -819,31 +819,31 @@ fun BuiltinThemeScreen(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
+            val outcome = withContext(Dispatchers.IO) {
                 val bytes = runCatching {
                     context.contentResolver.openInputStream(uri)?.use {
                         readCappedSkinBytes(it)
                     }
                 }.getOrNull()
-                if (bytes == null) {
+                val fileName = runCatching {
+                    uri.lastPathSegment?.substringAfterLast('/') ?: "skin"
+                }.getOrDefault("skin")
+                if (bytes == null || bytes.isEmpty()) {
                     null
                 } else {
-                    val imported = MergeWiring.importSkin(context, bytes)
-                    if (imported is com.jobeen.hime.data.merge.SkinImportResult.Ok) {
-                        MergeWiring.activateSkin(context, imported.skinId)
-                    }
-                    imported
+                    val result = MergeWiring.importSkin(context, bytes, fileName)
+                    val skinId = result.skinId
+                    val ok = skinId != null && result.snapshot != null &&
+                        MergeWiring.activateSkin(context, skinId)
+                    ok to result.issues.firstOrNull()?.let { it.text(context.resources) }
                 }
             }
-            if (result is com.jobeen.hime.data.merge.SkinImportResult.Ok) {
+            if (outcome?.first == true) {
                 activeSkin = MergeWiring.activeSkin()
-                ToastUtil.showToast(skinOkText)
+                toast(skinOkText)
             } else {
-                val reason = (result as? com.jobeen.hime.data.merge.SkinImportResult.Failed)
-                    ?.issues?.firstOrNull()?.message
-                ToastUtil.showToast(
-                    if (reason.isNullOrBlank()) skinFailText else "$skinFailText：$reason",
-                )
+                val reason = outcome?.second
+                toast(if (reason != null) "$skinFailText（$reason）" else skinFailText)
             }
         }
     }
