@@ -2645,4 +2645,12 @@
     <string name="skin_monet_role_toolbar_actived">Toolbar active</string>
     <string name="skin_monet_role_candidate_text">Candidate text</string>
     <string name="skin_monet_role_candidate_index">Candidate index</string>
+    <string name="font_set_title">Font sets</string>
+    <string name="font_set_save_current">Save current as font set</string>
+    <string name="font_set_name">Font set name</string>
+    <string name="font_set_apply_hint">Tap to apply</string>
+    <string name="sound_set_title">Sound sets</string>
+    <string name="sound_set_save_current">Save current as sound set</string>
+    <string name="sound_set_name">Sound set name</string>
+    <string name="named_set_delete">Delete</string>
 </resources>

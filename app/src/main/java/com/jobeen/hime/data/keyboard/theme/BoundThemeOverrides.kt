@@ -148,6 +148,20 @@ object BoundThemeOverrides {
         prefs(context).takeIf { it.contains(KEY_CUSTOM_SOUND_ENABLED) }
             ?.getBoolean(KEY_CUSTOM_SOUND_ENABLED, false)
 
+    /** 字体集改名同步当前绑定覆盖名（集不存在时不写）。 */
+    fun renameFontSet(context: Context, oldName: String, newName: String) {
+        if (fontSet(context) == oldName) {
+            prefs(context).edit { putString(KEY_FONT_SET, newName) }
+        }
+    }
+
+    /** 音效集改名同步当前绑定覆盖名。 */
+    fun renameSoundSet(context: Context, oldName: String, newName: String) {
+        if (soundSet(context) == oldName) {
+            prefs(context).edit { putString(KEY_SOUND_SET, newName) }
+        }
+    }
+
     fun customSoundPath(context: Context): String? =
         prefs(context).takeIf { it.contains(KEY_CUSTOM_SOUND_PATH) }
             ?.getString(KEY_CUSTOM_SOUND_PATH, null)

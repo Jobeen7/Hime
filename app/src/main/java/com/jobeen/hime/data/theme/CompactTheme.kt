@@ -133,6 +133,7 @@ data class CompactTheme(
                     backspaceKeyIcon = colors.backspaceKeyIcon,
                     enterKeyNeutralBackground = colors.enterKeyNeutralBackground,
                     enterKeyAccentBackground = colors.enterKeyAccentBackground,
+                    candidateTextSizeSp = colors.candidateTextSizeSp,
                     backgroundBlurRadiusDp = colors.backgroundBlurRadiusDp,
                     backgroundBrightness = colors.backgroundBrightness,
                 )
@@ -228,6 +229,8 @@ data class CompactColors(
     @SerialName("enb") val enterKeyNeutralBackground: Int? = null,
     @SerialName("eab") val enterKeyAccentBackground: Int? = null,
     @SerialName("bb") val backgroundBlurRadiusDp: Float = 0f,
+    /** 候选主文字字号 sp（可选；旧码缺失回基线）。 */
+    @SerialName("cts") val candidateTextSizeSp: Float? = null,
     @SerialName("br") val backgroundBrightness: Float = 1f,
 ) {
     fun toColorScheme(): KeyboardColors.ColorScheme = KeyboardColors.ColorScheme(
@@ -289,6 +292,7 @@ data class CompactColors(
         backspaceKeyIcon = backspaceKeyIcon,
         enterKeyNeutralBackground = enterKeyNeutralBackground,
         enterKeyAccentBackground = enterKeyAccentBackground,
+        candidateTextSizeSp = candidateTextSizeSp?.coerceIn(8f, 28f),
         backgroundBlurRadiusDp = backgroundBlurRadiusDp.coerceIn(0f, 25f),
         backgroundBrightness = backgroundBrightness.coerceIn(0f, 2f),
     )

@@ -120,6 +120,7 @@ object UserThemePack {
             backgroundImage = scheme.backgroundImageAsset,
             // M-H2：新建主题继承源主题的模糊／亮度（不只配色）——
             // 源主题带背景图 blur/亮度时，新建包原值携带。
+            candidateTextSize = scheme.candidateTextSizeSp,
             backgroundBlurRadius = scheme.backgroundBlurRadiusDp,
             backgroundBrightness = scheme.backgroundBrightness,
         )
@@ -181,6 +182,8 @@ object UserThemePack {
                     },
                 )
             }
+            // 候选字号随包写出（此前只解析不写出，编辑保存后重启丢）。
+            pack.candidateTextSize?.let { put("candidateTextSize", it.toDouble()) }
             pack.keyboardHeight?.let { tiers ->
                 put(
                     "keyboardHeight",

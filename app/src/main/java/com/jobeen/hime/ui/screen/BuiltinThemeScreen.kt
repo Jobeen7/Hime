@@ -869,79 +869,37 @@ fun BuiltinThemeScreen(
         packFailures = ThemePackStore.failures()
         return installed.themePacks.firstOrNull()?.name ?: bundle.name
     }
-
-    // 归档文件选择：GetContent 取 zip，有界读；整套包嗅探分流走
-    // 整套导入，其余走单主题归档 applyArchiveImport。
-    val archiveImportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val bytes = readImportBytes(uri, SkinBundleArchive.MAX_ARCHIVE_BYTES)
-            if (bytes != null && SkinBundleArchive.isBundle(bytes)) {
-                val name = importBundleBytes(bytes)
-                if (name == null) {
-                    dialogText = archiveInvalidTitleText to archiveInvalidBodyText
-                } else {
-                    dialogText = archiveImportedTitleText to
-                        String.format(bundleImportedFormat, name)
-                }
-                return@launch
-            }
-            val archive = bytes
-                ?.takeIf { it.size <= ThemeArchive.MAX_ARCHIVE_BYTES }
-                ?.let { ThemeArchive.importWithAssets(it) }
-            if (archive == null) {
-                dialogText = archiveInvalidTitleText to archiveInvalidBodyText
-                return@launch
-            }
-            applyArchiveImport(archive)
-        }
-    }
-
-    // 皮肤文件直读导入（皮肤页唯一入口）：嗅探识别后落盘并激活。
+    // 皮肤导入唯一入口（再核查 C 组：此前归档 ZIP／批量／直读三入口
+    // 分散，用户须先知道文件形态）：单文件与多文件同一选择器，按
+    // 内容嗅探分流——整套包走整套导入、单主题归档走归档导入（单
+    // 文件保选槽对话框）、其余走皮肤直读导入并激活；多文件逐项
+    // 处理汇总，一项坏不拦其余，上限 50。
     val skinOkText = stringResource(R.string.merged_skin_ok)
     val skinFailText = stringResource(R.string.merged_skin_fail)
-    val skinImportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val outcome = withContext(Dispatchers.IO) {
-                val bytes = runCatching {
-                    context.contentResolver.openInputStream(uri)?.use {
-                        readCappedSkinBytes(it)
-                    }
-                }.getOrNull()
-                val fileName = runCatching {
-                    uri.lastPathSegment?.substringAfterLast('/') ?: "skin"
-                }.getOrDefault("skin")
-                if (bytes == null || bytes.isEmpty()) {
-                    null
-                } else {
-                    val result = MergeWiring.importSkin(context, bytes, fileName)
-                    val skinId = result.skinId
-                    val ok = skinId != null && result.snapshot != null &&
-                        MergeWiring.activateSkin(context, skinId)
-                    ok to result.issues.firstOrNull()?.let { it.text(context.resources) }
+    suspend fun importDirectSkin(uri: Uri): String? {
+        val outcome = withContext(Dispatchers.IO) {
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use {
+                    readCappedSkinBytes(it)
                 }
-            }
-            if (outcome?.first == true) {
-                activeSkin = MergeWiring.activeSkin()
-                toast(skinOkText)
+            }.getOrNull()
+            val fileName = runCatching {
+                uri.lastPathSegment?.substringAfterLast('/') ?: "skin"
+            }.getOrDefault("skin")
+            if (bytes == null || bytes.isEmpty()) {
+                null
             } else {
-                val reason = outcome?.second
-                toast(if (reason != null) "$skinFailText（$reason）" else skinFailText)
+                val result = MergeWiring.importSkin(context, bytes, fileName)
+                val skinId = result.skinId
+                val ok = skinId != null && result.snapshot != null &&
+                    MergeWiring.activateSkin(context, skinId)
+                if (ok) fileName else null
             }
         }
+        if (outcome != null) activeSkin = MergeWiring.activeSkin()
+        return outcome
     }
-
-    // 应用内子页（主题样式编辑、图标主题编辑收进皮肤库页内）：
-
-    // 批量导入：多选文件（上限 50），逐项整套包／单主题归档分流，
-    // 逐项失败汇总（成功数／失败数＋失败文件名），一项坏不拦其余。
-    // 单主题归档批量口径：只落盘导入不逐项弹选槽——满槽项记失败。
-    val batchImportLauncher = rememberLauncherForActivityResult(
+    val skinImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -955,6 +913,30 @@ fun BuiltinThemeScreen(
             return@rememberLauncherForActivityResult
         }
         scope.launch {
+            if (uris.size == 1) {
+                val uri = uris.first()
+                val bytes = readImportBytes(uri, SkinBundleArchive.MAX_ARCHIVE_BYTES)
+                when {
+                    bytes != null && SkinBundleArchive.isBundle(bytes) -> {
+                        val name = importBundleBytes(bytes)
+                        if (name == null) {
+                            dialogText = archiveInvalidTitleText to archiveInvalidBodyText
+                        } else {
+                            dialogText = archiveImportedTitleText to
+                                String.format(bundleImportedFormat, name)
+                        }
+                    }
+                    bytes != null && bytes.size <= ThemeArchive.MAX_ARCHIVE_BYTES &&
+                        ThemeArchive.importWithAssets(bytes) != null -> {
+                        applyArchiveImport(ThemeArchive.importWithAssets(bytes)!!)
+                    }
+                    else -> {
+                        val name = importDirectSkin(uri)
+                        toast(if (name != null) skinOkText else skinFailText)
+                    }
+                }
+                return@launch
+            }
             val imported = ArrayList<String>()
             val failures = ArrayList<String>()
             for (uri in uris) {
@@ -969,7 +951,7 @@ fun BuiltinThemeScreen(
                             .takeIf { it.size <= ThemeArchive.MAX_ARCHIVE_BYTES }
                             ?.let { ThemeArchive.importWithAssets(it) }
                         if (archive == null) {
-                            null
+                            importDirectSkin(uri)
                         } else {
                             when (ThemeImport.import(archive.theme)) {
                                 is ThemeImport.Outcome.Applied -> {
@@ -1099,8 +1081,8 @@ fun BuiltinThemeScreen(
                     PrismGlassMenuItem(stringResource(R.string.skin_lib_scan_import)) {
                         showScanSourceDialog = true
                     },
-                    PrismGlassMenuItem(stringResource(R.string.skin_lib_import_archive_zip)) {
-                        archiveImportLauncher.launch("application/zip")
+                    PrismGlassMenuItem(stringResource(R.string.merged_skin_import)) {
+                        skinImportLauncher.launch(arrayOf("*/*"))
                     },
                     PrismGlassMenuItem(stringResource(R.string.share)) {
                         val code = ThemeCode.encode(currentTheme())
@@ -1124,15 +1106,6 @@ fun BuiltinThemeScreen(
                     },
                     PrismGlassMenuItem(stringResource(R.string.skin_bundle_export)) {
                         shareBundle()
-                    },
-                    PrismGlassMenuItem(stringResource(R.string.skin_batch_import)) {
-                        batchImportLauncher.launch(
-                            arrayOf(
-                                "application/zip",
-                                "application/octet-stream",
-                                "application/x-zip-compressed",
-                            ),
-                        )
                     },
                     PrismGlassMenuItem(stringResource(R.string.skin_batch_delete)) {
                         val deletable = packFamilies.flatMap { family ->
@@ -1444,11 +1417,6 @@ fun BuiltinThemeScreen(
                         }
                     }
                 },
-            )
-            // 皮肤文件直读导入：皮肤页唯一入口（布局页旧入口已撤）。
-            NavRow(
-                title = stringResource(R.string.merged_skin_import),
-                onClick = { skinImportLauncher.launch(arrayOf("*/*")) },
             )
             if (userPacks.isNotEmpty() || customThemes.isNotEmpty() || corruptUserPacks.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

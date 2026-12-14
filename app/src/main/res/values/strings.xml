@@ -2711,4 +2711,12 @@
     <string name="skin_monet_role_toolbar_actived">工具栏激活色</string>
     <string name="skin_monet_role_candidate_text">候选文字</string>
     <string name="skin_monet_role_candidate_index">候选序号</string>
+    <string name="font_set_title">字体集</string>
+    <string name="font_set_save_current">保存当前为字体集</string>
+    <string name="font_set_name">字体集名称</string>
+    <string name="font_set_apply_hint">点按应用</string>
+    <string name="sound_set_title">音效集</string>
+    <string name="sound_set_save_current">保存当前为音效集</string>
+    <string name="sound_set_name">音效集名称</string>
+    <string name="named_set_delete">删除</string>
 </resources>
