@@ -31,4 +31,16 @@ class ToolbarIconTintTest {
         assertTrue(toolbarIconValueNeedsTint("clipboard"))
         assertTrue(toolbarIconValueNeedsTint(null))
     }
+
+    @Test fun fixedSlotValues_tintJudgmentSameAsCenter() {
+        // 固定槽（菜单／返回／收起）接入主题后 tint 判定与中央
+        // 池钮同口径：全彩图不染、tint=1 单色图染、单色 SVG 染。
+        assertFalse(toolbarIconValueNeedsTint("data:image/png;base64,iVBORw0KGgo="))
+        assertTrue(toolbarIconValueNeedsTint("data:image/png;tint=1;base64,iVBORw0KGgo="))
+        assertTrue(toolbarIconValueNeedsTint(
+            "<svg viewBox='0 0 24 24'><path stroke=\"#000000\" d=\"M4 12h16\"/></svg>"))
+        assertFalse(toolbarIconValueNeedsTint(
+            "<svg viewBox='0 0 24 24'><rect fill=\"#fdfdff\" width=\"24\" height=\"24\"/>" +
+                "<path stroke=\"#f0869e\" d=\"M4 12h16\"/></svg>"))
+    }
 }

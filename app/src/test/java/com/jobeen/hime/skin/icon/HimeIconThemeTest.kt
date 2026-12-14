@@ -389,4 +389,81 @@ class HimeIconThemeTest {
         assertTrue("system.settings" in HimeIconTheme.SYSTEM_SLOTS)
         assertTrue("system.back" in HimeIconTheme.SYSTEM_SLOTS)
     }
+
+    @Test fun fixedOverridesOf_mapsFixedSlots() {
+        // 固定槽（左菜单／文本编辑返回／右收起）与中央池钮同走
+        // 图标主题覆盖：主题里有 toolbar.more／system.back／
+        // system.hide_keyboard 时三槽都取主题图，不再恒画内置图。
+        val theme = HimeIconTheme(
+            name = "t",
+            icons = mapOf(
+                "toolbar.more" to "menu_img",
+                "system.back" to "back_img",
+                "system.hide_keyboard" to "close_img",
+                "toolbar.clipboard" to "clip_img",
+            ),
+        )
+        assertEquals(
+            mapOf("menu" to "menu_img", "back" to "back_img", "close" to "close_img"),
+            fixedOverridesOf(theme),
+        )
+    }
+
+    @Test fun fixedOverridesOf_disabledCategoriesFallBack() {
+        // 分类禁用回落：toolbar 分类关 → 菜单槽消失；system 分类
+        // 关 → 返回／收起槽消失（渲染器回落内置图，配置不删除）。
+        val icons = mapOf(
+            "toolbar.more" to "menu_img",
+            "system.back" to "back_img",
+            "system.hide_keyboard" to "close_img",
+        )
+        assertEquals(
+            mapOf("back" to "back_img", "close" to "close_img"),
+            fixedOverridesOf(
+                HimeIconTheme(
+                    name = "t", icons = icons,
+                    disabledCategories = setOf(HimeIconTheme.CATEGORY_TOOLBAR),
+                ),
+            ),
+        )
+        assertEquals(
+            mapOf("menu" to "menu_img"),
+            fixedOverridesOf(
+                HimeIconTheme(
+                    name = "t", icons = icons,
+                    disabledCategories = setOf(HimeIconTheme.CATEGORY_SYSTEM),
+                ),
+            ),
+        )
+    }
+
+    @Test fun bundledIconThemes_toolbarSlotsComplete() {
+        // 素材完整性守门：每套随包主题对工具栏默认构成
+        // （左固定菜单＋中央默认五项＋右固定收起）与文本编辑
+        // 返回，候选槽至少一槽在位且非空——缺槽即回落内置图，
+        // 与两侧主题图混排（真机 .20 全选／复制／粘贴三钮）。
+        val required = mapOf(
+            "menu" to listOf("toolbar.more"),
+            "emoji" to listOf("toolbar.emoji", "keys.emoji"),
+            "select_all" to listOf("toolbar.select_all", "text_editor.select_all"),
+            "copy" to listOf("toolbar.copy", "text_editor.copy"),
+            "paste" to listOf("toolbar.paste", "text_editor.paste"),
+            "clipboard" to listOf("toolbar.clipboard"),
+            "back" to listOf("system.back"),
+            "close" to listOf("system.hide_keyboard"),
+        )
+        val dir = bundledIconThemesDir()
+        val files = dir.listFiles { f -> f.extension == "json" }?.sortedBy { it.name }.orEmpty()
+        assertTrue("bundled icon themes: ${files.size}", files.size >= 14)
+        val missing = mutableListOf<String>()
+        for (file in files) {
+            val theme = JsonUtil.lenient.decodeFromString<HimeIconTheme>(file.readText())
+            for ((id, slots) in required) {
+                if (slots.none { theme.icons[it]?.isNotBlank() == true }) {
+                    missing += "${file.name}:$id"
+                }
+            }
+        }
+        assertEquals("missing toolbar slots", emptyList<String>(), missing)
+    }
 }
