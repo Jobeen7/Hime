@@ -2479,4 +2479,21 @@
     <string name="keyboard_more_group">More keyboard settings</string>
     <string name="row_sub_fonts">Font used by the personalized keyboard</string>
     <string name="common_delete">Delete</string>
+    <string name="skin_bundle_export">Export full skin pack</string>
+    <string name="skin_bundle_imported">Imported full skin "%1$s". Select it in the skin list to apply.</string>
+    <string name="skin_bundle_export_failed">Full skin pack export failed (bound components missing or inconsistent).</string>
+    <string name="skin_bundle_no_family">Select a theme pack in the skin list before exporting a full skin pack.</string>
+    <string name="skin_batch_import">Batch import skin packs</string>
+    <string name="skin_batch_import_limit">You can import at most %1$d skin packs at once.</string>
+    <string name="skin_batch_import_summary">Import finished: %1$d succeeded, %2$d failed.</string>
+    <string name="skin_batch_delete">Batch delete themes</string>
+    <string name="skin_batch_delete_empty">No custom themes to delete.</string>
+    <string name="skin_batch_select_all">Select all</string>
+    <string name="skin_batch_clear_selection">Clear selection</string>
+    <string name="skin_batch_delete_next">Next</string>
+    <string name="skin_batch_light">Light</string>
+    <string name="skin_batch_dark">Dark</string>
+    <string name="skin_batch_delete_confirm_title">Confirm batch delete</string>
+    <string name="skin_batch_delete_confirm_message">The %1$d selected custom themes will be deleted. This cannot be undone.</string>
+    <string name="skin_batch_delete_result">Delete finished: %1$d succeeded, %2$d failed.</string>
 </resources>
