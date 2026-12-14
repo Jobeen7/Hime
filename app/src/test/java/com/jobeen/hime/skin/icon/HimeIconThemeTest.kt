@@ -182,8 +182,9 @@ class HimeIconThemeTest {
 
     @Test fun iconScaleFor_clampsAndNonFiniteFallback() {
         val theme = HimeIconTheme(name = "t", toolbarIconScale = 5f, keyIconScale = 0.1f)
-        assertEquals(2f, theme.iconScaleFor("toolbar.undo"))
-        assertEquals(0.25f, theme.iconScaleFor("keys.backspace"))
+        // 双 clamp：主题夹 [0.6,1.8]，用户缺省 100%。
+        assertEquals(1.8f, theme.iconScaleFor("toolbar.undo"))
+        assertEquals(0.6f, theme.iconScaleFor("keys.backspace"))
         assertEquals(1f, theme.copy(toolbarIconScale = Float.NaN).iconScaleFor("toolbar.undo"))
         assertEquals(
             1f,

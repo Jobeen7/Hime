@@ -95,9 +95,16 @@ data class HimeIconTheme(
         const val MAX_ICONS = 256
         const val MAX_SYSTEM_TEXT_CHARS = 32
 
-        /** 图标缩放夹取范围（来源仓口径）。 */
-        const val MIN_ICON_SCALE = 0.25f
-        const val MAX_ICON_SCALE = 2f
+        /** 图标缩放双 clamp（解包坐实）：主题 [0.6,1.8] × 用户 [70,160]%，乘积上限 2.0，见 IconScales.effectiveScale。 */
+        const val MIN_ICON_SCALE = 0.6f
+        const val MAX_ICON_SCALE = 1.8f
+
+        /**
+         * 随包三套缺 toolbar.random_theme 槽登记（水彩/普蓝/四色）：
+         * 对端无源或异版槽集，不编造图标补槽；其余 11 套均含该槽。
+         * 该槽当前无消费方，登记只保词表与素材完整性口径如实。
+         */
+        val MISSING_RANDOM_THEME_BUNDLED_IDS: Set<String> = setOf("shuicai", "pulan", "sise")
 
         /** 功能键分类（keys.* 除字母键外，含空格／退格／回车等）。 */
         const val CATEGORY_FUNCTION_KEYS = "function_keys"
@@ -302,13 +309,13 @@ data class HimeIconTheme(
      * keyIconScale），其余键槽位取 keyIconScale，其余取
      * toolbarIconScale；非有限值取 1，夹到 0.25–2。
      */
-    fun iconScaleFor(slot: String): Float {
+    fun iconScaleFor(slot: String, userIconScalePercent: Int = 100): Float {
         val raw = when {
             slot == "keys.space" -> spaceIconScale ?: keyIconScale
             slot.startsWith("keys.") -> keyIconScale
             else -> toolbarIconScale
         }
-        return raw.takeIf { it.isFinite() }?.coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE) ?: 1f
+        return IconScales.effectiveScale(raw, userIconScalePercent)
     }
 
     /**

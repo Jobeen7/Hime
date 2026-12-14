@@ -219,26 +219,55 @@ object KeyIconValueParser {
 data class IconScales(
     val keyIconScale: Float = 1.0f,
     val spaceIconScale: Float = 1.0f,
+    /** 用户图标倍率（百分比，偏好 iconScalePercent；缺省 100）。 */
+    val userIconScalePercent: Int = 100,
 ) {
     companion object {
         const val SPACE_SLOT = "keys.space"
 
-        /** 缩放钳制区间：主题给离谱值时不炸布局。 */
-        const val MIN_SCALE = 0.25f
+        // 双 clamp 口径（解包坐实，数值抄证据）：主题缩放先夹
+        // [0.6, 1.8]，用户倍率夹 [70, 160]%，乘积再夹上限 2.0。
+        const val MIN_THEME_SCALE = 0.6f
+        const val MAX_THEME_SCALE = 1.8f
+        const val MIN_USER_PERCENT = 70
+        const val MAX_USER_PERCENT = 160
         const val MAX_SCALE = 2.0f
+        const val MIN_ASPECT = 0.5f
+        const val MAX_ASPECT = 4.5f
 
-        /** 空格键用 space scale，其余槽位用 key scale；非法值回落 1.0。 */
+        /** 生效缩放 = clamp(theme,0.6,1.8) × clamp(user,70,160)/100，上限 2.0；非法主题值按 1.0、非法用户值按 100 计。 */
+        fun effectiveScale(themeScale: Float, userIconScalePercent: Int): Float {
+            val theme = themeScale.takeIf { it.isFinite() && it > 0f } ?: 1.0f
+            val user = userIconScalePercent.takeIf { it > 0 } ?: 100
+            val product = theme.coerceIn(MIN_THEME_SCALE, MAX_THEME_SCALE) *
+                (user.coerceIn(MIN_USER_PERCENT, MAX_USER_PERCENT) / 100f)
+            return product.coerceAtMost(MAX_SCALE)
+        }
+
+        /** 空格键用 space scale，其余槽位用 key scale，再乘用户倍率（双 clamp）。 */
         fun scaleForSlot(slot: String, scales: IconScales): Float {
             val raw = if (slot == SPACE_SLOT) scales.spaceIconScale else scales.keyIconScale
-            if (raw.isNaN() || raw <= 0f) return 1.0f
-            return raw.coerceIn(MIN_SCALE, MAX_SCALE)
+            return effectiveScale(raw, scales.userIconScalePercent)
+        }
+
+        /** 宽高比夹 [0.5, 4.5]（解包坐实）：超宽收宽、超高收高。 */
+        fun clampAspect(widthPx: Int, heightPx: Int): Pair<Int, Int> {
+            if (widthPx <= 0 || heightPx <= 0) return widthPx to heightPx
+            val aspect = widthPx.toFloat() / heightPx
+            return when {
+                aspect > MAX_ASPECT -> (heightPx * MAX_ASPECT).toInt().coerceAtLeast(1) to heightPx
+                aspect < MIN_ASPECT -> widthPx to (widthPx / MIN_ASPECT).toInt().coerceAtLeast(1)
+                else -> widthPx to heightPx
+            }
         }
 
         /** 按缩放算目标像素尺寸（四舍五入；无基准尺寸时返回 0 to 0，调用方用原图尺寸）。 */
         fun scaledSize(widthPx: Int, heightPx: Int, scale: Float): Pair<Int, Int> {
             if (widthPx <= 0 || heightPx <= 0) return 0 to 0
-            return (widthPx * scale).roundToInt().coerceAtLeast(1) to
-                (heightPx * scale).roundToInt().coerceAtLeast(1)
+            return clampAspect(
+                (widthPx * scale).roundToInt().coerceAtLeast(1),
+                (heightPx * scale).roundToInt().coerceAtLeast(1),
+            )
         }
     }
 }

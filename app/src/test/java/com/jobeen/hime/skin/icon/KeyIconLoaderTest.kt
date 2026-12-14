@@ -218,8 +218,9 @@ class KeyIconLoaderTest {
     }
 
     @Test fun scale_clampedToSaneRange() {
-        assertEquals(2.0f, IconScales.scaleForSlot("keys.space", IconScales(spaceIconScale = 5.0f)))
-        assertEquals(0.25f, IconScales.scaleForSlot("keys.space", IconScales(spaceIconScale = 0.01f)))
+        // 双 clamp：主题夹 [0.6,1.8]，用户缺省 100%。
+        assertEquals(1.8f, IconScales.scaleForSlot("keys.space", IconScales(spaceIconScale = 5.0f)))
+        assertEquals(0.6f, IconScales.scaleForSlot("keys.space", IconScales(spaceIconScale = 0.01f)))
         assertEquals(1.0f, IconScales.scaleForSlot("keys.space", IconScales(spaceIconScale = 0.0f)))
         assertEquals(1.0f, IconScales.scaleForSlot("keys.space", IconScales(spaceIconScale = Float.NaN)))
     }
