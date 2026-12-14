@@ -77,6 +77,34 @@ internal fun disabledTextColor(color: Int): Int {
     return (color and 0x00FFFFFF) or (alpha shl 24)
 }
 
+/**
+ * 键面图标染色决议（纯函数，可单测；对照来源仓 iconColorFor）：
+ * 单键显式覆写（skinIconTintColor／skinTextColor，作者显式指定，
+ * 与档位底不配套时责任在覆写方）最高；空格／删除走独立图标
+ * 角色（resolvedSpaceKeyIcon／resolvedBackspaceKeyIcon，此前
+ * 角色进了模型却无消费点）；其余按变体走 resolved*Icon（回落
+ * 同族文字色）。基类与 Image 键共用同一决议，不再两处口径不一
+ * （Image 键此前直取文字色，accentKeyIconColor 对回车/删除/
+ * 语言不生效）。
+ */
+internal fun resolveKeyIconTint(
+    colors: KeyboardColors.ColorScheme,
+    variant: Variant,
+    isSpace: Boolean,
+    isBackspace: Boolean,
+    skinIconTintColor: Int?,
+    skinTextColor: Int?,
+): Int = skinIconTintColor ?: skinTextColor ?: when {
+    isSpace -> colors.resolvedSpaceKeyIcon
+    isBackspace -> colors.resolvedBackspaceKeyIcon
+    else -> when (variant) {
+        Variant.Normal, Variant.AltForeground -> colors.resolvedKeyIcon
+        Variant.Alternative -> colors.resolvedAltKeyIcon
+        Variant.Accent -> colors.resolvedAccentKeyIcon
+        Variant.None -> colors.resolvedKeyIcon
+    }
+}
+
 internal fun visibleTextCenterOffset(
     containerWidth: Float,
     viewLeft: Float,
@@ -148,14 +176,13 @@ abstract class KeyView(
      * 口径由其 override 保留。加载器缩放时再乘 key_icon_scale。
      */
     open val themeIconTintColor: Int
-        get() = def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
-            // 三修：键面 tint 用 icon 角色色（resolved* 回落文字色，
-            // 包未指定 icon 色时与旧口径一致）。
-            Variant.Normal, Variant.AltForeground -> colors.resolvedKeyIcon
-            Variant.Alternative -> colors.resolvedAltKeyIcon
-            Variant.Accent -> colors.resolvedAccentKeyIcon
-            Variant.None -> colors.resolvedKeyIcon
-        }
+        get() = resolveKeyIconTint(
+            colors, def.variant,
+            isSpace = def.viewId == button_space,
+            isBackspace = def.viewId == button_backspace,
+            skinIconTintColor = def.skinIconTintColor,
+            skinTextColor = def.skinTextColor,
+        )
 
     /** 主题图标基准边（px）：无 iconSizeDp 的键取 24dp。 */
     open val themeIconBasePx: Int
@@ -745,14 +772,13 @@ abstract class KeyView(
         swipeIndicatorsAttached = true
         if (!def.skinShowSwipeIndicators) return
         if (!hasUp && !hasDown) return
-        val color = def.skinTextColor ?: when (def.variant) {
-            // 三修：键面 tint 用 icon 角色色（resolved* 回落文字色，
-            // 包未指定 icon 色时与旧口径一致）。
-            Variant.Normal, Variant.AltForeground -> colors.resolvedKeyIcon
-            Variant.Alternative -> colors.resolvedAltKeyIcon
-            Variant.Accent -> colors.resolvedAccentKeyIcon
-            Variant.None -> colors.resolvedKeyIcon
-        }
+        val color = resolveKeyIconTint(
+            colors, def.variant,
+            isSpace = def.viewId == button_space,
+            isBackspace = def.viewId == button_backspace,
+            skinIconTintColor = def.skinIconTintColor,
+            skinTextColor = def.skinTextColor,
+        )
         fun chevron(text: String, top: Boolean) {
             val view = TextView(context).apply {
                 isClickable = false
@@ -1166,6 +1192,22 @@ abstract class KeyView(
     }
 
     private var savedLabelTextColor: Int? = null
+    private var labelDisabled = false
+
+    /**
+     * 运行时标签前景色（回车档位前景用）：与底色同档决议后由
+     * BaseKeyboard 写入。禁用态下只换基色、仍降 alpha 显示，
+     * 恢复时回到新基色，不残留旧档前景。
+     */
+    fun setLabelColor(color: Int) {
+        val label = labelView as? android.widget.TextView ?: return
+        if (labelDisabled) {
+            savedLabelTextColor = color
+            label.setTextColor(disabledTextColor(color))
+        } else {
+            label.setTextColor(color)
+        }
+    }
 
     /**
      * 禁用字色（m3）：只改主标签文字透明度，不动按键行为
@@ -1174,6 +1216,7 @@ abstract class KeyView(
      * 多次置灰不叠加（以保存的原色为准）；恢复时回到原色。
      */
     fun setLabelDisabled(disabled: Boolean) {
+        labelDisabled = disabled
         val label = labelView as? android.widget.TextView ?: return
         if (disabled) {
             val base = savedLabelTextColor
@@ -1981,11 +2024,26 @@ class ImageKeyView(
      * 主题图标显示时 imageTintList 会暂清（见 [applyThemeIcon]），
      * 清除时用此值恢复。
      */
-    private val iconTintColor: Int = def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
-        Variant.Normal, Variant.AltForeground -> colors.keyText
-        Variant.Alternative -> colors.specialKeyText
-        Variant.Accent -> colors.accentKeyText
-        Variant.None -> colors.keyText
+    private var iconTintColor: Int = resolveKeyIconTint(
+        colors, def.variant,
+        isSpace = def.viewId == button_space,
+        isBackspace = def.viewId == button_backspace,
+        skinIconTintColor = def.skinIconTintColor,
+        skinTextColor = def.skinTextColor,
+    )
+
+    /**
+     * 回车档位前景（BaseKeyboard 按档写入）：工厂图标 tint、符号
+     * 字形与组字标签同换；主题图标由 applyThemeIcon 的 tint 参数
+     * 同步（去重键含 tint，换色重贴）。清除主题图标时恢复此值。
+     */
+    fun applyEnterForeground(color: Int) {
+        iconTintColor = color
+        symbolView?.setTextColor(color)
+        textLabel.setTextColor(color)
+        if (!themeIconShown) {
+            img.imageTintList = ColorStateList.valueOf(color)
+        }
     }
 
     /** 主题图标着色（B3 调用方传入加载器作 tintColor）。 */
@@ -2062,13 +2120,14 @@ class ImageKeyView(
             // S1：图标字形字号取样式，缺省 24。
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinIconSizeDp ?: 24f)
             setTextColor(
-                // 集成接线：图片键符号字形同样走 icon 角色，无则回落文字色。
-                def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
-                    Variant.Normal, Variant.AltForeground -> colors.keyText
-                    Variant.Alternative -> colors.specialKeyText
-                    Variant.Accent -> colors.accentKeyText
-                    Variant.None -> colors.keyText
-                },
+                // 图片键符号字形与图标同一染色决议（icon 角色优先）。
+                resolveKeyIconTint(
+                    colors, def.variant,
+                    isSpace = def.viewId == button_space,
+                    isBackspace = def.viewId == button_backspace,
+                    skinIconTintColor = def.skinIconTintColor,
+                    skinTextColor = def.skinTextColor,
+                ),
             )
         }.takeIf { MaterialSymbols.applyToTextView(it, ctx, name) }
     }

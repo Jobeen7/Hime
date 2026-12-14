@@ -96,8 +96,11 @@ internal fun morphCornerRadius(progress: Float, currentWidth: Dp, finalRadius: D
 internal fun menuPanelSizeAt(progress: Float, targetW: Dp, targetH: Dp): Pair<Dp, Dp> =
     morphPanelSize(progress, 38.dp, targetW) to morphPanelSize(progress, 38.dp, targetH)
 
-/** 遮罩透明度：跟形变进度，终值 0.28（与原来一致）。 */
-internal fun morphScrimAlpha(progress: Float): Float = 0.28f * progress.coerceIn(0f, 1f)
+/**
+ * 遮罩透明度：跟形变进度，终值 0.18（与对话框统一；0.28 会把
+ * 整页压暗变色，极光底被压成暗灰）。
+ */
+internal fun morphScrimAlpha(progress: Float): Float = 0.18f * progress.coerceIn(0f, 1f)
 
 /**
  * 菜单板终高（预计算）：每项 46dp（13dp 上下内边距＋20dp 行高）
@@ -163,7 +166,7 @@ fun PrismGlassMenu(
             progress.snapTo(0f)
             progress.animateTo(1f, tween(MenuMorphEnterMs, easing = PrismMotion.EaseOutCubic))
         } else if (visible) {
-            progress.animateTo(0f, tween(MenuMorphExitMs, easing = PrismMotion.EaseOutCubic))
+            progress.animateTo(0f, tween(MenuMorphExitMs, easing = PrismMotion.EaseIn))
             visible = false
         }
     }
@@ -219,7 +222,16 @@ fun PrismGlassMenu(
             Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = morphScrimAlpha(p)))
-                .clickable(enabled = expanded, onClick = onDismiss),
+                // 遮罩关波纹（与对话框全屏关闭层同口径）：默认波纹
+                // 边界是整屏，点遮罩关闭时亮波纹扫满全页闪光。
+                .clickable(
+                    interactionSource = remember {
+                        androidx.compose.foundation.interaction.MutableInteractionSource()
+                    },
+                    indication = null,
+                    enabled = expanded,
+                    onClick = onDismiss,
+                ),
         )
         // 面板落点（与原来同一口径）＋形变偏移：右缘始终贴 16dp，
         // 顶部从按钮中心滑到板顶。
@@ -265,14 +277,10 @@ fun PrismGlassMenu(
                 ) {},
             // 圆角：blob 态半宽圆角（穹顶），长满收成 18dp 板圆角。
             cornerRadius = morphCornerRadius(p, morphPanelSize(p, 38.dp, targetW)),
-            // 弹层比卡片更透：让下面的页面内容真的透进来（上游 的 popup 观感）。
-            style = GlassStyle.regular(prismColors.isDark).copy(
-                tint = if (prismColors.isDark) {
-                    androidx.compose.ui.graphics.Color(0x731E2226)
-                } else {
-                    androidx.compose.ui.graphics.Color(0x8CFFFFFF)
-                },
-            ),
+            // 菜单板走专备的 menu 档（blur/饱和/tint 与对话框同档），
+            // 不用 regular 档自定义 tint——板面偏透、板界只靠一线
+            // 明暗差。
+            style = GlassStyle.menu(prismColors.isDark),
         ) {
             // 文字直接显示、不淡入（2026-12-12 装机复报）：内容按板终尺寸
             // 固定排版（requiredSize），形变中不随板宽逐帧重排换行——

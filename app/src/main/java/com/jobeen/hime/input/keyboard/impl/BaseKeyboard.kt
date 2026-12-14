@@ -125,6 +125,20 @@ fun enterKeyBackgroundFor(colors: KeyboardColors.ColorScheme, tier: EnterKeyTier
         EnterKeyTier.Neutral -> colors.resolvedEnterKeyNeutralBackground
     }
 
+/**
+ * 档位 → 回车前景（纯函数，可单测；与 [enterKeyBackgroundFor]
+ * 成对决议）：普通档取普通档前景（包角色 enterKeyNeutralTextColor，
+ * 缺省回落 resolvedKeyIcon），蓝档取蓝档前景（包角色
+ * enterKeyAccentTextColor，缺省回落 resolvedAccentKeyIcon）。
+ * 底色随档位变、前景不随档位变是暗红压深底的断环（对比度
+ * 1.15），图标 tint 与文字标签必须同走本决议。
+ */
+fun enterKeyForegroundFor(colors: KeyboardColors.ColorScheme, tier: EnterKeyTier): Int =
+    when (tier) {
+        EnterKeyTier.Accent -> colors.resolvedEnterKeyAccentText
+        EnterKeyTier.Neutral -> colors.resolvedEnterKeyNeutralText
+    }
+
 abstract class BaseKeyboard(
     context: Context,
     protected val colors: KeyboardColors.ColorScheme,
@@ -289,6 +303,7 @@ abstract class BaseKeyboard(
     /** 回车两档底色上次应用的视图与底色（变化才重建背景，见 updateEditorInfo）。 */
     private var lastEnterKeyView: ImageKeyView? = null
     private var lastEnterBackground: Int? = null
+    private var lastEnterForeground: Int? = null
     // m3：上次空框态（禁用字色守卫用，与底色守卫分开）。
     private var lastEnterDisabled: Boolean = false
 
@@ -1607,20 +1622,30 @@ abstract class BaseKeyboard(
                 EnterFieldBoundary.toEditorAction(displayOutcome.action)
             else -> EditorInfo.IME_ACTION_UNSPECIFIED
         }
+        // 档位先算（m2/m3/m4）：取图 tint、工厂图 tint、文字标签
+        // 与底色同档决议。单键显式覆写（skinIconTintColor／
+        // skinTextColor）仍最高——作者显式指定，与档位底不配套
+        // 时责任在覆写方；无覆写时前景随档位走，不再恒取蓝档色。
+        val enterTier = enterKeyTierForOutcome(displayOutcome, field, empty)
+        val enterForeground = enterKeyForegroundFor(colors, enterTier)
+        val returnIconTint = returnKeyView?.let { view ->
+            view.def.skinIconTintColor ?: view.def.skinTextColor
+                ?: enterForeground
+        } ?: enterForeground
         val returnThemeDrawable = if (returnKeyDefId == KeyIds.Number.NUM_ENTER) {
             null
         } else returnKeyView?.let { view ->
             keyIconResolver.drawableInfoFor(
                 action = KeyboardAction.ReturnAction(),
                 editorAction = returnEditorAction,
-                tintColor = view.themeIconTintColor,
+                tintColor = returnIconTint,
                 baseWidthPx = view.themeIconBasePx,
                 baseHeightPx = view.themeIconBasePx,
             )
         }
         if (returnThemeDrawable != null) {
             returnKeyView?.let { view ->
-                view.applyThemeIcon(returnThemeDrawable, view.themeIconTintColor)
+                view.applyThemeIcon(returnThemeDrawable, returnIconTint)
             }
         } else {
             if (returnKeyView?.isThemeIconShown == true) {
@@ -1632,6 +1657,8 @@ abstract class BaseKeyboard(
                 returnKeyView?.img?.imageResource = returnKeyIcon
             }
         }
+        // 工厂图/字形/组字标签前景同档（主题图 tint 已在上方同步）。
+        returnKeyView?.applyEnterForeground(returnIconTint)
         enterTextSetters.forEach { it(enterLabel) }
         // 回车两档底色：按编辑框动作分档（蓝档 = 提交类动作，其余
         // 普通档，见 [enterKeyTierFor]）；底色取自当前配色方案的
@@ -1642,20 +1669,26 @@ abstract class BaseKeyboard(
         // m2/m3/m4：档位走 enterKeyTierForOutcome（禁用优先、组字中
         // 保持类型色）；文本回车键同步刷同一底色（m2），空框时文
         // 字同步置禁用字色（m3，见下方的 setLabelDisabled）。
-        val enterTier = enterKeyTierForOutcome(displayOutcome, field, empty)
         val enterBackground = enterKeyBackgroundFor(colors, enterTier)
         val backgroundChanged = enterBackground != lastEnterBackground
-        if (returnKeyView !== lastEnterKeyView || backgroundChanged) {
+        if (returnKeyView !== lastEnterKeyView || backgroundChanged ||
+            enterForeground != lastEnterForeground
+        ) {
             lastEnterKeyView = returnKeyView
             lastEnterBackground = enterBackground
+            lastEnterForeground = enterForeground
             returnKeyView?.let {
                 it.backgroundOverride = enterBackground
                 it.refreshBackground()
             }
-            // m2：文本回车键与图标回车键同一底色。
+            // m2：文本回车键与图标回车键同一底色、同一档位前景
+            // （单键显式文字色覆写仍最高）。
             for (view in enterTextKeyViews) {
                 view.backgroundOverride = enterBackground
                 view.refreshBackground()
+                view.setLabelColor(
+                    view.def.skinTextColor ?: enterForeground,
+                )
             }
         }
         // m3：禁用字色与底色分开守卫——空框翻转时档位底色可能

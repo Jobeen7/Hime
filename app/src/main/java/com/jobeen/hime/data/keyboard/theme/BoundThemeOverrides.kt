@@ -88,21 +88,6 @@ object BoundThemeOverrides {
     }
 
     /**
-     * 只清绑定图标覆盖（字体/布局/音效绑定不动）：用户在设置页
-     * 显式切换图标主题时调——显式选择获胜，不再出现行上显示
-     * 已选中、工具栏却纹丝不动的假选中。返回此前是否有绑定图标。
-     */
-    fun clearIconOverride(context: Context): Boolean {
-        if (iconThemeId(context) == null && iconThemeName(context) == null) {
-            return false
-        }
-        prefs(context).edit {
-            remove(KEY_ICON_THEME_ID); remove(KEY_ICON_THEME_NAME)
-        }
-        return true
-    }
-
-    /**
      * 空串图标覆盖自愈（三修，H1）：旧版本/导入包写下的空串
      * id/name 视为无绑定并清除，用户显式选择不再被空串压住。
      * 名有效而 id 空串的残缺层保留名（渲染按名加载）。

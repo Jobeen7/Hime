@@ -114,6 +114,16 @@ object KeyboardColors {
         val enterKeyNeutralBackground: Int? = null,
         val enterKeyAccentBackground: Int? = null,
         /**
+         * 回车两档前景（主题包可选角色 `enterKeyNeutralTextColor` /
+         * `enterKeyAccentTextColor` 的方案槽位）：与两档底色成对。
+         * null = 未指定，解析值回落同档图标色（普通档
+         * [resolvedKeyIcon]、蓝档 [resolvedAccentKeyIcon]）——底色
+         * 随档位变时前景必须同档决议，只换底不换前景会把蓝档前景
+         * 压在普通档底上（暗红压深底对比度 1.15，看不见）。
+         */
+        val enterKeyNeutralText: Int? = null,
+        val enterKeyAccentText: Int? = null,
+        /**
          * 主题级键盘高度四档（M-R5/M-Y3，可选）：主题包 `keyboardHeight`
          * 的投影；null = 本主题不覆盖高度（回落布局四档 → App 设置）。
          * 只由包分支写入（见 ThemePack.toColorScheme）；旧包与旧快照
@@ -138,6 +148,10 @@ object KeyboardColors {
             enterKeyNeutralBackground ?: accentKeyBackground
         val resolvedEnterKeyAccentBackground: Int get() =
             enterKeyAccentBackground ?: accentKeyBackground
+        val resolvedEnterKeyNeutralText: Int get() =
+            enterKeyNeutralText ?: resolvedKeyIcon
+        val resolvedEnterKeyAccentText: Int get() =
+            enterKeyAccentText ?: resolvedAccentKeyIcon
         @Serializable
         data class PanelColors(
             val background: Int,
@@ -434,6 +448,10 @@ object KeyboardColors {
                 ?: base.enterKeyNeutralBackground,
             enterKeyAccentBackground = color("enterKeyAccentBackgroundColor")
                 ?: base.enterKeyAccentBackground,
+            enterKeyNeutralText = color("enterKeyNeutralTextColor")
+                ?: base.enterKeyNeutralText,
+            enterKeyAccentText = color("enterKeyAccentTextColor")
+                ?: base.enterKeyAccentText,
             background = color("panel")
                 ?: style.backgroundColor?.let { parseSkinHexColor(it) }
                 ?: base.background,

@@ -86,11 +86,11 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
         mutableStateOf(SkinLibraryPrefs.getActiveIconTheme(context))
     }
     val applyFailedText = stringResource(R.string.icon_theme_apply_failed)
-    val boundClearedText = stringResource(R.string.icon_theme_bound_cleared)
-    // 皮肤绑定图标覆盖生效中：行上选中态是用户选择、生效的是
-    // 绑定套，明示出来不假选中；显式切换时清绑定图标覆盖。
-    var boundIconActive by remember {
-        mutableStateOf(BoundThemeOverrides.iconThemeId(context) != null)
+    // 主题优先（来源仓口径）：皮肤绑定图标覆盖生效中时，行上
+    // 选中态是用户自选（待恢复值）、生效的是绑定套，提示行
+    // 明示出来不假选中；自选不清绑定，切换皮肤后自选生效。
+    val boundIconActive = remember {
+        BoundThemeOverrides.iconThemeId(context) != null
     }
 
     LaunchedEffect(Unit) {
@@ -155,22 +155,14 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
                         IconThemeParser.parseFullTheme(bytes)
                             ?: error("icon theme parse failed: ${pack.iconThemeId}")
                     }
-                    // 显式切换获胜：先清绑定图标覆盖再应用，
-                    // 否则刷新后仍读绑定主题、工具栏纹丝不动。
-                    val hadBound = BoundThemeOverrides.clearIconOverride(context)
+                    // 主题优先：自选只写用户全局（待恢复值），
+                    // 绑定覆盖层不动，生效位继续由绑定套占。
                     IconThemeManager.applyTheme(context, full, bundled = true)
-                    hadBound
                 }
             }
             if (ok.isSuccess) {
                 SkinLibraryPrefs.setActiveIconTheme(context, pack.iconThemeId)
                 activeIconTheme = pack.iconThemeId
-                if (ok.getOrDefault(false)) {
-                    boundIconActive = false
-                    Toast.makeText(
-                        context, boundClearedText, Toast.LENGTH_SHORT,
-                    ).show()
-                }
             } else {
                 DiagLog.e("icon-theme", "pack_apply_failed", mapOf("id" to pack.iconThemeId))
                 Toast.makeText(context, applyFailedText, Toast.LENGTH_SHORT).show()
@@ -289,19 +281,12 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
             isActive = activeIconTheme == null,
             onDismiss = { previewSystemDefault = false },
             onUse = {
-                // 切系统默认同为显式切换：清绑定图标覆盖，
-                // 否则绑定套继续生效、行上却显示系统默认。
-                val hadBound = BoundThemeOverrides.clearIconOverride(context)
+                // 主题优先：切系统默认同为自选，只写用户全局，
+                // 绑定覆盖层不动，切换皮肤后系统默认生效。
                 IconThemeManager.clearActive(context)
                 SkinLibraryPrefs.setActiveIconTheme(context, null)
                 activeIconTheme = null
                 previewSystemDefault = false
-                if (hadBound) {
-                    boundIconActive = false
-                    Toast.makeText(
-                        context, boundClearedText, Toast.LENGTH_SHORT,
-                    ).show()
-                }
             },
         )
     }

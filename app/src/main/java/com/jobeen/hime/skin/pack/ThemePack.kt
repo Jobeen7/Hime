@@ -330,6 +330,16 @@ object ThemePackParser {
     )
 
     /**
+     * 回车两档前景（与两档底色成对的可选角色）：有底色角色就必须
+     * 有前景角色——普通档底可被包写成任意色，只靠图标色推导不
+     * 保证配套。缺失不报错、非法值忽略，解析回落同档图标色。
+     */
+    val ENTER_KEY_TEXT_ROLES: List<String> = listOf(
+        "enterKeyNeutralTextColor",
+        "enterKeyAccentTextColor",
+    )
+
+    /**
      * FMT-m4：解析器认识的全部顶层键。未知键不拒收，但记一条汇总 issue
      *（见 [parseObject]）；拼写错误的角色名（如 keyTextColour）不再
      * 静默丢弃。新增解析字段时须同步补进本表，否则守门测试
@@ -342,6 +352,7 @@ object ThemePackParser {
         add("preferredCandidateTextColor")
         addAll(OPTIONAL_COLOR_ROLES)
         addAll(ENTER_KEY_BACKGROUND_ROLES)
+        addAll(ENTER_KEY_TEXT_ROLES)
         addAll(
                 listOf(
                     "bindFont", "bindFontSet", "bindIconTheme", "bindLayout", "bindSound",
@@ -466,6 +477,10 @@ object ThemePackParser {
         // 回车两档底色：单独解析（不进 OPTIONAL_COLOR_ROLES），
         // 有且为整数时保留，缺失不报错、非法值忽略。
         for (role in ENTER_KEY_BACKGROUND_ROLES) {
+            (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
+        }
+        // 回车两档前景：与底色同口径单独解析。
+        for (role in ENTER_KEY_TEXT_ROLES) {
             (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
         }
         // 可选绑定：类型错误即整包失败（见 ThemeBindingParser，不静默丢弃）。
@@ -604,6 +619,8 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
         enterKeyNeutralBackground = c["enterKeyNeutralBackgroundColor"],
         enterKeyAccentBackground = c["enterKeyAccentBackgroundColor"]
             ?: if (isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt(),
+        enterKeyNeutralText = c["enterKeyNeutralTextColor"],
+        enterKeyAccentText = c["enterKeyAccentTextColor"],
         keyText = role("keyTextColor"),
         specialKeyText = role("altKeyTextColor"),
         accentKeyText = role("accentKeyTextColor"),

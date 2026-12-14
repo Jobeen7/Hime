@@ -110,6 +110,19 @@ object UserThemePack {
         scheme.spaceKeyIcon?.let { colors["spaceKeyIconColor"] = it }
         scheme.backspaceKeyText?.let { colors["backspaceKeyTextColor"] = it }
         scheme.backspaceKeyIcon?.let { colors["backspaceKeyIconColor"] = it }
+        // 回车两档底色/前景：有值原样保留，无值缺省（解析回落）。
+        scheme.enterKeyNeutralBackground?.let {
+            colors["enterKeyNeutralBackgroundColor"] = it
+        }
+        scheme.enterKeyAccentBackground?.let {
+            colors["enterKeyAccentBackgroundColor"] = it
+        }
+        scheme.enterKeyNeutralText?.let {
+            colors["enterKeyNeutralTextColor"] = it
+        }
+        scheme.enterKeyAccentText?.let {
+            colors["enterKeyAccentTextColor"] = it
+        }
         return ThemePack(
             skinId = skinId,
             assetPath = "skins/$skinId/$PACK_FILE_NAME",

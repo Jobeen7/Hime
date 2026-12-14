@@ -259,8 +259,10 @@ object ThemeBindingApplier {
      * 绑定重同步（三修，对照来源仓 D 启动扫描后 syncThemeBinding）：
      * 启动与同家族重选时按当前生效家族核对覆盖层——覆盖层丢失
      * （family 键不在）或与生效家族脱节时按绑定重应用；无家族而
-     * 覆盖残留时清除；覆盖层与家族一致时无操作（用户显式清图标
-     * 覆盖只删图标两键、family 键保留，不会被重同步压回）。
+     * 覆盖残留时清除；覆盖层与家族一致时核对绑定内容。主题
+     * 优先：用户自选不清绑定覆盖（只存待恢复值），本函数不
+     * 因自选改动覆盖层；旧版显式清图标留下的空图标键状态
+     * 本体逻辑不变，切主题整层重应用时恢复绑定。
      * 查找失败保留现状。返回是否改动了覆盖层。
      */
     fun resyncCurrentBinding(
@@ -283,7 +285,8 @@ object ThemeBindingApplier {
             // 层在且同家族：自愈空串图标覆盖；再核图标覆盖内容
             // 与当前绑定一致且文件可加载（四修，来源仓每次现算
             // 的等价自愈）：绑定目标已删/损坏/升级变更时重应用。
-            // 用户显式清图标（图标两键为 null）不压回。
+            // 图标两键为 null（无图标绑定或旧版显式清的残留）
+            // 不在此压回，切主题整层重应用时恢复。
             if (BoundThemeOverrides.healBlankIconOverride(context)) return true
             val boundId = BoundThemeOverrides.iconThemeId(context)
                 ?: return false

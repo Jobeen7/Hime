@@ -136,6 +136,31 @@ import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.panel.PanelListener
 import kotlin.math.roundToInt
 
+/**
+ * 底部 Insets 决议状态（纯逻辑，可单测；对照来源仓「分发值唯一
+ * 权威」）：系统分发给 IME 窗口的值是唯一权威，主题刷新/配置
+ * 变化不得清掉它——清掉后自算（currentWindowMetrics，非分发
+ * 来源）会算出小一截的值并被缓存坐实，系统 Insets 没变不会
+ * 重新分发，错位一直留到收起重开。自算只作从未收到分发时的
+ * 临时值且不回写；分发值合法为 0（手势导航）与未分发用
+ * null 区分，不用 0 哨兵。
+ */
+internal class BottomInsetState {
+    private var dispatched: Int? = null
+
+    /** 记分发值；变化（含首次）返回 true，调用方据此重排。 */
+    fun onDispatched(bottom: Int): Boolean {
+        if (dispatched == bottom) return false
+        dispatched = bottom
+        return true
+    }
+
+    fun resolve(ignoreInsets: Boolean, computed: () -> Int): Int {
+        if (ignoreInsets) return 0
+        return dispatched ?: computed()
+    }
+}
+
 @SuppressLint("ViewConstructor")
 class KeyboardWindowView(
     context: Context,
@@ -1003,7 +1028,7 @@ class KeyboardWindowView(
         }
     }
 
-    private var cachedBottomInset = 0
+    private val bottomInsetState = BottomInsetState()
 
     fun addKeyboardView(keyboard: IKeyboard) {
         val view = keyboard as View
@@ -1308,8 +1333,7 @@ class KeyboardWindowView(
                 insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()).bottom,
                 insets.getInsets(WindowInsetsCompat.Type.systemGestures()).bottom,
             )
-            if (bottom != cachedBottomInset) {
-                cachedBottomInset = bottom
+            if (bottomInsetState.onDispatched(bottom)) {
                 view.requestLayout()
             }
             insets
@@ -1462,6 +1486,9 @@ class KeyboardWindowView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        // 对照来源仓 attach 时索要 Insets：换视图/重挂后系统不
+        // 主动重分发，不索要则监听器无机会回填分发值。
+        ViewCompat.requestApplyInsets(this)
         refreshToolbarHidden()
         applyWindowCorners()
         applyFloatingMode()
@@ -2253,14 +2280,13 @@ class KeyboardWindowView(
      * 一次）；force 路（显示设置变更）无参调用，仍走全量加载 + 解析重建。
      */
     fun refreshColors(resolved: KeyboardColors.ColorScheme? = null) {
-        // 全量刷新会重建键盘，主题切换又常与系统界面变化（深浅色连带状态
-        // 栏/导航栏外观、边距）同时发生：全高与底部边距同属「窗口几何」
-        // 缓存，一并失效待下次查询重算（边距另有 insets 监听回填、0 为
-        // 未缓存哨兵值，重算无副作用）。失效点收在本函数内，两个入口
-        // （refreshColorsIfChanged 的变化路径、防抖调度的设置项变更路径）
-        // 口径一致，不再各挂一份。
+        // 全量刷新会重建键盘。全高缓存失效待重算；底部边距不失效
+        // ——它由系统分发决定、不随主题变，清掉后自算值（非分发
+        // 来源）会小一截且系统不会重新分发，底部条被压薄错位
+        // （主题切换错位定案）。边距真变时监听自会回填；另索要
+        // 一次重分发加固（对照来源仓 attach 索要口径）。
         cachedFullScreenHeight = -1
-        cachedBottomInset = 0
+        ViewCompat.requestApplyInsets(this)
         lastOrientation = resources.configuration.orientation
         lastFontScale = resources.configuration.fontScale
         lastDensityDpi = resources.configuration.densityDpi
@@ -3193,14 +3219,11 @@ class KeyboardWindowView(
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // 旋转/分屏等配置变化后全高可能已变，缓存失效待下次查询重算；
-        // 底部边距同属窗口几何缓存一并失效（0 为未缓存哨兵，resolve 时
-        // 重算，insets 监听也会回填）。注意与 refreshColors() 内的清零
-        // 不是重复：那是配色全量刷新路径（且服务侧只在配色实际变化时
-        // 才走），无配色变化的纯旋转/分屏此前走不到那里，旧边距被
-        // resolveBottomInset() 的 cached > 0 短路直接复用。
+        // 旋转/分屏等配置变化后全高可能已变，缓存失效待下次查询
+        // 重算；底部边距不失效（分发值唯一权威，见 BottomInsetState），
+        // 索要重分发让监听按新配置回填真值。
         cachedFullScreenHeight = -1
-        cachedBottomInset = 0
+        ViewCompat.requestApplyInsets(this)
         // 2026-10-27 第一组旋转加固：视图侧配置变化也走同一门控
         // （方向变化 → 全量重建，取新方向的布局与高度百分比；
         // 服务侧已先调过时本调自然 no-op）。视图是否收到本回调
@@ -3215,13 +3238,10 @@ class KeyboardWindowView(
         ).toInt()
     }
 
-    private fun resolveBottomInset(): Int {
-        if (KeyboardManager.Keyboard.getIgnoreInsets(context)) return 0
-        if (cachedBottomInset > 0) return cachedBottomInset
-        val computed = computeBottomInset()
-        if (computed > 0) cachedBottomInset = computed
-        return computed
-    }
+    private fun resolveBottomInset(): Int =
+        bottomInsetState.resolve(
+            KeyboardManager.Keyboard.getIgnoreInsets(context),
+        ) { computeBottomInset() }
 
     @SuppressLint("DiscouragedApi", "InternalInsetResource")
     private fun computeBottomInset(): Int {

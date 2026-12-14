@@ -2224,8 +2224,7 @@
     <string name="icon_theme_apply_failed">图标主题应用失败，请重试</string>
     <string name="icon_theme_deleted">图标主题已删除</string>
     <string name="icon_theme_active">使用中</string>
-    <string name="icon_theme_bound_active">当前图标由皮肤绑定决定；切换图标主题将解除绑定</string>
-    <string name="icon_theme_bound_cleared">已解除皮肤绑定的图标主题</string>
+    <string name="icon_theme_bound_active">当前图标由皮肤绑定决定；所选图标将在切换皮肤后生效</string>
     <string name="icon_theme_system_default">系统默认</string>
     <string name="icon_theme_preview_use">使用此主题</string>
     <string name="icon_theme_system_default_desc">不使用图标主题，键盘按键与工具栏使用内置默认图标。</string>
