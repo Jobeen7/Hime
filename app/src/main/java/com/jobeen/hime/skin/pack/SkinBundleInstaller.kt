@@ -53,6 +53,7 @@ object SkinBundleInstaller {
         var createdLayoutId: String? = null
         var createdFontFileId: String? = null
         val savedPacks = ArrayList<ThemePack>()
+        val writtenSoundFiles = ArrayList<File>()
         return runCatching {
             // 字体先装：导入文件经 GlobalFonts 校验落盘，绑定改指新 fileId。
             var fontChoice: FontChoice? = null
@@ -139,6 +140,15 @@ object SkinBundleInstaller {
                 }
                 val binding = pack.binding.copy(
                     font = fontChoice ?: pack.binding.font,
+                    // 字体集指向导入文件时改指随包安装的新 fileId；
+                    // 命名字体集（无注册表）原样保留名字。
+                    fontSet = if (fontChoice != null &&
+                        pack.binding.fontSet?.startsWith("file:") == true
+                    ) {
+                        FontChoice.store(fontChoice)
+                    } else {
+                        pack.binding.fontSet
+                    },
                     iconThemeId = iconName ?: pack.binding.iconThemeId,
                     layoutId = layoutId ?: pack.binding.layoutId,
                 )
@@ -152,11 +162,29 @@ object SkinBundleInstaller {
                     error("theme_save_failed")
                 }
                 savedPacks.add(installed)
+                // keySounds 音频落进包目录（引用相对路径不变，
+                // installFiles 按新 skinId 解析）；失败整包回滚。
+                if (bundle.sounds.isNotEmpty()) {
+                    val packDir = SkinCatalog.skinDir(root, skinId).canonicalFile
+                    for ((ref, data) in bundle.sounds) {
+                        val target = File(packDir, ref).canonicalFile
+                        if (!target.path.startsWith(
+                                packDir.path + File.separator,
+                            )
+                        ) {
+                            error("sound_path_invalid")
+                        }
+                        target.parentFile?.mkdirs()
+                        target.writeBytes(data)
+                        writtenSoundFiles.add(target)
+                    }
+                }
             }
             savedPacks.forEach { ThemePackStore.addUserPack(it) }
             InstallResult(savedPacks.toList(), iconName, layoutId)
         }.getOrElse { error ->
             // 回滚本轮已装组件（逆序），既有组件不动。
+            writtenSoundFiles.forEach { runCatching { it.delete() } }
             savedPacks.asReversed().forEach { pack ->
                 runCatching { UserThemePack.delete(root, pack.skinId) }
                 ThemePackStore.removeUserPack(pack.skinId)
@@ -219,7 +247,9 @@ object SkinBundleInstaller {
                 lightBinding.layoutId == null || darkBinding.layoutId == null
             val sameFont = lightBinding.font == darkBinding.font ||
                 lightBinding.font == null || darkBinding.font == null
-            if (!sameIcon || !sameLayout || !sameFont) {
+            val sameFontSet = lightBinding.fontSet == darkBinding.fontSet ||
+                lightBinding.fontSet == null || darkBinding.fontSet == null
+            if (!sameIcon || !sameLayout || !sameFont || !sameFontSet) {
                 return ExportResult.Failed("binding_mismatch")
             }
         }
@@ -267,6 +297,68 @@ object SkinBundleInstaller {
                 else -> SkinBundleArchive.FontComponent(choice)
             }
         }
+        // 字体集指向导入字体文件时，文件经 font 组件随包（单字体
+        // 绑定缺席时补上；两者都指向导入文件且不同则整包失败，
+        // 不静默丢一套）。
+        binding.fontSet?.let { setName ->
+            val resolved = GlobalFonts.resolveFontSetName(setName)
+            if (resolved is FontChoice.Imported) {
+                val existing = font?.choice
+                if (existing != null && existing != resolved) {
+                    return ExportResult.Failed("font_set_conflict")
+                }
+                if (font == null) {
+                    val file = File(GlobalFonts.fontsDir(context), resolved.fileId)
+                    if (!file.isFile ||
+                        file.length() > GlobalFonts.MAX_IMPORT_BYTES
+                    ) {
+                        return ExportResult.Failed("font_file_missing")
+                    }
+                    val bytes = runCatching { file.readBytes() }.getOrNull()
+                        ?: return ExportResult.Failed("font_file_missing")
+                    font = SkinBundleArchive.FontComponent(
+                        resolved, resolved.fileId, bytes,
+                    )
+                }
+            }
+        }
+        // keySounds 音频文件随包：引用缺文件整包失败，不静默丢音效。
+        val soundRefs = listOfNotNull(family.light, family.dark)
+            .flatMap { pack ->
+                listOfNotNull(
+                    pack.keySounds.click,
+                    pack.keySounds.delete,
+                    pack.keySounds.modifier,
+                )
+            }.toSet()
+        val sounds = LinkedHashMap<String, ByteArray>()
+        for (ref in soundRefs) {
+            var data: ByteArray? = null
+            for (pack in listOfNotNull(family.light, family.dark)) {
+                data = if (pack.skinId.startsWith(UserThemePack.ID_PREFIX)) {
+                    val file = File(SkinCatalog.skinDir(root, pack.skinId), ref)
+                    if (file.isFile &&
+                        file.length() in 1..SkinBundleArchive.MAX_SOUND_BYTES
+                    ) {
+                        runCatching { file.readBytes() }.getOrNull()
+                    } else {
+                        null
+                    }
+                } else {
+                    val dir = pack.assetPath.substringBeforeLast('/', "")
+                    val assetPath = if (dir.isEmpty()) ref else "$dir/$ref"
+                    runCatching {
+                        context.assets.open(assetPath).use { it.readBytes() }
+                    }.getOrNull()?.takeIf {
+                        it.isNotEmpty() &&
+                            it.size <= SkinBundleArchive.MAX_SOUND_BYTES
+                    }
+                }
+                if (data != null) break
+            }
+            sounds[ref] = data
+                ?: return ExportResult.Failed("sound_file_missing")
+        }
         // 背景图：皮肤库文件嵌字节；内置资产对端同版本已有，不嵌；
         // 两处都没有即绑定资产已丢，整包失败不静默。
         var background: ThemeArchive.BackgroundAsset? = null
@@ -299,6 +391,7 @@ object SkinBundleInstaller {
                 layoutJson = layoutBytes,
                 font = font,
                 background = background,
+                sounds = sounds,
             ),
         ) ?: return ExportResult.Failed("bundle_invalid")
         val safeName = family.familyId.ifBlank { "skin" }

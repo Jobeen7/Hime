@@ -27,6 +27,9 @@ sealed class PanelAction {
     data object Undo : PanelAction()
     data object Redo : PanelAction()
     data object Palette : PanelAction()
+
+    /** 随机主题（工具栏池子入口）：排除当前家族随机激活一套已装主题。 */
+    data object RandomTheme : PanelAction()
     data object CursorMove : PanelAction()
     /** 命令面板（AI 指令列表）：工具栏池子入口，点开列指令再选着跑。 */
     data object CommandPanel : PanelAction()

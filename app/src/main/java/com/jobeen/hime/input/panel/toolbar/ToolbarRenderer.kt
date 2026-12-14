@@ -733,6 +733,7 @@ class ToolbarRenderer(
         "assistant_panel" -> resources.assistantPanel
         "voice_plugin" -> resources.voicePlugin
         "kb_screenshot" -> resources.kbScreenshot
+        "random_theme" -> resources.randomTheme
         "menu" -> resources.menu
         "arrow" -> resources.arrow
         "expand" -> resources.expand

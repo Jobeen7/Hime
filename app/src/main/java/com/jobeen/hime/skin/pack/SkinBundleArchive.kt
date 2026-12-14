@@ -36,8 +36,10 @@ import kotlinx.serialization.encodeToString
  * - `assets/<资产 id>`：主题背景图字节（至多一张，id 与主题声明
  *   的 backgroundImage 一致才认领）。
  * manifest 组件清单须与实际条目严丝合缝（声明了没条目、没声明
- * 有条目都拒收）。字体集名（bindFontSet）只随主题 JSON 保留名字，
- * 本格式不带字体集本体（无命名字体集注册表，另批）。
+ * 有条目都拒收）。主题 keySounds 引用的音频文件随包
+ * （`sounds/<包内相对路径>`，引用与文件严丝合缝，缺文件/孤儿
+ * 文件都拒收）；字体集名（bindFontSet）指向导入字体文件时该
+ * 文件经 font 组件随包，命名字体集无注册表只保留名字。
  *
  * 安全口径（沿用安全审计后的归档校验）：整包／单条目／解压总量
  * 三重上限、条目数上限、条目名白名单（反斜杠／`..`／绝对路径／
@@ -56,6 +58,7 @@ object SkinBundleArchive {
     const val FONT_ENTRY = "font.json"
     const val FONT_DIR_PREFIX = "fonts/"
     const val ASSET_DIR_PREFIX = "assets/"
+    const val SOUND_DIR_PREFIX = "sounds/"
 
     /** 整包上限 64 MiB（导入字体单文件上限 32 MiB，其余组件合计远小于此）。 */
     const val MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
@@ -63,11 +66,12 @@ object SkinBundleArchive {
     /** 解压总量上限与整包同口径（高压缩比炸弹在此截断）。 */
     const val MAX_TOTAL_BYTES = 64L * 1024 * 1024
 
-    private const val MAX_ENTRIES = 16
+    private const val MAX_ENTRIES = 24
     private const val MAX_MANIFEST_BYTES = 64 * 1024
     private const val MAX_ICON_BYTES = 2 * 1024 * 1024
     private const val MAX_LAYOUT_BYTES = 1024 * 1024
     private const val MAX_FONT_JSON_BYTES = 16 * 1024
+    const val MAX_SOUND_BYTES = 4 * 1024 * 1024
 
     private val json = JsonUtil.lenient
 
@@ -111,6 +115,8 @@ object SkinBundleArchive {
         val layoutJson: ByteArray? = null,
         val font: FontComponent? = null,
         val background: ThemeArchive.BackgroundAsset? = null,
+        /** keySounds 音频文件：包内相对路径 → 字节（与主题引用严丝合缝）。 */
+        val sounds: Map<String, ByteArray> = emptyMap(),
     )
 
     /** 导入结果：各组件已解析校验，安装方直接落盘，不再二次解析。 */
@@ -122,6 +128,7 @@ object SkinBundleArchive {
         val layout: LayoutModelJson.DecodedLayout?,
         val font: FontComponent?,
         val background: ThemeArchive.BackgroundAsset?,
+        val sounds: Map<String, ByteArray> = emptyMap(),
     )
 
     /**
@@ -161,6 +168,12 @@ object SkinBundleArchive {
         components.background?.let { bg ->
             entries[ASSET_DIR_PREFIX + bg.assetId] = bg.bytes
             componentNames.add("background")
+        }
+        if (components.sounds.isNotEmpty()) {
+            for ((ref, data) in components.sounds) {
+                entries[SOUND_DIR_PREFIX + ref] = data
+            }
+            componentNames.add("sounds")
         }
         val manifest = Manifest(
             FORMAT, VERSION, components.name.trim(), componentNames,
@@ -255,6 +268,9 @@ object SkinBundleArchive {
                 }
                 FontComponent(choice, fontManifest.fileName, fileBytes)
             }
+            val sounds = raw.entries
+                .filter { it.key.startsWith(SOUND_DIR_PREFIX) }
+                .associate { it.key.removePrefix(SOUND_DIR_PREFIX) to it.value }
             val background = manifest.backgroundAssetId?.let { assetId ->
                 val data = raw[ASSET_DIR_PREFIX + assetId] ?: return null
                 ThemeArchive.BackgroundAsset(assetId, data)
@@ -269,6 +285,7 @@ object SkinBundleArchive {
                 if (raw.containsKey(LAYOUT_ENTRY)) add("layout")
                 if (raw.containsKey(FONT_ENTRY)) add("font")
                 if (background != null) add("background")
+                if (sounds.isNotEmpty()) add("sounds")
             }
             if (declared != actual) return null
             // 白名单内但未被认领的条目（孤儿字体文件／背景图）拒收。
@@ -282,6 +299,7 @@ object SkinBundleArchive {
                 )
                 font?.fileName?.let { add(FONT_DIR_PREFIX + it) }
                 background?.let { add(ASSET_DIR_PREFIX + it.assetId) }
+                sounds.keys.forEach { add(SOUND_DIR_PREFIX + it) }
             }
             if (raw.keys != claimed) return null
             validateComponents(
@@ -293,6 +311,7 @@ object SkinBundleArchive {
                     layoutJson = raw[LAYOUT_ENTRY],
                     font = font,
                     background = background,
+                    sounds = sounds,
                 ),
             )
         }.getOrNull()
@@ -367,6 +386,23 @@ object SkinBundleArchive {
             if (!declared) return null
             bg
         }
+        val referencedSounds = listOfNotNull(light, dark)
+            .flatMap { pack ->
+                listOfNotNull(
+                    pack.keySounds.click,
+                    pack.keySounds.delete,
+                    pack.keySounds.modifier,
+                )
+            }.toSet()
+        if (components.sounds.keys != referencedSounds) return null
+        for ((ref, data) in components.sounds) {
+            if (!ThemeKeySoundsParser.isSafeRelativeSoundRef(ref) ||
+                !ThemeKeySoundsParser.isSupportedSoundExtension(ref)
+            ) {
+                return null
+            }
+            if (data.isEmpty() || data.size > MAX_SOUND_BYTES) return null
+        }
         return Bundle(
             name = components.name.trim(),
             lightTheme = light,
@@ -375,6 +411,7 @@ object SkinBundleArchive {
             layout = layout,
             font = font,
             background = background,
+            sounds = components.sounds,
         )
     }
 
@@ -400,6 +437,11 @@ object SkinBundleArchive {
             val assetId = name.removePrefix(ASSET_DIR_PREFIX)
             return SkinImageStoreLogic.isSafeAssetId(assetId)
         }
+        if (name.startsWith(SOUND_DIR_PREFIX)) {
+            val ref = name.removePrefix(SOUND_DIR_PREFIX)
+            return ThemeKeySoundsParser.isSafeRelativeSoundRef(ref) &&
+                ThemeKeySoundsParser.isSupportedSoundExtension(ref)
+        }
         return false
     }
 
@@ -411,6 +453,7 @@ object SkinBundleArchive {
         name == LAYOUT_ENTRY -> MAX_LAYOUT_BYTES
         name == FONT_ENTRY -> MAX_FONT_JSON_BYTES
         name.startsWith(FONT_DIR_PREFIX) -> GlobalFonts.MAX_IMPORT_BYTES.toInt()
+        name.startsWith(SOUND_DIR_PREFIX) -> MAX_SOUND_BYTES
         name.startsWith(ASSET_DIR_PREFIX) -> ThemeArchive.MAX_ENTRY_BYTES
         else -> 0
     }

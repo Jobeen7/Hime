@@ -499,6 +499,7 @@ class KawaiiPanel(
             voice = context.getDrawable(R.drawable.ic_keyboard_voice),
             voicePlugin = context.getDrawable(R.drawable.ic_keyboard_tune),
             kbScreenshot = context.getDrawable(R.drawable.ic_toolbar_screenshot),
+            randomTheme = context.getDrawable(R.drawable.ic_keyboard_palette),
         ),
         expandDrawable = context.getDrawable(R.drawable.ic_keyboard_expand_more),
         cancelDrawable = context.getDrawable(R.drawable.ic_keyboard_close),
