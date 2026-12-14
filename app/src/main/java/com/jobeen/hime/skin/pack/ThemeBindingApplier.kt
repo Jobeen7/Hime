@@ -275,10 +275,13 @@ object ThemeBindingApplier {
             }.getOrNull()
         }
         if (newFamilyId == null || binding == null || binding.isEmpty) {
-            BoundThemeOverrides.clear(context)
-            IconThemeManager.invalidate()
-            SkinLibraryPrefs.bumpIconThemeRevision(context)
-            GlobalFonts.clearCaches()
+            // 无覆盖时不写盘不刷新（同值切换去重口径不被绑定层打破）。
+            if (BoundThemeOverrides.hasAny(context)) {
+                BoundThemeOverrides.clear(context)
+                IconThemeManager.invalidate()
+                SkinLibraryPrefs.bumpIconThemeRevision(context)
+                GlobalFonts.clearCaches()
+            }
             return
         }
         runCatching {

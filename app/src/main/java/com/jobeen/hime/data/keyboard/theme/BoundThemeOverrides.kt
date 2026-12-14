@@ -83,6 +83,9 @@ object BoundThemeOverrides {
         }
     }
 
+    /** 覆盖层是否有值（无绑定切换时免写盘/免刷新）。 */
+    fun hasAny(context: Context): Boolean = familyId(context) != null
+
     fun familyId(context: Context): String? =
         prefs(context).getString(KEY_FAMILY, null)
 
