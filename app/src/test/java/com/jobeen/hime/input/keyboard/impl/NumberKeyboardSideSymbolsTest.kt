@@ -15,7 +15,7 @@ import org.junit.Test
  * 数字键盘左侧符号栏：独立自定义列表（与中文九键两份数据、各改
  * 各的，共用编辑器），默认 + - × ÷ = % √ ~ ? !，末尾“自定义”
  * 入口进数字列表编辑器；* 显示 ×、/ 显示 ÷ 且上屏同字形，数字
- * 栏不走全角标点换算、运算符恒半角。% 键长按出 ‰ 保持不变。
+ * 栏不走全角标点换算、运算符恒半角。底行无 % 键（% 只在左侧栏）。
  */
 class NumberKeyboardSideSymbolsTest {
 
@@ -60,30 +60,34 @@ class NumberKeyboardSideSymbolsTest {
     }
 
     @Test
-    fun `percent key commits percent`() {
+    fun `bottom row follows number layout order and widths`() {
         val bottomRow = NumberKeyboard.buildLayout(Variant.Accent).last()
-        val percent = bottomRow.single { it.id == KeyIds.Number.NUM_PERCENT }
-        assertEquals("%", (percent.appearance as KeyDef.Appearance.Text).displayText)
-        assertEquals(KeyboardAction.CommitAction("%"), pressActionOf(percent))
-    }
-
-    @Test
-    fun `percent key sits between zero and dot`() {
-        val bottomRow = NumberKeyboard.buildLayout(Variant.Accent).last()
+        assertEquals(
+            listOf(
+                KeyIds.Number.NUM_RESUME,
+                KeyIds.Number.NUM_SYMBOL,
+                KeyIds.Number.NUM_COMMA,
+                KeyIds.Number.NUM_KEY_0,
+                KeyIds.Number.NUM_DOT,
+                KeyIds.Number.NUM_AT,
+                KeyIds.Number.NUM_ENTER,
+            ),
+            bottomRow.map { it.id },
+        )
+        assertEquals(
+            listOf(0.15f, 0.13f, 0.10333f, 0.20333f, 0.13f, 0.10333f, 0.18f),
+            bottomRow.map { it.appearance.percentWidth },
+        )
         val texts = bottomRow.map { (it.appearance as? KeyDef.Appearance.Text)?.displayText }
-        val zero = texts.indexOf("0")
-        val percent = texts.indexOf("%")
-        val dot = texts.indexOf(".")
-        assertEquals(zero + 1, percent)
-        assertEquals(percent + 1, dot)
+        assertEquals(listOf("返回", null, ",", "0", ".", "@", null), texts)
     }
 
     @Test
-    fun `holding percent key offers per mille`() {
-        val bottomRow = NumberKeyboard.buildLayout(Variant.Accent).last()
-        val percent = bottomRow.single { it.id == KeyIds.Number.NUM_PERCENT }
-        val popup = percent.popups.orEmpty().filterIsInstance<KeyDef.Popup.Keyboard>().single()
-        assertEquals(listOf(KeyboardAction.CommitAction("‰")), popup.keys)
-        assertEquals(0, popup.initialSelectedIndex)
+    fun `split half bottom row drops resume and widens zero`() {
+        val bottomRow = NumberKeyboard.buildLayout(Variant.Accent, splitHalf = true).last()
+        assertEquals(6, bottomRow.size)
+        assertEquals(KeyIds.Number.NUM_SYMBOL, bottomRow.first().id)
+        val zero = bottomRow.single { it.id == KeyIds.Number.NUM_KEY_0 }
+        assertEquals(0.35333f, zero.appearance.percentWidth)
     }
 }

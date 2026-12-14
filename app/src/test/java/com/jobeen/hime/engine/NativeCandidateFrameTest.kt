@@ -24,8 +24,10 @@ class NativeCandidateFrameTest {
     @Test
     fun calculatorPrefix_arithmetic_returnsResult() {
         val out = calculatorPrefixCandidates("12*3", "")
-        assertEquals(1, out.size)
+        assertEquals(2, out.size)
         assertEquals("36", out[0].text)
+        assertEquals("12*3=36", out[1].text)
+        assertEquals("", out[1].comment)
         assertEquals(Candidate.TYPE_CALCULATOR, out[0].type)
         assertEquals(Candidate.CALCULATOR_INDEX_BASE, out[0].index)
         assertEquals("12*3", out[0].comment)
@@ -41,8 +43,9 @@ class NativeCandidateFrameTest {
     @Test
     fun calculatorPrefix_fallsBackToPreedit() {
         val out = calculatorPrefixCandidates("", "(2+3)*4")
-        assertEquals(1, out.size)
+        assertEquals(2, out.size)
         assertEquals("20", out[0].text)
+        assertEquals("(2+3)*4=20", out[1].text)
     }
 
     // ---- E03 诗词提示前缀候选 ----
