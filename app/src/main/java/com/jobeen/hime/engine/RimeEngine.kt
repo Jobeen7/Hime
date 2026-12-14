@@ -1575,17 +1575,22 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
         if (candidate.type == Candidate.TYPE_CALCULATOR) {
             // 计算器候选点选（F15）：合成候选不在 Rime 菜单里，不进
-            // Rime 选词；只把计算结果上屏（表达式在 comment，仅展示，
-            // 由注入侧 text=结果 保证），不记偏好、不学搭配；
+            // Rime 选词；只把候选文本上屏（候选 1 为结果、候选 2 为
+            // 算式=结果，表达式在 comment，仅展示），不记偏好、不学搭配；
             // 断链（与生僻字补字同口径），下一打字词不跨计算器配对
             // 数字键盘补线：committedLength > 0 表示表达式已上屏，
-            // 点选先删掉光标前该算式再上屏结果；删前复核光标前确以
-            // 该算式结尾（过期候选不删，只上屏结果）。删段在主线程
+            // 点选先删掉光标前该算式再上屏候选文本；删前复核光标前确以
+            // 该算式结尾（过期候选不删，只上屏候选文本）。删段在主线程
             // await 完成、并清前文缓存，再入队提交（与
             // selectEmailSuffix 同模式）。Rime 组字路径
-            // committedLength 恒为 0，走原有只上屏结果。
+            // committedLength 恒为 0，走原有只上屏候选文本。
             if (candidate.committedLength > 0) {
-                val expr = candidate.comment
+                // 删前复核用的算式：候选 1 的 comment 即算式；候选 2 的
+                // comment 为空（算式已在 text 的末个 `=` 之前），从 text 取。
+                // 候选 2 若取 comment 为空串，isNotEmpty 恒假、永不
+                // 删已上屏算式，点选后算式重复上屏（2+5+4+3+5+4 后又跟
+                // 2+5+4+3+5+4=23）。
+                val expr = calculatorExpressionToDelete(candidate)
                 val before = runCatching {
                     peekTextBeforeCursor(candidate.committedLength, expectedGen = null)
                 }.getOrNull()
@@ -3190,8 +3195,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 // F15 计算器候选：组字原始输入为四则表达式（纯数字／
                 // 运算符／括号）且可求值时，拼到候选帧首（输入码候选
                 // 之后、Rime 候选之前）。只算值不查库；非算式／除零时
-                // 不注入，普通组字零影响。text=结果，comment=表达式
-                // （展示用）；点选只上屏结果，见 selectCandidateInternal。
+                // 不注入，普通组字零影响。两条候选：结果在前、等式在后；
+                // 点选只上屏候选文本，见 selectCandidateInternal。
                 // 门控关时不注入（默认开，见 CalculatorPrefs）；其余
                 // 守卫（isLikelyExpression）只拦非算式，不替门控。
                 // 迟到批次与输入码候选同口径，不注入。
@@ -3296,7 +3301,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
                 /** 计算器候选拼到帧首（输入码候选之后、Rime 之前）：纯展示
                  * 注入，不做 text 去重——结果与 Rime 候选同文时仍保留计算器
-                 * 条（点选语义不同：只上屏结果）；高亮后移、总数同口径。 */
+                 * 条（点选语义不同：只上屏候选文本）；高亮后移、总数同口径。 */
                 fun withCalculatorPrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
                     if (calculatorPrefix.isEmpty()) return msg
                     return EngineMessage.Candidates(
@@ -3759,33 +3764,26 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     }
 
     /**
-     * 直送提交后的计算器候选（F15 数字键盘补线）：刚提交的是单字
-     * 算式字符（数字 / `.` / `+ - * / × ÷ − √ % ^ ! < > ( )` / `=`）
-     * 且计算器门控开时，
-     * 读落屏后前文（peek 自带代次与隐私复检，切框／密码框返回
-     * null、整轮作废），尾部是合法算式则返回帧首候选（text=结果、
-     * comment=算式、committedLength=算式长度，点选先删已上屏算式
-     * 再上屏结果）；否则 null。
-     * 其余提交（选词、多字粘贴、非算式单字）不读前文、不做这次 IPC。
+     * F15 计算器候选（数字键盘直送提交补线）：直送提交不走
+     * Rime 组字，restoreCandidates 的计算器注入够不着；此处在落屏后
+     * 读前文，尾部是合法算式时返回两个候选（结果在前、等式在后）。
+     * 门控独立（默认开），不受预测开关影响；只在刚提交单字算式字符
+     * （数字 / `.` / `+ - * / × ÷ − √ % ^ ! < > ( )` / `=`）时才读前文
+     * （其余提交不做这次 IPC）。密码框／禁学习框由函数
+     * 头与 peek 代次／隐私复检兜底。
      */
     private suspend fun calculatorCandidateAfterCommit(
         commit: String,
         fieldGen: Long,
-    ): Candidate? {
-        if (commit.length != 1) return null
+    ): List<Candidate> {
+        if (commit.length != 1) return emptyList()
         val c = commit[0]
         if (!c.isDigit() && c != '.' && c !in "+-*/×÷−√%^!<>()" && c != '='
-        ) return null
-        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.CALCULATOR)) return null
-        val before = peekTextBeforeCursor(64, expectedGen = fieldGen) ?: return null
-        val resolved = CalculatorExpression.resolveCommittedCandidate(before) ?: return null
-        return Candidate(
-            index = Candidate.CALCULATOR_INDEX_BASE,
-            text = resolved.result,
-            comment = resolved.expression,
-            type = Candidate.TYPE_CALCULATOR,
-            committedLength = resolved.expression.length,
-        )
+        ) return emptyList()
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.CALCULATOR)) return emptyList()
+        val before = peekTextBeforeCursor(64, expectedGen = fieldGen) ?: return emptyList()
+        val resolved = CalculatorExpression.resolveCommittedCandidate(before) ?: return emptyList()
+        return calculatorCommittedCandidates(resolved)
     }
 
     /**
@@ -3901,15 +3899,15 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 }
                 // F15 计算器（数字键盘直送提交补线）：直送提交不走
                 // Rime 组字，restoreCandidates 的计算器注入够不着；
-                // 此处在落屏后读前文，尾部是合法算式时把结果拼到本轮
+                // 此处在落屏后读前文，尾部是合法算式时把两个候选拼到本轮
                 // 候选帧首（预测之前）。门控独立（CALCULATOR），不受
                 // 预测开关影响；只在刚提交单字算式字符时才读前文
                 // （其余提交不做这次 IPC）。密码框／禁学习框由函数
                 // 头与 peek 代次／隐私复检兜底。
-                val calcCandidate: Candidate? =
+                val calcCandidates: List<Candidate> =
                     calculatorCandidateAfterCommit(commit, startFieldGen)
                 if (!cachedPredictionEnabled) {
-                    actions.send(Action.PredictionReady(requestId, listOfNotNull(calcCandidate), startFieldGen))
+                    actions.send(Action.PredictionReady(requestId, calcCandidates, startFieldGen))
                     return@launch
                 }
                 // 复检一（用上下文之前）：发起后已切框（代次推进）或
@@ -3951,7 +3949,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 }
                 // F15 计算器候选拼到帧首（预测之前；繁体映射之后，
                 // 计算器文本是数字／运算符，不参与繁简转换）。
-                if (calcCandidate != null) candidates = listOf(calcCandidate) + candidates
+                if (calcCandidates.isNotEmpty()) candidates = calcCandidates + candidates
                 // 复检二（出结果之前）：读前文与计算期间切了框，
                 // 同样整轮作废，不把旧框联想送去交付（交付侧还有
                 // 代次门控，此处提前丢弃省掉无谓的 actions 投递）
