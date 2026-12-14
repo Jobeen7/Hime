@@ -15,7 +15,7 @@ import com.jobeen.hime.skin.pack.SkinBundleArchive
 import com.jobeen.hime.skin.runtime.KeyVariant
 import com.jobeen.hime.skin.runtime.VariantCondition
 import java.io.ByteArrayInputStream
-import java.util.Base64
+import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
 import java.util.zip.ZipInputStream
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
@@ -985,9 +985,11 @@ object ExternalSkinPackConverter {
                         issues.add("图片前景文件缺失或超限：$file")
                     }
                     if (data != null) {
-                        val uri = "data:image/png;base64," +
-                            Base64.getEncoder().encodeToString(data)
-                        if (uri.length <= HimeIconTheme.MAX_VALUE_CHARS) {
+                        val uri = runCatching {
+                            "data:image/png;base64," +
+                                AndroidBase64Codec.encodeToString(data)
+                        }.getOrNull()
+                        if (uri != null && uri.length <= HimeIconTheme.MAX_VALUE_CHARS) {
                             iconSlot = assignIconSlot(
                                 placed.cell, tap, uri, icons,
                             )
