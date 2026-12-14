@@ -3760,7 +3760,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
     /**
      * 直送提交后的计算器候选（F15 数字键盘补线）：刚提交的是单字
-     * 算式字符（数字 / `.` / `+ - * / ( )` / `=`）且计算器门控开时，
+     * 算式字符（数字 / `.` / `+ - * / × ÷ − √ % ^ ! < > ( )` / `=`）
+     * 且计算器门控开时，
      * 读落屏后前文（peek 自带代次与隐私复检，切框／密码框返回
      * null、整轮作废），尾部是合法算式则返回帧首候选（text=结果、
      * comment=算式、committedLength=算式长度，点选先删已上屏算式
@@ -3773,8 +3774,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     ): Candidate? {
         if (commit.length != 1) return null
         val c = commit[0]
-        if (!c.isDigit() && c != '.' && c != '+' && c != '-' && c != '*' && c != '/' &&
-            c != '(' && c != ')' && c != '='
+        if (!c.isDigit() && c != '.' && c !in "+-*/×÷−√%^!<>()" && c != '='
         ) return null
         if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.CALCULATOR)) return null
         val before = peekTextBeforeCursor(64, expectedGen = fieldGen) ?: return null

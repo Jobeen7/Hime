@@ -154,4 +154,79 @@ class CalculatorExpressionTest {
         assertEquals("1.0E20", CalculatorExpression.resolveCandidate("10^20"))
         assertEquals("10000000000", CalculatorExpression.resolveCandidate("10^10"))
     }
+
+    // 百分号后缀、根号前缀与 ×÷− 字形归一：运算符恒半角上屏，
+    // ×÷ 为显示兼上屏字形，计算侧同义认读。
+    @Test fun sqrtPercentAndAliases() {
+        assertEquals("99.1", CalculatorExpression.resolveCandidate("12×8+6-√9+10%"))
+        assertEquals(3.0, CalculatorExpression.evaluate("√9")!!, 1e-9)
+        assertEquals(4.0, CalculatorExpression.evaluate("√(9+7)")!!, 1e-9)
+        assertEquals(0.5, CalculatorExpression.evaluate("50%")!!, 1e-9)
+        assertEquals(2.5, CalculatorExpression.evaluate("10÷4")!!, 1e-9)
+        assertEquals(2.0, CalculatorExpression.evaluate("5−3")!!, 1e-9)
+        assertEquals(96.0, CalculatorExpression.evaluate("12×8")!!, 1e-9)
+        assertNull(CalculatorExpression.evaluate("√-9"))
+    }
+    @Test fun percentSuffixSemantics() {
+        // 后缀 % 即除以 100，不做“加百分之几”的相对口径。
+        assertEquals(200.1, CalculatorExpression.evaluate("200+10%")!!, 1e-9)
+        assertEquals(0.05, CalculatorExpression.evaluate("(2+3)%")!!, 1e-9)
+        assertEquals(0.005, CalculatorExpression.evaluate("50%%")!!, 1e-9)
+        // √ 只绑其后的主元，% 作用于开方结果。
+        assertEquals(0.03, CalculatorExpression.evaluate("√9%")!!, 1e-9)
+        assertNull(CalculatorExpression.evaluate("%"))
+        assertNull(CalculatorExpression.evaluate("10%2"))
+        assertTrue(CalculatorExpression.isLikelyExpression("50%"))
+        assertTrue(CalculatorExpression.isLikelyExpression("12×8"))
+        assertTrue(!CalculatorExpression.isLikelyExpression("%"))
+    }
+    @Test fun roundingSixDecimalsHalfUp() {
+        assertEquals("0.3", CalculatorExpression.resolveCandidate("0.1+0.2"))
+        assertEquals("0.333333", CalculatorExpression.resolveCandidate("1/3"))
+        assertEquals("0.666667", CalculatorExpression.resolveCandidate("2/3"))
+        // 舍入到 6 位会变 0 的极小结果保留原值，不报假 0。
+        assertEquals("0.0000001", CalculatorExpression.resolveCandidate("1/10000000"))
+    }
+    @Test fun committedSqrtPercentAndAliases() {
+        assertEquals(
+            CalculatorExpression.CommittedCalculator("99.1", "12×8+6-√9+10%"),
+            CalculatorExpression.resolveCommittedCandidate("算式 12×8+6-√9+10%"),
+        )
+        assertEquals(
+            CalculatorExpression.CommittedCalculator("3", "√9"),
+            CalculatorExpression.resolveCommittedCandidate("√9"),
+        )
+        assertEquals(
+            CalculatorExpression.CommittedCalculator("0.5", "50%"),
+            CalculatorExpression.resolveCommittedCandidate("50%"),
+        )
+        assertEquals(
+            CalculatorExpression.CommittedCalculator("2.5", "10÷4"),
+            CalculatorExpression.resolveCommittedCandidate("10÷4"),
+        )
+        assertEquals(
+            CalculatorExpression.CommittedCalculator("2", "5−3"),
+            CalculatorExpression.resolveCommittedCandidate("5−3"),
+        )
+        // 既有运算符直送尾部同口径：幂、阶乘、比较不被尾部截断。
+        assertEquals(
+            CalculatorExpression.CommittedCalculator("8", "2^3"),
+            CalculatorExpression.resolveCommittedCandidate("2^3"),
+        )
+        assertEquals(
+            CalculatorExpression.CommittedCalculator("120", "5!"),
+            CalculatorExpression.resolveCommittedCandidate("5!"),
+        )
+        assertEquals(
+            CalculatorExpression.CommittedCalculator("1", "3>2"),
+            CalculatorExpression.resolveCommittedCandidate("3>2"),
+        )
+    }
+    @Test fun halfWidthOperatorsAccepted() {
+        // 数字栏运算符恒半角：+ - = % 以半角形进计算器即认读，
+        // 不依赖全角标点换算。
+        assertEquals("1.5", CalculatorExpression.resolveCandidate("50%+1"))
+        assertEquals("8", CalculatorExpression.resolveCandidate("3+5="))
+        assertEquals("-3", CalculatorExpression.resolveCandidate("5-8"))
+    }
 }
