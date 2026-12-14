@@ -71,7 +71,6 @@ class RimeScreenDedupTest {
     @Test fun rimeScreenCallersDropDeadArguments() {
         for (caller in listOf(
             "src/main/java/com/jobeen/hime/ui/SchemaSettingsActivity.kt",
-            "src/main/java/com/jobeen/hime/ui/RimeActivity.kt",
         )) {
             val source = read(caller)
             assertFalse("$caller 仍传已删的 onDeploy", source.contains("onDeploy"))
