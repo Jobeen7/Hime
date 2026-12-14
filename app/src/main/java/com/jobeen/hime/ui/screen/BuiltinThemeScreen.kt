@@ -1232,7 +1232,7 @@ fun BuiltinThemeScreen(
         // E 组：随机生成／随机选／亮暗轮换池／Monet 映射（单入口组）。
         SkinRandomRotationSection(
             families = packFamilies,
-            activeFamilyId = activePackFamily,
+            currentFamilyId = activePackFamily,
             effectiveDark = effectiveDark,
             onGenerateRandom = { generateRandomTheme() },
             onActivateFamily = { family -> activatePackFamily(family) },

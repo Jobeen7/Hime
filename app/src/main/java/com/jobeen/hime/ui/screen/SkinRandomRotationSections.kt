@@ -55,7 +55,7 @@ import com.jobeen.hime.ui.theme.prism.prismColors
 @Composable
 fun SkinRandomRotationSection(
     families: List<ThemePackFamily>,
-    activeFamilyId: String?,
+    currentFamilyId: String?,
     effectiveDark: Boolean,
     onGenerateRandom: () -> Unit,
     onActivateFamily: (ThemePackFamily) -> Unit,
@@ -80,7 +80,7 @@ fun SkinRandomRotationSection(
             title = stringResource(R.string.skin_random_pick),
             subtitle = stringResource(R.string.skin_random_pick_sub),
             onClick = {
-                val picked = RandomThemeGenerator.pickFromLibrary(orderedIds, activeFamilyId)
+                val picked = RandomThemeGenerator.pickFromLibrary(orderedIds, currentFamilyId)
                 val family = families.firstOrNull { it.familyId == picked }
                 if (family == null) {
                     Toast.makeText(context, pickNoneText, Toast.LENGTH_SHORT).show()
