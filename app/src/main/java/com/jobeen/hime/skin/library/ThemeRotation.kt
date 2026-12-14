@@ -85,7 +85,11 @@ object ThemeRotationPrefs {
         return ThemeRotation.Pool(ids, index)
     }
 
-    /** 每次升起随机选开关（补缺批）：键盘每次显示时随机切一套。 */
+    /**
+     * 每次升起随机选开关（来源仓 D 移植：ThemePrefs
+     * randomThemeOnShow，键名 random_theme_on_show、默认关；
+     * 与随机生成配色无关，只在已有主题之间轮换）。
+     */
     fun isRandomOnShow(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(KEY_RANDOM_ON_SHOW, false)
@@ -97,8 +101,10 @@ object ThemeRotationPrefs {
     }
 
     /**
-     * 升起时随机选（开关开时调）：从已装家族里随机挑一套非当前
-     * 家族激活；家族不足两套或开关关时无操作。返回是否切换。
+     * 升起时随机选（来源仓 D 移植：ThemeManager
+     * pickRandomThemeFromLibrary——家族表滤掉当前、空则不切、
+     * 余者随机挑一激活）。适配点：家族源换 ThemePackStore、
+     * 激活换 SkinLibraryPrefs。返回是否切换。
      */
     fun pickRandomOnShow(context: Context): Boolean {
         if (!isRandomOnShow(context)) return false

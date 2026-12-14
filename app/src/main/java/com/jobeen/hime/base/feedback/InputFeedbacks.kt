@@ -59,12 +59,14 @@ class InputFeedbacks private constructor() {
         @Volatile private var themeKeySoundAssetIds: Map<KeySoundKind, String> = emptyMap()
 
         /**
-         * 指数音量曲线（补缺批，纯函数）：百分比→振幅比平方，
-         * 低音量段更细腻、高段不爆；0→0、100→1 单调。
+         * 指数音量曲线（补缺批，纯函数）：按解包核查坐实的指数
+         * 换算公式原样落地（无源码，公式见核查报告）：
+         * gain = round(100 × 10^(2v−2)) / 100，v = 百分比/100。
          */
         fun exponentialVolume(percent: Int): Float {
-            val x = percent.coerceIn(0, 100) / 100f
-            return x * x
+            val v = percent.coerceIn(0, 100) / 100.0
+            return (kotlin.math.round(100.0 * Math.pow(10.0, 2.0 * v - 2.0)) / 100.0)
+                .toFloat()
         }
 
         /** 测试缝：当前已安装的主题按键音档位表（不碰 SoundPool）。 */

@@ -108,6 +108,9 @@ class ImeInputMethodService : InputMethodService() {
      */
     private val inputFieldTracker = InputFieldTracker()
 
+    /** 每次升起随机选的会话令牌：同输入框会话只随机一次。 */
+    private var randomThemeSessionKey: InputFieldKey? = null
+
     private val themePrefs: SharedPreferences by lazy {
         getSharedPreferences(KeyboardManager.PREFS_NAME, MODE_PRIVATE)
     }
@@ -467,7 +470,25 @@ class ImeInputMethodService : InputMethodService() {
         super.onStartInput(attribute, restarting)
     }
 
+    /**
+     * 每次升起随机选（来源仓 D 移植：ThemePrefs.randomThemeOnShow
+     * 开关默认关 + 服务 maybeRandomizeThemeOnShow——restarting 跳过、
+     * 同编辑会话只挑一次、从已装家族随机挑非当前一套）。
+     * 适配点：会话令牌用 Hime 字段身份四项口径；失败不挡升起。
+     */
+    private fun maybeRandomizeThemeOnShow(info: EditorInfo, restarting: Boolean) {
+        if (restarting) return
+        val key = InputFieldKey.of(info)
+        if (key != null && key == randomThemeSessionKey) return
+        randomThemeSessionKey = key
+        runCatching {
+            com.jobeen.hime.skin.library.ThemeRotationPrefs
+                .pickRandomOnShow(this)
+        }
+    }
+
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        maybeRandomizeThemeOnShow(info, restarting)
         // 语音的输入结束作废（纠错沉淀观察/待就绪整句/撤销账本/
         // 输入框纪元）的 FINISH 口径不在此投递（S1，判定见
         // advancesEditorEpoch：START_INPUT_VIEW 恒不推进）：同框
@@ -694,11 +715,6 @@ class ImeInputMethodService : InputMethodService() {
     override fun onWindowShown() {
         // E2（WO39-9）：键盘弹出→定期同步可见性门置真。
         isKeyboardVisible = true
-        // 每次升起随机选（补缺批，开关默认关）：失败不挡升起。
-        runCatching {
-            com.jobeen.hime.skin.library.ThemeRotationPrefs
-                .pickRandomOnShow(this)
-        }
         super.onWindowShown()
         keyboardWindow?.onWindowShown()
         ClipboardManager.startMonitoring(this)

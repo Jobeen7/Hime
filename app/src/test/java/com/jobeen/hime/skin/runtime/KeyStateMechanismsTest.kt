@@ -198,8 +198,8 @@ class KeyStateMechanismsTest {
     }
 
     @Test fun exponentialVolumeCurve() {
-        assertEquals(0f, InputFeedbacks.exponentialVolume(0), 0.0001f)
-        assertEquals(0.25f, InputFeedbacks.exponentialVolume(50), 0.0001f)
+        assertEquals(0.01f, InputFeedbacks.exponentialVolume(0), 0.0001f)
+        assertEquals(0.1f, InputFeedbacks.exponentialVolume(50), 0.0001f)
         assertEquals(1f, InputFeedbacks.exponentialVolume(100), 0.0001f)
         assertEquals(1f, InputFeedbacks.exponentialVolume(150), 0.0001f)
         assertTrue(

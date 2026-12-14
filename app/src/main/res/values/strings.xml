@@ -2681,8 +2681,8 @@
     <string name="skin_random_generate">生成随机主题</string>
     <string name="skin_random_generate_sub">按审美打分生成一套新主题并启用</string>
     <string name="skin_random_pick">随机选一套</string>
-    <string name="skin_random_on_show">每次升起随机选</string>
-    <string name="skin_random_on_show_on">已开启：键盘每次显示随机切换一套</string>
+    <string name="skin_random_on_show">随机选主题</string>
+    <string name="skin_random_on_show_on">每次键盘升起时，从主题库随机挑一个主题设为当前主题</string>
     <string name="skin_random_on_show_off">已关闭</string>
     <string name="skin_random_pick_sub">从已装主题中随机切换</string>
     <string name="skin_random_done">已生成随机主题（评分 %1$d）</string>
