@@ -274,4 +274,50 @@ class UserSymbolBarTest {
         store.save(config)
         assertEquals(config, store.load())
     }
+
+    @Test
+    fun numberDefaults_exactCalculatorList() {
+        // 数字键盘左侧栏独立默认列（与中文九键 16 符号两份数据）。
+        assertEquals(
+            listOf("+", "-", "×", "÷", "=", "%", "√", "~", "?", "!"),
+            UserSymbolBarOps.NUMBER_DEFAULT_SYMBOLS,
+        )
+    }
+
+    @Test
+    fun numberParse_fallsBackToNumberDefaultsNotT9Defaults() {
+        val number = UserSymbolBarOps.NUMBER_DEFAULT_SYMBOLS
+        assertEquals(number, UserSymbolBarOps.parse(null, number).symbols)
+        assertEquals(number, UserSymbolBarOps.parse("", number).symbols)
+        assertEquals(number, UserSymbolBarOps.parse("not json", number).symbols)
+        assertEquals(number, UserSymbolBarOps.parse("{\"symbols\":[]}", number).symbols)
+        // 已存的数字列原样读回，不串九键列。
+        assertEquals(
+            listOf("+", "×"),
+            UserSymbolBarOps.parse("{\"symbols\":[\"+\",\"×\"]}", number).symbols,
+        )
+    }
+
+    @Test
+    fun numberRemoveLast_restoresNumberDefaults() {
+        val single = UserSymbolBarConfig(symbols = listOf("+"))
+        assertEquals(
+            UserSymbolBarOps.NUMBER_DEFAULT_SYMBOLS,
+            UserSymbolBarOps.removeAtOrRestoreDefault(
+                single, 0, UserSymbolBarOps.NUMBER_DEFAULT_SYMBOLS,
+            ).symbols,
+        )
+    }
+
+    @Test
+    fun numberDisplaySymbols_starSlashBecomeTimesDivideOthersHalfWidth() {
+        // * 显示 ×、/ 显示 ÷（上屏同字形，见数字栏构建测试）；
+        // 其余运算符恒半角，不走全角标点换算。
+        assertEquals(
+            listOf("×", "÷", "+", "-", "=", "%", "√", "~", "?", "!"),
+            UserSymbolBarOps.numberDisplaySymbols(
+                listOf("*", "/", "+", "-", "=", "%", "√", "~", "?", "!"),
+            ),
+        )
+    }
 }

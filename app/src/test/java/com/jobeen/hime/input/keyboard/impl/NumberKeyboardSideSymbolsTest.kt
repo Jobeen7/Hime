@@ -6,73 +6,57 @@ import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.KeyIds
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.skin.symbol.SymbolBarKind
+import com.jobeen.hime.skin.symbol.UserSymbolBarOps
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 数字九宫格符号竖栏（§3.1-7，收窄）：可滚动符号竖栏 19 符号、横屏双列、
- * `%` 键及长按出千分号、触摸取消后符号可再点。运算符侧栏 Hime 已有，
- * 不重做——19 符号即侧栏内容本身（源仓 SymbolColumnItems 口径 17 项
- * ＋ F4 回归补回的 `=` 与 `?`）。
+ * 数字键盘左侧符号栏：独立自定义列表（与中文九键两份数据、各改
+ * 各的，共用编辑器），默认 + - × ÷ = % √ ~ ? !，末尾“自定义”
+ * 入口进数字列表编辑器；* 显示 ×、/ 显示 ÷ 且上屏同字形，数字
+ * 栏不走全角标点换算、运算符恒半角。% 键长按出 ‰ 保持不变。
  */
 class NumberKeyboardSideSymbolsTest {
 
     private fun pressActionOf(def: KeyDef): KeyboardAction =
         def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single().action
 
-    private fun labels(): List<String> =
-        NumberKeyboard.SYMBOL_BAR_ITEMS.map {
-            (it.appearance as KeyDef.Appearance.Text).displayText
-        }
+    private fun labels(defs: List<KeyDef>): List<String> =
+        defs.map { (it.appearance as KeyDef.Appearance.Text).displayText }
 
     @Test
-    fun `symbol bar has nineteen items`() {
-        assertEquals(19, NumberKeyboard.SYMBOL_BAR_ITEMS.size)
-    }
-
-    @Test
-    fun `symbol bar restores equals and question mark`() {
-        // F4 回归：旧侧栏 8 项里的 `=` 与 `?` 在换 17 项时被拿掉，数字
-        // 键盘主网格又没有 `=` 键，等于 `=` 从数字键盘消失；补回。
-        val labels = labels()
-        assertTrue("=", labels.contains("="))
-        assertTrue("?", labels.contains("?"))
-        // `=` 跟运算符组（`+ - * /` 之后），`?` 在末尾标点组。
-        assertEquals("=", labels[4])
-        assertEquals("?", labels.last())
-    }
-
-    @Test
-    fun `symbol bar starts with keypad operators`() {
-        assertEquals(listOf("+", "-", "*", "/"), labels().take(4))
-    }
-
-    @Test
-    fun `symbol bar offers comparison factorial power and root`() {
-        val committed = NumberKeyboard.SYMBOL_BAR_ITEMS.associate { def ->
-            (def.appearance as KeyDef.Appearance.Text).displayText to
-                (pressActionOf(def) as? KeyboardAction.CommitAction)?.text
-        }
-        listOf(">", "<", "≥", "≤", "!", "^", "√").forEach { symbol ->
-            assertEquals(symbol, committed[symbol])
-        }
-    }
-
-    @Test
-    fun `symbol bar contains parentheses and misc symbols`() {
-        val labels = labels()
-        listOf("(", ")", ":", "@", "#", "~").forEach { symbol ->
-            assertTrue(symbol, labels.contains(symbol))
-        }
-    }
-
-    @Test
-    fun `every symbol bar item commits its own label`() {
-        NumberKeyboard.SYMBOL_BAR_ITEMS.forEach { def ->
+    fun `default number symbols plus custom entry at end`() {
+        val defs = SidePanelSymbols.numberItems(UserSymbolBarOps.NUMBER_DEFAULT_SYMBOLS)
+        assertEquals(
+            listOf("+", "-", "×", "÷", "=", "%", "√", "~", "?", "!", "⊕\n自定义"),
+            labels(defs),
+        )
+        // 每项显示与上屏同字形；入口不提交符号、进数字列表编辑器。
+        defs.dropLast(1).forEach { def ->
             val label = (def.appearance as KeyDef.Appearance.Text).displayText
-            assertEquals(label, (pressActionOf(def) as? KeyboardAction.CommitAction)?.text)
+            assertEquals(KeyboardAction.CommitAction(label), pressActionOf(def))
         }
+        assertEquals(
+            KeyboardAction.OpenSymbolBarSettingsAction(SymbolBarKind.NUMBER),
+            pressActionOf(defs.last()),
+        )
+    }
+
+    @Test
+    fun `star and slash display and commit as times and divide`() {
+        val defs = SidePanelSymbols.numberItems(listOf("*", "/", "+", "="))
+        assertEquals(listOf("×", "÷", "+", "=", "⊕\n自定义"), labels(defs))
+        assertEquals(
+            listOf("×", "÷", "+", "="),
+            defs.dropLast(1).map { (pressActionOf(it) as KeyboardAction.CommitAction).text },
+        )
+    }
+
+    @Test
+    fun `custom number list follows user order`() {
+        val defs = SidePanelSymbols.numberItems(listOf("√", "+"))
+        assertEquals(listOf("√", "+", "⊕\n自定义"), labels(defs))
     }
 
     @Test

@@ -5,6 +5,7 @@ package com.jobeen.hime.input.keyboard.impl
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.skin.symbol.SymbolBarKind
 import com.jobeen.hime.skin.symbol.UserSymbolBarOps
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -52,7 +53,10 @@ class T9SidePanelWiringTest {
         assertEquals("⊕\n自定义", entryAppearance.displayText)
         assertEquals(12f, entryAppearance.textSize)
         assertEquals(KeyDef.Appearance.Variant.Normal, entryAppearance.variant)
-        assertTrue(pressAction(entry) is KeyboardAction.OpenSymbolBarSettingsAction)
+        assertEquals(
+            KeyboardAction.OpenSymbolBarSettingsAction(SymbolBarKind.T9),
+            pressAction(entry),
+        )
     }
 
     @Test
