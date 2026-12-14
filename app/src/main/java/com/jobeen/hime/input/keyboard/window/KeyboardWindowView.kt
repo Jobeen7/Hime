@@ -32,7 +32,11 @@ import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.skin.runtime.GlassMaterialPolicy
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.skin.image.BackgroundRenderView
+import com.jobeen.hime.skin.image.BackgroundStudioLogic
+import com.jobeen.hime.skin.image.BackgroundStudioStore
 import com.jobeen.hime.skin.image.SkinImageStore
+import com.jobeen.hime.skin.image.VideoBackgroundView
 import com.jobeen.hime.skin.image.UserBackgroundStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.perf.PerfMonitor
@@ -207,8 +211,193 @@ class KeyboardWindowView(
      */
     private var windowBackgroundEffectKey: String? = null
     private var windowBackgroundTransformedBitmap: android.graphics.Bitmap? = null
-    /** 玻璃模糊背景层（独立 ImageView，只在玻璃+背景图时出现）。 */
-    private var glassBlurLayer: android.widget.ImageView? = null
+    /**
+     * 背景渲染层（摆放/动态/镜像/轮播淡入）：垫在键盘卡最底，
+     * 玻璃时挂 RenderEffect 模糊、非玻璃时挂变换位图，两路同层。
+     * 卡外镜像层垫在根视图键盘卡之下（单手窄卡两侧/下方延伸）。
+     * 视频层与渲染层互斥显示。内存上限：当前位图＋淡出上一张
+     * ＋变换位图，各一份，解码尺寸按键盘框（SkinImageStore）。
+     */
+    private val backgroundRenderView = BackgroundRenderView(context)
+    private val backgroundMirrorView = BackgroundRenderView(context)
+    private val videoBackgroundView = VideoBackgroundView(context)
+
+    /** 背景工作室设置缓存（applyWindowBackground 时重读，时钟 tick 用）。 */
+    private var studioSettings: BackgroundStudioStore.Settings =
+        BackgroundStudioStore.Settings()
+    private var studioUserOverride: String? = null
+
+    /** 动态背景时钟：已走毫秒（收起停住、再弹出接着走，不跳）。 */
+    private var motionElapsedMs: Long = 0L
+    private var motionSlideIndex: Int = 0
+    private var motionClockRunning: Boolean = false
+    private var slideFadeStartMs: Long = -1L
+    private var videoErrorFallback: Boolean = false
+    private var lastVideoAsset: String? = null
+
+    private val motionTick = object : Runnable {
+        override fun run() {
+            if (!motionClockRunning) return
+            // 输入法不可见即停钟（不留后台定时器）；再可见时由
+            // onWindowVisibilityChanged/applyWindowBackground 重启。
+            if (!isShown || windowVisibility != View.VISIBLE) {
+                motionClockRunning = false
+                return
+            }
+            val settings = studioSettings
+            if (settings.videoAsset != null && !videoErrorFallback) {
+                // 视频门控每秒复查（省电/关动画即暂停）。
+                videoBackgroundView.refreshGate()
+                postDelayed(this, 1000L)
+                return
+            }
+            val hasImage = backgroundRenderView.bitmap != null
+            val powerSave = (context.getSystemService(Context.POWER_SERVICE)
+                as? android.os.PowerManager)?.isPowerSaveMode == true
+            val animationsOn = android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) != 0f
+            if (!BackgroundStudioLogic.gateAllows(
+                    settings.motionEnabled, visible = true,
+                    powerSave, animationsOn, hasImage,
+                )
+            ) {
+                // 省电/关动画/无图：静止显示，1 秒复查门控（可见期间）。
+                if (backgroundRenderView.motion !=
+                    BackgroundStudioLogic.MotionTransform.Identity
+                ) {
+                    backgroundRenderView.motion =
+                        BackgroundStudioLogic.MotionTransform.Identity
+                    backgroundMirrorView.motion =
+                        BackgroundStudioLogic.MotionTransform.Identity
+                    backgroundRenderView.invalidate()
+                    backgroundMirrorView.invalidate()
+                }
+                postDelayed(this, 1000L)
+                return
+            }
+            val shotMs = settings.speed.shotMs
+            val interval = BackgroundStudioLogic.nextFrameIntervalMs(
+                settings.effect, motionElapsedMs, shotMs,
+                kbHost.width.toFloat().coerceAtLeast(1f),
+                kbHost.height.toFloat().coerceAtLeast(1f),
+            )
+            motionElapsedMs += interval
+            // 轮播换图：每圈结束换下一张，旧图淡出 800ms。
+            val assets = carouselAssets(settings)
+            if (assets.size >= 2) {
+                val index = BackgroundStudioLogic.slideIndex(
+                    settings.effect, motionElapsedMs, shotMs, assets.size,
+                )
+                if (index != motionSlideIndex) {
+                    motionSlideIndex = index
+                    loadCarouselSlide(assets[index])
+                }
+            }
+            if (slideFadeStartMs >= 0L) {
+                val fade = ((motionElapsedMs - slideFadeStartMs).toFloat() /
+                    BackgroundStudioLogic.SLIDE_FADE_MS).coerceIn(0f, 1f)
+                backgroundRenderView.fadeAlpha = fade
+                backgroundMirrorView.fadeAlpha = fade
+                if (fade >= 1f) {
+                    slideFadeStartMs = -1L
+                    backgroundRenderView.previousBitmap = null
+                    backgroundMirrorView.previousBitmap = null
+                }
+            }
+            val transform = BackgroundStudioLogic.transformAt(
+                settings.effect, motionElapsedMs, shotMs,
+            )
+            backgroundRenderView.motion = transform
+            backgroundMirrorView.motion = transform
+            backgroundRenderView.invalidate()
+            backgroundMirrorView.invalidate()
+            postDelayed(
+                this,
+                if (slideFadeStartMs >= 0L) {
+                    BackgroundStudioLogic.FRAME_INTERVAL_MS
+                } else {
+                    interval
+                },
+            )
+        }
+    }
+
+    /** 轮播资产表：主图在前＋轮播图（动态开且有主图时才轮播）。 */
+    private fun carouselAssets(
+        settings: BackgroundStudioStore.Settings,
+    ): List<String> {
+        val main = studioUserOverride ?: return emptyList()
+        if (!settings.motionEnabled || settings.slides.isEmpty()) {
+            return listOf(main)
+        }
+        return listOf(main) + settings.slides
+    }
+
+    private fun startMotionClock() {
+        if (motionClockRunning) return
+        if (!isShown || windowVisibility != View.VISIBLE) return
+        motionClockRunning = true
+        removeCallbacks(motionTick)
+        post(motionTick)
+    }
+
+    private fun stopMotionClock() {
+        motionClockRunning = false
+        removeCallbacks(motionTick)
+    }
+
+    /** 轮播换图：异步解码下一张（按键盘框尺寸），旧图留作淡出。 */
+    private fun loadCarouselSlide(assetId: String) {
+        val previous = windowBackgroundBitmap
+        val previousPlacement = backgroundRenderView.placement
+        windowBackgroundAsset = assetId
+        val reqW = kbHost.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels.takeIf { it > 0 } ?: 1080
+        val reqH = kbHost.height.takeIf { it > 0 } ?: 480
+        SkinImageStore.request(context, assetId, reqW, reqH) { bitmap ->
+            if (bitmap == null || windowBackgroundAsset != assetId) {
+                // 解码失败/已过期：保留旧图静止，不空白、不重试本张。
+                DiagLog.d(
+                    "skin-image", "carousel_slide_decode_failed",
+                    mapOf("assetId" to assetId),
+                )
+                return@request
+            }
+            windowBackgroundBitmap = bitmap
+            backgroundRenderView.previousBitmap = previous
+            backgroundRenderView.previousPlacement = previousPlacement
+            backgroundMirrorView.previousBitmap = previous
+            backgroundMirrorView.previousPlacement = previousPlacement
+            backgroundRenderView.fadeAlpha = 0f
+            backgroundMirrorView.fadeAlpha = 0f
+            slideFadeStartMs = motionElapsedMs
+            applyBackgroundBitmap(
+                bitmap,
+                cachedColors.glassEnabled,
+                cachedColors.backgroundImageMode,
+                studioBaseColor(),
+                cachedColors.backgroundBlurRadiusDp,
+                cachedColors.backgroundBrightness,
+            )
+        }
+    }
+
+    private fun studioBaseColor(): Int {
+        val scheme = cachedColors
+        return if (scheme.glassEnabled) {
+            android.graphics.Color.argb(
+                110,
+                android.graphics.Color.red(scheme.background),
+                android.graphics.Color.green(scheme.background),
+                android.graphics.Color.blue(scheme.background),
+            )
+        } else {
+            scheme.background
+        }
+    }
 
     /**
      * 键盘卡（悬浮形态的载体）：普通态铺满根视图（与原全宽键盘等价），
@@ -718,6 +907,10 @@ class KeyboardWindowView(
             SkinLibraryPrefs.KEY_ACTIVE_ICON_THEME,
             SkinLibraryPrefs.KEY_ICON_THEME_REVISION -> scheduleRefreshDisplaySettings()
 
+            // 背景摆放/动态/轮播/视频/镜像：不进配色解析，走 force
+            // 路直达 refreshColors（内含 applyWindowBackground 重挂）。
+            in BackgroundStudioStore.ALL_KEYS -> scheduleRefreshDisplaySettings()
+
             KeyboardManager.Keyboard.RippleEffect.KEY -> post {
                 keyboardStateManager.setRippleEnabled(
                     KeyboardManager.Keyboard.RippleEffect.isEnabled(context)
@@ -747,8 +940,9 @@ class KeyboardWindowView(
         val view = keyboard as View
         (view.parent as? ViewGroup)?.removeView(view)
         if (view.parent == null) {
+            // 键盘本体垫在背景渲染/视频层之上（两层恒在卡底）。
             kbHost.addView(
-                view, 0, FrameLayout.LayoutParams(
+                view, 2, FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
                 )
             )
@@ -1050,6 +1244,34 @@ class KeyboardWindowView(
 
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
         kbHost.setBackgroundColor(cachedColors.background)
+        // 卡外镜像层垫在键盘卡之下；卡内背景渲染/视频层垫在卡底
+        // （键盘本体 addKeyboardView 插到这两层之上）。
+        backgroundMirrorView.visibility = View.GONE
+        addView(
+            backgroundMirrorView,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
+        )
+        backgroundRenderView.visibility = View.GONE
+        kbHost.addView(
+            backgroundRenderView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        videoBackgroundView.visibility = View.GONE
+        videoBackgroundView.onError = {
+            // 视频解码失败回落图片/纯色背景（永不空白），本次会话不再重试。
+            videoErrorFallback = true
+            applyWindowBackground()
+        }
+        kbHost.addView(
+            videoBackgroundView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
         addView(kbHost, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         // 悬浮把手挂在根视图（键盘卡外层），这样卡片平移/缩放不牵动把手坐标系。
         val handleColor = cachedColors.specialKeyBackground
@@ -1190,6 +1412,14 @@ class KeyboardWindowView(
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
+        // 动态背景/视频：不可见停钟停播，可见恢复（位置保留不跳）。
+        if (visibility == View.VISIBLE) {
+            startMotionClock()
+            videoBackgroundView.refreshGate()
+        } else {
+            stopMotionClock()
+            videoBackgroundView.setActive(false)
+        }
         // 隐藏/切后台期间 Choreographer 停帧：恢复后首帧间隔含
         // 后台间隙，不是掉帧。可见性一变就重置帧锚点，
         // SLOW_FRAME 只记真正显示期间的帧间隔。
@@ -1197,6 +1427,8 @@ class KeyboardWindowView(
     }
 
     override fun onDetachedFromWindow() {
+        stopMotionClock()
+        videoBackgroundView.releasePlayer()
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         // 输入统计（2026-10-29 item-1 C）：窗口 detach 时落盘一次
         // （平时 5s 防抖写，detach 是兜底 flush）。
@@ -1372,7 +1604,7 @@ class KeyboardWindowView(
         val clipStripH = clipSearchStripHeight(cHeight, barH, bPad, bottomInset)
         for (i in 0 until kbHost.childCount) {
             val child = kbHost.getChildAt(i)
-            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child.isGone) continue
+            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || child.isGone) continue
             child.measure(
                 android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(cHeight, android.view.View.MeasureSpec.EXACTLY),
@@ -1439,11 +1671,24 @@ class KeyboardWindowView(
             )
         }
 
+        // 背景渲染/视频层按整卡尺寸度量（layoutKb 铺满整卡）。
+        val cardH = tPad + stripH + glossaryH + barH + clipStripH + cHeight + bPad + bottomInset
+        backgroundRenderView.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(kbW, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(cardH, android.view.View.MeasureSpec.EXACTLY),
+        )
+        videoBackgroundView.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(kbW, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(cardH, android.view.View.MeasureSpec.EXACTLY),
+        )
         // S5：顶部内边距计入窗口总高（整块键盘下移，见 layoutKb 的 y0）。
-        return tPad + stripH + glossaryH + barH + clipStripH + cHeight + bPad + bottomInset
+        return cardH
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        // 卡外镜像层铺满根，卡矩形随单手放置/悬浮帧更新；悬浮态
+        // 卡外须透出宿主应用，镜像层隐藏（applyWindowBackground 同判）。
+        backgroundMirrorView.layout(0, 0, right - left, bottom - top)
         if (!floatingOn) {
             val kbW = kbHost.measuredWidth
             val kbH = kbHost.measuredHeight
@@ -1452,6 +1697,10 @@ class KeyboardWindowView(
             kbHost.layout(kbPlacementX, 0, kbPlacementX + kbW, kbH)
             kbHost.translationX = 0f
             kbHost.translationY = 0f
+            backgroundMirrorView.outsideCard = android.graphics.RectF(
+                kbPlacementX.toFloat(), 0f,
+                (kbPlacementX + kbW).toFloat(), kbH.toFloat(),
+            )
             moveHandle.visibility = View.GONE
             resizeRightHandle.visibility = View.GONE
             resizeBottomHandle.visibility = View.GONE
@@ -1466,6 +1715,11 @@ class KeyboardWindowView(
         kbHost.layout(0, 0, kbW, kbH)
         kbHost.translationX = frame.x.toFloat()
         kbHost.translationY = frame.y.toFloat()
+        backgroundMirrorView.outsideCard = android.graphics.RectF(
+            frame.x.toFloat(), frame.y.toFloat(),
+            (frame.x + kbW).toFloat(), (frame.y + kbH).toFloat(),
+        )
+        backgroundMirrorView.visibility = View.GONE
         layoutHandles(frame, kbW, kbH)
     }
 
@@ -1485,6 +1739,9 @@ class KeyboardWindowView(
         val glossaryH = if (!glossaryStripView.isGone) glossaryStripView.measuredHeight else 0
         val y0 = tPad + stripH + glossaryH + barH
 
+        // 背景渲染/视频层铺满整卡（含条区与底部导航区）。
+        backgroundRenderView.layout(0, 0, right - left, bottom - top)
+        videoBackgroundView.layout(0, 0, right - left, bottom - top)
         glossaryStripView.layout(baseLeft, tPad + stripH, baseLeft + contentW, tPad + stripH + glossaryH)
         panel.view.layout(baseLeft, tPad + stripH + glossaryH, baseLeft + contentW, tPad + stripH + glossaryH + barH)
 
@@ -1498,7 +1755,7 @@ class KeyboardWindowView(
         )
         for (i in 0 until kbHost.childCount) {
             val child = kbHost.getChildAt(i)
-            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child.isGone) continue
+            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || child.isGone) continue
             if (clipStripH > 0 && child !== panel.candidateGrid) {
                 child.layout(baseLeft, y0 + clipStripH, baseLeft + contentW, y0 + clipStripH + cHeight)
             } else {
@@ -1967,21 +2224,58 @@ class KeyboardWindowView(
         // 旧注释称“解原文件成 AnimatedImageDrawable”无对应代码，已删）。
         // 原生皮肤：玻璃（半透明底 + 背景层模糊）与背景图（异步解码、
         // 失败/无图回落纯色底）。背景位图只在主题刷新时请求，不进按键热路径。
+        // 背景工作室：视频背景优先（来源互斥）；图片路含摆放/动态
+        // 轮播/镜像，渲染层 BackgroundRenderView 一层画完。
         val scheme = cachedColors
         val glass = scheme.glassEnabled
-        val baseColor = if (glass) {
-            android.graphics.Color.argb(
-                110,
-                android.graphics.Color.red(scheme.background),
-                android.graphics.Color.green(scheme.background),
-                android.graphics.Color.blue(scheme.background),
-            )
-        } else {
-            scheme.background
-        }
+        val baseColor = studioBaseColor()
+        val settings = BackgroundStudioStore.read(context)
+        studioSettings = settings
         // C3：用户自选背景优先于主题自带图（同一解码／挂载路径）。
         val userOverride = UserBackgroundStore.getOverrideAssetId(context)
-        val assetId = KeyboardColors.effectiveWindowBackgroundAsset(userOverride, scheme.backgroundImageAsset)
+        studioUserOverride = userOverride
+        if (settings.videoAsset != lastVideoAsset) {
+            lastVideoAsset = settings.videoAsset
+            videoErrorFallback = false
+        }
+        val videoAsset = settings.videoAsset
+        if (videoAsset != null && !videoErrorFallback) {
+            val videoFile = BackgroundStudioStore.videoFile(context, videoAsset)
+            if (videoFile != null) {
+                hideGlassLayer()
+                kbHost.background = null
+                kbHost.setBackgroundColor(baseColor)
+                if (!floatingOn) setBackgroundColor(baseColor)
+                videoBackgroundView.videoPath = videoFile.absolutePath
+                videoBackgroundView.visibility = View.VISIBLE
+                videoBackgroundView.refreshGate()
+                startMotionClock()
+                return
+            }
+        }
+        // 图片路：关视频层释放解码器（内存上限，互斥来源）。
+        if (videoBackgroundView.visibility != View.GONE) {
+            videoBackgroundView.visibility = View.GONE
+            videoBackgroundView.setActive(false)
+            videoBackgroundView.videoPath = null
+        }
+        val assets = carouselAssets(settings)
+        val assetId = if (assets.isNotEmpty()) {
+            val index = if (settings.motionEnabled && assets.size >= 2) {
+                BackgroundStudioLogic.slideIndex(
+                    settings.effect, motionElapsedMs,
+                    settings.speed.shotMs, assets.size,
+                )
+            } else {
+                0
+            }
+            motionSlideIndex = index
+            assets[index]
+        } else {
+            KeyboardColors.effectiveWindowBackgroundAsset(
+                userOverride, scheme.backgroundImageAsset,
+            )
+        }
         if (assetId == null) {
             windowBackgroundAsset = null
             windowBackgroundIsUserOverride = false
@@ -2003,6 +2297,7 @@ class KeyboardWindowView(
                 scheme.backgroundBlurRadiusDp,
                 scheme.backgroundBrightness,
             )
+            startMotionClock()
             return
         }
         windowBackgroundAsset = assetId
@@ -2017,10 +2312,7 @@ class KeyboardWindowView(
         val reqW = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.takeIf { it > 0 } ?: 1080
         val reqH = height.takeIf { it > 0 } ?: 480
         SkinImageStore.request(context, assetId, reqW, reqH) { bitmap ->
-            // 回调恒主线程；资产已变化（主题切换／用户改图）时丢弃。
-            // C3：比有效资产（用户覆盖 ?: 主题图），不是只比主题图——
-            // 否则覆盖图的解码结果恒被本 guard 丢弃。
-            // m8/m-12：丢弃分支此前静默——解码失败与过期结果无从区分；
+            // 回调恒主线程；资产已变化（主题切换／用户改图／轮播换图）时丢弃。
             // 去留由纯函数 decideWindowBackgroundApply 判定并记 DiagLog。
             when (
                 decideWindowBackgroundApply(
@@ -2040,6 +2332,7 @@ class KeyboardWindowView(
                         cachedColors.backgroundBlurRadiusDp,
                         cachedColors.backgroundBrightness,
                     )
+                    startMotionClock()
                 }
                 WindowBackgroundDecision.DECODE_FAILED -> DiagLog.d(
                     "skin-image", "window_background_decode_failed",
@@ -2051,6 +2344,43 @@ class KeyboardWindowView(
                 )
             }
         }
+    }
+
+    /** 当前资产的摆放：用户图（主图/轮播）默认铺满，主题图走旧 mode。 */
+    private fun currentPlacement(): BackgroundStudioLogic.Placement? {
+        val asset = windowBackgroundAsset ?: return null
+        studioSettings.placements[asset]?.let { return it }
+        val isUserAsset = asset == studioUserOverride ||
+            asset in studioSettings.slides
+        return if (isUserAsset) BackgroundStudioLogic.Placement.DEFAULT else null
+    }
+
+    /** 把位图与摆放/镜像/底色喂给卡内渲染层与卡外镜像层。 */
+    private fun configureRenderViews(
+        bitmap: android.graphics.Bitmap,
+        mode: String,
+        baseColor: Int,
+        glassCrop: Boolean,
+    ) {
+        val placement = currentPlacement()
+        for (layer in listOf(backgroundRenderView, backgroundMirrorView)) {
+            layer.bitmap = bitmap
+            layer.placement = placement
+            layer.legacyMode = mode
+            layer.legacyGlassCrop = glassCrop
+            layer.baseColor = baseColor
+            layer.mirrorEnabled = studioSettings.mirrorEnabled
+        }
+        backgroundRenderView.visibility = View.VISIBLE
+        // 悬浮态卡外透出宿主应用，不镜像；普通态窄卡才有卡外区域。
+        backgroundMirrorView.visibility =
+            if (studioSettings.mirrorEnabled && !floatingOn) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+        backgroundRenderView.invalidate()
+        backgroundMirrorView.invalidate()
     }
 
     /**
@@ -2083,14 +2413,17 @@ class KeyboardWindowView(
             if (!floatingOn) setBackgroundColor(baseColor)
             showGlassLayer(bitmap, mode, blurRadiusPx, normalizedBrightness)
         } else {
-            hideGlassLayer()
             val display = if (BackgroundImageEffect.needsTransform(blurRadiusDp, normalizedBrightness)) {
                 transformedBackgroundBitmap(bitmap, blurRadiusPx, normalizedBrightness)
             } else {
                 clearTransformedBackground()
                 bitmap
             }
-            kbHost.background = android.graphics.drawable.BitmapDrawable(resources, display)
+            kbHost.background = null
+            kbHost.setBackgroundColor(baseColor)
+            if (!floatingOn) setBackgroundColor(baseColor)
+            configureRenderViews(display, mode, baseColor, glassCrop = false)
+            clearGlassEffect()
         }
     }
 
@@ -2146,48 +2479,33 @@ class KeyboardWindowView(
         windowBackgroundEffectKey = null
     }
 
-    /** 玻璃模糊背景层：独立 ImageView 垫底，只在玻璃+背景图时出现。 */
+    /** 玻璃模糊背景层：渲染层挂 RenderEffect 模糊，只作用背景层。 */
     private fun showGlassLayer(
         bitmap: android.graphics.Bitmap,
         mode: String,
         blurRadiusPx: Float,
         brightness: Float,
     ) {
-        val layer = glassBlurLayer ?: android.widget.ImageView(context).also {
-            glassBlurLayer = it
-            it.isClickable = false
-            it.isFocusable = false
-            kbHost.addView(
-                it,
-                0,
-                android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                ),
-            )
-        }
-        layer.scaleType = when (mode.trim().lowercase()) {
-            "center" -> android.widget.ImageView.ScaleType.CENTER
-            "fit" -> android.widget.ImageView.ScaleType.FIT_CENTER
-            else -> android.widget.ImageView.ScaleType.CENTER_CROP
-        }
-        layer.setImageBitmap(bitmap)
-        // C1+C2 亮度：ImageView 色滤镜只作用本背景层（按键层不受影响）；
+        configureRenderViews(
+            bitmap, mode, studioBaseColor(), glassCrop = true,
+        )
+        // C1+C2 亮度：色滤镜只作用背景层（按键层不受影响）；
         // 亮度 = 1 时清除滤镜（旧行为一致）。
-        if (brightness != 1f) {
-            layer.colorFilter = android.graphics.ColorMatrixColorFilter(
-                android.graphics.ColorMatrix(
-                    BackgroundImageEffect.brightnessColorMatrix(brightness),
-                ),
-            )
-        } else {
-            layer.clearColorFilter()
+        for (layer in listOf(backgroundRenderView, backgroundMirrorView)) {
+            if (brightness != 1f) {
+                layer.colorFilter = android.graphics.ColorMatrixColorFilter(
+                    android.graphics.ColorMatrix(
+                        BackgroundImageEffect.brightnessColorMatrix(brightness),
+                    ),
+                )
+            } else {
+                layer.clearColorFilter()
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // F09 玻璃材质策略：模糊后端由 GlassMaterialPolicy 决策，
             // 半径经 effectiveBlurRadius 计算（拖动降半）。拖动态钩子
             // 未接窗口拖动层，isDragging 恒 false，半径恒全值。
-            // SYSTEM/WINDOW 两种后端在本背景层均走 RenderEffect。
             // C1+C2：主题模糊半径 > 0 时用主题半径（dp 已转 px），
             // = 0 时保留原有写死 18px 玻璃半径（玻璃路径语义不变）。
             val backend = GlassMaterialPolicy.blurBackend(
@@ -2203,20 +2521,38 @@ class KeyboardWindowView(
                         fullRadiusPx = 18,
                     ).toFloat()
                 }
-                layer.setRenderEffect(
-                    android.graphics.RenderEffect.createBlurEffect(
-                        radiusPx,
-                        radiusPx,
-                        android.graphics.Shader.TileMode.CLAMP,
-                    ),
-                )
+                for (layer in listOf(backgroundRenderView, backgroundMirrorView)) {
+                    layer.setRenderEffect(
+                        android.graphics.RenderEffect.createBlurEffect(
+                            radiusPx,
+                            radiusPx,
+                            android.graphics.Shader.TileMode.CLAMP,
+                        ),
+                    )
+                }
             }
         }
-        layer.visibility = View.VISIBLE
+        backgroundRenderView.visibility = View.VISIBLE
+    }
+
+    /** 清玻璃模糊与亮度滤镜（非玻璃路挂载前）。 */
+    private fun clearGlassEffect() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            backgroundRenderView.setRenderEffect(null)
+            backgroundMirrorView.setRenderEffect(null)
+        }
+        backgroundRenderView.clearColorFilter()
+        backgroundMirrorView.clearColorFilter()
     }
 
     private fun hideGlassLayer() {
-        glassBlurLayer?.visibility = View.GONE
+        clearGlassEffect()
+        backgroundRenderView.visibility = View.GONE
+        backgroundMirrorView.visibility = View.GONE
+        backgroundRenderView.bitmap = null
+        backgroundMirrorView.bitmap = null
+        backgroundRenderView.previousBitmap = null
+        backgroundMirrorView.previousBitmap = null
     }
 
     /** 底部安全间距生效值：皮肤 presence 指定时取皮肤值，否则全局偏好（定稿四.3）。 */
@@ -2287,10 +2623,16 @@ class KeyboardWindowView(
      * C3 用户自选背景的有效资产 id：用户图优先于主题自带图，走同一条
      * 解码／挂载路径（C1+C2 的模糊／亮度也对其生效）；未设置回落主题图。
      */
-    private fun effectiveBackgroundAssetId(schemeAsset: String?): String? =
-        KeyboardColors.effectiveWindowBackgroundAsset(
+    private fun effectiveBackgroundAssetId(schemeAsset: String?): String? {
+        // 轮播中当前张即有效资产（解码回调过期判定用）；其余同旧口径。
+        val assets = carouselAssets(studioSettings)
+        if (assets.isNotEmpty()) {
+            return assets[motionSlideIndex.coerceIn(0, assets.size - 1)]
+        }
+        return KeyboardColors.effectiveWindowBackgroundAsset(
             UserBackgroundStore.getOverrideAssetId(context), schemeAsset,
         )
+    }
 
     fun refreshLayout() = requestLayout()
 

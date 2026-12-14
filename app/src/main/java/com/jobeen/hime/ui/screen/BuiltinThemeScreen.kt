@@ -103,6 +103,7 @@ import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.image.SceneryBackgrounds
 import com.jobeen.hime.skin.image.SkinImageStoreLogic
+import com.jobeen.hime.skin.image.BackgroundStudioStore
 import com.jobeen.hime.skin.image.UserBackgroundStore
 import com.jobeen.hime.skin.image.UserBackgroundStoreLogic
 import com.jobeen.hime.skin.library.MiniPreviewKey
@@ -259,6 +260,7 @@ fun BuiltinThemeScreen(
             ViewModelProvider(it)[IconThemeEditorViewModel::class.java]
         } ?: IconThemeEditorViewModel()
     }
+    var showBackgroundStudio by rememberSaveable { mutableStateOf(false) }
     // 布局感知预览行：初值通用示意行；解析出当前布局后换真实行键结构。
     var previewRows by remember { mutableStateOf(genericPreviewRows()) }
     LaunchedEffect(Unit) {
@@ -1024,6 +1026,12 @@ fun BuiltinThemeScreen(
         )
         return
     }
+    // 背景摆放与动态子页（自选背景组唯一入口；摆放/轮播/视频/镜像）。
+    BackHandler(enabled = showBackgroundStudio) { showBackgroundStudio = false }
+    if (showBackgroundStudio) {
+        BackgroundStudioScreen(onBack = { showBackgroundStudio = false })
+        return
+    }
 
     SettingsPageScaffold(
         title = stringResource(R.string.keyboard_theme),
@@ -1338,7 +1346,7 @@ fun BuiltinThemeScreen(
                     }
                 }
             }
-            UserBackgroundRows()
+            UserBackgroundRows(onOpenStudio = { showBackgroundStudio = true })
         }
         // M-I14：自定义主题删除列表（用户包 + 旧槽自定义主题）：各行带
         // 删除按钮，点按弹确认；两表都空时只剩编辑／新增两行。
@@ -2019,7 +2027,7 @@ internal fun qrDecodeSampleSize(width: Int, height: Int, maxDimension: Int = 204
  * 已有 galleryLauncher 是扫码专用（选图后解图中二维码），不复用。
  */
 @Composable
-private fun UserBackgroundRows() {
+private fun UserBackgroundRows(onOpenStudio: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var overrideAsset by remember { mutableStateOf(UserBackgroundStore.getOverrideAssetId(context)) }
@@ -2065,6 +2073,10 @@ private fun UserBackgroundRows() {
             saving = false
             when (result) {
                 is UserBackgroundStore.SaveResult.Ok -> {
+                    // 背景来源互斥：选图片即清视频背景。
+                    withContext(Dispatchers.IO) {
+                        BackgroundStudioStore.clearVideo(context)
+                    }
                     overrideAsset = result.assetId
                     Toast.makeText(context, savedText, Toast.LENGTH_SHORT).show()
                     if (bytes != null &&
@@ -2113,6 +2125,11 @@ private fun UserBackgroundRows() {
                 },
             )
         }
+        NavRow(
+            title = stringResource(R.string.bg_studio_entry),
+            subtitle = stringResource(R.string.bg_studio_entry_sub),
+            onClick = onOpenStudio,
+        )
     }
 }
 
