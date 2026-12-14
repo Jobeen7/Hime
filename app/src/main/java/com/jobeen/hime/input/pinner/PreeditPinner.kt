@@ -8,7 +8,7 @@ import android.view.View
 import android.view.WindowManager
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.input.panel.panelColorScheme
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 
 class PreeditPinner(context: Context) : IPinner {
 

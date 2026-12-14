@@ -52,7 +52,7 @@ import com.jobeen.hime.base.log.DiagPackage
 import com.jobeen.hime.base.log.AppLogEntry
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.skin.diag.DiagExporter
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.data.manager.takeCodePoints
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

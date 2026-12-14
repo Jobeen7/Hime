@@ -6,7 +6,7 @@ import android.content.Context
 import android.graphics.Typeface
 import androidx.core.content.edit
 import com.jobeen.hime.base.util.DigestUtil
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.ui.theme.AppAppearance
 import java.io.File
 

@@ -16,7 +16,7 @@ import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.TextKeyView
 import com.jobeen.hime.input.keyboard.key.KeyIds
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.icon.KeyIconSlotMap
 import com.jobeen.hime.skin.model.StyleStatePriority
 import com.jobeen.hime.skin.runtime.SkinColorMode

@@ -20,7 +20,7 @@ import androidx.core.graphics.withSave
 import com.jobeen.hime.base.util.slideUpCollapse
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.CandidateLinePolicy
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.manager.CandidateSpacingPolicy
 import com.jobeen.hime.engine.CandidatePagingMode

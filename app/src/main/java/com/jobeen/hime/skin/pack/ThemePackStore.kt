@@ -6,7 +6,7 @@ import com.jobeen.hime.base.feedback.KeySoundKind
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.store.SkinCatalog
 import java.io.File
 import java.io.IOException

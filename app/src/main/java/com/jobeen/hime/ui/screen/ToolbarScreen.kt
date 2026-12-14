@@ -60,7 +60,7 @@ import com.jobeen.hime.input.panel.toolbar.ToolbarUserStore
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import androidx.activity.ComponentActivity
 import com.jobeen.hime.skin.model.WhitelistAction
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup

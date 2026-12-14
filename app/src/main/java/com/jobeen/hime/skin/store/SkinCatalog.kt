@@ -2,7 +2,7 @@
 package com.jobeen.hime.skin.store
 
 import com.jobeen.hime.base.util.JsonUtil
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.pack.ThemePack
 import kotlinx.serialization.Serializable
 import java.io.File

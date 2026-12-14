@@ -9,7 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 

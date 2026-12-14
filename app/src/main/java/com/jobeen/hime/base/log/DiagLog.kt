@@ -1,7 +1,5 @@
-package com.jobeen.hime.skin.diag
+package com.jobeen.hime.base.log
 
-import android.content.Context
-import com.jobeen.hime.data.App
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -35,7 +33,7 @@ enum class DiagLevel { DEBUG, INFO, WARN, ERROR }
  * WebDAV 同步、不进 .hime 导出（本目录从不被那两条管线引用）。
  *
  * 进程级未捕获异常不在本设施重复捕获：由 CrashTrap 单点落盘
- * （filesDir/crash/），导出时由 [DiagExporter] 一并打包（十三.5）。
+ * （filesDir/crash/），导出时由 DiagExporter 一并打包（十三.5）。
  */
 class DiagLogCore(
     val rootDir: File,
@@ -265,14 +263,18 @@ object DiagLog {
     @Volatile
     private var core: DiagLogCore? = null
 
-    fun init(context: Context) {
+    /**
+     * 接线层注入：日志目录与诊断模式门控由调用方传入（生产 =
+     * App.logsDir + DiagPrefs.isDiagnosticMode），本设施不反向依赖
+     * data/skin 层。目录名与偏好键名口径不变，只换注入方式。
+     */
+    fun init(rootDir: File, debugEnabled: () -> Boolean) {
         if (core != null) return
         synchronized(this) {
             if (core != null) return
-            val appContext = context.applicationContext
             val created = DiagLogCore(
-                rootDir = App.logsDir,
-                debugEnabled = { DiagPrefs.isDiagnosticMode(appContext) },
+                rootDir = rootDir,
+                debugEnabled = debugEnabled,
                 // 导出可见性镜像：WARN/ERROR 进 Timber → AppLogBuffer，
                 // 设置页「导出诊断日志」zip 的 diagnostic.txt 可见；
                 // 上下文值与文件行同口径净化截断（只记元数据）。

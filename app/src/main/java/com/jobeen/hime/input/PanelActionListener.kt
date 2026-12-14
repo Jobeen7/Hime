@@ -34,7 +34,7 @@ import com.jobeen.hime.data.merge.JsToolbarSecretStore
 import com.jobeen.hime.data.merge.KbScreenshot
 import com.jobeen.hime.data.merge.KbScreenshotPrefs
 import com.jobeen.hime.data.merge.MergeFeatureGate
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.input.accessibility.ScreenshotCoordinator
 import com.jobeen.hime.input.accessibility.ScreenshotHolder
 import com.jobeen.hime.ui.KbScreenshotActivity

@@ -2,7 +2,7 @@
 
 package com.jobeen.hime.data.merge
 
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import kotlinx.coroutines.CancellationException
 
 /**

@@ -16,7 +16,7 @@ import android.provider.Settings
 import android.view.View
 import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.KeyboardManager
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import java.io.File
 import timber.log.Timber
 

@@ -45,7 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.icon.KeyIconLoadOptions
 import com.jobeen.hime.skin.icon.KeyIconLoader
 import com.jobeen.hime.skin.icon.HimeIconTheme

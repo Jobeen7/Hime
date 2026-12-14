@@ -40,7 +40,7 @@ import com.jobeen.hime.input.keyboard.window.KeyboardFoldWatcher
 import com.jobeen.hime.input.keyboard.window.KeyboardWindow
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.input.panel.component.TextEditView
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.ui.FabActions
 import com.jobeen.hime.ui.theme.AppAppearance
 import timber.log.Timber

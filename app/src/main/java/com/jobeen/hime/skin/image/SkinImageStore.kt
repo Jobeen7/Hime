@@ -6,7 +6,7 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import com.jobeen.hime.data.App
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.model.NINE_PATCH_MAX_BYTES
 import com.jobeen.hime.skin.model.NinePatchChunk
 import com.jobeen.hime.skin.model.parseNinePatchPng

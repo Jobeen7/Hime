@@ -314,7 +314,7 @@ class ToolbarRenderer(
         items?.filterIsInstance<UserCenterItem.Pool>()?.forEach { item ->
             if (userCenterIconQuiet(item.action) == null) {
                 val actionId = ToolbarConfig.POOL.find { it.action == item.action }?.id
-                com.jobeen.hime.skin.diag.DiagLog.w(
+                com.jobeen.hime.base.log.DiagLog.w(
                     "toolbar", "toolbar_icon_unresolved",
                     mapOf("actionId" to (actionId ?: item.action.toString())),
                 )
@@ -700,7 +700,7 @@ class ToolbarRenderer(
             // 覆盖值既非资产 id 又不在符号注册表内：空白按钮（与缺
             // 图标既有行为一致）+ 一条日志（只记动作与图标名元数据；
             // 构造/热更新期调用，非绘制热路径）。
-            com.jobeen.hime.skin.diag.DiagLog.w(
+            com.jobeen.hime.base.log.DiagLog.w(
                 "toolbar", "toolbar_icon_unresolved",
                 mapOf("actionId" to actionId, "icon" to iconId),
             )
@@ -708,7 +708,7 @@ class ToolbarRenderer(
         if (drawable == null && iconId == actionId) {
             // m5：动作自身的默认图标缺失（资源未传齐）：此前静默返回
             // null，调用方画空白按钮；现记一条日志，调用方跳过该钮。
-            com.jobeen.hime.skin.diag.DiagLog.w(
+            com.jobeen.hime.base.log.DiagLog.w(
                 "toolbar", "toolbar_icon_missing",
                 mapOf("actionId" to actionId),
             )

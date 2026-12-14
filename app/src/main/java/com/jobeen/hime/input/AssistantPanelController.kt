@@ -38,7 +38,7 @@ import com.jobeen.hime.data.merge.Assistant
 import com.jobeen.hime.input.panel.AssistantConversationPanel
 import com.jobeen.hime.input.panel.AssistantPanelContent
 import com.jobeen.hime.input.panel.AssistantPanelEvent
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

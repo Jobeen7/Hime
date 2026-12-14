@@ -13,7 +13,7 @@ import com.jobeen.hime.input.ClearedTextLedger
 import com.jobeen.hime.input.CommitRollbackLedger
 import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.input.TypedUndoLedger
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 
 class MessageHandler(
     private val service: InputMethodService,

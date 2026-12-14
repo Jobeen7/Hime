@@ -3,7 +3,7 @@
 package com.jobeen.hime.skin.appearance
 
 import com.jobeen.hime.base.util.JsonUtil
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.editor.SkinOverrides
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.base.util.AtomicFiles

@@ -20,7 +20,7 @@ import com.jobeen.hime.skin.compat.CompatLayout
 import com.jobeen.hime.skin.compat.CompatKey
 import com.jobeen.hime.skin.compat.CompatStyleSnapshot
 import com.jobeen.hime.skin.compat.CustomLayoutStore
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinIssue

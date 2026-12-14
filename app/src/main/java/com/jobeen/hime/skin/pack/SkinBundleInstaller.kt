@@ -9,7 +9,7 @@ import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.keyboard.theme.ThemeArchive
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.compat.LayoutModelJson
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.store.SkinCatalog

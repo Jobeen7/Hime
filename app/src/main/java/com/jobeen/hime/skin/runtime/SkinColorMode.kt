@@ -4,7 +4,7 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.res.Configuration
 import com.jobeen.hime.data.manager.KeyboardManager
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 
 /**
  * v3 皮肤颜色模式（2026-10-27 第一组，B3 裁定修订）：

@@ -86,7 +86,7 @@ import com.jobeen.hime.engine.rime.data.DataManager.sharedDataDir
 import com.jobeen.hime.engine.rime.data.DataManager.userDataDir
 import com.jobeen.hime.base.util.TraditionalConverter
 import com.jobeen.hime.engine.rime.util.OptionsApplier
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.input.ClearedTextLedger
 import com.jobeen.hime.input.CommitRollbackLedger
 import com.jobeen.hime.input.EnterDecision

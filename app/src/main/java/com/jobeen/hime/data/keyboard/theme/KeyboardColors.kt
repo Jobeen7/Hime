@@ -5,7 +5,7 @@ import com.jobeen.hime.data.App
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.appearance.AppearanceStore
 import com.jobeen.hime.skin.appearance.AppearanceStyleMapping
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.library.SkinColorMode as LibraryColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinSnapshot

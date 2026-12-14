@@ -25,7 +25,7 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.updateLayoutParams
 import com.jobeen.hime.R
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.PunctuationMode.CharacterSet
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors

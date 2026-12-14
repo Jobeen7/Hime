@@ -8,7 +8,7 @@ import com.jobeen.hime.data.ai.EngineResult
 import com.jobeen.hime.data.merge.Assistant
 import com.jobeen.hime.data.merge.InputPathRouter
 import com.jobeen.hime.engine.EngineFactory
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

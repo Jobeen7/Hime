@@ -37,7 +37,7 @@ import com.jobeen.hime.base.log.DiagPackage
 import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.manager.AppReset
 import com.jobeen.hime.skin.diag.DiagExporter
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.perf.PerfMonitor
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType

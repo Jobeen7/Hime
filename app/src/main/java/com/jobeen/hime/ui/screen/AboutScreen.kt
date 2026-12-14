@@ -48,7 +48,7 @@ import com.jobeen.hime.base.log.DiagExport
 import com.jobeen.hime.skin.diag.DiagPrefs
 import com.jobeen.hime.skin.perf.PerfMonitor
 import com.jobeen.hime.skin.diag.DiagExporter
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
 import timber.log.Timber

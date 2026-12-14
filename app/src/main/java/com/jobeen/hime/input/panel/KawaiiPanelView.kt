@@ -29,7 +29,7 @@ import com.jobeen.hime.input.panel.toolbar.ToolbarRenderer
 import com.jobeen.hime.input.panel.toolbar.ToolbarToggleState
 import com.jobeen.hime.input.panel.toolbar.ToolbarUserStore
 import com.jobeen.hime.input.panel.toolbar.voiceInputEnabled
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.input.panel.toolbar.ToolbarConfig

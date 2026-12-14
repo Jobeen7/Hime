@@ -100,7 +100,7 @@ import com.jobeen.hime.data.keyboard.theme.ThemeImport
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.compat.CustomLayoutStore
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.image.SceneryBackgrounds
 import com.jobeen.hime.skin.image.SkinImageStoreLogic
 import com.jobeen.hime.skin.image.BackgroundStudioStore

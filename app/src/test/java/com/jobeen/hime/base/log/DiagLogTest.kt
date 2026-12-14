@@ -1,4 +1,4 @@
-package com.jobeen.hime.skin.diag
+package com.jobeen.hime.base.log
 
 import java.io.File
 import java.nio.file.Files

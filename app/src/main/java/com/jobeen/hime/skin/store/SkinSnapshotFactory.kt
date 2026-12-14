@@ -184,7 +184,7 @@ object SkinSnapshotFactory {
                 val latest = SkinCatalog.get(root, activeId) ?: return@runCatching
                 SkinCatalog.upsert(root, latest.copy(generation = latest.generation + 1))
             }.onFailure {
-                com.jobeen.hime.skin.diag.DiagLog.w(
+                com.jobeen.hime.base.log.DiagLog.w(
                     "skin-catalog", "generation_persist_failed",
                     mapOf("skinId" to activeId),
                 )
@@ -228,7 +228,7 @@ object SkinSnapshotFactory {
             parseLayoutSource(layoutFile, entry.layoutKind, skinId) ?: return null
         if (layoutIssues.isNotEmpty()) {
             // 重建路径解析 issue 不静默丢：只记 code 元数据。
-            com.jobeen.hime.skin.diag.DiagLog.w(
+            com.jobeen.hime.base.log.DiagLog.w(
                 "skin-library", "snapshot_rebuild_issues",
                 mapOf(
                     "skinId" to skinId,
@@ -332,7 +332,7 @@ object SkinSnapshotFactory {
             AppearanceJsonReader.decode(file.readText(Charsets.UTF_8), skinId)
         }.getOrNull()
         if (decoded?.style == null) {
-            com.jobeen.hime.skin.diag.DiagLog.w(
+            com.jobeen.hime.base.log.DiagLog.w(
                 "skin-library", "snapshot_style_source_failed",
                 mapOf("skinId" to skinId),
             )

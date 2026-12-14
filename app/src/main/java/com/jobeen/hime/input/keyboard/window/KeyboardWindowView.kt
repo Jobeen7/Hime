@@ -63,7 +63,7 @@ import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.data.candidatesContentEqual
 import com.jobeen.hime.skin.model.DynamicTextSource
 import com.jobeen.hime.input.keyboard.impl.EmojiKeyboard
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.input.keyboard.impl.FloatPanelKeyboard
 import com.jobeen.hime.input.keyboard.impl.LayoutSwitchKeyboard
 import com.jobeen.hime.input.keyboard.impl.NumberKeyboard

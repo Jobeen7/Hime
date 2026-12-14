@@ -32,7 +32,7 @@ import java.net.URLEncoder
 import java.text.Normalizer
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 
 /**
  * 用户词典 WebDAV 同步：把词典导出为文本文件后 PUT 上传，或 GET 下载后合并导入。

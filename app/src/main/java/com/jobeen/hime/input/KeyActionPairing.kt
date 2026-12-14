@@ -4,7 +4,7 @@ import android.inputmethodservice.InputMethodService
 import android.text.InputType
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 
 /**
  * 符号成对域（核验确认项 2 拆分）：从 [KeyActionHandler] 逐字搬移，

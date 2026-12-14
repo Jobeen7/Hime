@@ -24,7 +24,7 @@ import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.R
 import com.jobeen.hime.base.speech.SherpaSpeechClient
 import com.jobeen.hime.base.util.appScope
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.model.SnippetExpander
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

@@ -9,7 +9,7 @@ import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 

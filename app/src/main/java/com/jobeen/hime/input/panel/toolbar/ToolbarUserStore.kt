@@ -660,7 +660,7 @@ object ToolbarUserStore {
                 buttons
             }
             if (deduped.size != buttons.size) {
-                com.jobeen.hime.skin.diag.DiagLog.w(
+                com.jobeen.hime.base.log.DiagLog.w(
                     "toolbar", "toolbar_skin_buttons_deduped",
                     mapOf("skinId" to skinId, "removed" to (buttons.size - deduped.size)),
                 )
