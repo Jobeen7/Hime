@@ -154,12 +154,10 @@ object FeatureRegistry {
         Entry("theme_packs", Category.INPUT_STYLE, Status.READY),
         Entry("icon_theme", Category.INPUT_STYLE, Status.READY),
         Entry("skin_theme_editor", Category.LAYOUT, Status.PREVIEW),
-        // F08 浮动候选窗（状态机 + 手势执行 + 常用句学习，纯逻辑 + 接线，
-        // 视图宿主待 F07 组装、真机未验，PREVIEW）：
-        // 状态机（show/drag/dismiss）+ 手势执行（长按首/末、上滑选字、
-        // 下滑降权）+ 常用句学习（7 天 3 次，默认关），单测通过；
-        // 真机逐项（拖动跟手、长按上屏、学习复现）尚未验证，
-        // 核验通过后翻 READY。
+        // F08 常用句学习（7 天 3 次，默认关，SentenceLearner 已接
+        // MergeWiring，PREVIEW）；浮动候选窗状态机/手势执行/策略三件
+        // 生产零接线，已按死代码删除（2026-12-14 Archify 核实）。
+        // 真机逐项（学习复现）尚未验证，核验通过后翻 READY。
         Entry("floating_candidate", Category.FLOATING, Status.PREVIEW),
         // F05 自动键位生成：26 键/笔画板按方案画像生成、9/14/18 音节型
         // 才可折叠，生成结果为 LayoutModel、经 LayoutKeyDefBuilder 进

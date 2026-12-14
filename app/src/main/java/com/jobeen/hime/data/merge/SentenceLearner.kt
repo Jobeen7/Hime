@@ -7,7 +7,6 @@ package com.jobeen.hime.data.merge
  *
  * 模式：调试基准运行器只是跑分工具，不是学习存储本体；
  * 学习存储按施工卡口径自研：“7 天 3 次”（见 docs/f08-candidate-gesture-spec.md §3）。
- * 门槛纯判定另见 `FloatingCandidatePolicy.shouldSuggestSentence`，
  * 本类是带时间戳的状态机：记录整句上屏，滚动窗口内满 3 次才建议。
  *
  * 默认关闭：[record] 在未开启或密码框时一律不记。只记已上屏的整句
