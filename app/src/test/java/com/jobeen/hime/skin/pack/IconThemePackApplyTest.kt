@@ -32,6 +32,7 @@ class IconThemePackApplyTest {
             "toolbar.theme": "<svg viewBox='0 0 32 32'></svg>",
             "toolbar.ai_assistant": "<svg viewBox='0 0 32 32'></svg>",
             "toolbar.more": "<svg viewBox='0 0 32 32'></svg>",
+            "toolbar.js_tools": "<svg viewBox='0 0 32 32'></svg>",
             "toolbar.chinese_conversion.traditional": "<svg viewBox='0 0 32 32'></svg>",
             "system.voice_input": "<svg viewBox='0 0 32 32'></svg>",
             "keys.backspace": "<svg viewBox='0 0 32 32'></svg>"
@@ -43,7 +44,7 @@ class IconThemePackApplyTest {
         val theme = IconThemeParser.parseFullTheme(bundledLike.toByteArray())
         assertTrue(theme != null)
         assertEquals("示例", theme!!.name)
-        assertEquals(16, theme.icons.size)
+        assertEquals(17, theme.icons.size)
         assertTrue(theme.icons.getValue("toolbar.clipboard").startsWith("<svg"))
     }
 
