@@ -120,6 +120,7 @@ import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.pack.UserThemePack
 import com.jobeen.hime.skin.pack.familyIdFor
 import com.jobeen.hime.skin.pack.toKeyboardTheme
+import com.jobeen.hime.skin.random.RandomThemeGenerator
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
@@ -312,6 +313,9 @@ fun BuiltinThemeScreen(
     // C5 新增主题：创建成功／失败提示进 strings.xml（组合期取全）。
     val addThemeDoneText = stringResource(R.string.theme_add_new_done)
     val addThemeFailedText = stringResource(R.string.theme_add_new_failed)
+    // E 组随机生成：成功（带评分）／失败提示，组合期取全。
+    val randomDoneFormat = stringResource(R.string.skin_random_done)
+    val randomFailedText = stringResource(R.string.skin_random_failed)
     // M-A4：包家族激活时编辑器只能改内置槽位主题，拦截提示进 strings.xml。
     val packNotEditableText = stringResource(R.string.theme_editor_pack_not_editable)
     val skinNotEditableText = stringResource(R.string.theme_editor_skin_not_editable)
@@ -463,6 +467,45 @@ fun BuiltinThemeScreen(
         // m-11：莫奈激活口进诊断日志（只记主题 id 元数据）。
         DiagLog.i("library", "monet_apply", mapOf("id" to monetTheme.id))
         toast(String.format(skinSwitchedFormat, monetTheme.displayName()))
+    }
+    // E 组随机生成主题：按当前生效深浅生成打分最高的候选，经
+    // 「新增主题」同一用户包漏斗落盘后激活其家族；生成在 IO 线程
+    // （打分最多 100 候选 + 写盘），失败只提示不留半成品。
+    fun generateRandomTheme() {
+        val dark = effectiveDark
+        scope.launch {
+            val generated = withContext(Dispatchers.IO) {
+                val result = RandomThemeGenerator.generateBest(preferDark = dark)
+                val pack = UserThemePack.create(
+                    App.skinLibraryDir, result.scheme, result.isDark,
+                )
+                if (pack == null) null else pack to result
+            }
+            if (generated == null) {
+                toast(randomFailedText)
+                return@launch
+            }
+            val (pack, result) = generated
+            ThemePackStore.addUserPack(pack)
+            packFamilies = ThemePackStore.families()
+            val family = packFamilies.firstOrNull {
+                it.light?.skinId == pack.skinId || it.dark?.skinId == pack.skinId
+            }
+            if (family == null) {
+                toast(randomFailedText)
+                return@launch
+            }
+            activatePackFamily(family)
+            DiagLog.i(
+                "library", "random_theme_apply",
+                mapOf(
+                    "score" to result.scoreTotal.toString(),
+                    "attempts" to result.attempts.toString(),
+                    "scheme" to result.schemeName,
+                ),
+            )
+            toast(String.format(randomDoneFormat, result.scoreTotal))
+        }
     }
     // 重置内置：先停用导入皮肤（B3），再清生效包家族、把深色／浅色
     // 两个槽位都设为默认主题；颜色模式不动。
@@ -1186,6 +1229,14 @@ fun BuiltinThemeScreen(
                 }
             }
         }
+        // E 组：随机生成／随机选／亮暗轮换池／Monet 映射（单入口组）。
+        SkinRandomRotationSection(
+            families = packFamilies,
+            activeFamilyId = activePackFamily,
+            effectiveDark = effectiveDark,
+            onGenerateRandom = { generateRandomTheme() },
+            onActivateFamily = { family -> activatePackFamily(family) },
+        )
     }
 
     // ---- 对话框组（原库页 1158-1172） ----
