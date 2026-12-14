@@ -1716,7 +1716,8 @@ class KeyboardWindowView(
         kbHost.translationX = frame.x.toFloat()
         kbHost.translationY = frame.y.toFloat()
         backgroundMirrorView.outsideCard = android.graphics.RectF(
-            frame.x, frame.y, frame.x + kbW, frame.y + kbH,
+            frame.x.toFloat(), frame.y.toFloat(),
+            (frame.x + kbW).toFloat(), (frame.y + kbH).toFloat(),
         )
         backgroundMirrorView.visibility = View.GONE
         layoutHandles(frame, kbW, kbH)
