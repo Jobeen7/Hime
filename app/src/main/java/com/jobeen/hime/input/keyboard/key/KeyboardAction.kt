@@ -3,6 +3,7 @@ package com.jobeen.hime.input.keyboard.key
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.engine.event.KeyEvent
 import com.jobeen.hime.engine.event.KeyModifiers
+import com.jobeen.hime.skin.symbol.SymbolBarKind
 
 sealed class KeyboardAction {
 
@@ -211,8 +212,11 @@ sealed class KeyboardAction {
     /**
      * 打开左侧符号栏设置页：仅由左竖栏末尾“自定义”入口发出；
      * 键盘层就地拦截、直接起符号栏设置页，不下发引擎、不进服务分发。
+     * [kind] 定进哪份列表的编辑器（中文九键／数字键盘各改各的）。
      */
-    data object OpenSymbolBarSettingsAction : KeyboardAction()
+    data class OpenSymbolBarSettingsAction(
+        val kind: SymbolBarKind = SymbolBarKind.T9,
+    ) : KeyboardAction()
 
     /** 打开系统设置（审计 E：systemSettings）：系统设置意图。 */
     data object SystemSettingsAction : KeyboardAction()

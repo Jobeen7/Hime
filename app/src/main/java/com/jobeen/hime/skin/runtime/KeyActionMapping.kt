@@ -30,14 +30,11 @@ object KeyActionMapping {
      * .cskin 的 numericSymbols 类型节点）：转换器只产一个空键
      * （label ""、tap none、rowSpan 3），集合内容在 skin.json 顶层
      * numericSymbols（转换器 A③补发，App SkinValidator 解析进快照）。
-     * 有皮肤内容为准；皮肤未声明时按源包 13 项（"()" 是一整项，
-     * "*" 的提交字符就是 "*"，显示 "×" 只是源包前景写法）。
+     * 左竖栏内容为用户数字独立符号列（默认计算器符号，可自定义，
+     * 与中文九键两份数据），不再按皮肤 numericSymbols 喂项。
      * 皮肤若自带前景层（覆写写了 foregroundLayers）则以皮肤为准，不合成。
      */
     const val NUMERIC_SYMBOLS_COLLECTION_STABLE_ID = "numericSymbolsCollection"
-    val NUMERIC_SYMBOLS_COLLECTION_DEFAULT = listOf(
-        "+", "-", "*", "/", "()", ".", "@", ",", "#", ":", "_", "?", "￥",
-    )
 
     /**
      * 动态文字刷新取值（纯函数）：动态值非空取动态值，否则回退

@@ -33,8 +33,8 @@ import com.jobeen.hime.skin.runtime.KeyActionMapping
  * - T9 布局：无候选时喂用户 16 符号＋末尾“自定义”入口（共 17 项，
  *   与出厂 T9Keyboard 同款，经 SymbolKeyboard.buildSidePanelItemDefs）；
  *   有候选拼音时喂拼音候选（PinYinKeyDefCache，与出厂同款）；
- * - 数字布局：恒喂数字符号集（皮肤 numericSymbols 为准，未声明时
- *   按源包 13 项），，与 T9 竖栏同交互；
+ * - 数字布局：恒喂数字独立符号列（与中文九键两份数据、各改各的，
+ *   默认计算器符号）＋末尾“自定义”入口，与 T9 竖栏同交互；
  * - aux_bar 布局（14 键）：恒喂布局 `__meta__.aux_bar` 的符号项
  *   （无显式 keys 时为默认 7 符号），点按直提（CommitAction）；
  * - 无集合键的布局不喂面板。
@@ -103,7 +103,7 @@ class GenericLayoutKeyboard(
         mutableMapOf<PunctuationMode, Pair<List<String>, List<KeyDef>>>()
 
     init {
-        setSidePanelItemListener { action -> onAction(action) }
+        setSidePanelItemListener { action -> onSidePanelAction(action) }
         // M-H4：按 Press 动作找大写键（自定义布局的大写键图标未必
         // 是出厂 none 图，不按 drawable src 认；文字键亦可作大写键）。
         // 视图只持 KeyDef.Appearance（无 behaviors），故按模型 keyLayout
@@ -314,14 +314,24 @@ class GenericLayoutKeyboard(
         if (transformed == null) return
         super.onAction(transformed)
     }
-    /** T9 左竖栏项：固定 16 符号（按标点模式换算）。 */
+    /**
+     * 左竖栏动作分发：数字布局的竖栏符号不走全角标点换算（运算符
+     * 恒半角、* 显示 ×／/ 显示 ÷ 上屏同字形），直达基类分发，绕开
+     * 本类 onAction 的提交全角变换；九键／aux_bar 竖栏照旧走 onAction。
+     */
+    private fun onSidePanelAction(action: KeyboardAction) {
+        if (panelMode == PanelMode.NUMERIC) {
+            super.onAction(action)
+        } else {
+            onAction(action)
+        }
+    }
+
+    /** T9 左竖栏项：用户符号列（按标点模式换算）＋末尾“自定义”入口。 */
     private fun t9PanelItems(): List<KeyDef> = SidePanelSymbols.items(context, punctuationState)
 
-    /** 数字左竖栏项：皮肤 numericSymbols 为准，未声明时按源包 13 项。 */
-    private fun numericPanelItems(): List<KeyDef> =
-        SymbolKeyboard.buildSidePanelItemDefs(
-            KeyActionMapping.NUMERIC_SYMBOLS_COLLECTION_DEFAULT,
-        )
+    /** 数字左竖栏项：数字独立符号列＋末尾“自定义”入口。 */
+    private fun numericPanelItems(): List<KeyDef> = SidePanelSymbols.numberItems(context)
 
     companion object {
         /**

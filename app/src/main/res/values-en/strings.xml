@@ -1948,7 +1948,8 @@
     <string name="symbol_pairing_half_width">Half-width symbol pairing</string>
     <string name="symbol_pairing_half_width_desc">Parentheses, square brackets, curly braces, and English quotes</string>
     <string name="symbol_bar_title">Left symbol bar</string>
-    <string name="row_sub_symbol_bar">Common symbols on the left side of the keyboard</string>
+    <string name="symbol_bar_t9_title">Chinese 9-key symbols</string>
+    <string name="symbol_bar_number_title">Number keyboard symbols</string>
     <string name="symbol_bar_add_hint">Add symbol</string>
     <string name="symbol_bar_save">Save</string>
     <string name="symbol_bar_list_desc">The list is the column of symbols on the left side of the keyboard; drag the handle to reorder, tap the trash icon to delete.</string>

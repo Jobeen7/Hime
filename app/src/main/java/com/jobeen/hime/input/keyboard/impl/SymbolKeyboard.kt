@@ -38,6 +38,7 @@ import com.jobeen.hime.skin.symbol.SymbolItem
 import com.jobeen.hime.skin.symbol.SymbolItemActionResolver
 import com.jobeen.hime.skin.symbol.SubClassifiedBoardState
 import com.jobeen.hime.skin.symbol.SubClassifiedSymbols
+import com.jobeen.hime.skin.symbol.SymbolBarKind
 import com.jobeen.hime.skin.symbol.SymbolGridResolver
 import com.jobeen.hime.skin.symbol.SymbolGridSpec
 import com.jobeen.hime.skin.symbol.SymbolParentCategory
@@ -94,10 +95,11 @@ class SymbolKeyboard(
          */
         internal fun buildSidePanelItemDefs(
             displays: List<String>,
-        ): List<KeyDef> = displays.map { sidePanelItemDef(it) } + customEntryDef()
+            kind: SymbolBarKind = SymbolBarKind.T9,
+        ): List<KeyDef> = displays.map { sidePanelItemDef(it) } + customEntryDef(kind)
 
-        /** 左竖栏“自定义”入口：文案恒两行“⊕\n自定义”（见 customEntryLabel）。 */
-        internal fun customEntryDef(): KeyDef = KeyDef(
+        /** 左竖栏“自定义”入口：文案恒两行“⊕\n自定义”（见 customEntryLabel），进 [kind] 列表编辑器。 */
+        internal fun customEntryDef(kind: SymbolBarKind = SymbolBarKind.T9): KeyDef = KeyDef(
             appearance = KeyDef.Appearance.Text(
                 displayText = customEntryLabel(),
                 textSize = 12f,
@@ -105,7 +107,7 @@ class SymbolKeyboard(
                 margin = false,
                 variant = KeyDef.Appearance.Variant.Normal,
             ),
-            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.OpenSymbolBarSettingsAction)),
+            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.OpenSymbolBarSettingsAction(kind))),
         )
         /** P1-7 附加父类标签：数字符号集／九宫格符号集（各一“全部”子类）。 */
         private const val NUMERIC_PARENT_LABEL = "数字"
@@ -259,6 +261,10 @@ class SymbolKeyboard(
                 // “自定义”入口就地处理：直接起左侧符号栏设置页，
                 // 不下发引擎、不进服务分发。
                 val intent = Intent(context, com.jobeen.hime.ui.SymbolBarSettingsActivity::class.java)
+                    .putExtra(
+                        com.jobeen.hime.ui.SymbolBarSettingsActivity.EXTRA_KIND,
+                        action.kind.name,
+                    )
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(intent) }
             } else if (action is KeyboardAction.CommitAction) {
