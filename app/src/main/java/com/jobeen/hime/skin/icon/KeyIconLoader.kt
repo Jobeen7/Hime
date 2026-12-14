@@ -454,21 +454,27 @@ class KeyIconLoader(
     private data class CacheKey(
         val slot: String,
         val tintColor: Int?,
-        val targetWidth: Int,
-        val targetHeight: Int,
+        val baseWidthPx: Int,
+        val baseHeightPx: Int,
+        val scale: Float,
         val value: String,
     )
 
     @Synchronized
     fun load(value: String, slot: String, options: KeyIconLoadOptions = KeyIconLoadOptions()): Drawable? {
         val scale = IconScales.scaleForSlot(slot, options.scales)
+        // 先查缓存（含失败的负缓存），命中不再解析/base64 解码/正则扫描；
+        // 缓存键用基准尺寸+缩放（目标尺寸由其与固有比唯一决定），
+        // 固有尺寸解码只在未命中时做。
+        val key = CacheKey(
+            slot, options.tintColor,
+            options.baseWidthPx, options.baseHeightPx, scale, value,
+        )
+        if (cache.containsKey(key)) return cache[key]
         val (targetWidth, targetHeight) = IconScales.aspectSize(
             options.baseWidthPx, options.baseHeightPx, scale,
             KeyIconValueParser.intrinsicSize(value, codec),
         )
-        // 先查缓存（含失败的负缓存），命中不再解析/base64 解码/正则扫描。
-        val key = CacheKey(slot, options.tintColor, targetWidth, targetHeight, value)
-        if (cache.containsKey(key)) return cache[key]
         val parsed = KeyIconValueParser.parse(value, codec)
         val tint = if (parsed?.tint == true) options.tintColor else null
         val drawable: Drawable? = when (parsed?.kind) {

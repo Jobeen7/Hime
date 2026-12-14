@@ -241,7 +241,8 @@ class KeyIconResolverTest {
         )
         assertTrue(drawable != null)
         assertEquals(0xFF112233.toInt(), png.lastTint)
-        assertEquals(95, png.lastWidth)
+        // 固有宽高比定尺寸：1x1 方图高=80×0.95=76、宽=高。
+        assertEquals(76, png.lastWidth)
         assertEquals(76, png.lastHeight)
     }
 
@@ -254,7 +255,7 @@ class KeyIconResolverTest {
             baseWidthPx = 100,
             baseHeightPx = 80,
         )
-        assertEquals(115, png.lastWidth)
+        assertEquals(92, png.lastWidth)
         assertEquals(92, png.lastHeight)
     }
 
