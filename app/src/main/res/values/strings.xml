@@ -2545,4 +2545,21 @@
     <string name="palette_amber">琥珀金</string>
     <string name="palette_midnight">午夜靛</string>
     <string name="common_delete">删除</string>
+    <string name="skin_bundle_export">导出整套皮肤包</string>
+    <string name="skin_bundle_imported">已导入整套皮肤“%1$s”，在皮肤列表中点选生效。</string>
+    <string name="skin_bundle_export_failed">整套皮肤包导出失败（绑定组件缺失或不一致）。</string>
+    <string name="skin_bundle_no_family">先在皮肤列表中选一套主题包，再导出整套皮肤包。</string>
+    <string name="skin_batch_import">批量导入皮肤包</string>
+    <string name="skin_batch_import_limit">一次最多导入 %1$d 个皮肤包。</string>
+    <string name="skin_batch_import_summary">导入完成：成功 %1$d 个，失败 %2$d 个。</string>
+    <string name="skin_batch_delete">批量删除主题</string>
+    <string name="skin_batch_delete_empty">没有可删除的自定义主题。</string>
+    <string name="skin_batch_select_all">全选</string>
+    <string name="skin_batch_clear_selection">取消全选</string>
+    <string name="skin_batch_delete_next">下一步</string>
+    <string name="skin_batch_light">浅色</string>
+    <string name="skin_batch_dark">深色</string>
+    <string name="skin_batch_delete_confirm_title">确认批量删除</string>
+    <string name="skin_batch_delete_confirm_message">将删除选中的 %1$d 套自定义主题，此操作不可恢复。</string>
+    <string name="skin_batch_delete_result">删除完成：成功 %1$d 套，失败 %2$d 套。</string>
 </resources>
