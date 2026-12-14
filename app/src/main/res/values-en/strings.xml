@@ -781,6 +781,8 @@
     <string name="http_request_failed_http">Request failed: HTTP %1$d</string>
     <string name="http_response_too_large">Response body too large</string>
     <string name="icon_theme_active">In use</string>
+    <string name="icon_theme_bound_active">Icons are currently set by the skin binding; switching icon theme will unbind them</string>
+    <string name="icon_theme_bound_cleared">Skin-bound icon theme unbound</string>
     <string name="icon_theme_applied">Icon theme applied</string>
     <string name="icon_theme_apply">Apply</string>
     <string name="icon_theme_apply_failed">Failed to apply the icon theme. Please try again.</string>

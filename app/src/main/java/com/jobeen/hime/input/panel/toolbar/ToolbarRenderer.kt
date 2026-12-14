@@ -219,24 +219,6 @@ class ToolbarRenderer(
         return g.actionRight - btnW / 2f - index * (btnW + gap)
     }
 
-    private fun drawActionIcon(
-        canvas: Canvas,
-        drawable: Drawable,
-        centerX: Float,
-        centerY: Float,
-        paints: Paints,
-        density: Float,
-    ) {
-        drawable.setTint(dimColor(paints.toolbarIconColor))
-        val size = 18f * density
-        drawable.setBounds(
-            (centerX - size / 2f).toInt(),
-            (centerY - size / 2f).toInt(),
-            (centerX + size / 2f).toInt(),
-            (centerY + size / 2f).toInt(),
-        )
-        drawable.draw(canvas)
-    }
 
 
     private fun dimColor(color: Int): Int {
@@ -887,11 +869,17 @@ class ToolbarRenderer(
             val clipRight = width - rPad - fixedW - centerPad - 16f * density
             val textCenterY = height / 2f
             val gap = 8f * density
+            // 复制药丸剪贴板图标接图标主题 toolbar.clipboard，
+            // 无主题图回落内置图（旧口径恒内置恒染色）。
+            val pillThemed = fixedThemed("clipboard_pill")
+            val pillIcon = pillThemed?.first ?: resources.clipboard
             val iconW =
-                (resources.clipboard?.intrinsicWidth?.toFloat()?.times(iconScale)?.toInt() ?: 0)
+                (pillIcon?.intrinsicWidth?.takeIf { it > 0 }?.toFloat()
+                    ?.times(iconScale)?.toInt() ?: 0)
             val iconH =
-                (resources.clipboard?.intrinsicHeight?.toFloat()?.times(iconScale)?.toInt() ?: 0)
-            val iconAvail = if (resources.clipboard != null) iconW + gap else 0f
+                (pillIcon?.intrinsicHeight?.takeIf { it > 0 }?.toFloat()
+                    ?.times(iconScale)?.toInt() ?: 0)
+            val iconAvail = if (pillIcon != null) iconW + gap else 0f
             val availW = clipRight - clipLeft
             val maxTextW = availW - iconAvail - pillPad * 2
             val src = if (t.length > 256) t.take(256) else t
@@ -929,13 +917,17 @@ class ToolbarRenderer(
             val bgBottom = textCenterY + pillH / 2f
             canvas.drawRoundRect(bgLeft, bgTop, bgRight, bgBottom, pillR, pillR, bgPaint)
             var drawX = contentLeft
-            if (resources.clipboard != null) {
-                resources.clipboard.setTint(dimColor(paints.toolbarIconColor))
+            if (pillIcon != null) {
+                if (pillThemed?.second != false) {
+                    pillIcon.setTint(dimColor(paints.toolbarIconColor))
+                } else {
+                    pillIcon.setTintList(null)
+                }
                 val iconTop = (textCenterY - iconH / 2f).toInt()
-                resources.clipboard.setBounds(
+                pillIcon.setBounds(
                     drawX.toInt(), iconTop, drawX.toInt() + iconW, iconTop + iconH
                 )
-                resources.clipboard.draw(canvas)
+                pillIcon.draw(canvas)
                 drawX += iconW + gap
             }
             val textY = textCenterY - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -1066,12 +1058,18 @@ class ToolbarRenderer(
         // 操作按钮：剪切板分页为「搜索（左槽）+清空」，常用语分页为「新增」和「全部删除」
         val actionCy = height / 2f
         if (clipTab == ClipboardTab.CLIPBOARD) {
-            resources.search?.let { d ->
-                drawActionIcon(canvas, d, actionSlotCenter(g, 1, density), actionCy, paints, density)
-            }
-            resources.clear?.let { d ->
-                drawActionIcon(canvas, d, actionSlotCenter(g, 0, density), actionCy, paints, density)
-            }
+            // 搜索/清空接图标主题 system.clipboard_search/delete，
+            // 无主题图回落内置图（尺寸同旧内置画法 18dp）。
+            drawFixedIcon(
+                canvas, "clipboard_search", resources.search,
+                actionSlotCenter(g, 1, density), actionCy,
+                paints, density, dim = true, heightDp = 18f,
+            )
+            drawFixedIcon(
+                canvas, "clipboard_clear", resources.clear,
+                actionSlotCenter(g, 0, density), actionCy,
+                paints, density, dim = true, heightDp = 18f,
+            )
         } else {
             if (fixedThemed("add_phrase") != null) {
                 // 常用语新增接图标主题 toolbar.add_word。
@@ -1090,9 +1088,11 @@ class ToolbarRenderer(
                     addPaint,
                 )
             }
-            resources.clear?.let { d ->
-                drawActionIcon(canvas, d, actionSlotCenter(g, 0, density), actionCy, paints, density)
-            }
+            drawFixedIcon(
+                canvas, "clipboard_clear", resources.clear,
+                actionSlotCenter(g, 0, density), actionCy,
+                paints, density, dim = true, heightDp = 18f,
+            )
         }
 
         // 关闭键盘按钮（始终显示）
@@ -1124,17 +1124,12 @@ class ToolbarRenderer(
             fieldH / 2f, fieldH / 2f, trackPaint
         )
         val cy = fieldTop + fieldH / 2f
-        // 左侧放大镜
-        resources.search?.let { d ->
-            d.setTint(dimColor(paints.toolbarIconColor))
-            val size = 16f * density
-            val cx = fieldLeft + 16f * density
-            d.setBounds(
-                (cx - size / 2f).toInt(), (cy - size / 2f).toInt(),
-                (cx + size / 2f).toInt(), (cy + size / 2f).toInt(),
-            )
-            d.draw(canvas)
-        }
+        // 左侧放大镜（接图标主题 clipboard_search，无主题图回落内置）
+        drawFixedIcon(
+            canvas, "clipboard_search", resources.search,
+            fieldLeft + 16f * density, cy,
+            paints, density, dim = true, heightDp = 16f,
+        )
         // 查询文本（或 hint）：超宽时保留尾部（最新输入在尾端）
         val textPaint = searchTextPaint
         textPaint.textSize = 14f * density

@@ -151,6 +151,7 @@ object ThemeBindingApplier {
                     // 全文只存库不记活动名：用户活动名不被绑定改写，
                     // 渲染侧按覆盖名加载全文（工具栏覆盖不为空）。
                     IconThemeStore.save(context, full)
+                    IconThemeStore.recordBundledHash(context, full)
                     iconId = pack.iconThemeId
                     iconName = full.name
                 } else {

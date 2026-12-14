@@ -46,10 +46,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.log.DiagLog
+import com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
 import com.jobeen.hime.skin.icon.KeyIconLoadOptions
 import com.jobeen.hime.skin.icon.KeyIconLoader
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconThemeManager
+import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.icon.iconThemeSelectionStale
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.pack.IconThemePack
@@ -84,20 +86,33 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
         mutableStateOf(SkinLibraryPrefs.getActiveIconTheme(context))
     }
     val applyFailedText = stringResource(R.string.icon_theme_apply_failed)
+    val boundClearedText = stringResource(R.string.icon_theme_bound_cleared)
+    // 皮肤绑定图标覆盖生效中：行上选中态是用户选择、生效的是
+    // 绑定套，明示出来不假选中；显式切换时清绑定图标覆盖。
+    var boundIconActive by remember {
+        mutableStateOf(BoundThemeOverrides.iconThemeId(context) != null)
+    }
 
     LaunchedEffect(Unit) {
         val icons = withContext(Dispatchers.IO) { ThemePackStore.loadIconThemes(context) }
         iconThemes = icons.iconThemes
         iconFailures = icons.failures
         loading = false
-        // 升级对齐：实际应用主题与已选包不一致、或应用主题图标
-        // 为空时，该选择没有真正生效，清掉包 id，避免行上挂着
-        // “已使用”却无法重应用的选中态。
+        // 升级对齐：用户所选包与用户活动主题不一致、或活动主题
+        // 图标为空时，该选择没有真正生效，清掉包 id，避免行上
+        // 挂着“已使用”却无法重应用的选中态。比对对象是用户
+        // 选择而非绑定生效主题——绑定生效时拿生效主题比对会
+        // 把用户包 id 误抹，三处状态互相不一致。
         val selectedPack = icons.iconThemes.firstOrNull { it.iconThemeId == activeIconTheme }
+        val userTheme = withContext(Dispatchers.IO) {
+            IconThemeStore.getActiveName(context)?.let { name ->
+                runCatching { IconThemeStore.load(context, name) }.getOrNull()
+            }
+        }
         if (activeIconTheme != null &&
             iconThemeSelectionStale(
                 selectedPack?.name,
-                IconThemeManager.activeTheme(context),
+                userTheme ?: HimeIconTheme.default(),
             )
         ) {
             SkinLibraryPrefs.setActiveIconTheme(context, null)
@@ -135,12 +150,22 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
                         IconThemeParser.parseFullTheme(bytes)
                             ?: error("icon theme parse failed: ${pack.iconThemeId}")
                     }
-                    IconThemeManager.applyTheme(context, full)
+                    // 显式切换获胜：先清绑定图标覆盖再应用，
+                    // 否则刷新后仍读绑定主题、工具栏纹丝不动。
+                    val hadBound = BoundThemeOverrides.clearIconOverride(context)
+                    IconThemeManager.applyTheme(context, full, bundled = true)
+                    hadBound
                 }
-            }.isSuccess
-            if (ok) {
+            }
+            if (ok.isSuccess) {
                 SkinLibraryPrefs.setActiveIconTheme(context, pack.iconThemeId)
                 activeIconTheme = pack.iconThemeId
+                if (ok.getOrDefault(false)) {
+                    boundIconActive = false
+                    Toast.makeText(
+                        context, boundClearedText, Toast.LENGTH_SHORT,
+                    ).show()
+                }
             } else {
                 DiagLog.e("icon-theme", "pack_apply_failed", mapOf("id" to pack.iconThemeId))
                 Toast.makeText(context, applyFailedText, Toast.LENGTH_SHORT).show()
@@ -153,6 +178,13 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
         if (loading) {
             Text(
                 text = stringResource(R.string.layout_editor_loading),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+        }
+        if (boundIconActive) {
+            Text(
+                text = stringResource(R.string.icon_theme_bound_active),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(vertical = 12.dp),
             )
@@ -252,10 +284,19 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
             isActive = activeIconTheme == null,
             onDismiss = { previewSystemDefault = false },
             onUse = {
+                // 切系统默认同为显式切换：清绑定图标覆盖，
+                // 否则绑定套继续生效、行上却显示系统默认。
+                val hadBound = BoundThemeOverrides.clearIconOverride(context)
                 IconThemeManager.clearActive(context)
                 SkinLibraryPrefs.setActiveIconTheme(context, null)
                 activeIconTheme = null
                 previewSystemDefault = false
+                if (hadBound) {
+                    boundIconActive = false
+                    Toast.makeText(
+                        context, boundClearedText, Toast.LENGTH_SHORT,
+                    ).show()
+                }
             },
         )
     }

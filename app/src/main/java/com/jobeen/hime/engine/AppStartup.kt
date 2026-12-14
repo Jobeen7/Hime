@@ -13,6 +13,7 @@ import com.jobeen.hime.data.ThemeStore
 import com.jobeen.hime.data.backup.BackupManager
 import com.jobeen.hime.skin.pack.LayoutPackStore
 import com.jobeen.hime.skin.pack.ThemeBindingApplier
+import com.jobeen.hime.skin.pack.BundledIconThemeRefresh
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.data.manager.SchemeDirs
@@ -62,6 +63,11 @@ object AppStartup {
             runStep("setupLogger") { setupLogger(context) }
             runStep("setupThemeStore") { setupThemeStore(context) }
             runStep("loadThemePacks") { ThemePackStore.load(context) }
+            // 已激活/绑定图标主题旧落盘副本升级对齐：补槽只改
+            // asset，不对齐则那一套永远缺槽回落内置图。
+            runStep("refreshBundledIconCopies") {
+                BundledIconThemeRefresh.refreshBundledCopies(context)
+            }
             runStep("loadLayoutPacks") { LayoutPackStore.load(context) }
             val resourcesReady =
                 runStep("releaseResourcesIfNeeded") { releaseResourcesIfNeeded(context) }

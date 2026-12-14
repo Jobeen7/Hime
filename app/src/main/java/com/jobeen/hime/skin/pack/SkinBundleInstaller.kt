@@ -228,7 +228,7 @@ object SkinBundleInstaller {
         binding.iconThemeId?.takeIf { it.isNotBlank() }?.let { id ->
             val stored = IconThemeStore.load(context, id)
                 ?: IconThemeStore.load(context, id.removePrefix("icon:"))
-            val theme: HimeIconTheme? = stored ?: ThemePackStore.iconPackFor(id)
+            val theme: HimeIconTheme? = stored ?: ThemePackStore.iconPackFor(context, id)
                 ?.let { pack ->
                     runCatching {
                         context.assets.open(pack.assetPath).use { it.readBytes() }

@@ -404,7 +404,10 @@ class HimeIconThemeTest {
             ),
         )
         assertEquals(
-            mapOf("menu" to "menu_img", "back" to "back_img", "close" to "close_img"),
+            mapOf(
+                "menu" to "menu_img", "back" to "back_img",
+                "close" to "close_img", "clipboard_pill" to "clip_img",
+            ),
             fixedOverridesOf(theme),
         )
     }

@@ -483,6 +483,16 @@ val FIXED_SLOT_CANDIDATES: Map<String, List<String>> = mapOf(
     "back" to listOf("system.back"),
     "close" to listOf("system.hide_keyboard"),
     "add_phrase" to listOf("toolbar.add_word"),
+    // 剪贴板条搜索/清空与复制药丸此前恒画内置图（素材在位未接线）：
+    // 显式 toolbar.*（编辑器自建）优先，其后随包 system.* 同义槽。
+    "clipboard_search" to listOf(
+        "toolbar.clipboard_search", "system.clipboard_search",
+    ),
+    "clipboard_clear" to listOf(
+        "toolbar.clipboard_clear", "toolbar.clipboard_delete",
+        "system.clipboard_delete",
+    ),
+    "clipboard_pill" to listOf("toolbar.clipboard"),
 )
 
 /**
@@ -562,3 +572,38 @@ private fun overridesOf(
  */
 fun iconThemeSelectionStale(selectedPackName: String?, applied: HimeIconTheme): Boolean =
     selectedPackName == null || selectedPackName != applied.name || applied.icons.isEmpty()
+
+/**
+ * 已激活/绑定套的落盘副本是否须按随包 asset 刷新（纯函数）：
+ * 升级补槽只改 asset，旧副本缺槽时工具栏回落内置图，且已激活套
+ * 确认钮禁用、用户无法自救，故启动时自动对齐。
+ * - [recordedHash] 非空（本机曾记录该副本的随包哈希）：副本哈希
+ *   与记录一致＝未被用户编辑过，asset 哈希已变即刷新；副本哈希
+ *   与记录不一致＝用户编辑过，永不覆盖。
+ * - 无记录（旧版本落盘）：只在副本是 asset 的严格子集（每槽值
+ *   与 asset 逐字一致、仅缺槽）或 asset 版本更高且同口径时刷新；
+ *   任一槽值不同、多了自有槽、禁用过分类、改过缩放/桌面 slug/
+ *   作者，都视为用户编辑，保留副本。
+ */
+fun bundledCopyNeedsRefresh(
+    stored: HimeIconTheme,
+    bundled: HimeIconTheme,
+    storedHash: String,
+    bundledHash: String,
+    recordedHash: String?,
+): Boolean {
+    if (stored.name != bundled.name) return false
+    if (storedHash == bundledHash) return false
+    if (recordedHash != null) return storedHash == recordedHash
+    if (stored.disabledCategories.isNotEmpty()) return false
+    if (stored.author != bundled.author) return false
+    if (stored.launcherIcon != bundled.launcherIcon) return false
+    if (stored.toolbarIconScale != bundled.toolbarIconScale) return false
+    if (stored.keyIconScale != bundled.keyIconScale) return false
+    if (stored.spaceIconScale != bundled.spaceIconScale) return false
+    if (stored.version > bundled.version) return false
+    val subset = stored.icons.all { (slot, value) -> bundled.icons[slot] == value }
+    if (!subset) return false
+    return stored.icons.size < bundled.icons.size ||
+        stored.version < bundled.version
+}

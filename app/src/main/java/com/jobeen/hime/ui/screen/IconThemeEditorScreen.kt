@@ -372,11 +372,19 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                                 val persisted = IconSlotEditorLogic.setCategoryEnabled(
                                     stored, categoryKey, enabled,
                                 )
-                                if (IconThemeStore.getActiveName(context) == storedName) {
-                                    IconThemeManager.applyTheme(context, persisted)
-                                } else {
-                                    IconThemeStore.save(context, persisted)
-                                }
+                                // 保存后统一走 onStoredThemeChanged：
+                                // 正生效（用户活动或绑定覆盖）时
+                                // 丢缓存+bump，旧口径绑定主题只
+                                // save 不刷新、工具栏保持旧图；
+                                // 不再经 applyTheme，避免改活动名
+                                // 与桌面图标副作用。
+                                IconThemeStore.save(context, persisted)
+                                IconThemeStore.clearBundledHash(
+                                    context, storedName,
+                                )
+                                IconThemeManager.onStoredThemeChanged(
+                                    context, storedName,
+                                )
                             }
                         }.onFailure {
                             errorText = (it as? IconThemeDiagException)
@@ -416,10 +424,33 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                     runCatching {
                         withContext(Dispatchers.IO) {
                             IconThemeStore.save(context, toSave)
-                            // 改名：删旧名文件，不留孤文件。
+                            // 用户编辑保存：副本按用户主题保护，
+                            // 升级对齐不再覆盖。
+                            IconThemeStore.clearBundledHash(context, name)
+                            // 改名：删旧名文件，不留孤文件；活动名/
+                            // 绑定名跟随新名（delete 会清活动名，
+                            // 不跟随则保存后生效主题被静默清除）。
                             if (originalName != null && originalName != name) {
+                                val wasActive =
+                                    IconThemeStore.getActiveName(context) ==
+                                        originalName
+                                val wasBound =
+                                    com.jobeen.hime.data.keyboard.theme
+                                        .BoundThemeOverrides
+                                        .iconThemeName(context) == originalName
                                 IconThemeStore.delete(context, originalName!!)
+                                if (wasActive) {
+                                    IconThemeStore.setActiveName(context, name)
+                                }
+                                if (wasBound) {
+                                    com.jobeen.hime.data.keyboard.theme
+                                        .BoundThemeOverrides
+                                        .setIconThemeName(context, name)
+                                }
                             }
+                            // 保存的正是生效主题时刷新工具栏，
+                            // 不必再点一次应用才生效。
+                            IconThemeManager.onStoredThemeChanged(context, name)
                         }
                     }.onSuccess {
                         editing = toSave

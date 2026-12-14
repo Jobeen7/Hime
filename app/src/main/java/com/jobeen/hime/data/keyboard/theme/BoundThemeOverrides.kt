@@ -83,6 +83,27 @@ object BoundThemeOverrides {
         }
     }
 
+    /**
+     * 只清绑定图标覆盖（字体/布局/音效绑定不动）：用户在设置页
+     * 显式切换图标主题时调——显式选择获胜，不再出现行上显示
+     * 已选中、工具栏却纹丝不动的假选中。返回此前是否有绑定图标。
+     */
+    fun clearIconOverride(context: Context): Boolean {
+        if (iconThemeId(context) == null && iconThemeName(context) == null) {
+            return false
+        }
+        prefs(context).edit {
+            remove(KEY_ICON_THEME_ID); remove(KEY_ICON_THEME_NAME)
+        }
+        return true
+    }
+
+    /** 只改绑定图标主题名（旧 slug 名自愈为真实主题名，id 不动）。 */
+    fun setIconThemeName(context: Context, name: String) {
+        if (iconThemeId(context) == null) return
+        prefs(context).edit { putString(KEY_ICON_THEME_NAME, name) }
+    }
+
     /** 覆盖层是否有值（无绑定切换时免写盘/免刷新）。 */
     fun hasAny(context: Context): Boolean = familyId(context) != null
 

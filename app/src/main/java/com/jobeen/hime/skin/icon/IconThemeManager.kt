@@ -48,10 +48,15 @@ object IconThemeManager {
     }
 
 
-    /** 应用主题：保存 → 记活动 → 刷新缓存 → 切桌面图标。 */
+    /**
+     * 应用主题：保存 → 记活动 → 刷新缓存 → 切桌面图标。
+     * [bundled]＝主题来自随包 asset：记录随包哈希，升级后启动
+     * 对齐只刷新未编辑过的副本；编辑器自建主题不记。
+     */
     @Synchronized
-    fun applyTheme(context: Context, theme: HimeIconTheme) {
+    fun applyTheme(context: Context, theme: HimeIconTheme, bundled: Boolean = false) {
         IconThemeStore.save(context, theme)
+        if (bundled) IconThemeStore.recordBundledHash(context, theme)
         IconThemeStore.setActiveName(context, theme.name)
         cachedTheme = theme.normalized()
         cachedName = theme.name
@@ -145,6 +150,25 @@ object IconThemeManager {
                 ),
             )
         }
+    }
+
+    /**
+     * 落盘主题被改写后（编辑器保存/分类开关）：改的正是用户
+     * 活动主题或绑定覆盖主题时丢缓存并 bump 代次，已建键盘
+     * 重读覆盖；改的不是生效主题则不动（不误刷、不改活动名，
+     * 绑定覆盖不被编辑器保存偷换）。
+     */
+    @Synchronized
+    fun onStoredThemeChanged(context: Context, name: String) {
+        val boundName =
+            com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
+                .iconThemeName(context)
+        if (name != IconThemeStore.getActiveName(context) && name != boundName) {
+            return
+        }
+        cachedTheme = null
+        cachedName = null
+        SkinLibraryPrefs.bumpIconThemeRevision(context)
     }
 
     /** 测试／进程重建后用：丢弃缓存，下次读盘。 */

@@ -96,7 +96,7 @@ object SkinLibraryPrefs {
         ThemeBindingApplier.onThemeSwitch(
             context, normalized,
             bindingOf = { id -> ThemePackStore.bindingForFamily(id, isDark) },
-            iconPackOf = { id -> ThemePackStore.iconPackFor(id) },
+            iconPackOf = { id -> ThemePackStore.iconPackFor(context, id) },
         )
         // M-Y1：绑定切换后装／卸主题按键音（无音家族切走时卸载旧音）。
         ThemeBindingApplier.installThemeKeySounds(context, normalized)

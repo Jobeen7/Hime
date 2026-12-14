@@ -30,6 +30,9 @@ object IconThemeStore {
     const val KEY_ACTIVE = "active_icon_theme"
     const val MAX_FILE_BYTES = 2 * 1024 * 1024
 
+    /** 随包副本哈希记录键前缀（值＝落盘时随包主题的规范哈希）。 */
+    private const val KEY_BUNDLED_HASH_PREFIX = "bundled_hash."
+
     private val json = JsonUtil.lenient
 
     fun dir(context: Context): File = File(context.filesDir, DIR_NAME)
@@ -143,6 +146,40 @@ object IconThemeStore {
     fun setActiveName(context: Context, name: String?) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             if (name == null) remove(KEY_ACTIVE) else putString(KEY_ACTIVE, name)
+        }
+    }
+
+    /**
+     * 主题规范哈希：规范形（去空槽）按槽名排序序列化后 sha256。
+     * 落盘副本与随包 asset 同口径比对，不受 JSON 键序/空白影响。
+     */
+    fun canonicalHash(theme: HimeIconTheme): String {
+        val normalized = theme.normalized()
+        val canonical = normalized.copy(
+            icons = normalized.icons.toSortedMap(),
+            disabledCategories = normalized.disabledCategories.toSortedSet(),
+        )
+        return com.jobeen.hime.base.util.DigestUtil.sha256Hex(
+            json.encodeToString(canonical).toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    /** 记录该名副本来自随包 asset（应用/绑定/刷新时调）。 */
+    fun recordBundledHash(context: Context, theme: HimeIconTheme) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KEY_BUNDLED_HASH_PREFIX + theme.name, canonicalHash(theme))
+        }
+    }
+
+    /** 该名副本的随包哈希记录；无记录（旧版本落盘/用户主题）为 null。 */
+    fun recordedBundledHash(context: Context, name: String): String? =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_BUNDLED_HASH_PREFIX + name, null)
+
+    /** 用户编辑保存后清除随包记录：此后副本按用户主题保护，不被刷新覆盖。 */
+    fun clearBundledHash(context: Context, name: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            remove(KEY_BUNDLED_HASH_PREFIX + name)
         }
     }
 }

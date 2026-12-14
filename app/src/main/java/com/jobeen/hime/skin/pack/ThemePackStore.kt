@@ -372,11 +372,14 @@ object ThemePackStore {
     }
 
     /**
-     * 按图标主题 id 取包（供绑定应用）：只读已加载缓存，未加载／
-     * 不存在返回 null（图标主题在主题页首次打开时已加载）。
+     * 按图标主题 id 取包（供绑定应用）：未加载时先加载再取——
+     * 从未打开过图标主题页就切带绑定家族时，旧口径直接回落
+     * null，覆盖名记成 slug、按名加载落盘文件找不到，工具栏
+     * 全内置图且不自愈。绑定切换本就做 asset 全文读盘，首次
+     * 元数据加载同路完成；不存在仍返回 null。
      */
-    fun iconPackFor(iconThemeId: String): IconThemePack? {
-        val report = loadedIcons ?: return null
+    fun iconPackFor(context: Context, iconThemeId: String): IconThemePack? {
+        val report = loadedIcons ?: loadIconThemes(context)
         // 对端 boundIconTheme 是主题名而非 icon:<slug> id：id 未中时
         // 按包名／slug 再认一次，导入对端用户主题绑定不丢。
         return report.iconThemes.firstOrNull { it.iconThemeId == iconThemeId }
