@@ -56,6 +56,7 @@ import com.jobeen.hime.input.panel.AssistantConversationPanel
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.KeyIconResolver
 import com.jobeen.hime.skin.layout.LayoutEditorDraft
+import com.jobeen.hime.skin.layout.DraftHistory
 import com.jobeen.hime.skin.layout.LayoutIssue
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
@@ -170,6 +171,23 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
     // 撤销不走来源的编辑器历史管线：应用前留一份旧草稿，面板的
     // 撤销按钮经 setUndoAction 调回它（语音／打字账本是输入连接上
     // 的文本段账本，装不下布局草稿）。
+    // 手动编辑撤销/重做全程历史（此前只有助手应用一步撤销）：
+    // 草稿每次变化入栈（同模型不重复），撤销/重做写回草稿时
+    // 以 applyingHistory 标记避免把恢复值当新编辑再入栈。
+    val draftHistory = remember { DraftHistory<LayoutEditorDraft>() }
+    var historyVersion by remember { mutableStateOf(0) }
+    var applyingHistory by remember { mutableStateOf(false) }
+    LaunchedEffect(draft) {
+        val current = draft ?: return@LaunchedEffect
+        if (applyingHistory) {
+            applyingHistory = false
+            return@LaunchedEffect
+        }
+        if (draftHistory.current?.model != current.model) {
+            draftHistory.push(current)
+            historyVersion++
+        }
+    }
     var showAssistant by remember { mutableStateOf(false) }
     var undoDraft by remember { mutableStateOf<LayoutEditorDraft?>(null) }
     var applyingAssistant by remember { mutableStateOf(false) }
@@ -313,6 +331,31 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
         title = draft?.model?.name ?: stringResource(R.string.layout_editor_title),
         onBack = onBack,
         actions = {
+            // historyVersion 读取保证入栈/撤销后按钮可用态刷新。
+            if (historyVersion >= 0) {
+                PrismTextButton(
+                    text = stringResource(R.string.layout_editor_undo),
+                    onClick = {
+                        draftHistory.undo()?.let { restored ->
+                            applyingHistory = true
+                            draft = restored
+                            historyVersion++
+                        }
+                    },
+                    enabled = draftHistory.canUndo,
+                )
+                PrismTextButton(
+                    text = stringResource(R.string.layout_editor_redo),
+                    onClick = {
+                        draftHistory.redo()?.let { restored ->
+                            applyingHistory = true
+                            draft = restored
+                            historyVersion++
+                        }
+                    },
+                    enabled = draftHistory.canRedo,
+                )
+            }
             PrismTextButton(
                 text = stringResource(R.string.layout_assistant_tab),
                 onClick = {
