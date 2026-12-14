@@ -22,7 +22,7 @@ class DesktopIconWiringTest {
 
     @Test fun applyTheme_doesNotOverwriteExplicitChoice() {
         val source = mainSource("skin/icon/IconThemeManager.kt")
-        val body = source.substringAfter("fun applyTheme(context: Context, theme: HimeIconTheme) {")
+        val body = source.substringAfter("fun applyTheme(context: Context, theme: HimeIconTheme, bundled: Boolean = false) {")
         assertTrue(body.substringBefore("\n    }\n").contains("isExplicit(context)"))
     }
 
