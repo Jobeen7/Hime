@@ -46,6 +46,14 @@ open class KeyDef(
     var skinIconSlot: String? = null
 
     /**
+     * 出厂字形锁定（数字键盘底行符号／回车键）：为 true 时不画
+     * 图标主题图，恒显出厂字形——符号键 !?#、回车随编辑框动作
+     * 的发送／搜索／换行状态字形不被主题图盖住（参考实现口径）。
+     * 只由出厂布局构造处标注，缺省 false 行为不变。
+     */
+    var factoryGlyphOnly: Boolean = false
+
+    /**
      * KeyDef 级 var 槽位抄写（SK-M1：KeyFaceImageResolver 与 KeyPatchApplier
      * 两处同体 copyDefVars 的唯一实现；加槽时只改此处，否则复制后丢槽）。
      */
@@ -55,6 +63,7 @@ open class KeyDef(
         skinStyleRef = source.skinStyleRef
         skinStyleOverrides = source.skinStyleOverrides
         skinIconSlot = source.skinIconSlot
+        factoryGlyphOnly = source.factoryGlyphOnly
     }
     sealed class Appearance(
         val percentWidth: Float,

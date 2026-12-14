@@ -84,9 +84,9 @@ class T9SplitLayoutTest {
         val zero = all.first { it.id == KeyIds.Number.NUM_KEY_0 }
         val space = all.first { it.id == KeyIds.T9.T9_SPACE }
         // 「返回」0.15 让给 0，「123」0.15 让给空格。
-        // 合树口径：14 项「%」键已先从 0 扣走 0.10（0.20333→0.10333），
-        // 故分体时 0 = 0.10333 + 0.15 = 0.25333（行宽账仍恰为 1.0）。
-        assertEquals(0.25333f, zero.appearance.percentWidth, 0.001f)
+        // 底行照参考实现无 % 键，0 出厂宽 0.20333，
+        // 故分体时 0 = 0.20333 + 0.15 = 0.35333（行宽账仍恰为 1.0）。
+        assertEquals(0.35333f, zero.appearance.percentWidth, 0.001f)
         assertEquals(0.56f, space.appearance.percentWidth, 0.001f)
     }
 

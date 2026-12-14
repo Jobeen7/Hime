@@ -283,6 +283,8 @@ abstract class BaseKeyboard(
      * 精简决策后不再决定行为——onAction 不许再读它做变换。
      */
     private var returnKeyIcon: Int = 0
+    /** 回车键锁出厂字形（数字底行）：状态字形不走图标主题图。 */
+    private var returnKeyFactoryGlyph: Boolean = false
     /** 回车两档底色上次应用的视图与底色（变化才重建背景，见 updateEditorInfo）。 */
     private var lastEnterKeyView: ImageKeyView? = null
     private var lastEnterBackground: Int? = null
@@ -697,6 +699,7 @@ abstract class BaseKeyboard(
         }.apply {
             if (def.appearance.viewId == KeyView.button_return && this is ImageKeyView) {
                 returnKeyView = this
+                returnKeyFactoryGlyph = def.factoryGlyphOnly
             }
             if (def.appearance.viewId == KeyView.button_space && this is TextKeyView) {
                 spaceKeyView = this
@@ -1600,7 +1603,7 @@ abstract class BaseKeyboard(
                 EnterFieldBoundary.toEditorAction(displayOutcome.action)
             else -> EditorInfo.IME_ACTION_UNSPECIFIED
         }
-        val returnThemeDrawable = returnKeyView?.let { view ->
+        val returnThemeDrawable = if (returnKeyFactoryGlyph) null else returnKeyView?.let { view ->
             keyIconResolver.drawableFor(
                 action = KeyboardAction.ReturnAction(),
                 editorAction = returnEditorAction,

@@ -243,7 +243,7 @@ object KeyIds {
             NUM_KEY_1, NUM_KEY_2, NUM_KEY_3, NUM_KEY_4, NUM_KEY_5,
             NUM_KEY_6, NUM_KEY_7, NUM_KEY_8, NUM_KEY_9, NUM_KEY_0,
             NUM_DELETE, NUM_CLEAR, NUM_SPACE, NUM_RESUME, NUM_SYMBOL,
-            NUM_COMMA, NUM_DOT, NUM_AT, NUM_PERCENT, NUM_ENTER,
+            NUM_COMMA, NUM_DOT, NUM_AT, NUM_ENTER,
         )
     }
 
@@ -295,7 +295,9 @@ object KeyIds {
     val ANCHORS: Set<String> = Symbol.ALL + Emoji.ALL
 
     /** 已废弃但保留登记的 ID（定稿五.1 治理）：命中按未知 ID 处理。 */
-    val DEPRECATED: Set<String> = emptySet()
+    // NUM_PERCENT：底行 % 键已照参考实现移除（% 在左侧符号栏），
+    // 旧皮肤命中按未知 ID 逐项忽略。
+    val DEPRECATED: Set<String> = setOf(Number.NUM_PERCENT)
 
     fun isOverridable(id: String): Boolean = id in OVERRIDABLE
 

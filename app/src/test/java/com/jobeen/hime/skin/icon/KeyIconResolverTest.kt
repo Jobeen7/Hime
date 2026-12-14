@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable
 import android.view.inputmethod.EditorInfo
 import com.jobeen.hime.base.speech.cloud.Base64Codec
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.input.keyboard.key.symbolSwitchKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -147,6 +148,19 @@ class KeyIconResolverTest {
         )
         assertTrue(drawable != null)
         assertEquals(listOf("keys.return.default"), source.seenSlots)
+    }
+
+    @Test
+    fun factoryGlyphOnlyKey_neverTakesThemeIcon() {
+        // 数字底行符号键锁出厂 !?# 字形：主题有 keys.symbols 图
+        // 也不取、甚至不查槽位；未锁定的同键照常取图（对照）。
+        val source = RecordingSource(mapOf("keys.symbols" to svgText))
+        val locked = symbolSwitchKey(0.13f).apply { factoryGlyphOnly = true }
+        assertNull(resolver(source).drawableForKey(locked))
+        assertEquals(emptyList<String>(), source.seenSlots)
+        val unlocked = symbolSwitchKey(0.13f)
+        assertTrue(resolver(source).drawableForKey(unlocked) != null)
+        assertEquals(listOf("keys.symbols"), source.seenSlots)
     }
 
     // ---- 大小写 3 态 ----

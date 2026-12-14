@@ -93,6 +93,8 @@ class KeyIconResolver(
         baseWidthPx: Int = 0,
         baseHeightPx: Int = 0,
     ): Drawable? {
+        // 出厂字形锁定键（数字底行符号／回车）不取主题图。
+        if (def.factoryGlyphOnly) return null
         def.skinIconSlot?.takeIf { it.isNotBlank() }?.let { slot ->
             drawableForSlot(slot, tintColor, baseWidthPx, baseHeightPx)?.let { return it }
         }

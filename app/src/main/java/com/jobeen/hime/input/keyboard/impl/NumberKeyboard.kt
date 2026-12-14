@@ -7,7 +7,6 @@ import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.input.keyboard.key.KeyDef
-import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.KeyIds
 import com.jobeen.hime.skin.runtime.SkinColorMode
@@ -72,11 +71,12 @@ class NumberKeyboard(
         // 布局按构造时主题现算（不再是类加载时单例）：回车变体
         // 随主题取，静态单例会在主题间串色——正是本次要修的根因
         // [splitHalf]（§3.2-19 九键分体数字半）：拆开后「返回」回九键
-        // 没用（九键就在旁边那半），去掉、0 补上它的宽。
-        // §3.1-7：底行新增「%」键（0.10），再从宽键「0」扣回
-        // 0.10（0.20333→0.10333，与「,」/「@」同宽），其余底行
-        // 键不变；「%」长按出「‰」（见下方 popups）。分体时「0」
-        // 再补「返回」让出的 0.15（0.10333→0.25333）。
+        // 没用（九键就在旁边那半），去掉、0 补上它的宽
+        // （0.20333→0.35333）。
+        // 底行照参考实现：返回 !?# , 0 . @ 回车——% 不在底行，
+        // 在左侧符号栏默认列（+ - × ÷ = % √ ~ ? !）；符号键与
+        // 回车键锁出厂字形（!?# 与随编辑框动作的发送等状态字形），
+        // 不被图标主题图盖住。
         fun buildLayout(
             returnVariant: Variant,
             splitHalf: Boolean = false,
@@ -103,41 +103,20 @@ class NumberKeyboard(
             listOfNotNull(
                 if (splitHalf) null
                 else resumeLayoutKey("返回", percentWidth = 0.15f, id = KeyIds.Number.NUM_RESUME),
-                symbolSwitchKey(0.13f, id = KeyIds.Number.NUM_SYMBOL),
+                symbolSwitchKey(0.13f, id = KeyIds.Number.NUM_SYMBOL)
+                    .apply { factoryGlyphOnly = true },
                 commitKey(",", variant = Variant.Alternative, percentWidth = 0.10333f, id = KeyIds.Number.NUM_COMMA),
                 commitKey(
                     "0",
-                    percentWidth = if (splitHalf) 0.25333f else 0.10333f,
+                    percentWidth = if (splitHalf) 0.35333f else 0.20333f,
                     variant = Variant.Alternative,
                     id = KeyIds.Number.NUM_KEY_0,
                 ),
-                percentKey(percentWidth = 0.10f, id = KeyIds.Number.NUM_PERCENT),
                 commitKey(".", percentWidth = 0.13f, variant = Variant.Alternative, id = KeyIds.Number.NUM_DOT),
                 atKey(percentWidth = 0.10333f, id = KeyIds.Number.NUM_AT),
-                returnKey(percentWidth = 0.18f, variant = returnVariant, id = KeyIds.Number.NUM_ENTER),
+                returnKey(percentWidth = 0.18f, variant = returnVariant, id = KeyIds.Number.NUM_ENTER)
+                    .apply { factoryGlyphOnly = true },
             ),
-        )
-
-        /**
-         * 百分号键（§3.1-7）：点按提交「%」，长按弹窗单项「‰」
-         *（initialSelectedIndex = 0，单项恒选中，松手即提交）。
-         */
-        private fun percentKey(percentWidth: Float, id: String?): KeyDef = KeyDef(
-            appearance = KeyDef.Appearance.Text(
-                displayText = "%",
-                textSize = 20f,
-                variant = Variant.Alternative,
-                percentWidth = percentWidth,
-            ),
-            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction("%"))),
-            popups = arrayOf(
-                KeyDef.Popup.Keyboard(
-                    label = "%",
-                    keys = listOf(KeyboardAction.CommitAction("‰")),
-                    initialSelectedIndex = 0,
-                ),
-            ),
-            id = id,
         )
     }
 
@@ -152,7 +131,11 @@ class NumberKeyboard(
         super.updateSidePanel(SidePanelSymbols.numberItems(context))
     }
 
-    // 数字栏符号不随标点模式换算（运算符恒半角）：整板不下发
-    // 全角换算，主网格 , . @ % 键面亦恒半角（既有口径）。
-    override fun updatePunctuationMode(mode: PunctuationMode)= run { }
+    override fun updatePunctuationMode(mode: PunctuationMode) {
+        // 底行标点随标点模式换算（参考实现口径）：全角 ，。＠、
+        // 半角 ,.@；左侧符号栏运算符恒半角——侧栏视图不吃
+        // updateMode 换算（SidePanelKeyView 沿用基类空实现），
+        // 符号项上屏字形不变，计算器口径不受影响。
+        super.updatePunctuationMode(mode)
+    }
 }
