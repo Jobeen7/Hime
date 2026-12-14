@@ -1686,6 +1686,7 @@
     <string name="toolbar_delete_toolbar_title">删除自定义工具栏？</string>
     <string name="toolbar_delete_toolbar_note">删除后，正在使用该栏的皮肤将回到默认工具栏。</string>
     <!-- 左侧符号栏 -->
+    <string name="symbol_bar_title">左侧符号栏</string>
     <string name="symbol_bar_t9_title">中文九键符号</string>
     <string name="symbol_bar_number_title">数字键盘符号</string>
     <string name="symbol_bar_add_hint">新增符号</string>
