@@ -189,6 +189,32 @@ abstract class KeyView(
     var onPressedChanged: ((KeyView) -> Unit)? = null
     private var wasPressed = false
 
+    /**
+     * 键面光效分项开关（用户侧，键盘构建时注入）：按下高亮/炫光/动画
+     * 各自独立。缺省高亮与动画开（既有行为）、炫光关（零挂载）。
+     */
+    var userHighlightEnabled: Boolean = true
+    var userGlowEnabled: Boolean = false
+    var userAnimationEnabled: Boolean = true
+    var glowAccentColor: Int = 0xFF1E88E5.toInt()
+    private var glowView: KeyGlowView? = null
+
+    private fun startGlow() {
+        val view = glowView ?: KeyGlowView(context).also { created ->
+            glowView = created
+            created.isClickable = false
+            created.isFocusable = false
+            appearanceView.add(created, lParams(0, 0) {
+                startToStart = parentId
+                endToEnd = parentId
+                topToTop = parentId
+                bottomToBottom = parentId
+            })
+        }
+        view.accentColor = glowAccentColor
+        view.press()
+    }
+
     private val cachedLocation = intArrayOf(0, 0)
     private val cachedBounds = Rect()
     private var boundsValid = false
@@ -1162,15 +1188,21 @@ abstract class KeyView(
             wasPressed = pressed
             // 按压态内容（重点候选 8-2）：图片层显隐＋子类字形切换，
             // 置于背景层检查之前——无边框特殊键无按压背景层亦然。
+            // 键面光效分项：高亮关时按压面/按压字色不变；炫光与动画各自独立。
             pressedFaceView?.visibility =
-                if (pressed) android.view.View.VISIBLE else android.view.View.GONE
-            onPressedContentChanged(pressed)
+                if (pressed && userHighlightEnabled) android.view.View.VISIBLE
+                else android.view.View.GONE
+            if (userHighlightEnabled || !pressed) onPressedContentChanged(pressed)
+            if (pressed && userGlowEnabled) startGlow()
+            if (!pressed) glowView?.release()
+            // 按压回调全键覆盖（涟漪/键缝触发）：不依赖按压背景层是否存在。
+            onPressedChanged?.invoke(this)
             // 审计 H 项动效触发（与按压层淡入淡出互不干扰）：
             // - transform 拥有键面变换时，缩放类动效让路（同视图属性）；
             // - 否则样式 scale 定义优先于全局动效规格；
             // - cartoon 按压播、抬起停；physics 按压时抛粒子；
             // - transform 按 trigger 在压下/抬起时启动，hold 时抬起复原。
-            val styleAnimations = def.skinAnimations
+            val styleAnimations = if (userAnimationEnabled) def.skinAnimations else null
             val transformDef = styleAnimations?.filterIsInstance<
                 com.jobeen.hime.skin.model.KeyAnimationDef.Transform
                 >()?.firstOrNull()
@@ -1199,7 +1231,7 @@ abstract class KeyView(
                     // 按键动效（2026-10-29 item-1）：按压缩放自动回弹；
                     // 分段时长（审计 H 项）未指定时沿用单程时长，
                     // autoReverse=false 时抬起保持缩放（脱窗时复位）。
-                    def.skinKeyAnimation?.let { spec ->
+                    (if (userAnimationEnabled) def.skinKeyAnimation else null)?.let { spec ->
                         if (pressed || spec.autoReverse) {
                             val target = if (pressed) spec.pressedScale else 1f
                             val duration = if (pressed) {
@@ -1218,8 +1250,10 @@ abstract class KeyView(
                 }
             }
             if (pressed) {
-                cartoonPlayers.forEach { it.start() }
-                spawnPhysicsParticles()
+                if (userAnimationEnabled) {
+                    cartoonPlayers.forEach { it.start() }
+                    spawnPhysicsParticles()
+                }
                 if (transformDef != null &&
                     transformDef.trigger ==
                     com.jobeen.hime.skin.model.KeyAnimationTrigger.PRESS
@@ -1242,8 +1276,14 @@ abstract class KeyView(
         val bg = appearanceView.background
         if (bg !is LayerDrawable || bg.numberOfLayers < 2) return
         if (!changed) return
-        if (pressed) {
-            onPressedChanged?.invoke(this)
+        // 高亮关：按压层恒 0，键面颜色不变（回调已在上方发出）。
+        if (!userHighlightEnabled) {
+            bgAnimator?.cancel()
+            bgAnimator = null
+            pressedLayerAlpha = 0
+            bg.getDrawable(1)?.alpha = 0
+            bg.getDrawable(0)?.alpha = 255
+            return
         }
 
         bgAnimator?.cancel()
@@ -1280,6 +1320,7 @@ abstract class KeyView(
         // 重新启动动画器池，不影响复用
         bgAnimator?.cancel()
         bgAnimator = null
+        glowView?.cancelGlow()
         // 按压手势被切断时（长按切键盘、窗口收起等）抬起信号不会再
         // 送达本 View，wasPressed 与按压层会锁死在按压态，重挂后无
         // 状态变化触发淡出（符号键残影）。这里强制复位到已抬起终态：

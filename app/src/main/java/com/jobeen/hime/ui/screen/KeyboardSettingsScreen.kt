@@ -37,6 +37,11 @@ import com.jobeen.hime.input.SymbolPairingPrefs
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.input.keyboard.window.OneHandMode
+import com.jobeen.hime.skin.effects.KeyEffectPrefs
+import com.jobeen.hime.skin.effects.KeyFaceLight
+import com.jobeen.hime.skin.effects.KeyGapEvent
+import com.jobeen.hime.skin.effects.KeyGapLightStyle
+import com.jobeen.hime.skin.effects.KeyboardTopStyle
 import com.jobeen.hime.skin.layout.SplitConfiguration
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
@@ -214,6 +219,11 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
     var hideHint by remember {
         mutableStateOf(KeyboardManager.Keyboard.Display.isHideHint(context))
     }
+    // 顶部样式三选 / 键面光效分项 / 键缝动效（显示分类唯一入口）。
+    var effectState by remember { mutableStateOf(KeyEffectPrefs.load(context)) }
+    var showTopStyleDialog by remember { mutableStateOf(false) }
+    var showFaceLightDialog by remember { mutableStateOf(false) }
+    var showGapStyleDialog by remember { mutableStateOf(false) }
 
     // 自定义音效文件选择：复制进应用私有目录（不持有外部 uri 权限），≤5MB
     val soundPicker = rememberLauncherForActivityResult(
@@ -539,6 +549,152 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     KeyboardManager.Keyboard.RippleEffect.setEnabled(context, it)
                                 },
                             )
+                            NavRow(
+                                title = stringResource(R.string.keyboard_top_style),
+                                subtitle = stringResource(
+                                    when (effectState.topStyle(glass = true)) {
+                                        KeyboardTopStyle.ROUNDED -> R.string.keyboard_top_rounded
+                                        KeyboardTopStyle.SQUARE -> R.string.keyboard_top_square
+                                        KeyboardTopStyle.SOFT -> R.string.keyboard_top_soft
+                                    },
+                                ),
+                                onClick = { showTopStyleDialog = true },
+                            )
+                            NavRow(
+                                title = stringResource(R.string.key_face_light),
+                                subtitle = stringResource(
+                                    when (effectState.faceLight) {
+                                        KeyFaceLight.OFF -> R.string.key_face_light_off
+                                        KeyFaceLight.HIGHLIGHT -> R.string.key_face_light_highlight
+                                        KeyFaceLight.GLOW -> R.string.key_face_light_glow
+                                    },
+                                ),
+                                onClick = { showFaceLightDialog = true },
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.key_cap_animation),
+                                checked = effectState.animation,
+                                onCheckedChange = {
+                                    KeyEffectPrefs.setAnimation(context, it)
+                                    effectState = effectState.copy(animation = it)
+                                },
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.key_gap_light),
+                                checked = effectState.gap.enabled,
+                                onCheckedChange = {
+                                    val gap = effectState.gap.copy(enabled = it)
+                                    KeyEffectPrefs.saveGap(context, gap)
+                                    effectState = effectState.copy(gap = gap)
+                                },
+                            )
+                            if (effectState.gap.enabled) {
+                                NavRow(
+                                    title = stringResource(R.string.key_gap_style),
+                                    subtitle = stringResource(
+                                        when (effectState.gap.style) {
+                                            KeyGapLightStyle.TRACE -> R.string.key_gap_style_trace
+                                            KeyGapLightStyle.FRAME -> R.string.key_gap_style_frame
+                                            KeyGapLightStyle.DIAMOND -> R.string.key_gap_style_diamond
+                                        },
+                                    ),
+                                    onClick = { showGapStyleDialog = true },
+                                )
+                                SliderRow(
+                                    title = stringResource(R.string.key_gap_speed),
+                                    value = effectState.gap.speed,
+                                    defaultValue = 1f,
+                                    valueLabel = "%.2f".format(effectState.gap.speed),
+                                    range = KeyEffectPrefs.SPEED_RANGE,
+                                    onValueChange = {
+                                        val gap = effectState.gap.copy(speed = it)
+                                        KeyEffectPrefs.saveGap(context, gap)
+                                        effectState = effectState.copy(gap = gap)
+                                    },
+                                )
+                                SliderRow(
+                                    title = stringResource(R.string.key_gap_reach),
+                                    value = effectState.gap.reach,
+                                    defaultValue = 2f,
+                                    valueLabel = "%.1f".format(effectState.gap.reach),
+                                    range = KeyEffectPrefs.REACH_RANGE,
+                                    onValueChange = {
+                                        val gap = effectState.gap.copy(reach = it)
+                                        KeyEffectPrefs.saveGap(context, gap)
+                                        effectState = effectState.copy(gap = gap)
+                                    },
+                                )
+                                SliderRow(
+                                    title = stringResource(R.string.key_gap_width),
+                                    value = effectState.gap.widthDp,
+                                    defaultValue = 2f,
+                                    valueLabel = "%.1f".format(effectState.gap.widthDp),
+                                    range = KeyEffectPrefs.WIDTH_RANGE,
+                                    onValueChange = {
+                                        val gap = effectState.gap.copy(widthDp = it)
+                                        KeyEffectPrefs.saveGap(context, gap)
+                                        effectState = effectState.copy(gap = gap)
+                                    },
+                                )
+                                SliderRow(
+                                    title = stringResource(R.string.key_gap_brightness),
+                                    value = effectState.gap.brightness,
+                                    defaultValue = 0.9f,
+                                    valueLabel = "${(effectState.gap.brightness * 100).roundToInt()}%",
+                                    range = KeyEffectPrefs.BRIGHTNESS_RANGE,
+                                    onValueChange = {
+                                        val gap = effectState.gap.copy(brightness = it)
+                                        KeyEffectPrefs.saveGap(context, gap)
+                                        effectState = effectState.copy(gap = gap)
+                                    },
+                                )
+                                SliderRow(
+                                    title = stringResource(R.string.key_gap_tail),
+                                    value = effectState.gap.tail,
+                                    defaultValue = 0.6f,
+                                    valueLabel = "${(effectState.gap.tail * 100).roundToInt()}%",
+                                    range = KeyEffectPrefs.TAIL_RANGE,
+                                    onValueChange = {
+                                        val gap = effectState.gap.copy(tail = it)
+                                        KeyEffectPrefs.saveGap(context, gap)
+                                        effectState = effectState.copy(gap = gap)
+                                    },
+                                )
+                                SliderRow(
+                                    title = stringResource(R.string.key_gap_layers),
+                                    value = effectState.gap.layers.toFloat(),
+                                    defaultValue = 2f,
+                                    valueLabel = "${effectState.gap.layers}",
+                                    range = 1f..3f,
+                                    onValueChange = {
+                                        val gap = effectState.gap.copy(layers = it.roundToInt())
+                                        KeyEffectPrefs.saveGap(context, gap)
+                                        effectState = effectState.copy(gap = gap)
+                                    },
+                                )
+                                KeyGapEvent.entries.forEach { event ->
+                                    SwitchRow(
+                                        title = stringResource(
+                                            when (event) {
+                                                KeyGapEvent.TYPING -> R.string.key_gap_event_typing
+                                                KeyGapEvent.DELETE -> R.string.key_gap_event_delete
+                                                KeyGapEvent.COMMIT -> R.string.key_gap_event_commit
+                                                KeyGapEvent.SWITCH -> R.string.key_gap_event_switch
+                                                KeyGapEvent.HOLD -> R.string.key_gap_event_hold
+                                                KeyGapEvent.SPACE -> R.string.key_gap_event_space
+                                                KeyGapEvent.VOICE -> R.string.key_gap_event_voice
+                                            },
+                                        ),
+                                        checked = effectState.gap.eventOn(event),
+                                        onCheckedChange = {
+                                            KeyEffectPrefs.setGapEvent(context, event, it)
+                                            effectState = effectState.copy(
+                                                gap = effectState.gap.withEvent(event, it),
+                                            )
+                                        },
+                                    )
+                                }
+                            }
                             SwitchRow(
                                 title = stringResource(R.string.key_border_show),
                                 checked = keyBorderEnabled,
@@ -800,6 +956,70 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                         showSplitDialog = false
                     },
                     onDismiss = { showSplitDialog = false },
+                )
+            }
+            if (showTopStyleDialog) {
+                SingleChoiceDialog(
+                    title = stringResource(R.string.keyboard_top_style),
+                    options = listOf(
+                        stringResource(R.string.keyboard_top_rounded),
+                        stringResource(R.string.keyboard_top_square),
+                        stringResource(R.string.keyboard_top_soft),
+                    ),
+                    selectedIndex = KeyboardTopStyle.entries.indexOf(
+                        effectState.topStyle(glass = true),
+                    ),
+                    onSelect = { index ->
+                        val style = KeyboardTopStyle.entries[index]
+                        KeyEffectPrefs.setTopStyle(context, style)
+                        effectState = effectState.copy(
+                            roundedTop = style.roundedTop,
+                            softTopEdge = style.softTopEdge,
+                        )
+                        showTopStyleDialog = false
+                    },
+                    onDismiss = { showTopStyleDialog = false },
+                )
+            }
+            if (showFaceLightDialog) {
+                SingleChoiceDialog(
+                    title = stringResource(R.string.key_face_light),
+                    options = listOf(
+                        stringResource(R.string.key_face_light_off),
+                        stringResource(R.string.key_face_light_highlight),
+                        stringResource(R.string.key_face_light_glow),
+                    ),
+                    selectedIndex = KeyFaceLight.entries.indexOf(effectState.faceLight),
+                    onSelect = { index ->
+                        val light = KeyFaceLight.entries[index]
+                        KeyEffectPrefs.setFaceLight(context, light)
+                        effectState = effectState.copy(
+                            highlight = light.highlight,
+                            glow = light.glow,
+                        )
+                        showFaceLightDialog = false
+                    },
+                    onDismiss = { showFaceLightDialog = false },
+                )
+            }
+            if (showGapStyleDialog) {
+                SingleChoiceDialog(
+                    title = stringResource(R.string.key_gap_style),
+                    options = listOf(
+                        stringResource(R.string.key_gap_style_trace),
+                        stringResource(R.string.key_gap_style_frame),
+                        stringResource(R.string.key_gap_style_diamond),
+                    ),
+                    selectedIndex = KeyGapLightStyle.entries.indexOf(effectState.gap.style),
+                    onSelect = { index ->
+                        val gap = effectState.gap.copy(
+                            style = KeyGapLightStyle.entries[index],
+                        )
+                        KeyEffectPrefs.saveGap(context, gap)
+                        effectState = effectState.copy(gap = gap)
+                        showGapStyleDialog = false
+                    },
+                    onDismiss = { showGapStyleDialog = false },
                 )
             }
             if (showOneHandDialog) {
