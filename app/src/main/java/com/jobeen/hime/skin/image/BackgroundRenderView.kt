@@ -8,6 +8,9 @@ import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
+import android.os.PowerManager
 import android.graphics.RectF
 import android.view.View
 
@@ -32,6 +35,52 @@ class BackgroundRenderView(context: Context) : View(context) {
             field = value
             invalidate()
         }
+
+    /**
+     * GIF 动图层（窗口喂入）：非空时盖在首帧位图之上按 cover
+     * 绘制并循环播放；不可见/脱窗/省电时停播。镜像层不挂动图
+     * （同一 drawable 不能两处设 bounds），镜像仍画首帧。
+     */
+    var animatedDrawable: AnimatedImageDrawable? = null
+        set(value) {
+            field?.callback = null
+            field?.stop()
+            field = value
+            value?.callback = this
+            refreshAnimatedPlayback()
+            invalidate()
+        }
+
+    private fun refreshAnimatedPlayback() {
+        val drawable = animatedDrawable ?: return
+        val powerSave = (context.getSystemService(Context.POWER_SERVICE)
+            as? PowerManager)?.isPowerSaveMode == true
+        if (isAttachedToWindow && isShown && !powerSave) {
+            if (!drawable.isRunning) drawable.start()
+        } else if (drawable.isRunning) {
+            drawable.stop()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        refreshAnimatedPlayback()
+    }
+
+    override fun onDetachedFromWindow() {
+        animatedDrawable?.stop()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        refreshAnimatedPlayback()
+    }
+
+    override fun invalidateDrawable(drawable: Drawable) {
+        if (drawable === animatedDrawable) invalidate()
+        else super.invalidateDrawable(drawable)
+    }
 
     /** 当前位图的摆放；null 表示按旧主题 mode 摆放。 */
     var placement: BackgroundStudioLogic.Placement? = null
@@ -169,6 +218,20 @@ class BackgroundRenderView(context: Context) : View(context) {
                 drawPlaced(canvas, current, placement, w, h, alpha = m.fadeAlpha)
                 canvas.restore()
             }
+        }
+        animatedDrawable?.let { drawable ->
+            val iw = drawable.intrinsicWidth.coerceAtLeast(1).toFloat()
+            val ih = drawable.intrinsicHeight.coerceAtLeast(1).toFloat()
+            val scale = maxOf(w / iw, h / ih)
+            val dw = (iw * scale).toInt()
+            val dh = (ih * scale).toInt()
+            drawable.setBounds(
+                ((w - dw) / 2f).toInt(), ((h - dh) / 2f).toInt(),
+                ((w + dw) / 2f).toInt(), ((h + dh) / 2f).toInt(),
+            )
+            drawable.alpha = 255
+            drawable.colorFilter = colorFilter
+            drawable.draw(canvas)
         }
         canvas.restore()
     }

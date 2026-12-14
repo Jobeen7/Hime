@@ -46,6 +46,7 @@ import com.jobeen.hime.input.keyboard.key.SpaceCursorDrag
 import com.jobeen.hime.input.keyboard.key.SwipeThresholds
 import com.jobeen.hime.input.keyboard.key.TextKeyView
 import com.jobeen.hime.skin.icon.KeyIconResolver
+import com.jobeen.hime.skin.image.SceneryKeycaps
 import com.jobeen.hime.skin.layout.ShuangpinHintOverlay
 import com.jobeen.hime.skin.model.StyleStatePriority
 import com.jobeen.hime.skin.runtime.KeyActionMapping
@@ -405,9 +406,13 @@ abstract class BaseKeyboard(
     init {
         // 单键补丁（主题编辑器，见构造参数 patchLayoutId）：
         // init 内一律用打过补丁的 layout；无补丁时返回同一对象。
-        val layout = patchLayoutId?.let {
+        val patched = patchLayoutId?.let {
             SkinSnapshotStore.patchedKeyDefs(it, keyLayout, colors)
         } ?: keyLayout
+        // 风景主题逐键键帽：生效背景是风景底图时给字母/功能键写
+        // 键帽资产 id（KeyView 面层异步解码）；单键补丁贴图优先，
+        // 非风景主题原样返回同一对象。
+        val layout = SceneryKeycaps.applyToRows(patched, colors.backgroundImageAsset)
         /**
          * L1 跨行列模型：spanCol = 其左侧的行内键数（0 = 行首，
          * 已按起始行行内键数钳制）；null 列信息沿用 alignSpanEnd

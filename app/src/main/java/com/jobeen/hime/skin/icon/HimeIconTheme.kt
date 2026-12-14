@@ -275,7 +275,7 @@ data class HimeIconTheme(
             "emoji", "symbol", "select_all", "copy", "paste", "clipboard",
             "phrases", "voice", "cursor", "undo", "redo", "palette",
             "traditional_chinese", "command_panel", "assistant_panel", "voice_plugin",
-            "kb_screenshot",
+            "kb_screenshot", "random_theme",
         )
 
         /**
@@ -287,7 +287,7 @@ data class HimeIconTheme(
             "emoji", "select_all", "copy", "paste", "clipboard", "symbol",
             "phrases", "voice", "cursor", "undo", "redo", "palette",
             "traditional_chinese", "command_panel", "assistant_panel", "voice_plugin",
-            "menu", "arrow", "expand", "clear", "search",
+            "random_theme", "menu", "arrow", "expand", "clear", "search",
         )
 
         fun default(): HimeIconTheme = HimeIconTheme(name = "默认")
@@ -433,6 +433,7 @@ val TOOLBAR_SLOT_CANDIDATES: Map<String, List<String>> = mapOf(
     "assistant_panel" to listOf("toolbar.assistant_panel", "toolbar.ai_assistant", "toolbar.translation"),
     "voice_plugin" to listOf("toolbar.voice_plugin"),
     "kb_screenshot" to listOf("toolbar.kb_screenshot"),
+    "random_theme" to listOf("toolbar.random_theme"),
 )
 
 /**

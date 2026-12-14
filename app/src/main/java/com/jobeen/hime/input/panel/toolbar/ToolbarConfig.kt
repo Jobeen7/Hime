@@ -40,6 +40,7 @@ object ToolbarConfig {
         Item("undo", PanelAction.Undo, "撤销"),
         Item("redo", PanelAction.Redo, "重做"),
         Item("palette", PanelAction.Palette, "主题"),
+        Item("random_theme", PanelAction.RandomTheme, "随机主题"),
         Item("traditional_chinese", PanelAction.ToggleTraditionalChinese, "简繁"),
         Item("command_panel", PanelAction.CommandPanel, "命令面板"),
         Item("assistant_panel", PanelAction.AssistantPanel, "AI 助手"),

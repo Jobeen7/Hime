@@ -198,14 +198,17 @@ class KeyboardWindowView(
      */
     private var pendingInlineAutofill: Pair<List<View>, List<View>>? = null
 
-    // M-R6：GIF 背景只显示首帧（BitmapFactory 解码无动画路径；
-    // 旧动图字段已删——它永不赋非 null，只有 stop 后置 null）。
+    // GIF 背景：首帧位图走既有解码链（摆放/镜像/回落），动图层
+    // 经 SkinImageStore.requestAnimated 盖在卡内渲染层循环播放
+    // （Android 9+；低版本/解码失败只显示首帧）。
 
     /** 当前已应用的背景图资产 id；解码完成前为请求中的 id，位图到手后不变。 */
     private var windowBackgroundAsset: String? = null
     /** C3：上次应用的背景是否来自用户覆盖（refreshColorsIfChanged 门控用）。 */
     private var windowBackgroundIsUserOverride: Boolean = false
     private var windowBackgroundBitmap: android.graphics.Bitmap? = null
+    /** 当前动图层对应的资产 id（防重复请求；换图即清）。 */
+    private var animatedBackgroundAsset: String? = null
     /**
      * 背景图效果变换后的位图缓存（C1+C2）：原图仍在
      * windowBackgroundBitmap；变换（模糊/亮度）只在主题刷新时做一次，
@@ -2271,8 +2274,7 @@ class KeyboardWindowView(
      * 模糊与色罩合成），否则回退快照/主题的纯色背景（八.3 不空白）。
      */
     private fun applyWindowBackground() {
-        // M-R6：GIF 背景只显示首帧（BitmapFactory 解码，无动画路径；
-        // 旧注释称“解原文件成 AnimatedImageDrawable”无对应代码，已删）。
+        // GIF 背景动图层见 refreshAnimatedBackground。
         // 原生皮肤：玻璃（半透明底 + 背景层模糊）与背景图（异步解码、
         // 失败/无图回落纯色底）。背景位图只在主题刷新时请求，不进按键热路径。
         // 背景工作室：视频背景优先（来源互斥）；图片路含摆放/动态
@@ -2297,6 +2299,7 @@ class KeyboardWindowView(
                 kbHost.background = null
                 kbHost.setBackgroundColor(baseColor)
                 if (!floatingOn) setBackgroundColor(baseColor)
+                refreshAnimatedBackground(null)
                 videoBackgroundView.videoPath = videoFile.absolutePath
                 videoBackgroundView.visibility = View.VISIBLE
                 videoBackgroundView.refreshGate()
@@ -2328,6 +2331,7 @@ class KeyboardWindowView(
             )
         }
         if (assetId == null) {
+            refreshAnimatedBackground(null)
             windowBackgroundAsset = null
             windowBackgroundIsUserOverride = false
             windowBackgroundBitmap = null
@@ -2340,6 +2344,7 @@ class KeyboardWindowView(
         }
         val cachedBitmap = windowBackgroundBitmap
         if (assetId == windowBackgroundAsset && cachedBitmap != null) {
+            refreshAnimatedBackground(assetId)
             applyBackgroundBitmap(
                 cachedBitmap,
                 glass,
@@ -2374,6 +2379,7 @@ class KeyboardWindowView(
                 )
             ) {
                 WindowBackgroundDecision.APPLY -> {
+                    refreshAnimatedBackground(assetId)
                     windowBackgroundBitmap = bitmap!!
                     applyBackgroundBitmap(
                         bitmap,
@@ -2393,6 +2399,28 @@ class KeyboardWindowView(
                     "skin-image", "window_background_stale",
                     mapOf("assetId" to assetId),
                 )
+            }
+        }
+    }
+
+    /**
+     * GIF 动图层刷新：资产是 .gif 时异步解动图挂卡内渲染层；
+     * 非 GIF/无图/视频时清掉并停播。迟到结果按资产 id 丢弃。
+     */
+    private fun refreshAnimatedBackground(assetId: String?) {
+        if (assetId == animatedBackgroundAsset) return
+        animatedBackgroundAsset = assetId
+        backgroundRenderView.animatedDrawable = null
+        if (assetId == null ||
+            !com.jobeen.hime.skin.image.SkinImageStoreLogic.isGifAsset(assetId)
+        ) {
+            return
+        }
+        com.jobeen.hime.skin.image.SkinImageStore.requestAnimated(
+            context, assetId,
+        ) { drawable ->
+            if (animatedBackgroundAsset == assetId) {
+                backgroundRenderView.animatedDrawable = drawable
             }
         }
     }

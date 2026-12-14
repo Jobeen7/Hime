@@ -44,6 +44,9 @@ import com.jobeen.hime.ui.screen.nextVoiceProvider
 import com.jobeen.hime.ui.screen.pluginSecretsMissingIds
 import com.jobeen.hime.ui.screen.preferredProviderDisplay
 import com.jobeen.hime.ui.screen.voiceProviderRows
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.pack.ThemePackStore
+import com.jobeen.hime.skin.random.RandomThemeGenerator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,6 +100,8 @@ class PanelActionListener(
                             Intent.FLAG_ACTIVITY_SINGLE_TOP
                     )
                 })
+
+            PanelAction.RandomTheme -> activateRandomTheme()
 
             PanelAction.ToggleVoice -> service.keyboardWindow?.toggleVoiceLocked()
 
@@ -439,6 +444,31 @@ class PanelActionListener(
      * 插件（键盘上无隐私确认框，不静默改 consent）；切换结果 toast
      * 服务商名（与设置页首选副标题同口径）。
      */
+    /**
+     * 随机主题（toolbar.random_theme 槽位动作）：排除当前生效家族，
+     * 从已装主题家族等概率挑一套激活（与皮肤页「随机选一套」同一
+     * pickFromLibrary 口径）；切家族前先停用导入皮肤，不留双生效；
+     * 不足两套只提示不切换。激活经偏好监听刷新已建键盘。
+     */
+    private fun activateRandomTheme() {
+        val families = ThemePackStore.families()
+        val current = SkinLibraryPrefs.getActivePackFamily(service)
+        val picked = RandomThemeGenerator.pickFromLibrary(
+            families.map { it.familyId }, current,
+        )
+        val family = families.firstOrNull { it.familyId == picked }
+        if (family == null) {
+            service.keyboardWindow?.showToast(
+                service.getString(R.string.skin_random_pick_none),
+            )
+            return
+        }
+        if (!MergeWiring.deactivateSkin(service)) return
+        SkinLibraryPrefs.setActivePackFamily(service, family.familyId)
+        DiagLog.i("library", "random_theme_toolbar", mapOf("id" to family.familyId))
+        service.keyboardWindow?.showToast(family.displayName)
+    }
+
     private fun rotateVoiceProvider() {
         val context = service
         val prefs = SharedPrefsStore(context, PluginStore.PREFS_NAME)

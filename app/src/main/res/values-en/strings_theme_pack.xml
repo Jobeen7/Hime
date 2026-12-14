@@ -31,7 +31,7 @@
     <string name="user_background_save_failed_over_limit">Image is over 1MB — try a smaller one</string>
     <string name="user_background_save_failed_format">Image format not supported (PNG/JPEG/GIF/WebP only)</string>
     <string name="user_background_save_failed_io">Save failed — please retry</string>
-    <string name="user_background_gif_first_frame">Animated GIF shows the first frame only</string>
+    <string name="user_background_gif_first_frame">Animated GIF will loop (first frame only below Android 9)</string>
     <string name="user_background_cleared">Background image removed</string>
     <!-- M-I14: custom themes group (user packs + old-slot custom themes). -->
     <string name="custom_theme_section">Custom themes</string>
