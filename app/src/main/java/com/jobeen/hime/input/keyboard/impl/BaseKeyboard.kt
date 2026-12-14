@@ -33,7 +33,10 @@ import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyPreviewPopup
 import com.jobeen.hime.input.keyboard.key.KeyboardPopup
 import com.jobeen.hime.input.keyboard.key.KeyView
+import com.jobeen.hime.input.keyboard.key.KeyGapLightView
 import com.jobeen.hime.input.keyboard.key.KeyboardRippleView
+import com.jobeen.hime.skin.effects.KeyEffectPrefs
+import com.jobeen.hime.skin.effects.KeyGapEvent
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.input.keyboard.key.SidePanelKeyView
 import com.jobeen.hime.input.keyboard.window.FoldKeyboardGeometry
@@ -141,6 +144,14 @@ abstract class BaseKeyboard(
     private val boardLoc = IntArray(2)
     protected val keyRows: List<ConstraintLayout>
     val rippleView: KeyboardRippleView
+
+    /** 键面光效/键缝动效用户状态：构建时读一次，设置变更经窗口刷新重建键盘生效。 */
+    private val effectState = runCatching { KeyEffectPrefs.load(context) }
+        .getOrDefault(com.jobeen.hime.skin.effects.KeyEffectState())
+    /** 键缝光层：总开关关时不挂载（零挂载），开时置于键帽之下。 */
+    private var gapLightView: KeyGapLightView? = null
+    private var gapRectsWidth = -1
+    private var gapRectsHeight = -1
 
     private var spanPanelViews: List<KeyView> = emptyList()
     private var spaceKeyView: TextKeyView? = null
@@ -622,6 +633,52 @@ abstract class BaseKeyboard(
             leftOfParent()
             rightOfParent()
         })
+        if (effectState.gap.enabled) {
+            val gapView = KeyGapLightView(context).apply {
+                id = generateViewId()
+                isClickable = false
+                isEnabled = false
+                isFocusable = false
+                config = effectState.gap
+                accentColor = colors.accentKeyBackground
+            }
+            add(gapView, lParams {
+                topOfParent()
+                bottomOfParent()
+                leftOfParent()
+                rightOfParent()
+            })
+            // 光层在键帽之下：移到子视图最前（先画）。
+            val params = gapView.layoutParams
+            removeView(gapView)
+            addView(gapView, 0, params)
+            gapLightView = gapView
+        }
+    }
+
+    /** 键格矩形供给光层（语音行/脉冲单位）：尺寸变了才重算，不进按键热路径。 */
+    private fun ensureGapRects() {
+        val gapView = gapLightView ?: return
+        if (gapRectsWidth == width && gapRectsHeight == height) return
+        gapRectsWidth = width
+        gapRectsHeight = height
+        getLocationOnScreen(boardLoc)
+        val rects = FloatArray(keyViewsByDef.size * 4)
+        var i = 0
+        for (key in keyViewsByDef.values) {
+            key.getLocationOnScreen(keyLoc)
+            rects[i * 4] = (keyLoc[0] - boardLoc[0]).toFloat()
+            rects[i * 4 + 1] = (keyLoc[1] - boardLoc[1]).toFloat()
+            rects[i * 4 + 2] = rects[i * 4] + key.width
+            rects[i * 4 + 3] = rects[i * 4 + 1] + key.height
+            i++
+        }
+        gapView.setKeyRects(rects, i)
+    }
+
+    override fun onVoiceAmplitude(amplitude: Float) {
+        ensureGapRects()
+        gapLightView?.voice(amplitude)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -649,6 +706,11 @@ abstract class BaseKeyboard(
                 applyKeyThemeIcon(this, def)
             }
             borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isStrokeDrawn(context)
+            // 键面光效分项门（高亮/炫光/动画各自独立）。
+            userHighlightEnabled = effectState.highlight
+            userGlowEnabled = effectState.glow
+            userAnimationEnabled = effectState.animation
+            glowAccentColor = colors.accentKeyBackground
             // 手势可调口径（2026-10-29 批量第 4 项）：建键时按偏好注入，
             // 与滑动阈值同口径（建键时取值，下次键盘重建生效）
             longPressDelayMs = KeyboardManager.Keyboard.Gesture.getLongPressTimeoutMs(context).toLong()
@@ -713,6 +775,8 @@ abstract class BaseKeyboard(
                 }
             }
             onPressedChanged = { key ->
+                val pressAction = def.behaviors
+                    .filterIsInstance<KeyDef.Behavior.Press>().firstOrNull()?.action
                 if (key.isPressed) {
                     val isSwitchAction = def.behaviors.any { b ->
                         b is KeyDef.Behavior.Press && (b.action is KeyboardAction.LayoutSwitchAction || b.action is KeyboardAction.RotateSchema || b.action is KeyboardAction.ResumeAction)
@@ -723,6 +787,69 @@ abstract class BaseKeyboard(
                         val cx = keyLoc[0] + key.width / 2f - boardLoc[0]
                         val cy = keyLoc[1] + key.height / 2f - boardLoc[1]
                         rippleView.startRipple(cx, cy, key)
+                    }
+                    // 键缝动效按下触发：删除往里收、切换扩散、其余打字往外；
+                    // 空格/回车的上屏色带在松手时发（见下）。
+                    gapLightView?.let { gap ->
+                        ensureGapRects()
+                        key.getLocationOnScreen(keyLoc)
+                        this@BaseKeyboard.getLocationOnScreen(boardLoc)
+                        val left = (keyLoc[0] - boardLoc[0]).toFloat()
+                        val top = (keyLoc[1] - boardLoc[1]).toFloat()
+                        val right = left + key.width
+                        val bottom = top + key.height
+                        when (pressAction) {
+                            is KeyboardAction.BackspaceAction,
+                            is KeyboardAction.DeleteForwardAction,
+                            is KeyboardAction.DeleteTextAction,
+                            is KeyboardAction.ClearAction ->
+                                gap.press(KeyGapEvent.DELETE, left, top, right, bottom)
+                            is KeyboardAction.CapsAction,
+                            is KeyboardAction.LayoutSwitchAction,
+                            is KeyboardAction.LangSwitchAction,
+                            is KeyboardAction.ToggleAsciiModeAction,
+                            is KeyboardAction.RotateSchema,
+                            is KeyboardAction.SwitchSchemaByValue,
+                            is KeyboardAction.SelectSchema,
+                            is KeyboardAction.SwitchKeyboardTypeAction,
+                            is KeyboardAction.ResumeAction,
+                            is KeyboardAction.MomentaryShiftAction,
+                            is KeyboardAction.ToggleTraditionalAction ->
+                                gap.band(
+                                    KeyGapEvent.SWITCH, KeyGapLightView.BAND_WAVE,
+                                    left, top, right, bottom,
+                                )
+                            is KeyboardAction.SpaceAction,
+                            is KeyboardAction.ReturnAction -> Unit
+                            else -> gap.press(KeyGapEvent.TYPING, left, top, right, bottom)
+                        }
+                        val hasLongPress = def.behaviors.any {
+                            it is KeyDef.Behavior.LongPress
+                        } || !def.popups.isNullOrEmpty()
+                        if (hasLongPress) {
+                            gap.holdStart(left, top, right, bottom, key.longPressDelayMs)
+                        }
+                    }
+                } else {
+                    gapLightView?.let { gap ->
+                        gap.holdEnd()
+                        key.getLocationOnScreen(keyLoc)
+                        this@BaseKeyboard.getLocationOnScreen(boardLoc)
+                        val left = (keyLoc[0] - boardLoc[0]).toFloat()
+                        val top = (keyLoc[1] - boardLoc[1]).toFloat()
+                        val right = left + key.width
+                        val bottom = top + key.height
+                        when (pressAction) {
+                            is KeyboardAction.SpaceAction -> gap.band(
+                                KeyGapEvent.COMMIT, KeyGapLightView.BAND_RISE,
+                                left, top, right, bottom,
+                            )
+                            is KeyboardAction.ReturnAction -> gap.band(
+                                KeyGapEvent.COMMIT, KeyGapLightView.BAND_SWEEP,
+                                left, top, right, bottom,
+                            )
+                            else -> Unit
+                        }
                     }
                 }
             }
@@ -1058,6 +1185,16 @@ abstract class BaseKeyboard(
                                         // 弹窗等覆盖层出现时不起步。
                                         isIdle = !keyboardPopup.isShowing(),
                                     )
+                                    gapLightView?.let { gap ->
+                                        getLocationOnScreen(keyLoc)
+                                        this@BaseKeyboard.getLocationOnScreen(boardLoc)
+                                        gap.bead(
+                                            keyLoc[0] - boardLoc[0] + event.x,
+                                            (keyLoc[1] - boardLoc[1]).toFloat(),
+                                            result.entered,
+                                        )
+                                        if (result.steps != 0) gap.beadTick()
+                                    }
                                     if (result.entered) {
                                         // 起步即取消待发长按：起步位移 14dp
                                         // 小于语音长按的 20dp 摘除位移，起步
@@ -1080,6 +1217,7 @@ abstract class BaseKeyboard(
 
                                 else -> {
                                     cursorDrag.reset()
+                                    gapLightView?.beadEnd()
                                     false
                                 }
                             }
@@ -1387,6 +1525,7 @@ abstract class BaseKeyboard(
     override fun onDetach() {
         Timber.d("Keyboard onDetach")
         rippleView.cancelRipple()
+        gapLightView?.clearAll()
         resetSidePanelPosition()
         previewPopup.dismiss()
         keyboardPopup.dismiss()

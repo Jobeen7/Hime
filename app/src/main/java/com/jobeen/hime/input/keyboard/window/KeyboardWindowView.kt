@@ -31,6 +31,8 @@ import androidx.core.view.isGone
 import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.skin.runtime.GlassMaterialPolicy
+import com.jobeen.hime.skin.effects.KeyEffectPrefs
+import com.jobeen.hime.skin.effects.KeyboardTopStyle
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.skin.image.BackgroundRenderView
 import com.jobeen.hime.skin.image.BackgroundStudioLogic
@@ -425,6 +427,38 @@ class KeyboardWindowView(
         ) {
             // 子视图位置已由父视图 layoutKb() 按坐标逐个摆好，这里不重排。
         }
+
+        override fun dispatchDraw(canvas: android.graphics.Canvas) {
+            if (!softTopFeatherOn || width <= 0) {
+                super.dispatchDraw(canvas)
+                return
+            }
+            // 柔化顶部边缘：上沿 16dp 内整卡由透明渐变到满（6 级口径的
+            // 连续等价），不再一刀切。离屏层只开顶部一条，关时零开销。
+            val featherPx = KeyEffectPrefs.SOFT_TOP_FEATHER_DP *
+                resources.displayMetrics.density
+            val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+            super.dispatchDraw(canvas)
+            if (featherShaderWidth != width) {
+                featherShaderWidth = width
+                featherPaint.shader = android.graphics.LinearGradient(
+                    0f, 0f, 0f, featherPx,
+                    android.graphics.Color.BLACK, android.graphics.Color.TRANSPARENT,
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), featherPx, featherPaint)
+            canvas.restoreToCount(layer)
+        }
+    }
+
+    /** 柔化顶部边缘是否生效（玻璃开 + 直角 + 非悬浮，applyWindowCorners 定）。 */
+    private var softTopFeatherOn: Boolean = false
+    private var featherShaderWidth: Int = -1
+    private val featherPaint = android.graphics.Paint().apply {
+        xfermode = android.graphics.PorterDuffXfermode(
+            android.graphics.PorterDuff.Mode.DST_OUT,
+        )
     }
 
     /** 悬浮把手：顶部移动条、右侧缩放提手、底部缩放提手（仅悬浮态可见）。 */
@@ -498,13 +532,23 @@ class KeyboardWindowView(
     }
 
     private fun applyWindowCorners() {
-        // 全局样式已删：顶部圆角无主题／皮肤来源，恒为 0（直角）。
-        windowTopCornerRadiusPx = 0f
+        // 键盘顶部样式三选（圆角/直角/柔化）：圆角半径 16dp；
+        // 柔化仅玻璃开着、顶部直角、非悬浮时生效，悬浮键盘不受影响。
+        val state = runCatching { KeyEffectPrefs.load(context) }.getOrNull()
+        val style = state?.topStyle(cachedColors.glassEnabled)
+            ?: KeyboardTopStyle.SQUARE
+        windowTopCornerRadiusPx = if (!floatingOn && style == KeyboardTopStyle.ROUNDED) {
+            KeyEffectPrefs.TOP_CORNER_RADIUS_DP * resources.displayMetrics.density
+        } else {
+            0f
+        }
+        softTopFeatherOn = !floatingOn && style == KeyboardTopStyle.SOFT
         if (kbHost.outlineProvider !== topCornerOutlineProvider) {
             kbHost.outlineProvider = topCornerOutlineProvider
         }
         kbHost.clipToOutline = windowTopCornerRadiusPx > 0f
         kbHost.invalidateOutline()
+        kbHost.invalidate()
     }
 
     // 实测：语音拖拽时 UP 事件到不了空格按键的 onTouchUpListener（MOVE 能到，
@@ -910,6 +954,12 @@ class KeyboardWindowView(
             // 背景摆放/动态/轮播/视频/镜像：不进配色解析，走 force
             // 路直达 refreshColors（内含 applyWindowBackground 重挂）。
             in BackgroundStudioStore.ALL_KEYS -> scheduleRefreshDisplaySettings()
+
+            in KeyEffectPrefs.ALL_KEYS -> post {
+                applyWindowCorners()
+                // 高亮/炫光/动画/键缝在键盘构建时注入，重建才生效。
+                scheduleRefreshDisplaySettings()
+            }
 
             KeyboardManager.Keyboard.RippleEffect.KEY -> post {
                 keyboardStateManager.setRippleEnabled(
@@ -3508,6 +3558,7 @@ class KeyboardWindowView(
     }
     private val speechAmplitudeCallback: (Float) -> Unit = { amp ->
         voiceOverlay.updateAmplitude(amp)
+        currentKeyboard?.onVoiceAmplitude(amp)
     }
     private val speechDoneCallback: () -> Unit = {
         isVoiceRecording = false
