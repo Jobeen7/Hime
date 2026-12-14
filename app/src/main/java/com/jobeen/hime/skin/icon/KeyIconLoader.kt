@@ -219,19 +219,15 @@ object KeyIconValueParser {
     )
 
     /**
-     * 图标值固有尺寸（宽 to 高，未知返回 null）：PNG 只解码
-     * base64 头部读 IHDR（不全量解码，缓存判定前可用），SVG 读
-     * viewBox，Vector 读 viewport。供加载器按固有宽高比定目标
-     * 尺寸——方形基准框曾把宽贴图（空格 264x72）压成正方形。
+     * 图标值固有尺寸（宽 to 高，未知返回 null）：PNG 读已解码
+     * 字节的 IHDR，SVG 读 viewBox，Vector 读 viewport。供加载器
+     * 按固有宽高比定目标尺寸——方形基准框曾把宽贴图
+     * （空格 264x72）压成正方形。取已解析结果不重复解码，
+     * 负缓存口径不变。
      */
-    fun intrinsicSize(value: String, codec: Base64Codec): Pair<Float, Float>? {
-        val trimmed = value.trim()
-        if (trimmed.startsWith("data:image/png;")) {
-            val payload = trimmed.substringAfter(',', "")
-            if (payload.isBlank()) return null
-            // IHDR 宽高在字节 16..23，base64 前 32 字符足够。
-            val head = payload.take(32)
-            val bytes = runCatching { codec.decode(head) }.getOrNull() ?: return null
+    fun intrinsicSize(parsed: ParsedIconValue?): Pair<Float, Float>? {
+        val bytes = parsed?.pngBytes
+        if (bytes != null) {
             if (bytes.size < 24 || !isPng(bytes)) return null
             fun be32(at: Int): Long =
                 ((bytes[at].toLong() and 0xFF) shl 24) or
@@ -243,11 +239,7 @@ object KeyIconValueParser {
             if (w !in 1..MAX_ICON_SIDE_PX || h !in 1..MAX_ICON_SIDE_PX) return null
             return w.toFloat() to h.toFloat()
         }
-        val body = if (trimmed.startsWith("svg:")) {
-            trimmed.removePrefix("svg:").trimStart()
-        } else {
-            trimmed
-        }
+        val body = parsed?.svgText ?: return null
         val match = SVG_VIEW_BOX.find(body) ?: VECTOR_VIEWPORT.find(body) ?: return null
         val w = match.groupValues[1].toFloatOrNull() ?: return null
         val h = match.groupValues[2].toFloatOrNull() ?: return null
@@ -471,11 +463,11 @@ class KeyIconLoader(
             options.baseWidthPx, options.baseHeightPx, scale, value,
         )
         if (cache.containsKey(key)) return cache[key]
+        val parsed = KeyIconValueParser.parse(value, codec)
         val (targetWidth, targetHeight) = IconScales.aspectSize(
             options.baseWidthPx, options.baseHeightPx, scale,
-            KeyIconValueParser.intrinsicSize(value, codec),
+            KeyIconValueParser.intrinsicSize(parsed),
         )
-        val parsed = KeyIconValueParser.parse(value, codec)
         val tint = if (parsed?.tint == true) options.tintColor else null
         val drawable: Drawable? = when (parsed?.kind) {
             IconValueKind.PNG_DATA_URI ->
