@@ -2,7 +2,7 @@
 
 package com.jobeen.hime.data.manager
 
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import java.io.File
 import timber.log.Timber
 

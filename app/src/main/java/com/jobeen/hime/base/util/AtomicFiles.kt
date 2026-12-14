@@ -1,4 +1,4 @@
-package com.jobeen.hime.skin.store
+package com.jobeen.hime.base.util
 
 import java.io.File
 import java.io.FileOutputStream

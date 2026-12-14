@@ -6,7 +6,7 @@ import android.content.Context
 import androidx.core.content.edit
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.JsonUtil
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import com.jobeen.hime.ui.theme.LauncherIcon
 import java.io.File
 import kotlinx.serialization.encodeToString

@@ -25,7 +25,7 @@ import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.skinReadIssue
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import com.jobeen.hime.skin.store.SkinCatalog
 import com.jobeen.hime.skin.store.SkinImporter
 import com.jobeen.hime.skin.store.SkinSnapshotFactory

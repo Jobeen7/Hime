@@ -4,7 +4,7 @@ package com.jobeen.hime.skin.pack
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

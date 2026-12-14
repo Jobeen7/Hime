@@ -5,7 +5,7 @@ import android.graphics.Color
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import com.jobeen.hime.skin.store.SkinCatalog
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject

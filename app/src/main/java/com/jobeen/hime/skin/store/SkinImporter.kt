@@ -15,6 +15,7 @@ import com.jobeen.hime.skin.model.sensitiveActionNames
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
+import com.jobeen.hime.base.util.AtomicFiles
 
 /**
  * 皮肤导入流程：收文件 → `staging/` → 内容嗅探 → 解析 → 校验 → 安装到

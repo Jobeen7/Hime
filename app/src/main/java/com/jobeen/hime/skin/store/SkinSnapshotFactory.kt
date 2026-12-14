@@ -21,6 +21,7 @@ import com.jobeen.hime.skin.model.parseSpriteMaps
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
+import com.jobeen.hime.base.util.AtomicFiles
 
 /**
  * 快照工厂：按 skinId 取缓存 / 未命中时从登记的源文件重建；代次 +1；

@@ -4,7 +4,7 @@ package com.jobeen.hime.skin.editor
 import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull

@@ -6,6 +6,7 @@ import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.pack.ThemePack
 import kotlinx.serialization.Serializable
 import java.io.File
+import com.jobeen.hime.base.util.AtomicFiles
 
 /**
  * 皮肤登记表（`skins.json`，皮肤库根下）：id/name/来源/hash/激活态/布局与样式源文件/代次。

@@ -6,7 +6,7 @@ import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.editor.SkinOverrides
 import com.jobeen.hime.skin.model.SkinStyle
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import java.io.File
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull

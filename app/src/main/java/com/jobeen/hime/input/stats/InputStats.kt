@@ -9,7 +9,7 @@ import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar

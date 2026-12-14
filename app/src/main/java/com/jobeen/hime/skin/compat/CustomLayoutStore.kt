@@ -6,7 +6,7 @@ import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.alphabetKey
 import com.jobeen.hime.input.keyboard.key.commitKey
 import com.jobeen.hime.skin.layout.LayoutModel
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import java.io.File
 import kotlinx.serialization.json.JsonObject
 

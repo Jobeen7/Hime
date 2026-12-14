@@ -35,7 +35,7 @@ import com.jobeen.hime.data.merge.MergePrefs
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.pack.ThemePackStore
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import com.jobeen.hime.skin.store.SkinCatalog
 import com.jobeen.hime.skin.store.SkinSnapshotFactory
 import androidx.room.withTransaction

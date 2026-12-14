@@ -5,7 +5,7 @@ package com.jobeen.hime.data
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.FileUtil
 import com.jobeen.hime.data.manager.SchemeDirs
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
