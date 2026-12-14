@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.jobeen.hime.R
 import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
@@ -49,6 +48,7 @@ import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -159,13 +159,13 @@ fun IconSlotEditorSection(
                         IconSlotEditorLogic.slotCount(category.key),
                     ),
                     color = prismColors.secondaryLabel,
-                    fontSize = 12.sp,
+                    style = prismType.caption1,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = stringResource(R.string.icon_theme_category_filter_customized),
                     color = prismColors.secondaryLabel,
-                    fontSize = 12.sp,
+                    style = prismType.caption1,
                 )
                 Spacer(Modifier.width(6.dp))
                 PrismSwitch(
@@ -208,7 +208,7 @@ fun IconSlotEditorSection(
                         section.slots.count { !draft.icons[it].isNullOrEmpty() },
                     ),
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    style = prismType.subheadline,
                 )
                 section.slots.forEach { slot ->
                     SlotRow(
@@ -290,7 +290,7 @@ private fun SlotRow(slot: String, value: String?, onClick: () -> Unit) {
     ) {
         Text(
             text = IconSlotEditorLogic.slotDisplayName(slot),
-            fontSize = 13.sp,
+            style = prismType.footnote,
             modifier = Modifier.weight(1f),
         )
         if (drawable != null) {
@@ -304,7 +304,7 @@ private fun SlotRow(slot: String, value: String?, onClick: () -> Unit) {
         } else {
             Text(
                 text = IconSlotEditorLogic.previewSummary(value),
-                fontSize = 13.sp,
+                style = prismType.footnote,
                 color = if (value.isNullOrEmpty()) {
                     prismColors.tertiaryLabel
                 } else {
@@ -328,7 +328,7 @@ private fun SlotDialog(
     onConfirmText: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val supportsText = IconSlotEditorLogic.supportsTextInput(slot)
+    val supportsText = IconSlotEditorLogic.acceptsTextValue(slot)
     var text by remember(slot) {
         mutableStateOf(
             if (supportsText && !IconSlotEditorLogic.isGraphicContent(currentValue)) {
@@ -353,7 +353,7 @@ private fun SlotDialog(
                         },
                     ),
                     color = prismColors.secondaryLabel,
-                    fontSize = 12.sp,
+                    style = prismType.caption1,
                 )
                 if (supportsText) {
                     Spacer(Modifier.height(10.dp))

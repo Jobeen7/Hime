@@ -37,9 +37,8 @@ class BuiltinThemeScreenStringsTest {
 
     @Test fun hardcodedStringsReplacedByStringResources() {
         val source = builtinThemeScreenSource()
-        // 图标主题组挪工具栏后，三条文案随组在 IconThemeSection。
+        // 图标主题组在皮肤页（D 组挪回），三条文案随组在 IconThemeSection。
         assertFalse(source.contains("R.string.icon_theme_apply_failed"))
-        // 图标主题组已挪工具栏设置页：皮肤页不再含该组，
         // Section 内行须渲染真预览图（previewSvg），不回退首字块冒充。
         assertFalse(source.contains("R.string.icon_theme_section"))
         val section = java.io.File(
@@ -54,11 +53,13 @@ class BuiltinThemeScreenStringsTest {
         // 预览解码走统一加载口（SVG/PNG 同路），不再直连 SVG 渲染器。
         assertTrue(section.contains("decodeIconPreview"))
         assertFalse(section.contains("AndroidSvgRenderer"))
+        // 图标主题组唯一入口在皮肤页，工具栏页不得再挂。
+        assertTrue(source.contains("IconThemeSection("))
         val toolbar = java.io.File(
             resolveModuleRoot(),
             "src/main/java/com/jobeen/hime/ui/screen/ToolbarScreen.kt",
         ).readText()
-        assertTrue(toolbar.contains("IconThemeSection("))
+        assertFalse(toolbar.contains("IconThemeSection("))
     }
 
     @Test fun addThemeRowUsesStringResources() {

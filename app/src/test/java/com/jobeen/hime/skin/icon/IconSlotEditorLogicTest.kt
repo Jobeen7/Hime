@@ -192,12 +192,12 @@ class IconSlotEditorLogicTest {
     }
 
     @Test
-    fun supportsTextInput_toolbarAndSystemOnly() {
-        assertTrue(IconSlotEditorLogic.supportsTextInput("toolbar.undo"))
-        assertTrue(IconSlotEditorLogic.supportsTextInput("system.settings"))
-        assertFalse(IconSlotEditorLogic.supportsTextInput("keys.space"))
-        assertFalse(IconSlotEditorLogic.supportsTextInput("keys.letter.a"))
-        assertFalse(IconSlotEditorLogic.supportsTextInput("text_editor.copy"))
+    fun acceptsTextValue_toolbarAndSystemOnly() {
+        assertTrue(IconSlotEditorLogic.acceptsTextValue("toolbar.undo"))
+        assertTrue(IconSlotEditorLogic.acceptsTextValue("system.settings"))
+        assertFalse(IconSlotEditorLogic.acceptsTextValue("keys.space"))
+        assertFalse(IconSlotEditorLogic.acceptsTextValue("keys.letter.a"))
+        assertFalse(IconSlotEditorLogic.acceptsTextValue("text_editor.copy"))
     }
 
     @Test

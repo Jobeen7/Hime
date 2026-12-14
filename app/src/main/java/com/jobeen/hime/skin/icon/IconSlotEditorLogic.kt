@@ -133,7 +133,7 @@ object IconSlotEditorLogic {
     }
 
     /** 工具栏／系统槽位可填文字或表情，键槽位只接受图形（来源仓同口径）。 */
-    fun supportsTextInput(slot: String): Boolean =
+    fun acceptsTextValue(slot: String): Boolean =
         slot.startsWith("toolbar.") || slot.startsWith("system.")
 
     /**
