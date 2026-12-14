@@ -98,7 +98,7 @@ object CalculatorExpression {
         // "1.0E20" 尾部的 0 是指数的一部分，剥掉会变成 "1.0E2"。
         val s = if (v == v.toLong().toDouble() && v in -9e15..9e15) {
             v.toLong().toString()
-        } else if (v == v.toLong().toDouble()) {
+        } else if (v % 1.0 == 0.0) {
             v.toString()
         } else {
             val scaled = java.math.BigDecimal.valueOf(v)
