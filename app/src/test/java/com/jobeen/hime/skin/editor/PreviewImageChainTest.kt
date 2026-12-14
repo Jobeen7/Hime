@@ -139,4 +139,49 @@ class PreviewImageChainTest {
             PreviewFaceImages.backgroundMode("center", glassEnabled = false),
         )
     }
+
+    @Test
+    fun candidateSurfaceRequest_readsPreviewSchemeSurface() {
+        // 真机链：方案 panel 表面资产+点九开关 → requestSurfaceDrawable
+        // → 常态药丸底。预览方案已投影两字段，预览须同口径取请求。
+        val base = EditorTestFixtures.testScheme()
+        val scheme = base.copy(
+            panel = base.panel.copy(
+                candidateSurfaceImageAsset = "skin/assets/cand.9.png",
+                candidateBarUsesNinePatch = true,
+            ),
+        )
+        assertEquals(
+            "skin/assets/cand.9.png" to true,
+            PreviewFaceImages.candidateSurfaceRequest(scheme),
+        )
+        assertNull(PreviewFaceImages.candidateSurfaceRequest(base))
+        val blank = base.copy(
+            panel = base.panel.copy(candidateSurfaceImageAsset = "  "),
+        )
+        assertNull(PreviewFaceImages.candidateSurfaceRequest(blank))
+    }
+
+    @Test
+    fun backgroundPlacementDecision_matchesWindow() {
+        // 窗口 currentPlacement：登记摆放优先；用户图默认铺满；
+        // 主题图无登记走旧 mode（null）。预览须同决议。
+        val placed = com.jobeen.hime.skin.image.BackgroundStudioLogic
+            .Placement(fit = "contain", zoom = 0.5f, alignX = 0.1f, alignY = 0f)
+        val placements = mapOf("user.png" to placed)
+        assertEquals(
+            placed,
+            PreviewFaceImages.placementDecision("user.png", placements, isUserAsset = true),
+        )
+        assertEquals(
+            com.jobeen.hime.skin.image.BackgroundStudioLogic.Placement.DEFAULT,
+            PreviewFaceImages.placementDecision("other.png", placements, isUserAsset = true),
+        )
+        assertNull(
+            PreviewFaceImages.placementDecision("theme.png", placements, isUserAsset = false),
+        )
+        assertNull(
+            PreviewFaceImages.placementDecision(null, placements, isUserAsset = true),
+        )
+    }
 }

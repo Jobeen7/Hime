@@ -1134,6 +1134,8 @@
     <string name="layout_editor_row_sum">Row width sum %1$s</string>
     <string name="layout_editor_row_title">Row %1$d</string>
     <string name="layout_editor_save">Save</string>
+    <string name="layout_editor_undo">Undo</string>
+    <string name="layout_editor_redo">Redo</string>
     <string name="layout_editor_save_activate">Save and set as current layout</string>
     <string name="layout_editor_save_blocked">%1$d issues are not saved yet; fix them one by one</string>
     <string name="layout_editor_save_failed">Save failed. Check the remaining storage space.</string>

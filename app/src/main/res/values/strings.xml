@@ -224,6 +224,8 @@
     <string name="layout_editor_width_desc">行宽占比，(0, 1]；同行占比之和不得超过 1.0。</string>
     <string name="layout_editor_long_press_truncated">该键原来有多个长按动作，键盘一次长按只能取第 1 个；保存后只保留当前这一个。</string>
     <string name="layout_editor_save">保存</string>
+    <string name="layout_editor_undo">撤销</string>
+    <string name="layout_editor_redo">重做</string>
     <string name="layout_editor_save_activate">保存并设为当前布局</string>
     <string name="layout_editor_save_hint">保存后文件即为最新内容；设为当前布局后下次打开键盘生效。</string>
     <string name="layout_editor_edit_key">编辑按键</string>
