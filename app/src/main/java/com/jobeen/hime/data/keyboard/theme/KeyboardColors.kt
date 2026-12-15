@@ -130,6 +130,16 @@ object KeyboardColors {
          * 无此项时恒为 null，旧行为逐字节一致。
          */
         val keyboardHeight: KeyboardHeightTiers? = null,
+        /**
+         * 皮肤指定几何（主题包 geometry 段的投影）：非空时按分层链
+         * 「皮肤指定 > 用户全局 > 系统默认」压过用户圆角/键距设置；
+         * null = 皮肤未指定，resolve 回落用户全局（旧行为不变）。
+         * [cornerRadius]/[keyHMargin]/[keyVMargin] 本身仍是渲染读值，
+         * resolve 在出口把覆盖值写回三者。
+         */
+        val cornerRadiusOverride: Float? = null,
+        val keyHMarginOverride: Float? = null,
+        val keyVMarginOverride: Float? = null,
     ) {
         /**
          * 回落解析值（来源仓同提交补丁同款回落链，字段名按 Hime
@@ -343,9 +353,10 @@ object KeyboardColors {
                 SkinSnapshotStore.deriveScheme(context, active)
             }
             ColorSource.BUILTIN -> c.copy(
-                cornerRadius = userRadius,
-                keyHMargin = userHMargin,
-                keyVMargin = userVMargin,
+                // 分层链：主题包 geometry 指定值 > 用户全局设置。
+                cornerRadius = c.cornerRadiusOverride ?: userRadius,
+                keyHMargin = c.keyHMarginOverride ?: userHMargin,
+                keyVMargin = c.keyVMarginOverride ?: userVMargin,
             )
         }
         // C26 外观编辑器：已激活的外观（预设 / 壁纸配色）覆盖在已解析方案之上。

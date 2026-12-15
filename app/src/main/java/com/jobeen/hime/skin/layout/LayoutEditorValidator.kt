@@ -43,8 +43,9 @@ object LayoutEditorValidator {
     /** 浮点比较容差：导出／导入的百分比换算允许此量级的舍入误差。 */
     const val EPSILON = 1e-6
 
-    /** 布局高度百分比域（[LayoutModel] 四档总高字段的既有域 50–200）。 */
-    const val MIN_HEIGHT_PERCENT = 50.0
+    /** 布局高度百分比域（[LayoutModel] 四档总高字段，20–200；
+     * 百分比以整屏高为基准，消费侧钳制 20–100）。 */
+    const val MIN_HEIGHT_PERCENT = 20.0
     const val MAX_HEIGHT_PERCENT = 200.0
 
     const val MAX_ROWS = 64
@@ -75,7 +76,7 @@ object LayoutEditorValidator {
                 )
             }
         }
-        // 总高分档字段（D 项）：与 heightPercent 同域（50–200），同码。
+        // 总高分档字段（D 项）：与 heightPercent 同域（20–200），同码。
         listOf(
             model.heightPercentLandscape,
             model.heightPercentTablet,

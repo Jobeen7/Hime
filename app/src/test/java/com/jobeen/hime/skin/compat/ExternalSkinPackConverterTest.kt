@@ -34,8 +34,10 @@ class ExternalSkinPackConverterTest {
           buttonStyleType: "geometry"
           normalColor: "$keyBg"
           highlightColor: "$bg"
-          cornerRadius: 7
-          normalBorderColor: "$keyText"
+          cornerRadius: 12
+          borderSize: 1
+          insets: {top: 5, bottom: 5, left: 2, right: 2}
+          normalBorderColor: "#D6B86A"
           normalLowerEdgeColor: "$keyText"
         sysBackgroundStyle:
           buttonStyleType: "geometry"
@@ -45,12 +47,71 @@ class ExternalSkinPackConverterTest {
           buttonStyleType: "geometry"
           normalColor: "$accent"
           highlightColor: "$accent"
+        horizontalCandidatesStyle:
+          backgroundStyle: "keyboardBackgroundStyle"
         candidateStyle:
           textColor: "$keyText"
           commentColor: "$keyText"
           indexColor: "$keyText"
-          preferredTextColor: "$accent"
+          preferredTextColor: "#FFFFFF"
+          preferredBackgroundColor: "$accent"
+          preferredCommentColor: "#FFFFFF"
+          preferredIndexColor: "#FFFFFF"
+          highlightBackgroundColor: "$accent"
+          separatorColor: "$keyText"
           textFontSize: 18
+        toolbarLayout:
+          - HStack:
+              subviews:
+                - Cell: "toolbarMenuButton"
+                - Cell: "toolbarSlideButtons"
+                - Cell: "toolbarDismissButton"
+        toolbarMenuButton:
+          action: {floatKeyboardType: "panel"}
+          foregroundStyle: "toolbarMenuFg"
+        toolbarMenuFg:
+          buttonStyleType: "systemImage"
+          systemImageName: "square.grid.2x2"
+          fontSize: 22
+          normalColor: "#8A6A24"
+        toolbarSlideButtons:
+          type: "horizontalSymbols"
+          dataSource: "toolbarSlideButtonsDataSource"
+        toolbarSlideButtonsDataSource:
+          - action: {keyboardType: "emojis"}
+            label: "toolbarEmojiButton"
+            styleName: "toolbarEmojiSlideStyle"
+          - action: {shortcut: "#copy"}
+            label: "toolbarCopyButton"
+            styleName: "toolbarCopySlideStyle"
+        toolbarEmojiButton:
+          action: {keyboardType: "emojis"}
+          foregroundStyle: "toolbarEmojiFg"
+        toolbarEmojiFg:
+          buttonStyleType: "systemImage"
+          systemImageName: "face.smiling"
+          fontSize: 22
+          normalColor: "#8A6A24"
+        toolbarEmojiSlideStyle:
+          foregroundStyle: "toolbarEmojiFg"
+        toolbarCopyButton:
+          action: {shortcut: "#copy"}
+          foregroundStyle: "toolbarCopyFg"
+        toolbarCopyFg:
+          buttonStyleType: "systemImage"
+          systemImageName: "doc.on.doc"
+          fontSize: 22
+          normalColor: "#8A6A24"
+        toolbarCopySlideStyle:
+          foregroundStyle: "toolbarCopyFg"
+        toolbarDismissButton:
+          action: "dismissKeyboard"
+          foregroundStyle: "toolbarDismissFg"
+        toolbarDismissFg:
+          buttonStyleType: "systemImage"
+          systemImageName: "chevron.down"
+          fontSize: 22
+          normalColor: "#8A6A24"
         keyboardLayout:
           - HStack:
               subviews:
@@ -367,6 +428,49 @@ class ExternalSkinPackConverterTest {
     }
 
     /**
+     * 回归（2026-12-15 真机效果对照）：配色生效但工具栏图标/
+     * 回车/候选/几何不跟皮肤、键盘铺满全屏。断言转换产物：
+     * 工具栏图标进槽位、工具栏图标色/候选首选底/边框色进主题
+     * 角色、几何进 geometry 段、高度为屏高百分比（约 33 而非
+     * 97），且经整套包漏斗后投影到 ColorScheme 仍在。
+     */
+    @Test fun effectDeclarationsConvertAndProject() {
+        val result = ExternalSkinPackConverter.convert(packBytes())
+        assertNotNull(result)
+        val bundle = SkinBundleArchive.import(
+            SkinBundleArchive.export(result!!.components)!!,
+        )!!
+        val icons = bundle.iconTheme!!.icons
+        assertEquals("grid_view", icons["toolbar.more"])
+        assertEquals("sentiment_satisfied", icons["keys.emoji"])
+        assertEquals("content_copy", icons["text_editor.copy"])
+        assertEquals("expand_more", icons["system.hide_keyboard"])
+        val light = bundle.lightTheme!!
+        assertEquals(0xFF8A6A24.toInt(), light.colors["toolbarIconColor"])
+        assertEquals(0xFF3366FF.toInt(), light.colors["preferredCandidateBackgroundColor"])
+        assertEquals(0xFFD6B86A.toInt(), light.colors["keyBorderColor"])
+        assertEquals(12f, light.cornerRadiusDp!!, 0.01f)
+        assertEquals(1f, light.keyBorderWidthDp!!, 0.01f)
+        assertEquals(2f, light.keyHMarginDp!!, 0.01f)
+        assertEquals(5f, light.keyVMarginDp!!, 0.01f)
+        // 总高 (216+44+20)/844 ≈ 33.2% 屏高，绝不铺满。
+        val pct = light.keyboardHeight!!.portrait!!
+        assertTrue("heightPercent=$pct", pct in 30.0..36.0)
+        assertTrue(
+            "layout heightPercent=${bundle.layout!!.model.heightPercent}",
+            bundle.layout.model.heightPercent!! in 30.0..36.0,
+        )
+        val scheme = light.toColorScheme()
+        assertEquals(0xFF8A6A24.toInt(), scheme.panel.toolbarIcon)
+        assertEquals(0xFF3366FF.toInt(), scheme.panel.preferredBackground)
+        assertEquals(0xFFFFFFFF.toInt(), scheme.panel.preferredText)
+        assertEquals(0xFFD6B86A.toInt(), scheme.keyBorderStroke)
+        assertEquals(12f, scheme.cornerRadiusOverride!!, 0.01f)
+        assertEquals(2f, scheme.keyHMarginOverride!!, 0.01f)
+        assertEquals(5f, scheme.keyVMarginOverride!!, 0.01f)
+    }
+
+    /**
      * 九样本逐个导入验收：样本目录经系统属性
      * `externalSkinSamplesDir` 注入（样本不进仓库）；未注入时
      * 跳过。逐个解析→转换→整套包校验漏斗必须通过。
@@ -390,6 +494,8 @@ class ExternalSkinPackConverterTest {
             val bundle = SkinBundleArchive.import(exported!!)
             assertNotNull("$name import", bundle)
             assertTrue("$name rows", result.rowCount >= 4)
+            val pct = bundle.lightTheme!!.keyboardHeight?.portrait
+            assertTrue("$name heightPercent=$pct", pct == null || pct in 20.0..50.0)
             assertTrue("$name keys", result.keyCount >= 16)
             println(
                 "SAMPLE $name name=${result.name} stem=${result.mainStem} " +

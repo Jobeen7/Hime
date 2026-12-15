@@ -178,18 +178,18 @@ data class LayoutModel(
     val rows: List<List<LayoutKeyModel>>,
     /**
      * 布局专用高度百分比（2026-10-28 编辑器布局改版）：文件顶层
-     * heightPercent，域 50–200；null = 未指定（走皮肤级 geometry /
+     * heightPercent，域 20–200；null = 未指定（走皮肤级 geometry /
      * App 设置）。键盘显示该布局时覆盖皮肤级 geometry 高度。
      * 分档口径（D 项）：本字段是手机竖屏档，也是其余三档的回落基线。
      */
     val heightPercent: Double? = null,
     /**
-     * 手机横屏档（D 项）：文件顶层 heightPercentLandscape，域 50–200；
+     * 手机横屏档（D 项）：文件顶层 heightPercentLandscape，域 20–200；
      * null = 回落 [heightPercent]。
      */
     val heightPercentLandscape: Double? = null,
     /**
-     * 平板竖屏档（D 项）：文件顶层 heightPercentTablet，域 50–200；
+     * 平板竖屏档（D 项）：文件顶层 heightPercentTablet，域 20–200；
      * null = 回落 [heightPercent]。
      */
     val heightPercentTablet: Double? = null,

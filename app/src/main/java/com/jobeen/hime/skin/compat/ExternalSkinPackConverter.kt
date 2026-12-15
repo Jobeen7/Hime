@@ -32,7 +32,9 @@ import kotlinx.serialization.json.JsonPrimitive
  * - 主键盘面（pinyin 手机竖屏）转 layout.json 并绑定；其余键盘
  *   面 / 横屏 / 平板 / 浮动声明登记为 issue，不硬塞。
  * - 逐键色归并为普通/特殊/重音三档进主题角色，昼夜双模天然
- *   成立；几何数值（圆角/边框/边距/字号）现无包字段，登记。
+ *   成立；几何数值（圆角/边框宽与色/键距）归并进主题包
+ *   geometry 段与边框角色，工具栏图标映射进图标主题工具栏槽，
+ *   候选细色进候选角色；主字号/动画仍登记未生效。
  * - 系统图标名经映射表转自有 Material 图标名，由方案色染色，
  *   昼夜自动跟随；图片前景转 PNG data URI 图标槽。
  * - 动作逐项对应白名单；不可直译项（深链/短语名/脚本名/浮动
@@ -325,8 +327,8 @@ object ExternalSkinPackConverter {
                 issues.add(note)
             }
         }
-        issues.add("工具栏布局声明无消费面，未生效（工具栏走固定池）")
-        issues.add("几何数值（圆角/边框/边距/主字号）主题包无字段，未生效")
+        issues.add("工具栏按钮集/顺序走固定池，声明的图标与图标色已映射到工具栏槽位")
+        issues.add("主字号/按键动画无对应消费，未生效（圆角/边框/键距已进主题几何）")
     }
 
     private fun registerExtras(pack: Pack, config: YMap, issues: Issues) {
@@ -457,6 +459,13 @@ object ExternalSkinPackConverter {
         val candidateTextSize: Double?, val enterNeutralBg: Int?,
         val enterNeutralText: Int?, val altTextColor: Int?,
         val iconColor: Int?, val spaceBg: Int?,
+        val toolbarIconColor: Int?, val candidateBg: Int?,
+        val candidatePressed: Int?, val preferredBg: Int?,
+        val preferredComment: Int?, val preferredIndex: Int?,
+        val separator: Int?, val borderColor: Int?,
+        val altBorderColor: Int?, val accentBorderColor: Int?,
+        val cornerRadius: Double?, val borderWidth: Double?,
+        val hMargin: Double?, val vMargin: Double?,
     )
 
     private fun derivePalette(doc: YMap, isDark: Boolean, issues: Issues): Palette {
@@ -540,6 +549,46 @@ object ExternalSkinPackConverter {
             }
         }.mapNotNull { parseColor(it.get("normalColor").scalar()) }
             .let { modeOf(it) }
+        // 工具栏图标色：工具栏声明按钮前景色众数（与键面图标色
+        // 分开，样本工具栏金色 ≠ 键面深蓝，混用即工具栏不跟皮肤）。
+        val toolbarIconColor = toolbarEntries(doc).flatMap { entry ->
+            entry.foregroundNames.mapNotNull { name ->
+                parseColor(styleOf(doc, name).get("normalColor").scalar())
+            }
+        }.let { modeOf(it) }
+        // 候选细色：首选底/注释/序号、按压底、分隔线、候选栏底。
+        // 只写首选字色不写首选底会让首选字压在候选底上不可见。
+        val candidateBg = geometryColor(
+            doc,
+            doc.get("horizontalCandidatesStyle").asMap()
+                .get("backgroundStyle").scalar(),
+            "normalColor",
+        )
+        // 几何归并：逐键背景 geometry 的圆角/边框宽/边距/边框色
+        // 取众数（普通键与特殊键分开边框色，回车取自身）。
+        fun geoStyles(buttons: List<YMap>): List<YMap> = buttons.mapNotNull {
+            styleOf(doc, it.get("backgroundStyle").scalar())
+        }.filter { it.get("buttonStyleType").scalar() == "geometry" }
+        fun modeDouble(values: List<Double>): Double? =
+            values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        val charGeo = geoStyles(charButtons)
+        val sysGeo = geoStyles(sysButtons)
+        val allGeo = charGeo + sysGeo
+        fun geoNum(styles: List<YMap>, field: String): Double? =
+            modeDouble(styles.mapNotNull {
+                it.get(field).scalar()?.toDoubleOrNull()
+            })
+        fun insetNum(styles: List<YMap>, side: String): Double? =
+            modeDouble(styles.mapNotNull {
+                it.get("insets").asMap().get(side).scalar()?.toDoubleOrNull()
+            })
+        fun borderOf(styles: List<YMap>): Int? = modeOf(styles.mapNotNull {
+            parseColor(it.get("normalBorderColor").scalar())
+                ?.takeIf { c -> (c ushr 24) >= 0x10 }
+        })
+        val enterGeo = enter?.let {
+            styleOf(doc, it.get("backgroundStyle").scalar())
+        }
         // 图片皮肤（键面为图片、无几何色）等缺源色时按昼夜中性
         // 回落并登记，不冒充推导色。
         val fallback = if (isDark) 0xFF2A2A2A.toInt() else 0xFFF2F2F2.toInt()
@@ -570,6 +619,33 @@ object ExternalSkinPackConverter {
             altTextColor = altTextColor,
             iconColor = iconColor,
             spaceBg = space?.let { bgOf(it) },
+            toolbarIconColor = toolbarIconColor,
+            candidateBg = candidateBg,
+            candidatePressed = parseColor(
+                candidate.get("highlightBackgroundColor").scalar(),
+            ),
+            preferredBg = parseColor(
+                candidate.get("preferredBackgroundColor").scalar(),
+            ),
+            preferredComment = parseColor(
+                candidate.get("preferredCommentColor").scalar(),
+            ),
+            preferredIndex = parseColor(
+                candidate.get("preferredIndexColor").scalar(),
+            ),
+            separator = parseColor(candidate.get("separatorColor").scalar()),
+            borderColor = borderOf(charGeo),
+            altBorderColor = borderOf(sysGeo),
+            accentBorderColor = enterGeo?.let {
+                parseColor(it.get("normalBorderColor").scalar())
+            } ?: borderOf(sysGeo),
+            cornerRadius = geoNum(allGeo, "cornerRadius")
+                ?: if (allGeo.any {
+                    it.get("cornerRadius").scalar() == "half"
+                }) 20.0 else null,
+            borderWidth = geoNum(allGeo, "borderSize"),
+            hMargin = insetNum(allGeo, "left"),
+            vMargin = insetNum(allGeo, "top"),
         )
     }
 
@@ -616,6 +692,23 @@ object ExternalSkinPackConverter {
         p.enterNeutralText?.let { colors["enterKeyNeutralTextColor"] = it }
         colors["enterKeyAccentBackgroundColor"] = p.accentBg
         colors["enterKeyAccentTextColor"] = p.accentText
+        // 工具栏/候选细色/边框角色（投影见 ThemePack.EXTRA_COLOR_ROLES）。
+        p.toolbarIconColor?.let { colors["toolbarIconColor"] = it }
+        p.candidateBg?.let { colors["candidateBackgroundColor"] = it }
+        p.candidatePressed?.let { colors["candidatePressedColor"] = it }
+        p.preferredBg?.let {
+            colors["preferredCandidateBackgroundColor"] = it
+        }
+        p.preferredComment?.let {
+            colors["preferredCandidateCommentColor"] = it
+        }
+        p.preferredIndex?.let {
+            colors["preferredCandidateIndexColor"] = it
+        }
+        p.separator?.let { colors["candidateSeparatorColor"] = it }
+        p.borderColor?.let { colors["keyBorderColor"] = it }
+        p.altBorderColor?.let { colors["altKeyBorderColor"] = it }
+        p.accentBorderColor?.let { colors["accentKeyBorderColor"] = it }
 
         val root = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
         root["name"] = JsonPrimitive(name)
@@ -630,6 +723,13 @@ object ExternalSkinPackConverter {
                 mapOf("heightPercent" to JsonPrimitive(pct)),
             )
         }
+        // 皮肤指定几何（圆角/边框宽/键距，dp；pt 与 dp 同量级直用）。
+        val geometry = LinkedHashMap<String, JsonPrimitive>()
+        p.cornerRadius?.let { geometry["cornerRadius"] = JsonPrimitive(it) }
+        p.borderWidth?.let { geometry["borderWidth"] = JsonPrimitive(it) }
+        p.hMargin?.let { geometry["keyHMargin"] = JsonPrimitive(it) }
+        p.vMargin?.let { geometry["keyVMargin"] = JsonPrimitive(it) }
+        if (geometry.isNotEmpty()) root["geometry"] = JsonObject(geometry)
         if (soundRefs.isNotEmpty()) {
             root["keySounds"] = JsonObject(
                 soundRefs.mapValues { JsonPrimitive(it.value) },
@@ -638,12 +738,27 @@ object ExternalSkinPackConverter {
         return JsonObject(root).toString().toByteArray(Charsets.UTF_8)
     }
 
-    /** keyboardHeight pt → 百分比（216pt 基线=100）；vh 同理换算。 */
+    /**
+     * 声明高度 pt → 屏高百分比。Hime 高度百分比以整屏高为基准
+     * （contentHeight = 屏高 × percent/100，App 默认 24、竖屏
+     * 滑杆 20–50）；旧换算以 216pt 为 100 写出约 97，键盘铺满
+     * 全屏。总高 = 键盘面 + 工具栏 + 预编辑（声明三件套），以
+     * 参考屏高 844pt 换算；vh 声明本身即屏高占比近似（1vh =
+     * 屏高 1% 的十分之一口径见样本，23.7vh≈整键盘高），同理
+     * 按总高比例折算。结果钳制在竖屏滑杆域 20–50 内。
+     */
     private fun heightPercent(doc: YMap): Double? {
-        val raw = doc.get("keyboardHeight").scalar() ?: return null
-        val num = raw.removeSuffix("vh").removeSuffix("pt").toDoubleOrNull() ?: return null
-        val pct = if (raw.endsWith("vh")) num / 23.7 * 100 else num / 216.0 * 100
-        return pct.takeIf { it in 50.0..200.0 }
+        fun pt(field: String): Double? {
+            val raw = doc.get(field).scalar() ?: return null
+            val num = raw.removeSuffix("vh").removeSuffix("pt")
+                .toDoubleOrNull() ?: return null
+            return if (raw.endsWith("vh")) num / 23.7 * 216.0 else num
+        }
+        val keyboard = pt("keyboardHeight") ?: return null
+        val total = keyboard + (pt("toolbarHeight") ?: 0.0) +
+            (pt("preeditHeight") ?: 0.0)
+        val pct = total / 844.0 * 100.0
+        return pct.takeIf { it.isFinite() }?.coerceIn(20.0, 50.0)
     }
 
     /** v1 notification + v2 states 归一为覆盖对象列表。 */
@@ -885,6 +1000,164 @@ object ExternalSkinPackConverter {
         }
     }
 
+    /** 工具栏声明条目：动作节点 + 前景样式名列表。 */
+    private data class ToolbarEntry(
+        val action: LayoutImport.YamlNode?,
+        val foregroundNames: List<String>,
+    )
+
+    /**
+     * 工具栏声明收集：toolbarLayout 单元格（集合单元格读其
+     * dataSource 条目：action + label/styleName）优先；无声明时
+     * 退到文档内 toolbar*Button 对象。工具栏按钮集/顺序仍走
+     * Hime 固定池，声明只供图标与图标色（见 [toolbarSlotFor]）。
+     */
+    private fun toolbarEntries(doc: YMap): List<ToolbarEntry> {
+        val out = ArrayList<ToolbarEntry>()
+        val issues = Issues()
+        fun entryOf(button: YMap?) {
+            if (button == null) return
+            val type = button.get("type").scalar()
+            if (type != null && button.get("action") == null) {
+                // 集合单元格：数据源条目逐项（滑动工具栏等）。
+                val sourceName = button.get("dataSource").scalar()
+                for (node in doc.get(sourceName ?: "").asList()) {
+                    val item = node.asMap() ?: continue
+                    val styleName = item.get("styleName").scalar()
+                    val labelButton = item.get("label").scalar()
+                        ?.let { doc.get(it).asMap() }
+                    val fg = foregroundNames(
+                        styleOf(doc, styleName).get("foregroundStyle"),
+                        issues,
+                    ).ifEmpty {
+                        foregroundNames(
+                            labelButton.get("foregroundStyle"), issues,
+                        )
+                    }
+                    out += ToolbarEntry(item.get("action"), fg)
+                }
+                return
+            }
+            out += ToolbarEntry(
+                button.get("action"),
+                foregroundNames(button.get("foregroundStyle"), issues),
+            )
+        }
+        fun walk(node: LayoutImport.YamlNode?) {
+            when (node) {
+                is LayoutImport.ListNode -> node.items.forEach { walk(it) }
+                is LayoutImport.MapNode -> {
+                    val m = node.asMap() ?: return
+                    m.get("Cell").scalar()?.let { entryOf(doc.get(it).asMap()) }
+                    for (key in listOf("HStack", "VStack")) {
+                        m.get(key).asMap().get("subviews").asList()
+                            .forEach { walk(it) }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        walk(doc.get("toolbarLayout"))
+        if (out.isEmpty()) {
+            for ((key, node) in doc) {
+                if (key.startsWith("toolbar") && key.endsWith("Button")) {
+                    entryOf(node.asMap())
+                }
+            }
+        }
+        return out
+    }
+
+    /** 工具栏动作 → Hime 图标槽位（固定池/固定槽候选表同名）。 */
+    private fun toolbarSlotFor(action: LayoutImport.YamlNode?): String? {
+        action.scalar()?.let { name ->
+            return when (name) {
+                "dismissKeyboard" -> "system.hide_keyboard"
+                "settings" -> "toolbar.settings_ime"
+                "nextKeyboard" -> "toolbar.switch_input_method"
+                else -> null
+            }
+        }
+        val m = action.asMap() ?: return null
+        m.get("keyboardType").scalar()?.let { type ->
+            return when (type) {
+                "emojis", "emoji" -> "keys.emoji"
+                "symbolic", "symbolics" -> "keys.symbols"
+                "numeric" -> "keys.numpad"
+                "panel" -> "toolbar.more"
+                else -> null
+            }
+        }
+        if (m.get("floatKeyboardType") != null) return "toolbar.more"
+        val shortcut = m.get("shortcut").scalar()
+            ?: m.get("shortcutCommand").scalar()
+        return when (shortcut) {
+            "#copy" -> "text_editor.copy"
+            "#paste" -> "text_editor.paste"
+            "#cut" -> "text_editor.cut"
+            "#selectText" -> "text_editor.select_all"
+            "#showPasteboardView" -> "toolbar.clipboard"
+            "#showPhraseView" -> "keys.quickphrase"
+            "#RimeSwitcher", "#方案切换" -> "toolbar.rime_schema_menu"
+            "#undo" -> "toolbar.undo"
+            "#redo" -> "toolbar.redo"
+            "#keyboardMenu" -> "toolbar.more"
+            "#toggleScriptView", "#toggleCommandView" -> "toolbar.js_tools"
+            "#简繁切换" -> "toolbar.chinese_conversion.traditional"
+            else -> null
+        }
+    }
+
+    /**
+     * 工具栏声明图标并入图标主题：systemImage 经映射表、fileImage
+     * 转 data URI；槽位已占不覆盖（键面标准槽优先）。返回映射数。
+     */
+    private fun mergeToolbarIcons(
+        doc: YMap,
+        pack: Pack,
+        icons: MutableMap<String, String>,
+        issues: Issues,
+    ): Int {
+        var mapped = 0
+        for (entry in toolbarEntries(doc)) {
+            val slot = toolbarSlotFor(entry.action) ?: continue
+            if (slot in icons) continue
+            for (name in entry.foregroundNames) {
+                val style = styleOf(doc, name) ?: continue
+                val value = when (style.get("buttonStyleType").scalar()) {
+                    "systemImage" -> systemImageName(
+                        style.get("systemImageName"),
+                    )?.let { mapSystemImage(it) }
+                    "fileImage" -> {
+                        val file = style.get("normalImage").asMap()
+                            .get("file").scalar()
+                            ?: style.get("normalImage").scalar()
+                        val data = file?.let {
+                            pack.bytes("light/resources/$it.png")
+                                ?: pack.bytes("dark/resources/$it.png")
+                        }
+                        data?.let {
+                            runCatching {
+                                "data:image/png;base64," +
+                                    AndroidBase64Codec.encodeToString(it)
+                            }.getOrNull()
+                        }?.takeIf { it.length <= HimeIconTheme.MAX_VALUE_CHARS }
+                    }
+                    else -> null
+                }
+                if (value != null) {
+                    icons[slot] = value
+                    mapped++
+                    break
+                }
+            }
+        }
+        if (mapped == 0 && toolbarEntries(doc).isNotEmpty()) {
+            issues.add("工具栏声明图标无可映射槽位，工具栏保持默认图标")
+        }
+        return mapped
+    }
+
     private fun convertLayout(
         name: String,
         doc: YMap,
@@ -897,6 +1170,7 @@ object ExternalSkinPackConverter {
                 convertKey(placed, doc, pack, icons, issues)
             }
         }.filter { it.isNotEmpty() }
+        mergeToolbarIcons(doc, pack, icons, issues)
         val model = LayoutModel(
             layoutId = "external-main",
             name = name,

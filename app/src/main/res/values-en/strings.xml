@@ -1084,8 +1084,8 @@
     <string name="layout_editor_extra_layouts">Extra layouts</string>
     <string name="layout_editor_file_issues">The file has %1$d issues</string>
     <string name="layout_editor_file_issues_title">The file had the following issues when read (the fixed content is written back on save):</string>
-    <string name="layout_editor_height_desc">Blank uses the keyboard height from the skin / app settings; enter 50–200 to override it.</string>
-    <string name="layout_editor_height_hint">Layout height percentage (50–200; blank = unspecified)</string>
+    <string name="layout_editor_height_desc">Blank uses the keyboard height from the skin / app settings; enter 20–200 to override it.</string>
+    <string name="layout_editor_height_hint">Layout height percentage (20–200; blank = unspecified)</string>
     <string name="layout_editor_height_not_number">Layout height must be a number</string>
     <string name="layout_editor_height_range">Layout height must be between 50 and 200</string>
     <string name="layout_editor_import">Import</string>
@@ -1146,10 +1146,10 @@
     <string name="layout_editor_option_name">Option name</string>
     <string name="layout_editor_snippet_template">Snippet template</string>
     <string name="layout_editor_keyboard_type_label">Keyboard type</string>
-    <string name="layout_issue_height_percent">heightPercent %1$s is outside 50–200; ignored</string>
-    <string name="layout_issue_height_percent_landscape">heightPercentLandscape %1$s is outside 50–200; ignored</string>
-    <string name="layout_issue_height_percent_tablet">heightPercentTablet %1$s is outside 50–200; ignored</string>
-    <string name="layout_issue_height_percent_tablet_landscape">heightPercentTabletLandscape %1$s is outside 50–200; ignored</string>
+    <string name="layout_issue_height_percent">heightPercent %1$s is outside 20–200; ignored</string>
+    <string name="layout_issue_height_percent_landscape">heightPercentLandscape %1$s is outside 20–200; ignored</string>
+    <string name="layout_issue_height_percent_tablet">heightPercentTablet %1$s is outside 20–200; ignored</string>
+    <string name="layout_issue_height_percent_tablet_landscape">heightPercentTabletLandscape %1$s is outside 20–200; ignored</string>
     <string name="layout_issue_missing_stable_id">Row %1$d has a key without stableId; one was derived from its row and column</string>
     <string name="layout_issue_key_width_invalid">Row %1$d key “%2$s” has an invalid width; evenly split within the row</string>
     <string name="layout_issue_action_unparsable">Row %1$d key “%2$s”: %3$s could not be parsed; fell back to the label text</string>
@@ -1194,7 +1194,7 @@
     <string name="layout_issue_yaml_export_too_large">Export exceeds 1 MB; export layouts in batches</string>
     <string name="layout_issue_export_blocked">Layout \"%1$s\" has %2$d issues; fix them before exporting</string>
     <string name="layout_issue_validator_empty">Layout has no rows</string>
-    <string name="layout_issue_validator_bad_height">Layout height %1$s is outside 50–200</string>
+    <string name="layout_issue_validator_bad_height">Layout height %1$s is outside 20–200</string>
     <string name="layout_issue_validator_row_empty">Row %1$d has no keys</string>
     <string name="layout_issue_validator_dup_id">Row %1$d key %2$d duplicates another key (id %3$s)</string>
     <string name="layout_issue_validator_bad_width">Row %1$d key %2$d width %3$s is outside (0, 1]</string>

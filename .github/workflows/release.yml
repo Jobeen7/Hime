@@ -173,6 +173,15 @@ jobs:
           path: app/build/outputs/mapping/fullRelease/mapping.txt
           if-no-files-found: warn
 
+      - name: Name APK with version
+        # 资产名带版本号（hime-v0.0.1.N.apk）：verify 门已在上一步
+        # 对原产物跑完，此处只复制改名供发布；应用内更新检查
+        # 首选旧名、回落首个 .apk 资产，改名不破更新链。
+        run: |
+          APK=$(ls app/build/outputs/apk/full/release/*.apk | head -n 1)
+          cp "$APK" "hime-${GITHUB_REF_NAME}.apk"
+          ls -lh "hime-${GITHUB_REF_NAME}.apk"
+
       - name: Publish Release (draft preview)
         # 与 HIME 一致：v* tag 自动建草稿（draft）+ 预览（prerelease），仅协作者可见，
         # 不设为 Latest；正式版再在网页点 Publish 切换为公开 Latest。
@@ -182,7 +191,7 @@ jobs:
           # target 指向默认分支，事后 Publish 会与真 tag 分家。
           tag_name: ${{ github.ref_name }}
           target_commitish: ${{ github.sha }}
-          files: app/build/outputs/apk/full/release/*.apk
+          files: hime-${{ github.ref_name }}.apk
           draft: true
           prerelease: true
           generate_release_notes: true

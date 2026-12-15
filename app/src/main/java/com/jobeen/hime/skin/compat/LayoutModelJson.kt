@@ -98,10 +98,10 @@ object LayoutModelJson {
     fun decodeTree(tree: JsonObject, layoutId: String): DecodedLayout? {
         val issues = CappedIssues()
         val name = tree["name"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() } ?: layoutId
-        /** 总高分档字段（D 项）：域 50–200，越界记 issue 后忽略（null）。 */
+        /** 总高分档字段（D 项）：域 20–200，越界记 issue 后忽略（null）。 */
         fun heightTier(field: String, template: Int): Double? =
             tree[field]?.asSafePrimitive()?.doubleOrNull?.let { h ->
-                if (h in 50.0..200.0) h else {
+                if (h in 20.0..200.0) h else {
                     issues += LayoutDecodeIssue(template, listOf(h))
                     null
                 }

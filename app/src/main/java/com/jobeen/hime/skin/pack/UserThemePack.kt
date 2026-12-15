@@ -123,6 +123,38 @@ object UserThemePack {
         scheme.enterKeyAccentText?.let {
             colors["enterKeyAccentTextColor"] = it
         }
+        // 工具栏／候选细色／键边框：有值原样保留（与投影同口径，
+        // 透明描边不写、回落透明）。
+        colors["toolbarIconColor"] = scheme.panel.toolbarIcon
+        colors["toolbarTextColor"] = scheme.panel.toolbarText
+        colors["candidateBackgroundColor"] = scheme.panel.candidateBackground
+        scheme.panel.candidatePressed?.let {
+            colors["candidatePressedColor"] = it
+        }
+        scheme.panel.preferredText?.let {
+            colors["preferredCandidateTextColor"] = it
+        }
+        scheme.panel.preferredBackground?.let {
+            colors["preferredCandidateBackgroundColor"] = it
+        }
+        scheme.panel.preferredComment?.let {
+            colors["preferredCandidateCommentColor"] = it
+        }
+        scheme.panel.preferredIndex?.let {
+            colors["preferredCandidateIndexColor"] = it
+        }
+        scheme.panel.verticalSeparator?.let {
+            colors["candidateSeparatorColor"] = it
+        }
+        if (scheme.keyBorderStroke != Color.TRANSPARENT) {
+            colors["keyBorderColor"] = scheme.keyBorderStroke
+        }
+        if (scheme.specialKeyBorderStroke != Color.TRANSPARENT) {
+            colors["altKeyBorderColor"] = scheme.specialKeyBorderStroke
+        }
+        if (scheme.accentKeyBorderStroke != Color.TRANSPARENT) {
+            colors["accentKeyBorderColor"] = scheme.accentKeyBorderStroke
+        }
         return ThemePack(
             skinId = skinId,
             assetPath = "skins/$skinId/$PACK_FILE_NAME",
@@ -136,6 +168,12 @@ object UserThemePack {
             candidateTextSize = scheme.candidateTextSizeSp,
             backgroundBlurRadius = scheme.backgroundBlurRadiusDp,
             backgroundBrightness = scheme.backgroundBrightness,
+            cornerRadiusDp = scheme.cornerRadiusOverride,
+            keyBorderWidthDp = scheme.cornerRadiusOverride?.let {
+                scheme.keyBorderWidthDp
+            },
+            keyHMarginDp = scheme.keyHMarginOverride,
+            keyVMarginDp = scheme.keyVMarginOverride,
         )
     }
 
@@ -197,6 +235,21 @@ object UserThemePack {
             }
             // 候选字号随包写出（此前只解析不写出，编辑保存后重启丢）。
             pack.candidateTextSize?.let { put("candidateTextSize", it.toDouble()) }
+            // 皮肤指定几何随包写出（字段名与 ThemePackParser 读口径
+            // 一致；全空不写，旧包字节形态不变）。
+            if (pack.cornerRadiusDp != null || pack.keyBorderWidthDp != null ||
+                pack.keyHMarginDp != null || pack.keyVMarginDp != null
+            ) {
+                put(
+                    "geometry",
+                    buildJsonObject {
+                        pack.cornerRadiusDp?.let { put("cornerRadius", it.toDouble()) }
+                        pack.keyBorderWidthDp?.let { put("borderWidth", it.toDouble()) }
+                        pack.keyHMarginDp?.let { put("keyHMargin", it.toDouble()) }
+                        pack.keyVMarginDp?.let { put("keyVMargin", it.toDouble()) }
+                    },
+                )
+            }
             pack.keyboardHeight?.let { tiers ->
                 put(
                     "keyboardHeight",

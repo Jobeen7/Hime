@@ -214,10 +214,10 @@
     <string name="layout_editor_inspector_grid">第 %1$d 行第 %2$d 键</string>
     <string name="layout_editor_inspector_aux">侧栏第 %1$d 键</string>
     <string name="layout_editor_layout">布局</string>
-    <string name="layout_editor_height_hint">布局高度百分比（50–200，留空为未指定）</string>
-    <string name="layout_editor_height_desc">留空时走皮肤／应用设置的键盘高度；填 50–200 覆盖它。</string>
+    <string name="layout_editor_height_hint">布局高度百分比（20–200，留空为未指定）</string>
+    <string name="layout_editor_height_desc">留空时走皮肤／应用设置的键盘高度；填 20–200 覆盖它。</string>
     <string name="layout_editor_height_not_number">布局高度须为数字</string>
-    <string name="layout_editor_height_range">布局高度须在 50–200 之间</string>
+    <string name="layout_editor_height_range">布局高度须在 20–200 之间</string>
     <string name="layout_editor_row_title">第 %1$d 行</string>
     <string name="layout_editor_row_sum">行宽和 %1$s</string>
     <string name="layout_editor_row_over">行宽和超过 1.0，保存时会被拒绝，请调小该行按键宽度。</string>
@@ -235,10 +235,10 @@
     <string name="layout_editor_option_name">选项名</string>
     <string name="layout_editor_snippet_template">片段模板</string>
     <string name="layout_editor_keyboard_type_label">键盘类型</string>
-    <string name="layout_issue_height_percent">heightPercent %1$s 超出 50–200，已忽略</string>
-    <string name="layout_issue_height_percent_landscape">heightPercentLandscape %1$s 超出 50–200，已忽略</string>
-    <string name="layout_issue_height_percent_tablet">heightPercentTablet %1$s 超出 50–200，已忽略</string>
-    <string name="layout_issue_height_percent_tablet_landscape">heightPercentTabletLandscape %1$s 超出 50–200，已忽略</string>
+    <string name="layout_issue_height_percent">heightPercent %1$s 超出 20–200，已忽略</string>
+    <string name="layout_issue_height_percent_landscape">heightPercentLandscape %1$s 超出 20–200，已忽略</string>
+    <string name="layout_issue_height_percent_tablet">heightPercentTablet %1$s 超出 20–200，已忽略</string>
+    <string name="layout_issue_height_percent_tablet_landscape">heightPercentTabletLandscape %1$s 超出 20–200，已忽略</string>
     <string name="layout_issue_missing_stable_id">第 %1$d 行有键缺 stableId，已按行列派生</string>
     <string name="layout_issue_key_width_invalid">第 %1$d 行键“%2$s”宽度非法，已按行内均分处理</string>
     <string name="layout_issue_action_unparsable">第 %1$d 行键“%2$s”的 %3$s 无法解析，已回落为输入标签文字</string>
@@ -283,7 +283,7 @@
     <string name="layout_issue_yaml_export_too_large">导出内容超过 1MB，请分批选择布局</string>
     <string name="layout_issue_export_blocked">布局“%1$s”有 %2$d 个问题，导出前请先修复</string>
     <string name="layout_issue_validator_empty">布局没有任何行</string>
-    <string name="layout_issue_validator_bad_height">布局高度 %1$s 超出 50–200</string>
+    <string name="layout_issue_validator_bad_height">布局高度 %1$s 超出 20–200</string>
     <string name="layout_issue_validator_row_empty">第 %1$d 行没有任何按键</string>
     <string name="layout_issue_validator_dup_id">第 %1$d 行第 %2$d 键与其它键重名（id %3$s）</string>
     <string name="layout_issue_validator_bad_width">第 %1$d 行第 %2$d 键宽度 %3$s 不在 (0, 1] 内</string>

@@ -93,7 +93,8 @@ data class ThemePack(
     /**
      * 主题级键盘高度四档（M-R5/M-Y3，可选；缺失＝不覆盖布局四档
      * 与 App 设置）：包 JSON 可选 `keyboardHeight` 对象，四档
-     * 百分比与布局级同语义（手机竖／横、平板竖／横，域 50–200）。
+     * 百分比与布局级同语义（手机竖／横、平板竖／横，域 20–200，
+     * 以整屏高为基准）。
      */
     val keyboardHeight: KeyboardHeightTiers? = null,
     /**
@@ -109,6 +110,17 @@ data class ThemePack(
      */
     val candidateSurfaceImage: String? = null,
     val floatingSurfaceImage: String? = null,
+    /**
+     * 皮肤指定几何（包 JSON 可选 `geometry` 对象，dp）：键圆角／
+     * 边框宽／横竖键距。null = 未指定（resolve 回落用户全局设置，
+     * 旧包行为不变）；有值时按分层链压过用户全局。外部皮肤包
+     * 转换层由逐键 geometry 样式（cornerRadius/borderSize/insets）
+     * 归并写入。
+     */
+    val cornerRadiusDp: Float? = null,
+    val keyBorderWidthDp: Float? = null,
+    val keyHMarginDp: Float? = null,
+    val keyVMarginDp: Float? = null,
 ) {
     /** 角色色值取用：缺失返回 null（调用方按缺失处理，不补默认值）。 */
     fun color(role: String): Int? = colors[role]
@@ -340,6 +352,27 @@ object ThemePackParser {
     )
 
     /**
+     * 工具栏／候选细色／键边框可选角色（单独解析，不进
+     * [OPTIONAL_COLOR_ROLES]）：ColorScheme.PanelColors 与描边三项
+     * 早有槽位，包此前无供值口，外部皮肤的工具栏图标色、首选候选
+     * 底、键边框色只能归并丢失。缺失不报错、非法值忽略，投影
+     * 回落既有角色（旧包行为不变）。
+     */
+    val EXTRA_COLOR_ROLES: List<String> = listOf(
+        "toolbarIconColor",
+        "toolbarTextColor",
+        "candidateBackgroundColor",
+        "candidatePressedColor",
+        "preferredCandidateBackgroundColor",
+        "preferredCandidateCommentColor",
+        "preferredCandidateIndexColor",
+        "candidateSeparatorColor",
+        "keyBorderColor",
+        "altKeyBorderColor",
+        "accentKeyBorderColor",
+    )
+
+    /**
      * FMT-m4：解析器认识的全部顶层键。未知键不拒收，但记一条汇总 issue
      *（见 [parseObject]）；拼写错误的角色名（如 keyTextColour）不再
      * 静默丢弃。新增解析字段时须同步补进本表，否则守门测试
@@ -353,6 +386,7 @@ object ThemePackParser {
         addAll(OPTIONAL_COLOR_ROLES)
         addAll(ENTER_KEY_BACKGROUND_ROLES)
         addAll(ENTER_KEY_TEXT_ROLES)
+        addAll(EXTRA_COLOR_ROLES)
         addAll(
                 listOf(
                     "bindFont", "bindFontSet", "bindIconTheme", "bindLayout", "bindSound",
@@ -367,6 +401,7 @@ object ThemePackParser {
         add("keySounds")
         add("keyboardHeight")
         add("candidateTextSize")
+        add("geometry")
         add("surfaceImages")
     }
 
@@ -483,6 +518,10 @@ object ThemePackParser {
         for (role in ENTER_KEY_TEXT_ROLES) {
             (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
         }
+        // 工具栏／候选细色／键边框：同口径单独解析。
+        for (role in EXTRA_COLOR_ROLES) {
+            (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
+        }
         // 可选绑定：类型错误即整包失败（见 ThemeBindingParser，不静默丢弃）。
         val binding = when (val parsed = ThemeBindingParser.parse(root)) {
             is ThemeBindingResult.Ok -> parsed.binding
@@ -542,6 +581,13 @@ object ThemePackParser {
                 )
             }
         }
+        // 皮肤指定几何：可选对象，四项各取可选数字并钳制到渲染
+        // 安全域；畸形/越界项忽略（不拒整包，与点九开关同口径）。
+        val geometry = root["geometry"] as? JsonObject
+        fun geo(key: String, max: Float): Float? =
+            (geometry?.get(key) as? JsonPrimitive)
+                ?.takeIf { !it.isString }?.doubleOrNull
+                ?.takeIf { it.isFinite() }?.toFloat()?.coerceIn(0f, max)
         return ThemePackResult.Ok(
             ThemePack(
                 skinId = skinId,
@@ -561,6 +607,10 @@ object ThemePackParser {
                 candidateTextSize = candidateTextSize,
                 candidateSurfaceImage = candidateSurfaceImage,
                 floatingSurfaceImage = floatingSurfaceImage,
+                cornerRadiusDp = geo("cornerRadius", 40f),
+                keyBorderWidthDp = geo("borderWidth", 8f),
+                keyHMarginDp = geo("keyHMargin", 20f),
+                keyVMarginDp = geo("keyVMargin", 20f),
             ),
             unknownKeys = unknownKeys,
         )
@@ -609,13 +659,17 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
     val scheme = KeyboardColors.ColorScheme(
         keyBackground = role("keyBackgroundColor"),
         keyPressed = role("keyPressHighlightColor"),
-        keyBorderStroke = Color.TRANSPARENT,
+        // 边框色：包指定才画（外部皮肤金边等），未指定保持透明
+        // （内置口径不变）；描边开关仍在渲染侧门控。
+        keyBorderStroke = c["keyBorderColor"] ?: Color.TRANSPARENT,
         specialKeyBackground = role("altKeyBackgroundColor"),
         specialKeyPressed = role("keyPressHighlightColor"),
-        specialKeyBorderStroke = Color.TRANSPARENT,
+        specialKeyBorderStroke = c["altKeyBorderColor"]
+            ?: c["keyBorderColor"] ?: Color.TRANSPARENT,
         accentKeyBackground = role("accentKeyBackgroundColor"),
         accentKeyPressed = role("keyPressHighlightColor"),
-        accentKeyBorderStroke = Color.TRANSPARENT,
+        accentKeyBorderStroke = c["accentKeyBorderColor"]
+            ?: c["keyBorderColor"] ?: Color.TRANSPARENT,
         enterKeyNeutralBackground = c["enterKeyNeutralBackgroundColor"],
         enterKeyAccentBackground = c["enterKeyAccentBackgroundColor"]
             ?: if (isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt(),
@@ -639,17 +693,25 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
         backgroundBrightness = backgroundBrightness,
         panel = KeyboardColors.ColorScheme.PanelColors(
             background = role("barColor"),
-            toolbarText = role("keyTextColor"),
+            toolbarText = c["toolbarTextColor"] ?: role("keyTextColor"),
             toolbarActived = role("genericActiveBackgroundColor"),
-            toolbarIcon = role("altKeyTextColor"),
-            candidateBackground = role("popupBackgroundColor"),
+            toolbarIcon = c["toolbarIconColor"] ?: role("altKeyTextColor"),
+            candidateBackground = c["candidateBackgroundColor"]
+                ?: role("popupBackgroundColor"),
             candidateText = role("candidateTextColor"),
             candidateIndex = role("candidateLabelColor"),
-            candidateDivider = role("dividerColor"),
+            candidateDivider = c["candidateSeparatorColor"]
+                ?: role("dividerColor"),
             toolbarPressed = role("keyPressHighlightColor"),
             selectedCandidateText = c["preferredCandidateTextColor"]
                 ?: role("genericActiveBackgroundColor"),
             candidateComment = role("candidateCommentColor"),
+            candidatePressed = c["candidatePressedColor"],
+            preferredBackground = c["preferredCandidateBackgroundColor"],
+            preferredText = c["preferredCandidateTextColor"],
+            preferredComment = c["preferredCandidateCommentColor"],
+            preferredIndex = c["preferredCandidateIndexColor"],
+            verticalSeparator = c["candidateSeparatorColor"],
             candidateBarUsesNinePatch = candidateBarUsesNinePatch,
             floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch,
             candidateSurfaceImageAsset = candidateSurfaceImage,
@@ -657,6 +719,13 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
         ),
         candidateTextSizeSp = candidateTextSize,
         keyboardHeight = keyboardHeight,
+        cornerRadius = cornerRadiusDp ?: 5f,
+        keyBorderWidthDp = keyBorderWidthDp ?: 1f,
+        keyHMargin = keyHMarginDp ?: 3f,
+        keyVMargin = keyVMarginDp ?: 4f,
+        cornerRadiusOverride = cornerRadiusDp,
+        keyHMarginOverride = keyHMarginDp,
+        keyVMarginOverride = keyVMarginDp,
         pinner = KeyboardColors.ColorScheme.PinnerColors(
             background = role("keyBackgroundColor"),
             textColor = role("accentKeyTextColor"),
@@ -683,8 +752,14 @@ fun ThemePack.toSkinStyle(): SkinStyle = SkinStyle(
     candidateSurfaceImage = candidateSurfaceImage,
     floatingSurfaceImage = floatingSurfaceImage,
     typography = SkinStyle.Typography(candidateSize = candidateTextSize?.toDouble()),
-    keycap = SkinStyle.Keycap(),
-    spacing = SkinStyle.Spacing(),
+    keycap = SkinStyle.Keycap(
+        cornerRadius = cornerRadiusDp?.toDouble(),
+        borderWidth = keyBorderWidthDp?.toDouble(),
+    ),
+    spacing = SkinStyle.Spacing(
+        visualInsetX = keyHMarginDp?.toDouble(),
+        visualInsetY = keyVMarginDp?.toDouble(),
+    ),
     keyStyles = emptyMap(),
 )
 

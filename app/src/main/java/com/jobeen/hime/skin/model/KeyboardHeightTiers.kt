@@ -41,8 +41,9 @@ data class KeyboardHeightTiers(
         }
 
     companion object {
-        /** 单档解析域（与布局档同款 50–200）。 */
-        const val MIN_TIER = 50.0
+        /** 单档解析域（与布局档同款 20–200；百分比以整屏高为基准，
+         * 消费侧再钳制 20–100，见 resolveHeightPercent）。 */
+        const val MIN_TIER = 20.0
         const val MAX_TIER = 200.0
 
         /**

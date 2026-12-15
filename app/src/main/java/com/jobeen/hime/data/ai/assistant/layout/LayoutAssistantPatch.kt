@@ -45,7 +45,7 @@ import kotlinx.serialization.json.jsonPrimitive
  *   layer 目标，switch_layout 只认 [WhitelistAction.isLayoutTarget]；
  *   没有文本编辑网格（Hime 无此布局），rowSpan/spanCol 只按
  *   LayoutModel 的字段规则校验；没有横屏高度字段，set_height
- *   只认 portrait（50–200，沿用 [LayoutEditorValidator] 的域），
+ *   只认 portrait（20–200，沿用 [LayoutEditorValidator] 的域），
  *   landscape 直接拒绝；键不能调 JS 工具栏应用（Hime 键动作里
  *   没有这一路，见去重表），kind "app" 由编解码直接拒掉。
  * - 结果统一过 [LayoutEditorValidator.validate]：行宽和 ≤1.0、
@@ -180,7 +180,7 @@ object LayoutAssistantPatch {
                     } else {
                         (value as? JsonPrimitive)?.doubleOrNull?.also {
                             require(it in LayoutEditorValidator.MIN_HEIGHT_PERCENT..LayoutEditorValidator.MAX_HEIGHT_PERCENT) {
-                                "Height must be 50–200"
+                                "Height must be 20–200"
                             }
                         } ?: fail("value must be a number")
                     }

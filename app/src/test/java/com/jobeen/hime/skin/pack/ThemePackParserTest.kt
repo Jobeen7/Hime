@@ -461,7 +461,9 @@ class ThemePackParserTest {
     }
 
     @Test fun keyboardHeightOutOfDomain_ignored() {
-        assertNull(parseKeyboardHeight("""{"heightPercent": 30}""").keyboardHeight)
+        assertNull(parseKeyboardHeight("""{"heightPercent": 10}""").keyboardHeight)
+        // 屏高百分比口径：33 是正常键盘高度，不得再被域下限吞掉。
+        assertEquals(33.0, parseKeyboardHeight("""{"heightPercent": 33}""").keyboardHeight!!.portrait!!, 1e-9)
         assertNull(parseKeyboardHeight("""{"heightPercent": "90"}""").keyboardHeight)
         assertNull(parseKeyboardHeight(""""90"""").keyboardHeight)
     }

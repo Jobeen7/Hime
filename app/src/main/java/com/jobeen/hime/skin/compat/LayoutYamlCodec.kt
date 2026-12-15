@@ -335,14 +335,14 @@ object LayoutYamlCodec {
         val name = node["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: id
         val himeMeta = node["hime"] as? JsonObject
         /**
-         * FMT-m7：总高分档字段（D 项）：hime.height_percent_*，域 50–200，
+         * FMT-m7：总高分档字段（D 项）：hime.height_percent_*，域 20–200，
          * 越界记 issue 后忽略——与 LayoutModelJson 同口径。旧口径“静默忽略”
          *（注释还称“与 height_percent 同口径”，实际并不相同）已作废；
          * LayoutPackReader 的越界记 note 是其自有诊断通道，同样不静默。
          */
         fun heightTier(field: String, template: Int): Double? =
             himeMeta?.get(field)?.jsonPrimitive?.doubleOrNull?.let { h ->
-                if (h in 50.0..200.0) h else {
+                if (h in 20.0..200.0) h else {
                     issues += YamlIssue(null, "", template, listOf(h))
                     null
                 }

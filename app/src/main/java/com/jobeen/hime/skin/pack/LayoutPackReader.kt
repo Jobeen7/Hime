@@ -174,14 +174,14 @@ object LayoutPackReader {
 
     /**
      * 总高分档字段（D 项）：顶层 heightPercent／heightPercentLandscape／
-     * heightPercentTablet／heightPercentTabletLandscape，域 50–200；
+     * heightPercentTablet／heightPercentTabletLandscape，域 20–200；
      * 缺失／非数字 → null；越界记 note 后忽略。顶层标量不是行数组，
      * 不干扰 [keyboardNames]／[selectKeyboard] 的键盘选取。
      */
     private fun heightTier(tree: JsonObject, field: String, notes: MutableList<String>): Double? {
         val raw = (tree[field] as? JsonPrimitive)?.doubleOrNull ?: return null
-        if (raw in 50.0..200.0) return raw
-        notes.add("$field $raw 超出 50–200，已忽略")
+        if (raw in 20.0..200.0) return raw
+        notes.add("$field $raw 超出 20–200，已忽略")
         return null
     }
 
