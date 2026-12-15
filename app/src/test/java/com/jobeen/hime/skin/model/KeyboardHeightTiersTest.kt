@@ -37,12 +37,12 @@ class KeyboardHeightTiersTest {
     @Test fun parse_validTiers() {
         val tiers = KeyboardHeightTiers.parse(
             json.parseToJsonElement(
-                """{"heightPercent": 90, "heightPercentLandscape": 70,
-                   "heightPercentTablet": 130, "heightPercentTabletLandscape": 110}""",
+                """{"heightPercent": 40, "heightPercentLandscape": 70,
+                   "heightPercentTablet": 45, "heightPercentTabletLandscape": 65}""",
             ),
         )
         assertEquals(
-            KeyboardHeightTiers(90.0, 70.0, 130.0, 110.0),
+            KeyboardHeightTiers(40.0, 70.0, 45.0, 65.0),
             tiers,
         )
     }
@@ -58,9 +58,9 @@ class KeyboardHeightTiersTest {
 
     @Test fun parse_partialTiersKept() {
         val tiers = KeyboardHeightTiers.parse(
-            json.parseToJsonElement("""{"heightPercentTablet": 130}"""),
+            json.parseToJsonElement("""{"heightPercentTablet": 45}"""),
         )
-        assertEquals(KeyboardHeightTiers(tabletPortrait = 130.0), tiers)
+        assertEquals(KeyboardHeightTiers(tabletPortrait = 45.0), tiers)
     }
 
     @Test fun parse_nonObjectOrMissing_returnsNull() {

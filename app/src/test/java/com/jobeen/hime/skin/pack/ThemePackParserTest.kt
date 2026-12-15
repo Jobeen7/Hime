@@ -447,15 +447,15 @@ class ThemePackParserTest {
 
     @Test fun keyboardHeightParsesAndProjectsToScheme() {
         val pack = parseKeyboardHeight(
-            """{"heightPercent": 90, "heightPercentLandscape": 70,
-               "heightPercentTablet": 130, "heightPercentTabletLandscape": 110}""",
+            """{"heightPercent": 40, "heightPercentLandscape": 70,
+               "heightPercentTablet": 45, "heightPercentTabletLandscape": 65}""",
         )
         assertEquals(
-            KeyboardHeightTiers(90.0, 70.0, 130.0, 110.0),
+            KeyboardHeightTiers(40.0, 70.0, 45.0, 65.0),
             pack.keyboardHeight,
         )
         assertEquals(
-            KeyboardHeightTiers(90.0, 70.0, 130.0, 110.0),
+            KeyboardHeightTiers(40.0, 70.0, 45.0, 65.0),
             pack.toColorScheme().keyboardHeight,
         )
     }

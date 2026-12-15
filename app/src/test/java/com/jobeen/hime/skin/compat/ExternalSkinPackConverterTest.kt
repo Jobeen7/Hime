@@ -497,11 +497,16 @@ class ExternalSkinPackConverterTest {
             assertTrue("$name rows", result.rowCount >= 4)
             val pct = bundle!!.lightTheme!!.keyboardHeight?.portrait
             assertTrue("$name heightPercent=$pct", pct == null || pct in 20.0..50.0)
+            val layoutPct = bundle.layout?.model?.heightPercent
+            assertTrue(
+                "$name layoutHeightPercent=$layoutPct",
+                layoutPct == null || layoutPct in 20.0..50.0,
+            )
             assertTrue("$name keys", result.keyCount >= 16)
             println(
                 "SAMPLE $name name=${result.name} stem=${result.mainStem} " +
                     "rows=${result.rowCount} keys=${result.keyCount} " +
-                    "icons=${result.iconCount} issues=${result.issues.size}",
+                    "icons=${result.iconCount} issues=${result.issues.size} pct=$pct",
             )
             result.issues.forEach { println("SAMPLE $name ISSUE $it") }
         }

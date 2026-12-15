@@ -75,17 +75,17 @@ class LayoutYamlCodecTest {
             layoutId = "layout-tiers",
             name = "分档",
             rows = listOf(listOf(key("k1", "q", 1.0))),
-            heightPercent = 100.0,
-            heightPercentLandscape = 80.0,
-            heightPercentTablet = 140.0,
-            heightPercentTabletLandscape = 120.0,
+            heightPercent = 40.0,
+            heightPercentLandscape = 60.0,
+            heightPercentTablet = 45.0,
+            heightPercentTabletLandscape = 65.0,
         )
         val yaml = LayoutYamlCodec.encode(mapOf(model.layoutId to model))
         val back = LayoutYamlCodec.decode(yaml).layouts.getValue("layout-tiers")
-        assertEquals(100.0, back.heightPercent!!, 1e-9)
-        assertEquals(80.0, back.heightPercentLandscape!!, 1e-9)
-        assertEquals(140.0, back.heightPercentTablet!!, 1e-9)
-        assertEquals(120.0, back.heightPercentTabletLandscape!!, 1e-9)
+        assertEquals(40.0, back.heightPercent!!, 1e-9)
+        assertEquals(60.0, back.heightPercentLandscape!!, 1e-9)
+        assertEquals(45.0, back.heightPercentTablet!!, 1e-9)
+        assertEquals(65.0, back.heightPercentTabletLandscape!!, 1e-9)
     }
 
     @Test fun decode_heightTierOutOfRange_ignored() {
@@ -99,7 +99,7 @@ class LayoutYamlCodecTest {
                 height: 60
                 columns: -1
                 hime:
-                  height_percent: 100
+                  height_percent: 40
                   height_percent_landscape: 250
                   height_percent_tablet: 10
                 keys:
@@ -110,7 +110,7 @@ class LayoutYamlCodecTest {
         """.trimIndent()
         val decoded = LayoutYamlCodec.decode(yaml)
         val back = decoded.layouts.getValue("layout-range")
-        assertEquals(100.0, back.heightPercent!!, 1e-9)
+        assertEquals(40.0, back.heightPercent!!, 1e-9)
         assertNull(back.heightPercentLandscape)
         assertNull(back.heightPercentTablet)
         assertNull(back.heightPercentTabletLandscape)

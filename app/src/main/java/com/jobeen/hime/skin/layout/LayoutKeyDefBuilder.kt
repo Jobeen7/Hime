@@ -118,6 +118,23 @@ object LayoutKeyDefBuilder {
             com.jobeen.hime.skin.runtime.InputStateSnapshot(),
     ): KeyDef {
         val id = LayoutModel.logicalId(layoutId, key.stableId)
+        // 符号集合键（九键/数字左竖栏，空标签跨行占位）：建成侧栏
+        // 外观，通用布局键盘按 stableId 识别模式并喂符号项；此前
+        // 落到空文字键，整列空白（真机 .29 截图左侧金色空列）。
+        if (key.stableId == KeyActionMapping.T9_SYMBOLS_COLLECTION_STABLE_ID ||
+            key.stableId == KeyActionMapping.NUMERIC_SYMBOLS_COLLECTION_STABLE_ID
+        ) {
+            return KeyDef(
+                appearance = KeyDef.Appearance.SidePannel(
+                    rowSpan = key.rowSpan.coerceAtLeast(1),
+                    visableRow = 4,
+                    percentWidth = percentWidth,
+                    variant = KeyDef.Appearance.Variant.Alternative,
+                ),
+                behaviors = emptySet(),
+                id = id,
+            )
+        }
         val tapAction = key.tap?.let { toRuntimeOrNull(it) }
             ?: KeyboardAction.KeySequenceAction(key.label)
         val variant = when (val tap = key.tap) {

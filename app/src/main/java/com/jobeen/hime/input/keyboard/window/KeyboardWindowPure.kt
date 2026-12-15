@@ -35,7 +35,10 @@ internal fun shouldApplyCandidateAppend(revision: Long, lastAppliedRevision: Lon
  * 键盘高度百分比决议（纯函数，可单测）：
  * 布局专用 > 皮肤横屏专属（仅横屏） > 皮肤通用 > App 竖/横屏设置。
  * 调用方只负责取值，方向与回退口径全在此。
- * M-R5：出口钳制 20–100%（备份恢复／异常值不得算出 0 高或超屏高）。
+ * M-R5：出口按方向钳制（竖屏 20–50、横屏 20–70，与 App 滑杆域
+ * 上限同口径）：条区/内边距在键盘面之外叠加，竖屏值放行到 97
+ * 会让整卡超屏、底行被截（已落盘旧转换包真机实证）；解析侧
+ * 自愈见 KeyboardHeightTiers.healTier，本出口是最后一道钳制。
  */
 internal fun resolveHeightPercent(
     layoutPercent: Int?,
@@ -48,4 +51,4 @@ internal fun resolveHeightPercent(
     layoutPercent
         ?: (if (isLandscape) skinLandscapePercent ?: skinPercent else skinPercent)
         ?: (if (isLandscape) appLandscapePercent else appPortraitPercent)
-    ).coerceIn(20, 100)
+    ).coerceIn(20, if (isLandscape) 70 else 50)

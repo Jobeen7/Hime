@@ -8,6 +8,7 @@ import com.jobeen.hime.skin.layout.LayoutEditorDraft
 import com.jobeen.hime.skin.layout.LayoutEditorValidator
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
 import kotlinx.serialization.json.JsonArray
@@ -340,23 +341,29 @@ object LayoutYamlCodec {
          *（注释还称“与 height_percent 同口径”，实际并不相同）已作废；
          * LayoutPackReader 的越界记 note 是其自有诊断通道，同样不静默。
          */
-        fun heightTier(field: String, template: Int): Double? =
+        fun heightTier(field: String, template: Int, max: Double): Double? =
             himeMeta?.get(field)?.jsonPrimitive?.doubleOrNull?.let { h ->
-                if (h in 20.0..200.0) h else {
+                if (h in 20.0..200.0) KeyboardHeightTiers.healTier(h, max) else {
                     issues += YamlIssue(null, "", template, listOf(h))
                     null
                 }
             }
-        val heightPercent = heightTier("height_percent", R.string.layout_issue_height_percent)
+        val heightPercent = heightTier(
+            "height_percent", R.string.layout_issue_height_percent,
+            KeyboardHeightTiers.MAX_PORTRAIT,
+        )
         val heightPercentLandscape = heightTier(
             "height_percent_landscape", R.string.layout_issue_height_percent_landscape,
+            KeyboardHeightTiers.MAX_LANDSCAPE,
         )
         val heightPercentTablet = heightTier(
             "height_percent_tablet", R.string.layout_issue_height_percent_tablet,
+            KeyboardHeightTiers.MAX_PORTRAIT,
         )
         val heightPercentTabletLandscape = heightTier(
             "height_percent_tablet_landscape",
             R.string.layout_issue_height_percent_tablet_landscape,
+            KeyboardHeightTiers.MAX_LANDSCAPE,
         )
         // CI round 4：此处须用 as? JsonArray——`?.jsonArray` 在 keys
         // 为非数组标量（如 `keys: not-a-map`）时抛 IllegalArgumentException，

@@ -10,6 +10,7 @@ import com.jobeen.hime.skin.layout.LayoutEditorValidator
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.KeyStyleRole
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.SkinAction
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -98,26 +99,36 @@ object LayoutModelJson {
     fun decodeTree(tree: JsonObject, layoutId: String): DecodedLayout? {
         val issues = CappedIssues()
         val name = tree["name"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() } ?: layoutId
-        /** 总高分档字段（D 项）：域 20–200，越界记 issue 后忽略（null）。 */
-        fun heightTier(field: String, template: Int): Double? =
+        /**
+         * 总高分档字段（D 项）：域 20–200，越界记 issue 后忽略
+         * （null）；远超方向上限的已落盘旧值解析即自愈
+         * （KeyboardHeightTiers.healTier），不要求删包重导。
+         */
+        fun heightTier(field: String, template: Int, max: Double): Double? =
             tree[field]?.asSafePrimitive()?.doubleOrNull?.let { h ->
-                if (h in 20.0..200.0) h else {
+                if (h in 20.0..200.0) KeyboardHeightTiers.healTier(h, max) else {
                     issues += LayoutDecodeIssue(template, listOf(h))
                     null
                 }
             }
-        val heightPercent = heightTier("heightPercent", R.string.layout_issue_height_percent)
+        val heightPercent = heightTier(
+            "heightPercent", R.string.layout_issue_height_percent,
+            KeyboardHeightTiers.MAX_PORTRAIT,
+        )
         val heightPercentLandscape = heightTier(
             "heightPercentLandscape",
             R.string.layout_issue_height_percent_landscape,
+            KeyboardHeightTiers.MAX_LANDSCAPE,
         )
         val heightPercentTablet = heightTier(
             "heightPercentTablet",
             R.string.layout_issue_height_percent_tablet,
+            KeyboardHeightTiers.MAX_PORTRAIT,
         )
         val heightPercentTabletLandscape = heightTier(
             "heightPercentTabletLandscape",
             R.string.layout_issue_height_percent_tablet_landscape,
+            KeyboardHeightTiers.MAX_LANDSCAPE,
         )
         val patchOf = tree["patchOf"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() }
         // aux_bar 左侧栏（14 键）：顶层 __meta__.aux_bar；无则 null。

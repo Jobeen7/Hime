@@ -1199,9 +1199,18 @@ object ExternalSkinPackConverter {
             )
         }
         if (button.get("type") != null && button.get("action") == null) {
-            issues.add("集合类单元格无对应消费，占位：${placed.cell}（${button.get("type").scalar()}）")
+            // 符号集合（九键/数字左竖栏）写规范 stableId，运行时
+            // 按此识别并建成侧栏喂符号项；其余集合类占位登记。
+            val collectionId = when (button.get("type").scalar()) {
+                "t9Symbols" -> "t9SymbolsCollection"
+                "numericSymbols" -> "numericSymbolsCollection"
+                else -> null
+            }
+            if (collectionId == null) {
+                issues.add("集合类单元格无对应消费，占位：${placed.cell}（${button.get("type").scalar()}）")
+            }
             return LayoutKeyModel(
-                stableId = stableId(placed.cell), label = "",
+                stableId = collectionId ?: stableId(placed.cell), label = "",
                 widthWeight = placed.width, rowSpan = placed.rowSpan,
                 alignSpanEnd = false,
                 tap = SkinAction.Command(WhitelistAction.NONE),

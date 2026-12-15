@@ -4,6 +4,7 @@ package com.jobeen.hime.skin.pack
 import com.jobeen.hime.skin.layout.AuxBar
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
 import kotlinx.serialization.json.JsonArray
@@ -75,10 +76,19 @@ object LayoutPackReader {
         var skipped = 0
         val notes = ArrayList<String>()
         // 总高分档字段（D 项）：顶层标量，与行数组键盘互不干扰。
-        val heightPercent = heightTier(tree, "heightPercent", notes)
-        val heightPercentLandscape = heightTier(tree, "heightPercentLandscape", notes)
-        val heightPercentTablet = heightTier(tree, "heightPercentTablet", notes)
-        val heightPercentTabletLandscape = heightTier(tree, "heightPercentTabletLandscape", notes)
+        val heightPercent = heightTier(
+            tree, "heightPercent", notes, KeyboardHeightTiers.MAX_PORTRAIT,
+        )
+        val heightPercentLandscape = heightTier(
+            tree, "heightPercentLandscape", notes, KeyboardHeightTiers.MAX_LANDSCAPE,
+        )
+        val heightPercentTablet = heightTier(
+            tree, "heightPercentTablet", notes, KeyboardHeightTiers.MAX_PORTRAIT,
+        )
+        val heightPercentTabletLandscape = heightTier(
+            tree, "heightPercentTabletLandscape", notes,
+            KeyboardHeightTiers.MAX_LANDSCAPE,
+        )
         // aux_bar 左侧栏（14 键）：所选键盘 __meta__.aux_bar；无显式 keys
         // 时取默认 7 符号；位置非 left 时忽略并记 note（键盘仍可用）。
         val auxBarNode = metaNode?.get("aux_bar") as? JsonObject
@@ -178,9 +188,15 @@ object LayoutPackReader {
      * 缺失／非数字 → null；越界记 note 后忽略。顶层标量不是行数组，
      * 不干扰 [keyboardNames]／[selectKeyboard] 的键盘选取。
      */
-    private fun heightTier(tree: JsonObject, field: String, notes: MutableList<String>): Double? {
+    private fun heightTier(
+        tree: JsonObject,
+        field: String,
+        notes: MutableList<String>,
+        max: Double,
+    ): Double? {
         val raw = (tree[field] as? JsonPrimitive)?.doubleOrNull ?: return null
-        if (raw in 20.0..200.0) return raw
+        // 已落盘旧值自愈（KeyboardHeightTiers.healTier），不要求重导。
+        if (raw in 20.0..200.0) return KeyboardHeightTiers.healTier(raw, max)
         notes.add("$field $raw 超出 20–200，已忽略")
         return null
     }

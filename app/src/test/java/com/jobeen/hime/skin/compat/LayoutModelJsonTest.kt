@@ -47,10 +47,10 @@ class LayoutModelJsonTest {
                 key("k5", "回车", 0.4, tap = SkinAction.Command(WhitelistAction.ENTER)),
             ),
         ),
-        heightPercent = 120.0,
-        heightPercentLandscape = 90.0,
-        heightPercentTablet = 150.0,
-        heightPercentTabletLandscape = 110.0,
+        heightPercent = 40.0,
+        heightPercentLandscape = 60.0,
+        heightPercentTablet = 45.0,
+        heightPercentTabletLandscape = 65.0,
     )
 
     @Test fun roundTrip_preservesLabelWidthActions() {
@@ -83,13 +83,13 @@ class LayoutModelJsonTest {
     }
 
     @Test fun heightTiers_outOfRange_ignoredWithIssue() {
-        val text = """{"name":"越界分档","heightPercent":100,
+        val text = """{"name":"越界分档","heightPercent":40,
             "heightPercentLandscape":250,"heightPercentTablet":10,"heightPercentTabletLandscape":201,
             "rows":[{"keys":[{"stableId":"k1","label":"q","width":1.0,"tap":{"kind":"text","value":"q"}}]}]}"""
         val decoded = LayoutModelJson.decode(text, "layout-range")
         assertNotNull(decoded)
         val model = decoded!!.model
-        assertEquals(100.0, model.heightPercent!!, 1e-9)
+        assertEquals(40.0, model.heightPercent!!, 1e-9)
         assertNull(model.heightPercentLandscape)
         assertNull(model.heightPercentTablet)
         assertNull(model.heightPercentTabletLandscape)
