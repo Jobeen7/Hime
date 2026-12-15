@@ -206,7 +206,7 @@ class SkinBundleArchiveTest {
             candidateBarUsesNinePatch = true,
             keySounds = ThemeKeySounds(click = "sounds/click.wav"),
             keyboardHeight = com.jobeen.hime.skin.model.KeyboardHeightTiers(
-                portrait = 110.0, landscape = 90.0,
+                portrait = 45.0, landscape = 65.0,
             ),
         )
         val back = ThemePackParser.parse(
