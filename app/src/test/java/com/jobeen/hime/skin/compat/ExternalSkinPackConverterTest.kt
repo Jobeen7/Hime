@@ -2,6 +2,7 @@
 package com.jobeen.hime.skin.compat
 
 import com.jobeen.hime.skin.pack.SkinBundleArchive
+import com.jobeen.hime.skin.pack.toColorScheme
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -494,7 +495,7 @@ class ExternalSkinPackConverterTest {
             val bundle = SkinBundleArchive.import(exported!!)
             assertNotNull("$name import", bundle)
             assertTrue("$name rows", result.rowCount >= 4)
-            val pct = bundle.lightTheme!!.keyboardHeight?.portrait
+            val pct = bundle!!.lightTheme!!.keyboardHeight?.portrait
             assertTrue("$name heightPercent=$pct", pct == null || pct in 20.0..50.0)
             assertTrue("$name keys", result.keyCount >= 16)
             println(
