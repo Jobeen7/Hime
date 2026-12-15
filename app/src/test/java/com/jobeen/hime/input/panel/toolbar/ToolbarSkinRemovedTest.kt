@@ -10,13 +10,19 @@ import org.junit.Test
  * toolbarStyle / toolbarLayout 全仓零赋值点（解析函数已随 v3 死壳删除），
  * 构造点从不传入。决定：删除死壳，只留图标主题覆盖（toolbar.* 槽位）。
  * 源码扫描口径（沿 IconThemeSwitchWiringTest 既有做法）。
+ * 例外：外部皮肤包转换层读声明里的 toolbarLayout 单元格、把图标
+ * 映射进图标主题槽位（2026-12-15 效果对照修复）——那是喂图标
+ * 主题覆盖，不是复活皮肤工具栏渲染死壳，故只放行该文件。
  */
 class ToolbarSkinRemovedTest {
 
     @Test fun skinToolbarSymbols_haveNoProductionReferences() {
         val mainRoot = resolveMainRoot()
         val hits = mainRoot.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
+            .filter {
+                it.isFile && it.extension == "kt" &&
+                    it.name != "ExternalSkinPackConverter.kt"
+            }
             .flatMap { file ->
                 file.readLines().mapIndexed { i, line -> "${file.name}:${i + 1}: $line" }
             }
