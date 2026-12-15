@@ -262,6 +262,99 @@ class ExternalSkinPackConverterTest {
         assertNull(ExternalSkinPackConverter.mapSystemImage("no.such.icon.zzz"))
     }
 
+    /**
+     * 回归（2026-12-15 真机导入失败）：布局文件是整份 JSON 形
+     * YAML（单行 flow 文档）时，行式块解析曾把整树吞掉，
+     * keyboardLayout 为空 → 校验漏斗拒绝 →「归档文件无效」。
+     */
+    @Test fun jsonFormLayoutAndConfigConvertThroughFunnel() {
+        val layout = """{"keyboardHeight": 216, "keyboardLayout": [{"HStack": {"subviews": [{"Cell": "qButton"}, {"Cell": "wButton"}, {"Cell": "backspaceButton"}]}}, {"HStack": {"subviews": [{"Cell": "shiftButton"}, {"Cell": "spaceButton"}, {"Cell": "enterButton"}]}}], "qButton": {"action": {"character": "q"}, "foregroundStyle": "qFg"}, "qFg": {"buttonStyleType": "text", "text": "q", "normalColor": "#111111"}, "wButton": {"action": {"character": "w"}, "foregroundStyle": "wFg"}, "wFg": {"buttonStyleType": "text", "text": "w", "normalColor": "#111111"}, "backspaceButton": {"action": "backspace", "foregroundStyle": "bsFg"}, "bsFg": {"buttonStyleType": "systemImage", "systemImageName": "delete.left", "normalColor": "#111111"}, "shiftButton": {"action": "shift"}, "spaceButton": {"action": "space"}, "enterButton": {"action": "enter"}}"""
+        val bytes = packWithLayout(
+            config = """{"name": "JsonSkin", "pinyin": {"phone": {"portrait": "pinyin_26_portrait"}}}""",
+            light = layout,
+            dark = layout,
+        )
+        assertTrue(ExternalSkinPackConverter.isExternalPack(bytes))
+        val result = ExternalSkinPackConverter.convert(bytes)
+        assertNotNull(result)
+        assertTrue("rows=${result!!.rowCount}", result.rowCount >= 2)
+        assertTrue("keys=${result.keyCount}", result.keyCount >= 6)
+        assertNotNull(SkinBundleArchive.export(result.components))
+    }
+
+    /**
+     * 回归（同上）：引号键 + 块序列与父键同缩进（合法 YAML）
+     * 曾被误判为空标量，keyboardLayout 整段丢失。
+     */
+    @Test fun quotedKeysSameIndentSequenceConvertThroughFunnel() {
+        val layout = """
+            "keyboardHeight": 216
+            "keyboardLayout":
+            - "HStack":
+                "subviews":
+                - "Cell": "qButton"
+                - "Cell": "wButton"
+                - "Cell": "backspaceButton"
+            - "HStack":
+                "subviews":
+                - "Cell": "shiftButton"
+                - "Cell": "spaceButton"
+                - "Cell": "enterButton"
+            "qButton":
+              "action": {"character": "q"}
+              "foregroundStyle": "qFg"
+            "qFg":
+              "buttonStyleType": "text"
+              "text": "q"
+              "normalColor": "#111111"
+            "wButton":
+              "action": {"character": "w"}
+              "foregroundStyle": "wFg"
+            "wFg":
+              "buttonStyleType": "text"
+              "text": "w"
+              "normalColor": "#111111"
+            "backspaceButton":
+              "action": "backspace"
+            "shiftButton":
+              "action": "shift"
+            "spaceButton":
+              "action": "space"
+            "enterButton":
+              "action": "enter"
+        """.trimIndent()
+        val bytes = packWithLayout(
+            config = """
+                name: "QuotedSkin"
+                pinyin:
+                  phone:
+                    portrait: "pinyin_26_portrait"
+            """.trimIndent(),
+            light = layout,
+            dark = layout,
+        )
+        val result = ExternalSkinPackConverter.convert(bytes)
+        assertNotNull(result)
+        assertTrue("rows=${result!!.rowCount}", result.rowCount >= 2)
+        assertTrue("keys=${result.keyCount}", result.keyCount >= 6)
+        assertNotNull(SkinBundleArchive.export(result.components))
+    }
+
+    private fun packWithLayout(config: String, light: String, dark: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            fun put(name: String, text: String) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(text.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            put("DemoSkin/config.yaml", config)
+            put("DemoSkin/light/pinyin_26_portrait.yaml", light)
+            put("DemoSkin/dark/pinyin_26_portrait.yaml", dark)
+        }
+        return out.toByteArray()
+    }
+
     @Test fun rejectsNonPackZip() {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->

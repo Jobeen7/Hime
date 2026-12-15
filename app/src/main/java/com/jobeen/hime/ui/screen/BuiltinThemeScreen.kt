@@ -862,10 +862,22 @@ fun BuiltinThemeScreen(
     // SkinBundleInstaller；成功刷新家族列表（不自动切换生效主题，
     // 与批量导入同口径，用户在列表里点选生效）。
     suspend fun importBundleBytes(bytes: ByteArray): String? {
-        val bundle = SkinBundleArchive.import(bytes) ?: return null
+        val bundle = SkinBundleArchive.import(bytes) ?: run {
+            com.jobeen.hime.base.log.DiagLog.w(
+                "SkinImport", "bundle_import_rejected",
+                mapOf("bytes" to bytes.size),
+            )
+            return null
+        }
         val installed = withContext(Dispatchers.IO) {
             SkinBundleInstaller.install(context, bundle)
-        } ?: return null
+        } ?: run {
+            com.jobeen.hime.base.log.DiagLog.w(
+                "SkinImport", "bundle_install_failed",
+                mapOf("bytes" to bytes.size),
+            )
+            return null
+        }
         packFamilies = ThemePackStore.families()
         packFailures = ThemePackStore.failures()
         return installed.themePacks.firstOrNull()?.name ?: bundle.name
@@ -875,16 +887,37 @@ fun BuiltinThemeScreen(
     // 转换层组装整套包组件，经同一 validate→installer 漏斗
     // 落盘；不自动切换，与整套包同口径。降级登记只进诊断日志。
     suspend fun importExternalPackBytes(bytes: ByteArray): String? {
+        // 失败逐环落诊断日志（只记字节数/行列计数等元数据，
+        // 不记包内容）：此前任一环 null 都只剩同一弹窗、无日志，
+        // 真机失败无从定位断环。
         val converted = withContext(Dispatchers.IO) {
             ExternalSkinPackConverter.convert(bytes)
-        } ?: return null
-        val exported = SkinBundleArchive.export(converted.components)
-            ?: return null
+        } ?: run {
+            com.jobeen.hime.base.log.DiagLog.w(
+                "SkinImport", "external_pack_convert_rejected",
+                mapOf("bytes" to bytes.size),
+            )
+            return null
+        }
         converted.issues.forEach { issue ->
             com.jobeen.hime.base.log.DiagLog.w(
                 "ExternalSkinPack", issue,
             )
         }
+        val exported = SkinBundleArchive.export(converted.components)
+            ?: run {
+                com.jobeen.hime.base.log.DiagLog.w(
+                    "SkinImport", "external_pack_validate_rejected",
+                    mapOf(
+                        "bytes" to bytes.size,
+                        "rows" to converted.rowCount,
+                        "keys" to converted.keyCount,
+                        "icons" to converted.iconCount,
+                        "issues" to converted.issues.size,
+                    ),
+                )
+                return null
+            }
         return importBundleBytes(exported)
     }
     // 皮肤导入唯一入口（再核查 C 组：此前归档 ZIP／批量／直读三入口

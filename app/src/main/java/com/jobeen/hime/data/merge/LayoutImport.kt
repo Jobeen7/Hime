@@ -357,12 +357,19 @@ object LayoutImport {
                 advance()
                 if (key.isEmpty()) continue
                 if (valuePart.isEmpty()) {
-                    // 空值：可能是嵌套块（更深 indent）或锚点后的块
+                    // 空值：嵌套块（更深 indent）；块序列可与父键
+                    // 同 indent（YAML 合法形，如引号键 + 同级 "- 项"），
+                    // 此前误判为空标量，整段序列被吞。
                     val nxt = peek()
-                    if (nxt == null || nxt.indent <= indent) {
-                        entries.add(key to Scalar(""))
-                    } else {
-                        entries.add(key to parseBlock(nxt.indent))
+                    when {
+                        nxt == null || nxt.indent < indent ->
+                            entries.add(key to Scalar(""))
+                        nxt.indent == indent &&
+                            (nxt.content == "-" || nxt.content.startsWith("- ")) ->
+                            entries.add(key to parseList(indent))
+                        nxt.indent == indent ->
+                            entries.add(key to Scalar(""))
+                        else -> entries.add(key to parseBlock(nxt.indent))
                     }
                 } else if (valuePart.startsWith("&")) {
                     // key: &name（可能带值或跟块）
@@ -373,7 +380,14 @@ object LayoutImport {
                         after.isNotEmpty() -> parseFlow(after, anchors, budget) ?: Scalar("")
                         else -> {
                             val nxt = peek()
-                            if (nxt == null || nxt.indent <= indent) Scalar("") else parseBlock(nxt.indent)
+                            when {
+                                nxt == null || nxt.indent < indent -> Scalar("")
+                                nxt.indent == indent &&
+                                    (nxt.content == "-" || nxt.content.startsWith("- ")) ->
+                                    parseList(indent)
+                                nxt.indent == indent -> Scalar("")
+                                else -> parseBlock(nxt.indent)
+                            }
                         }
                     }
                     if (aname.isNotEmpty()) anchors[aname] = deepCopy(node)
@@ -493,7 +507,18 @@ object LayoutImport {
         val anchors = mutableMapOf<String, YamlNode>()
         val budget = AliasBudget()
         return try {
-            val root = Parser(src, anchors, budget).parseRoot()
+            // 顶层流式文档（整份 JSON 形 YAML：单行 {…} / […]）：
+            // 行式块解析会把首个冒号误当键分隔，整树丢失；流式
+            // 本就是 YAML 子集，直接走 parseFlow。
+            val trimmed = text.trim()
+            val root = if (
+                (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+                (trimmed.startsWith("[") && trimmed.endsWith("]"))
+            ) {
+                parseFlow(trimmed, anchors, budget) ?: return null
+            } else {
+                Parser(src, anchors, budget).parseRoot()
+            }
             if (budget.used > MAX_ALIAS_EXPANSIONS) null else root
         } catch (_: Exception) {
             null
