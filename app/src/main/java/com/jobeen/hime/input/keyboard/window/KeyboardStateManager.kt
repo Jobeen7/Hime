@@ -1492,7 +1492,9 @@ internal fun decideReattach(
     // 主题绑定布局即拼音主键盘面：当前就是绑定布局直接重显；
     // 当前是出厂主键盘而绑定在位时切类型落绑定布局（换肤后
     // 首次升起即皮肤布局，不等下一次 switchTo）。
-    if (boundLayoutName != null && currentName == boundLayoutName) {
+    if (boundLayoutName != null && currentName == boundLayoutName &&
+        (currentType == null || currentType == KeyboardTypes.PINYIN)
+    ) {
         return ReattachAction.Reshow
     }
     // 按方案记忆（§3.1-20）：当前键盘就是本方案记过的键盘时直接

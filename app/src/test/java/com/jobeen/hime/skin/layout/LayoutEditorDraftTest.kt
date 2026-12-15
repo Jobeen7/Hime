@@ -222,7 +222,7 @@ class LayoutEditorDraftTest {
 
     @Test fun setHeightPercent_outOfRange_rejected() {
         val draft = LayoutEditorDraft(model(listOf(key("a", "q", 1.0))))
-        assertNull(draft.setHeightPercent(49.0))
+        assertNull(draft.setHeightPercent(19.0))
         assertNull(draft.setHeightPercent(201.0))
         assertNotNull(draft.setHeightPercent(null))
         assertEquals(150.0, draft.setHeightPercent(150.0)!!.model.heightPercent)

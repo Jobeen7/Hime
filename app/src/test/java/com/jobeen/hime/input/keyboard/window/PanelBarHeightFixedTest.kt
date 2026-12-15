@@ -12,13 +12,16 @@ import org.junit.Test
  * `toolbarHeight` 全仓只出现在这处注释，无模型字段可接。
  * 修法（与 M-R3 一致）：不接线，删撒谎注释并注明固定 48dp
  *（皮肤工具栏已删，工具栏定制只走图标主题覆盖）。
+ * 例外：外部皮肤包转换层读声明里的 toolbarHeight 只为折算
+ * 总高百分比（2026-12-15 效果对照修复），不接条区高度模型，
+ * 故只放行该文件。
  */
 class PanelBarHeightFixedTest {
 
     @Test fun noToolbarHeightReferenceRemains() {
         val mainRoot = resolveMainRoot()
         val hits = mainRoot.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
+            .filter { it.isFile && it.extension == "kt" && it.name != "ExternalSkinPackConverter.kt" }
             .flatMap { file -> file.readLines() }
             .filter { it.contains("toolbarHeight") }
             .toList()
