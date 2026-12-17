@@ -739,7 +739,7 @@ class ImeInputMethodService : InputMethodService() {
         val generation = ++inlineAutofillGeneration
         // 按下标入槽保序：膨胀回调完成顺序不定，胶囊次序须与服务
         // 给定的次序一致，不按完成先后排。
-        val slots = arrayOfNulls<android.view.View>(suggestions.size)
+        val slots = java.util.concurrent.atomic.AtomicReferenceArray<android.view.View>(suggestions.size)
         val pinnedFlags = BooleanArray(suggestions.size) {
             suggestions[it].info?.isPinned == true
         }
@@ -751,10 +751,10 @@ class ImeInputMethodService : InputMethodService() {
             timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
             mainHandler.post {
                 if (generation == inlineAutofillGeneration) {
-                    val pinnedViews = slots.filterIndexed { i, v -> v != null && pinnedFlags[i] }
-                        .filterNotNull()
-                    val scrollViews = slots.filterIndexed { i, v -> v != null && !pinnedFlags[i] }
-                        .filterNotNull()
+                    val pinnedViews = (0 until slots.length())
+                        .mapNotNull { i -> slots.get(i)?.takeIf { pinnedFlags[i] } }
+                    val scrollViews = (0 until slots.length())
+                        .mapNotNull { i -> slots.get(i)?.takeIf { !pinnedFlags[i] } }
                     view.showInlineAutofill(pinnedViews, scrollViews)
                 }
             }
@@ -769,7 +769,7 @@ class ImeInputMethodService : InputMethodService() {
         )
         suggestions.forEachIndexed { index, suggestion ->
             suggestion.inflate(this, size, inlineAutofillExecutor) { contentView ->
-                slots[index] = contentView
+                slots.set(index, contentView)
                 if (remaining.decrementAndGet() == 0) deliver()
             }
         }
