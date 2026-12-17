@@ -39,9 +39,11 @@ class InlineAutofillDeclarationTest {
 
     @Test
     fun onlyOneInputMethodXmlExists() {
-        val xmlDir = File(mainDir(), "res/xml")
-        val inputMethodXmls = xmlDir.listFiles { f -> f.extension == "xml" }
+        // 含 xml-v30 等限定目录：第二份漏声明同样会让对应系统版本断链。
+        val resDir = File(mainDir(), "res")
+        val inputMethodXmls = resDir.listFiles { f -> f.isDirectory && f.name.startsWith("xml") }
             .orEmpty()
+            .flatMap { dir -> dir.listFiles { f -> f.extension == "xml" }.orEmpty().toList() }
             .filter { it.readText().contains("<input-method") }
             .map { it.name }
         assertEquals(listOf("ime_input_method.xml"), inputMethodXmls)

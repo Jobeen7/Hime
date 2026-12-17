@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 内联自动填充胶囊底：白色药丸，运行时按当前键盘主题 keyBackground 着色
+     （Icon.setTint），深浅主题共用一份；圆角取药丸形，与候选条胶囊一致。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="18dp" />
+    <solid android:color="#FFFFFFFF" />
+</shape>

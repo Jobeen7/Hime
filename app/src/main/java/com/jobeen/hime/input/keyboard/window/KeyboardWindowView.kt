@@ -1604,13 +1604,19 @@ class KeyboardWindowView(
                 inlineAutofillBar.setBackgroundColor(cachedColors.background)
                 inlineAutofillBar.setSuggestions(pinned, scrollable)
                 inlineAutofillBar.visibility = View.VISIBLE
+                // 条区仲裁：胶囊占用条区，剪贴板提示让位（见 KawaiiPanel）。
+                panel.setInlineAutofillVisible(true)
                 requestLayout()
             }
             InlineAutofillArrival.CACHE -> {
                 pendingInlineAutofill = pinned to scrollable
+                // 组字中旧胶囊先收起，不盖候选条；组字结束重放新批。
+                hideInlineAutofill()
             }
             InlineAutofillArrival.DISCARD -> {
-                // 会话无效拦掉的直接丢弃，不缓存。
+                // 会话无效拦掉的直接丢弃，不缓存；已显示的旧胶囊一并
+                // 收起，不让上一字段的账号标识残留到新会话。
+                hideInlineAutofill()
             }
         }
     }
@@ -1620,6 +1626,8 @@ class KeyboardWindowView(
         if (inlineAutofillBar.visibility == View.GONE) return
         inlineAutofillBar.clear()
         inlineAutofillBar.visibility = View.GONE
+        // 条区仲裁：胶囊消失，被压的剪贴板提示按新鲜度恢复或过期。
+        panel.setInlineAutofillVisible(false)
         requestLayout()
     }
 
@@ -3265,6 +3273,9 @@ class KeyboardWindowView(
         lastCandidateFirst = null
         lastComposing = null
         pendingInlineAutofill = null
+        // detach 后同视图 reattach 未经 onStartInput 时旧胶囊不得残留。
+        inlineFieldActive = false
+        hideInlineAutofill()
         pushDynamicTexts()
         if (cloudVoiceActive) {
             stopCloudVoice(discard = true)

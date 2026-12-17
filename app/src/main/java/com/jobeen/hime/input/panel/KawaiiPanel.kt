@@ -243,6 +243,59 @@ class KawaiiPanel(
 
     /** 密码框内为 true：粘贴提示横幅禁用（复制过的密码不能明文弹在横幅上）。 */
     var suppressCopyBanner: Boolean = false
+
+    /**
+     * 条区仲裁（2026-12-17）：内联自动填充胶囊占用条区时为 true，
+     * 剪贴板提示（复制提示条／候选条胶囊）让位；由窗口层在胶囊
+     * 显示／隐藏时经 [setInlineAutofillVisible] 同步。
+     */
+    private var inlineAutofillVisible: Boolean = false
+
+    /** 被胶囊压下去的复制提示（显示文本），胶囊消失后按新鲜度恢复或丢弃。 */
+    private var suppressedCopyText: String? = null
+
+    /**
+     * 内联自动填充胶囊显隐同步（窗口层调用，主线程）：显示时把正在
+     * 显示的复制提示收起并记下、候选条胶囊清掉；隐藏时按仲裁纯函数
+     * 判定——提示仍新鲜则恢复显示，已过期则丢弃不重放。
+     */
+    fun setInlineAutofillVisible(visible: Boolean) {
+        if (inlineAutofillVisible == visible) return
+        inlineAutofillVisible = visible
+        if (visible) {
+            if (state is State.Copy) {
+                suppressedCopyText = copyText
+                state = State.Idle
+            }
+            refreshCandidateCapsule()
+            return
+        }
+        refreshCandidateCapsule()
+        val pending = suppressedCopyText
+        suppressedCopyText = null
+        val copiedAt = ClipboardManager.lastCopyTimestamp
+        val timeoutSeconds = ClipboardManager.getSuggestionTimeoutSeconds(context)
+        val now = System.currentTimeMillis()
+        val fresh = ClipboardSuggestionTimeout.isSuggestionFresh(copiedAt, now, timeoutSeconds)
+        when (
+            com.jobeen.hime.input.keyboard.window.clipboardPromptArbitration(
+                inlineAutofillVisible = false,
+                hasPendingPrompt = pending != null,
+                promptFresh = fresh,
+            )
+        ) {
+            com.jobeen.hime.input.keyboard.window.ClipboardPromptArbitration.SHOW -> {
+                if (state is State.Idle && ClipboardManager.isPromptEnabled(context)) {
+                    copyText = pending
+                    state = State.Copy
+                    scheduleCopyTimeout(copiedAt, now, timeoutSeconds)
+                }
+            }
+            else -> Unit // EXPIRE/NONE：过期提示不重放
+        }
+        // 让位期间新复制的提示未被标记已展示，消失后走正常检查补弹。
+        if (state is State.Idle) checkPendingCopy()
+    }
     private var lastShownCopyTimestamp: Long = 0L
     private var lastShownCopyText: String? = null
 
@@ -314,7 +367,7 @@ class KawaiiPanel(
             now = now,
             timeoutSeconds = timeoutSeconds,
             promptEnabled = ClipboardManager.isPromptEnabled(context),
-            suppressCopyBanner = suppressCopyBanner,
+            suppressCopyBanner = suppressCopyBanner || inlineAutofillVisible,
         )
         candidateCapsuleText = resolved?.displayText
         candidateCapsuleCommitText = resolved?.commitText
@@ -1539,7 +1592,7 @@ class KawaiiPanel(
     }
 
     private fun showCopyIfRecent(text: String) {
-        if (suppressCopyBanner) return
+        if (suppressCopyBanner || inlineAutofillVisible) return
         // WO52 5.2：提示条开关关时不显示复制提示条（含验证码提示）。
         if (!ClipboardManager.isPromptEnabled(context)) return
         // 接线轮 R4：提示条显示验证码优先的提示态（跟踪本条时），
@@ -2032,7 +2085,7 @@ class KawaiiPanel(
     }
 
     private fun checkPendingCopy() {
-        if (suppressCopyBanner) return
+        if (suppressCopyBanner || inlineAutofillVisible) return
         // WO52 5.2：提示条开关关时不显示复制提示条（含验证码提示）。
         if (!ClipboardManager.isPromptEnabled(context)) return
         if (state != State.Idle) return

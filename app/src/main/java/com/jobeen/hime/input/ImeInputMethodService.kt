@@ -66,6 +66,9 @@ class ImeInputMethodService : InputMethodService() {
         @Volatile
         var isKeyboardVisible: Boolean = false
             private set
+
+        /** 内联自动填充膨胀兜底超时：到时按已到齐部分上屏。 */
+        private const val INLINE_AUTOFILL_INFLATE_TIMEOUT_MS = 2_000L
     }
 
     internal val engine: IEngine? get() = EngineFactory.current()
@@ -537,6 +540,10 @@ class ImeInputMethodService : InputMethodService() {
     }
 
     override fun onFinishInput() {
+        // 内联自动填充：会话结束即作废在途膨胀并清胶囊，不等下一次
+        // onStartInput 兜底（跨字段残留即账号标识暴露）。
+        inlineAutofillGeneration++
+        keyboardWindow?.view?.showInlineAutofill(emptyList(), emptyList())
         // 输入会话结束：待投递的复位标志同步清零（WO32）——
         // onStartInput 置位后若视图未弹出，会话结束时 pending 残留，
         // 下一会话同框重启会在 onStartInputView 误消费、误触发新窗
@@ -628,17 +635,69 @@ class ImeInputMethodService : InputMethodService() {
 
     /**
      * 内联自动填充（Android 11+）：向密码管理器声明可接受的胶囊规格。
-     * 样式只声明 v1 版本（空 Style＝渲染细节交密码管理器自带样式），
-     * 尺寸上限＝条区（全宽×条高），数量上限 6。API 30 以下框架不调用。
-     * 与 HIME 已有「内联建议」（幽灵文本）无关，是另一功能。
+     * 前提是 ime_input_method.xml 已声明 supportsInlineSuggestions，
+     * 否则平台回退系统菜单、本回调永不被调用（2026-12-17 修复的断环）。
+     * 样式按当前键盘主题构造（胶囊底/主副文字/图标色/字号，映射见
+     * inlineAutofillChipStyle，深浅随主题），不再交空 Style 给密码
+     * 管理器自带样式；尺寸上限＝条区（全宽×条高），数量上限 6。
+     * API 30 以下框架不调用。与 HIME 已有「内联建议」（幽灵文本）无关。
      */
+    // 样式 Builder 的公开 setter 在 lint 眼里属受限基类，官方示例同款抑制。
+    @android.annotation.SuppressLint("RestrictedApi")
     @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.R)
     override fun onCreateInlineSuggestionsRequest(
         extras: android.os.Bundle,
     ): android.view.inputmethod.InlineSuggestionsRequest? {
         val metrics = resources.displayMetrics
+        val chip = com.jobeen.hime.input.keyboard.window.inlineAutofillChipStyle(
+            com.jobeen.hime.data.keyboard.theme.KeyboardColors.resolve(this),
+        )
+        val chipViewStyle = androidx.autofill.inline.common.ViewStyle.Builder()
+            .setBackground(
+                android.graphics.drawable.Icon.createWithResource(
+                    this,
+                    R.drawable.autofill_chip_background,
+                ).setTint(chip.chipBackground),
+            )
+            .setPadding(
+                (10 * metrics.density).roundToInt(), 0,
+                (10 * metrics.density).roundToInt(), 0,
+            )
+            .build()
+        val iconStyle = androidx.autofill.inline.common.ImageViewStyle.Builder()
+            .setTintList(android.content.res.ColorStateList.valueOf(chip.iconTint))
+            .build()
+        val style = androidx.autofill.inline.v1.InlineSuggestionUi.newStyleBuilder()
+            // 单图标胶囊（pinned 归属 chip）透明零 padding，照来源仓同构段。
+            .setSingleIconChipStyle(
+                androidx.autofill.inline.common.ViewStyle.Builder()
+                    .setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    .setPadding(0, 0, 0, 0)
+                    .build(),
+            )
+            .setSingleIconChipIconStyle(iconStyle)
+            .setChipStyle(chipViewStyle)
+            .setStartIconStyle(iconStyle)
+            .setEndIconStyle(iconStyle)
+            .setTitleStyle(
+                androidx.autofill.inline.common.TextViewStyle.Builder()
+                    .setLayoutMargin(
+                        (4 * metrics.density).roundToInt(), 0,
+                        (4 * metrics.density).roundToInt(), 0,
+                    )
+                    .setTextColor(chip.titleText)
+                    .setTextSize(chip.titleTextSizeSp)
+                    .build(),
+            )
+            .setSubtitleStyle(
+                androidx.autofill.inline.common.TextViewStyle.Builder()
+                    .setTextColor(chip.subtitleText)
+                    .setTextSize(chip.subtitleTextSizeSp)
+                    .build(),
+            )
+            .build()
         val styles = androidx.autofill.inline.UiVersions.newStylesBuilder()
-            .addStyle(androidx.autofill.inline.v1.InlineSuggestionUi.newStyleBuilder().build())
+            .addStyle(style)
             .build()
         val spec = android.widget.inline.InlinePresentationSpec.Builder(
             android.util.Size(0, 0),
@@ -663,41 +722,55 @@ class ImeInputMethodService : InputMethodService() {
     override fun onInlineSuggestionsResponse(
         response: android.view.inputmethod.InlineSuggestionsResponse,
     ): Boolean {
-        val view = keyboardWindow?.view ?: return true
         val suggestions = response.inlineSuggestions
         if (suggestions.isEmpty()) {
-            // 空响应同样递增代次：在途的非空膨胀回调随后到达时
-            // 代次已过期，不会把已撤回的建议重新上屏。
+            // 空响应先递增代次（view 为空也一样）：在途的非空膨胀回调
+            // 随后到达时已过期，不会把已撤回的建议贴到旧 view 上。
             inlineAutofillGeneration++
             // R-2 边角：空响应也走 showInlineAutofill（空到达 → HIDE 分支先清
             // 待重放缓存再隐藏），不直接 hide——组字中缓存的建议若不
             // 在此清掉，组字结束时会重放一次服务已撤回的过期建议。
-            mainHandler.post { view.showInlineAutofill(emptyList(), emptyList()) }
+            keyboardWindow?.view?.let { view ->
+                mainHandler.post { view.showInlineAutofill(emptyList(), emptyList()) }
+            }
             return true
         }
+        val view = keyboardWindow?.view ?: return true
         val generation = ++inlineAutofillGeneration
-        val pinnedViews =
-            java.util.Collections.synchronizedList(mutableListOf<android.view.View>())
-        val scrollViews =
-            java.util.Collections.synchronizedList(mutableListOf<android.view.View>())
+        // 按下标入槽保序：膨胀回调完成顺序不定，胶囊次序须与服务
+        // 给定的次序一致，不按完成先后排。
+        val slots = arrayOfNulls<android.view.View>(suggestions.size)
+        val pinnedFlags = BooleanArray(suggestions.size) {
+            suggestions[it].info?.isPinned == true
+        }
         val remaining = java.util.concurrent.atomic.AtomicInteger(suggestions.size)
+        val delivered = java.util.concurrent.atomic.AtomicBoolean(false)
+        var timeoutRunnable: Runnable? = null
+        fun deliver() {
+            if (!delivered.compareAndSet(false, true)) return
+            timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+            mainHandler.post {
+                if (generation == inlineAutofillGeneration) {
+                    val pinnedViews = slots.filterIndexed { i, v -> v != null && pinnedFlags[i] }
+                        .filterNotNull()
+                    val scrollViews = slots.filterIndexed { i, v -> v != null && !pinnedFlags[i] }
+                        .filterNotNull()
+                    view.showInlineAutofill(pinnedViews, scrollViews)
+                }
+            }
+        }
+        // 全有或全无的兜底：任一膨胀永不回调时，2 秒后按已到齐的
+        // 部分上屏，不让整批胶囊无声消失；迟到回调只填槽不再投递。
+        timeoutRunnable = Runnable { deliver() }
+        mainHandler.postDelayed(timeoutRunnable, INLINE_AUTOFILL_INFLATE_TIMEOUT_MS)
         val size = android.util.Size(
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
         )
-        for (suggestion in suggestions) {
-            val pinned = suggestion.info?.isPinned == true
+        suggestions.forEachIndexed { index, suggestion ->
             suggestion.inflate(this, size, inlineAutofillExecutor) { contentView ->
-                if (contentView != null) {
-                    (if (pinned) pinnedViews else scrollViews).add(contentView)
-                }
-                if (remaining.decrementAndGet() == 0) {
-                    mainHandler.post {
-                        if (generation == inlineAutofillGeneration) {
-                            view.showInlineAutofill(pinnedViews.toList(), scrollViews.toList())
-                        }
-                    }
-                }
+                slots[index] = contentView
+                if (remaining.decrementAndGet() == 0) deliver()
             }
         }
         return true
