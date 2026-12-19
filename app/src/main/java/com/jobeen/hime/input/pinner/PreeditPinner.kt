@@ -10,7 +10,7 @@ import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.input.panel.panelColorScheme
 import com.jobeen.hime.base.log.DiagLog
 
-class PreeditPinner(context: Context) : IPinner {
+class PreeditPinner(private val context: Context) : IPinner {
 
     override val view: PreeditPinnerView = PreeditPinnerView(context)
 
@@ -47,6 +47,9 @@ class PreeditPinner(context: Context) : IPinner {
 
     override fun refreshTheme(context: Context) {
         val pinner = panelColorScheme(context, panelType).pinner
+        // 外部皮肤「键盘设置 · 预编辑字符」：0% = 跟随默认，其余按百分比缩放字号。
+        val preeditPct = com.jobeen.hime.input.KeyboardPagePrefs.preeditOpacity(context)
+        view.fontScale = if (preeditPct <= 0) 1f else (preeditPct / 100f).coerceIn(0.3f, 2f)
         val textSize = 15f * context.resources.displayMetrics.density
         view.applyTheme(pinner.background, pinner.textColor, pinner.secondaryTextColor, textSize)
         // 药丸高度（审计 B 项）：顶层 preeditHeight 优先（vh 按
@@ -54,13 +57,20 @@ class PreeditPinner(context: Context) : IPinner {
         // 样式其余项在 applyTheme 之后覆盖令牌值。
         val density = context.resources.displayMetrics.density
         val screenHeightDp = context.resources.displayMetrics.heightPixels / density
-        view.applySkinStyle(null)
-        view.pillHeightDp = 30f
+        val style = com.jobeen.hime.input.panel.panelSkinSnapshot(context, panelType)?.style?.externalPanel?.preedit
+        view.applySkinStyle(style)
+        view.pillHeightDp = style?.heightDp ?: 30f
         // 主题变化可能改变尺寸，失效 measure 缓存
         lastMeasuredItems = null
     }
 
     override fun updateDynamicPreedit(items: List<EngineMessage.DynamicPreedit.DynamicPreeditItem>) {
+        // 外部皮肤「键盘设置 · 脱字符（‸）」：开关变化时重测宽（宽含 ‸）。
+        val caret = com.jobeen.hime.input.KeyboardPagePrefs.isCaretEnabled(context)
+        if (view.showCaret != caret) {
+            view.showCaret = caret
+            lastMeasuredItems = null
+        }
         view.preeditItems = items
         view.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
         if (items.isEmpty()) lastMeasuredItems = null

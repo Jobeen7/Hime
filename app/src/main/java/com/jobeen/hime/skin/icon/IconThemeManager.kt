@@ -30,16 +30,16 @@ object IconThemeManager {
 
     @Synchronized
     fun activeTheme(context: Context): HimeIconTheme {
-        // 皮肤第一批 A（覆盖不改写）：主题绑定图标主题覆盖用户所选，
-        // 空串覆盖视为无绑定并自愈清除；无绑定回用户所选。缓存键带
-        // 覆盖标记，同名绑定/用户主题不串缓存。对照来源仓 D
-        // IconThemeManager.syncThemeBinding 的 boundThemeOverrideName。
+        // 默认跟随皮肤绑定；用户显式选择图标后立即采用自选。
+        // 绑定信息原样保留，可通过“跟随皮肤”恢复；不再把刚应用的
+        // 主题在下次读取时悄悄替换成绑定主题。
         // 空串覆盖自愈（三修 H1）：空串＝无绑定并清除，
         // 不再整套压住用户选择回默认。
         com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
             .healBlankIconOverride(context)
-        val overrideName =
+        val overrideName = if (IconThemeStore.hasManualSelection(context)) null else
             com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.iconThemeName(context)
+                ?.takeIf { it.isNotBlank() }
         val name = overrideName?.takeIf { it.isNotBlank() }
             ?: IconThemeStore.getActiveName(context)
         val cacheKey = if (overrideName != null) "bound:$name" else name
@@ -82,6 +82,7 @@ object IconThemeManager {
         IconThemeStore.save(context, theme)
         if (bundled) IconThemeStore.recordBundledHash(context, theme)
         IconThemeStore.setActiveName(context, theme.name)
+        IconThemeStore.setManualSelection(context, true)
         cachedTheme = theme.normalized()
         cachedName = theme.name
         // 通知已建键盘重读工具栏覆盖：不写包 id 的路径（编辑器
@@ -106,6 +107,7 @@ object IconThemeManager {
         val active = activeTheme(context)
         val currentSlug = LauncherIcon.getSelected(context)
         IconThemeStore.setActiveName(context, null)
+        IconThemeStore.setManualSelection(context, true)
         cachedTheme = HimeIconTheme.default()
         cachedName = null
         SkinLibraryPrefs.bumpIconThemeRevision(context)
@@ -115,6 +117,14 @@ object IconThemeManager {
         ) {
             LauncherIcon.setSelected(context, LauncherIcon.DEFAULT_SLUG)
         }
+    }
+
+    /** 恢复跟随皮肤；保留自选主题，当前皮肤无绑定时仍可使用它。 */
+    @Synchronized
+    fun followSkinBinding(context: Context) {
+        IconThemeStore.setManualSelection(context, false)
+        invalidate()
+        SkinLibraryPrefs.bumpIconThemeRevision(context)
     }
 
     /**
@@ -252,7 +262,12 @@ object IconThemeManager {
                     )
                 }
                 else -> {
-                    val bitmap = android.graphics.BitmapFactory.decodeFile(file.path)
+                    // File icons can be referenced while the keyboard is being
+                    // built. Decode them through the same dimension budget and
+                    // downsampling path as embedded icons so a tiny compressed
+                    // image cannot allocate an unbounded bitmap or stall input.
+                    val bytes = readIconFile(file) ?: return@runCatching null
+                    val bitmap = AndroidIconBitmapDecoder.decode(bytes)
                         ?: return@runCatching null
                     IconDrawableInfo(
                         android.graphics.drawable.BitmapDrawable(
@@ -263,6 +278,26 @@ object IconThemeManager {
                 }
             }
         }.getOrNull()
+    }
+
+    /** Read at most the configured asset budget, including if the file grows mid-read. */
+    private fun readIconFile(file: java.io.File): ByteArray? {
+        val limit = IconThemeStore.MAX_FILE_BYTES
+        if (file.length() > limit) return null
+        return file.inputStream().use { input ->
+            val capacity = file.length().toInt().coerceIn(0, limit)
+            val output = java.io.ByteArrayOutputStream(capacity)
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (count > limit - total) return@use null
+                output.write(buffer, 0, count)
+                total += count
+            }
+            output.toByteArray()
+        }
     }
 
     /**

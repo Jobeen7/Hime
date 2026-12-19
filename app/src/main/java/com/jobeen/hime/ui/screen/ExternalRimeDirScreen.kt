@@ -130,12 +130,11 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
         title = stringResource(R.string.external_rime_dir_title),
         onBack = onBack,
     ) {
-        Spacer(Modifier.height(12.dp))
         val externalUnavailable = configuredPath != null &&
             runCatching { File(configuredPath!!).canonicalPath }.getOrNull() !=
             runCatching { File(effectivePath).canonicalPath }.getOrNull()
         // S27：回落显性提示——进页即 Toast 一次（每页一次），与下方
-        // 警告卡同文案；引擎侧回落另有 DiagLog 记账（每进程一次）。
+        // 警告卡外部案；引擎侧回落另有 DiagLog 记账（每进程一次）。
         var fallbackToastShown by remember { mutableStateOf(false) }
         LaunchedEffect(externalUnavailable) {
             if (externalUnavailable && !fallbackToastShown) {

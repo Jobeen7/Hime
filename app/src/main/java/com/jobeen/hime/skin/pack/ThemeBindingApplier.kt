@@ -226,7 +226,7 @@ object ThemeBindingApplier {
      * 在绑定切换后调、由启动流程在包加载后对已生效家族调）：
      * 有音的家族按深浅装变体音；无家族／家族无音／文件缺失时卸载旧音
      * （不留 stale 注册表——切走有音主题后旧音不再响）。
-     * `actions[]` 逐动作音（space/enter 专属音）随后补，不与主链路同 PR。
+     * 逐动作音与三档音共用一张已加载文件表；切走主题时一并清除。
      */
     fun installThemeKeySounds(context: Context, familyId: String?) {
         // M-Y1：按键音安装是切主题的附带动作，失败（无深浅信息／包未加载／
@@ -244,7 +244,7 @@ object ThemeBindingApplier {
                 InputFeedbacks.clearSkinSounds()
                 return
             }
-            InputFeedbacks.installSkinSounds(context, install.second, install.first)
+            InputFeedbacks.installSkinSounds(context, install.files, install.tiers, install.actions)
         }.onFailure { e ->
             runCatching { InputFeedbacks.clearSkinSounds() }
             DiagLog.w(

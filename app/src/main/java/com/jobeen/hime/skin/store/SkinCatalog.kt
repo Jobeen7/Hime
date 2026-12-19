@@ -69,6 +69,8 @@ object SkinCatalog {
         /** 样式源文件名（外观文档），null = 未导入外观。 */
         val styleSource: String? = null,
         val styleKind: String? = null,
+        /** Source wire dialect for ambiguous JSON colors (e.g. 外观 RGBA). */
+        val styleFormat: String? = null,
         val generation: Int = 1,
     )
 
@@ -90,7 +92,14 @@ object SkinCatalog {
 
     fun skinDir(root: File, skinId: String): File {
         require(isSafeSkinId(skinId)) { "unsafe skin id" }
-        return File(File(root, SKINS_DIR), skinId)
+        val skins = File(root, SKINS_DIR)
+        val legacy = File(skins, skinId)
+        // Pack ids use `user:` / `pack:` namespaces. A colon is legal in an
+        // Android/Linux filename but invalid in Windows host paths used by
+        // JVM tooling. Keep existing on-device directories readable, while
+        // choosing an unambiguous portable segment for newly-created folders.
+        if (':' !in skinId || File.separatorChar != '\\' || legacy.exists()) return legacy
+        return File(skins, skinId.replace(":", "%3A"))
     }
 
     fun assetDir(root: File, skinId: String): File =

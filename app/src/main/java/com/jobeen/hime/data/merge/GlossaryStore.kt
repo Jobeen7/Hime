@@ -4,6 +4,7 @@ package com.jobeen.hime.data.merge
 
 import android.content.Context
 import android.util.Log
+import com.jobeen.hime.base.util.AtomicFiles
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
@@ -124,13 +125,13 @@ object GlossaryStore {
             input.use { src ->
                 tmp.outputStream().use { out -> src.copyTo(out) }
             }
-            val probe = GlossaryPack.open(tmp)
-            if (probe == null || probe.lang != GlossaryPack.LANG_EN) {
+            if (!GlossaryPack.isValidFile(tmp, GlossaryPack.LANG_EN)) {
                 tmp.delete()
                 return "内置词库损坏"
             }
-            probe.close()
-            if (!tmp.renameTo(target)) {
+            try {
+                AtomicFiles.replace(tmp, target)
+            } catch (_: Exception) {
                 tmp.delete()
                 return "无法写入 $BUNDLED_EN"
             }

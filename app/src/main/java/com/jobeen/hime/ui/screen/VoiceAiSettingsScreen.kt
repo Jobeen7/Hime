@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.ui.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,8 @@ import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.prismType
 import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * 「语音发 AI」设置页（E10）：按住空格说话 → 识别完 → 如果已经
@@ -69,19 +72,66 @@ fun VoiceAiSettingsScreen(
     )
     val fixPromptEmptyMessage = stringResource(R.string.voice_ai_fix_prompt_empty)
 
+    if (promptDialog) {
+        BackHandler { promptDialog = false }
+        SettingsPageScaffold(
+            title = stringResource(R.string.voice_ai_fix_prompt),
+            onBack = { promptDialog = false },
+            actions = {
+                PrismTextButton(
+                    text = stringResource(R.string.save),
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    onClick = {
+                        val text = promptDraft.trim()
+                        if (text.isEmpty()) {
+                            ToastUtil.showToast(context, fixPromptEmptyMessage)
+                        } else {
+                            VoiceToAiPrefs.setFixPrompt(context, text)
+                            refresh()
+                            promptDialog = false
+                        }
+                    },
+                )
+            },
+        ) {
+            GroupCard {
+                Text(
+                    text = stringResource(R.string.voice_ai_fix_prompt_desc),
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            GroupCard {
+                PrismTextField(
+                    value = promptDraft,
+                    onValueChange = { promptDraft = it },
+                    minLines = 10,
+                    maxLines = 18,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            GroupCard {
+                PrismRow(
+                    horizontalPadding = 0.dp,
+                    title = stringResource(R.string.voice_ai_fix_prompt_restore),
+                    onClick = {
+                        VoiceToAiPrefs.setFixPrompt(context, VoiceToAiPrefs.DEFAULT_FIX_PROMPT)
+                        refresh()
+                        promptDialog = false
+                    },
+                )
+            }
+        }
+        return
+    }
+
     SettingsPageScaffold(
         title = stringResource(R.string.voice_ai_title),
         onBack = onBack,
     ) {
-        Spacer(Modifier.height(8.dp))
-        GroupCard {
-            PrismRow(
-                horizontalPadding = 0.dp,
-                title = stringResource(R.string.voice_ai_restore_all),
-                modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_restore_all)),
-                onClick = { restoreDialog = true },
-            )
-        }
         SettingsGroup(title = stringResource(R.string.voice_ai_group_send)) {
             PrismRow(
                 horizontalPadding = 0.dp,
@@ -220,6 +270,15 @@ fun VoiceAiSettingsScreen(
             )
         }
         Spacer(Modifier.height(16.dp))
+        GroupCard {
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = stringResource(R.string.voice_ai_restore_all),
+                subtitle = stringResource(R.string.voice_ai_restore_all_desc),
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_restore_all)),
+                onClick = { restoreDialog = true },
+            )
+        }
     }
 
     if (sendModeDialog) {
@@ -263,50 +322,6 @@ fun VoiceAiSettingsScreen(
                 SettingsDialogAction(
                     text = stringResource(R.string.cancel),
                     onClick = { sendModeDialog = false },
-                ),
-            ),
-        )
-    }
-
-    if (promptDialog) {
-        SettingsDialog(
-            onDismissRequest = { promptDialog = false },
-            title = stringResource(R.string.voice_ai_fix_prompt),
-            description = stringResource(R.string.voice_ai_fix_prompt_desc),
-            body = {
-                PrismTextField(
-                    value = promptDraft,
-                    onValueChange = { promptDraft = it },
-                    minLines = 6,
-                    maxLines = 10,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            actions = listOf(
-                SettingsDialogAction(
-                    text = stringResource(R.string.voice_ai_fix_prompt_restore),
-                    onClick = {
-                        VoiceToAiPrefs.setFixPrompt(context, VoiceToAiPrefs.DEFAULT_FIX_PROMPT)
-                        refresh()
-                        promptDialog = false
-                    },
-                ),
-                SettingsDialogAction(
-                    text = stringResource(R.string.cancel),
-                    onClick = { promptDialog = false },
-                ),
-                SettingsDialogAction(
-                    text = stringResource(R.string.save),
-                    onClick = {
-                        val text = promptDraft.trim()
-                        if (text.isEmpty()) {
-                            ToastUtil.showToast(context, fixPromptEmptyMessage)
-                        } else {
-                            VoiceToAiPrefs.setFixPrompt(context, text)
-                            refresh()
-                            promptDialog = false
-                        }
-                    },
                 ),
             ),
         )

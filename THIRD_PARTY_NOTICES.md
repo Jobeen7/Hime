@@ -61,6 +61,7 @@ Hime 基于开源组件构建。本文件是随应用分发的第三方组件索
 | OkHttp | HTTP 客户端 | Copyright (C) 2013 Square, Inc. | Apache-2.0 |
 | Okio（随 OkHttp 引入） | IO 缓冲 | Copyright (C) 2013 Square, Inc. | Apache-2.0 |
 | Apache Commons Compress | 压缩包处理 | Copyright (C) The Apache Software Foundation | Apache-2.0 |
+| SnakeYAML 2.0（org.yaml:snakeyaml，本地固定副本） | 外部皮肤 YAML、锚点与合并字段解析 | SnakeYAML contributors | Apache-2.0；副本来源及 SHA-256 见 app/libs/snakeyaml-provenance.txt |
 | Timber | 日志 | Copyright (C) 2013 Jake Wharton | Apache-2.0 |
 | Splitties | 安卓 DSL 工具集 | Copyright (C) 2015 Louis CAD | Apache-2.0 |
 | Rhino（Mozilla，`org.mozilla:rhino:1.8.0`） | JS 引擎（语音插件的脚本运行时） | Mozilla | MPL-2.0 |

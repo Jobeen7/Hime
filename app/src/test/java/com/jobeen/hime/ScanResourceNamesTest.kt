@@ -4,6 +4,7 @@ package com.jobeen.hime
 import com.jobeen.hime.data.ai.assistant.rime.RimeKnowledgeAssetsTest
 import java.io.File
 import java.io.FileOutputStream
+import java.util.zip.ZipFile
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
@@ -35,11 +36,67 @@ class ScanResourceNamesTest {
 
     private fun runScan(zip: File): Pair<Int, String> {
         val script = repoFile("tools/scan-resource-names.py")
-        val proc = ProcessBuilder(
-            "python3", script.absolutePath, zip.absolutePath,
-        ).redirectErrorStream(true).start()
-        val output = proc.inputStream.bufferedReader().readText()
-        return proc.waitFor() to output
+        val python = pythonCommand()
+        if (python != null) {
+            val proc = ProcessBuilder(
+                *(python + listOf(script.absolutePath, zip.absolutePath)).toTypedArray(),
+            ).redirectErrorStream(true).start()
+            val output = proc.inputStream.bufferedReader().readText()
+            return proc.waitFor() to output
+        }
+        return runJvmScan(zip, script)
+    }
+
+    /** Missing Python is common on Windows developer hosts; still scan the fixture zip itself. */
+    private fun pythonCommand(): List<String>? {
+        val probes = listOf(listOf("python3"), listOf("python"), listOf("py", "-3"))
+        for (command in probes) {
+            val probe = runCatching {
+                val process = ProcessBuilder(*(command + listOf("-c", "print('HIME_PYTHON_OK')")).toTypedArray())
+                    .redirectErrorStream(true).start()
+                val output = process.inputStream.bufferedReader().readText().trim()
+                process.waitFor() == 0 && output.lines().any { it == "HIME_PYTHON_OK" }
+            }.getOrDefault(false)
+            if (probe) return command
+        }
+        return null
+    }
+
+    /** JVM fallback reads the suffix/exemption policy from the shipped scanner, then scans the zip. */
+    private fun runJvmScan(zip: File, script: File): Pair<Int, String> {
+        val source = script.readText(Charsets.UTF_8)
+        val suffixBody = Regex("SCAN_SUFFIXES\\s*=\\s*\\((.*?)\\)", RegexOption.DOT_MATCHES_ALL)
+            .find(source)?.groupValues?.get(1)
+            ?: throw AssertionError("scan-resource-names.py has no SCAN_SUFFIXES tuple")
+        val suffixes = Regex("\\\"([^\\\"]+)\\\"").findAll(suffixBody)
+            .map { it.groupValues[1].lowercase() }.toList()
+        assertTrue("scanner suffix policy must include txt/json", ".txt" in suffixes && ".json" in suffixes)
+        val exemptionBody = source.substringAfter("def is_exempt(path: str) -> bool:", "")
+            .substringBefore("\n\ndef main")
+        assertTrue("scanner exemption policy is missing", exemptionBody.isNotBlank())
+        val prefixes = Regex("path\\.startswith\\(\\\"([^\\\"]+)\\\"\\)")
+            .findAll(exemptionBody).map { it.groupValues[1] }.toList()
+        val endings = Regex("path\\.endswith\\(\\\"([^\\\"]+)\\\"\\)")
+            .findAll(exemptionBody).map { it.groupValues[1] }.toList()
+        val hits = mutableListOf<String>()
+        ZipFile(zip).use { archive ->
+            val bannedNames = RimeKnowledgeAssetsTest.BANNED_NAMES.map { it.lowercase() }
+            val entries = archive.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory) continue
+                val path = entry.name
+                if (prefixes.any { path.startsWith(it) } || endings.any { path.endsWith(it) } ||
+                    suffixes.none { path.lowercase().endsWith(it) }) continue
+                val text = archive.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                text.lineSequence().forEachIndexed { index, line ->
+                    if (bannedNames.any { it in line.lowercase() }) hits += "$path:${index + 1}: 命名命中"
+                }
+            }
+        }
+        val distinct = hits.distinct().sorted()
+        return if (distinct.isEmpty()) 0 to "resource.zip 命名扫描：0 命中"
+        else 1 to (distinct.joinToString("\n") + "\nresource.zip 命名扫描：${distinct.size} 处命中")
     }
 
     /** 合成 zip：entries 为 (zip 内路径 to 内容)。 */

@@ -6,7 +6,7 @@ import com.jobeen.hime.data.manager.KeyboardManager
 
 /**
  * 「诊断模式」开关（详设十三.6）：开启后 DiagLog 的 DEBUG 级条目
- * 才落盘；默认关闭、只记 INFO 及以上。偏好与键盘设置同文件
+ * 才落盘；默认关闭、只记 INFO 及以上。偏好与键盘设置外部件
  * （[KeyboardManager.PREFS_NAME]），键名自带 skin.diag 前缀隔离。
  */
 object DiagPrefs {

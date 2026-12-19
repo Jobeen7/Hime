@@ -7,14 +7,17 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
@@ -23,10 +26,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.jobeen.hime.R
@@ -46,10 +48,14 @@ import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.ui.screen.GlassAlertDialog
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.theme.prism.PrismBackButton
 import com.jobeen.hime.ui.theme.prism.PrismIconButton
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismRowDivider
+import com.jobeen.hime.ui.theme.prism.PrismCard
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismSectionHeader
 import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -223,15 +229,21 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             val rel = if (currentDir == rootDir) "" else
                 currentDir.absolutePath.removePrefix(rootDir.absolutePath)
-            if (rel.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PrismSectionHeader(
+                title = stringResource(R.string.dict_manage_root_dir),
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            GroupCard {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     // 上级目录：自绘圆润折线返回钮，不用裸 ArrowBack。
-                    PrismBackButton(
-                        contentDescription = stringResource(R.string.dict_manage_parent_dir),
-                        onClick = { currentDir = currentDir.parentFile ?: rootDir },
-                    )
+                    if (rel.isNotEmpty()) {
+                        PrismBackButton(
+                            contentDescription = stringResource(R.string.dict_manage_parent_dir),
+                            onClick = { currentDir = currentDir.parentFile ?: rootDir },
+                        )
+                    }
                     Text(
-                        text = rel,
+                        text = if (rel.isEmpty()) stringResource(R.string.dict_manage_root_dir) else rel,
                         style = MaterialTheme.typography.bodySmall,
                         color = prismColors.secondaryLabel,
                         maxLines = 1,
@@ -239,6 +251,8 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                     )
                 }
             }
+            Spacer(Modifier.height(16.dp))
+            PrismCard(modifier = Modifier.weight(1f)) {
             if (entries.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.dict_manage_empty_dir), color = prismColors.secondaryLabel)
@@ -275,12 +289,16 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                             trailing = {
                                 if (!entry.isDirectory) {
                                     Row {
-                                        IconButton(onClick = { shareFile(entry.file) }) {
-                                            Icon(Icons.Default.IosShare, contentDescription = stringResource(R.string.dict_manage_share))
-                                        }
-                                        IconButton(onClick = { showDeleteDialog = entry.file }) {
-                                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.dict_manage_delete), tint = MaterialTheme.colorScheme.error)
-                                        }
+                                        PrismIconButton(
+                                            icon = Icons.Default.IosShare,
+                                            contentDescription = stringResource(R.string.dict_manage_share),
+                                            onClick = { shareFile(entry.file) },
+                                        )
+                                        PrismIconButton(
+                                            icon = Icons.Default.Delete,
+                                            contentDescription = stringResource(R.string.dict_manage_delete),
+                                            onClick = { showDeleteDialog = entry.file },
+                                        )
                                     }
                                 }
                             },
@@ -288,6 +306,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                         PrismRowDivider()
                     }
                 }
+            }
             }
         }
     }
@@ -306,14 +325,17 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { deleteFile(file, msgDeleted) }) {
-                    Text(stringResource(R.string.dict_manage_delete), color = MaterialTheme.colorScheme.error)
-                }
+                PrismTextButton(
+                    text = stringResource(R.string.dict_manage_delete),
+                    onClick = { deleteFile(file, msgDeleted) },
+                    contentColor = MaterialTheme.colorScheme.error,
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = null }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
+                PrismTextButton(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = { showDeleteDialog = null },
+                )
             },
         )
     }
@@ -324,14 +346,18 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
             title = { Text(stringResource(R.string.dict_manage_export_title)) },
             text = { Text(stringResource(R.string.dict_manage_export_desc)) },
             confirmButton = {
-                TextButton(onClick = { exportArchive() }, enabled = !exportInProgress) {
-                    Text(stringResource(if (exportInProgress) R.string.dict_manage_exporting else R.string.dict_manage_export_start))
-                }
+                PrismTextButton(
+                    text = stringResource(if (exportInProgress) R.string.dict_manage_exporting else R.string.dict_manage_export_start),
+                    onClick = { exportArchive() },
+                    enabled = !exportInProgress,
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showExportDialog = false }, enabled = !exportInProgress) {
-                    Text(stringResource(android.R.string.cancel))
-                }
+                PrismTextButton(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = { showExportDialog = false },
+                    enabled = !exportInProgress,
+                )
             },
         )
     }
@@ -374,13 +400,14 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
     ) {
         Column(
             Modifier.fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .verticalScroll(rememberScrollState()),
         ) {
+            GroupCard {
             Text(
                 text = formatFileSize(file.length()) + " · " + FileStamp.formatDisplay(file.lastModified()),
                 style = MaterialTheme.typography.bodySmall,
                 color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(vertical = 12.dp),
             )
             if (truncated) {
                 Text(
@@ -391,15 +418,23 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
                 )
             }
             Text(
-                text = text ?: stringResource(R.string.dict_manage_view_loading),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
                 text = stringResource(R.string.dict_manage_view_readonly),
                 style = MaterialTheme.typography.bodySmall,
                 color = prismColors.secondaryLabel,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(bottom = 12.dp),
             )
+            }
+            Spacer(Modifier.height(16.dp))
+            GroupCard {
+                SelectionContainer {
+                    Text(
+                        text = text ?: stringResource(R.string.dict_manage_view_loading),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        color = prismColors.label,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    )
+                }
+            }
         }
     }
 }

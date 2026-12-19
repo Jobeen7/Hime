@@ -316,7 +316,7 @@ class CDataClipboardSecFixTest {
         val outside = temp.newFolder("tx-outside")
         File(outside, "owner").writeText(RimeAssistantInstall.OWNER)
         File(outside, "keep.txt").writeText("keep")
-        Files.createSymbolicLink(
+        com.jobeen.hime.testsupport.createSymlinkOrAssumeOnWindows(
             File(user, ".hime-assistant-update").toPath(),
             outside.toPath(),
         )

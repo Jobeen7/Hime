@@ -138,7 +138,7 @@ class DeepLinkRouterTest {
             "inputSchema" to "schema",
             "finder" to "files",
             "keyboardSettings" to "keyboard",
-            "inputBehavior" to "keyboard",
+            "inputBehavior" to "input_behavior",
             // fonts 落键盘字体直达键，不落 appearance 的 app 分类。
             "fonts" to "fonts",
             "keyboardSkins" to "skin",
@@ -164,6 +164,13 @@ class DeepLinkRouterTest {
     // ---- 回落 ----
 
     @Test
+    fun `input and feedback links preserve the selected settings category`() {
+        assertEquals("input_behavior", pageOf("hime://com.jobeen.hime/inputBehavior"))
+        assertEquals("input_behavior", pageOf("hime://com.jobeen.hime/input_behavior"))
+        assertEquals("sound_haptics", pageOf("hime://com.jobeen.hime/sound_haptics"))
+    }
+
+    @Test
     fun `fallback bx0 ids map to pages`() {
         val expected = mapOf(
             "skins" to "skin",
@@ -180,7 +187,7 @@ class DeepLinkRouterTest {
     fun `catalog keys route directly`() {
         val keys = listOf(
             "schema", "scheme_update", "rime", "candidates", "skin",
-            "keyboard", "keyboardMenu", "toolbar",
+            "keyboard", "input_behavior", "sound_haptics", "keyboardMenu", "toolbar",
             "appearance", "clipboard", "phrase",
             "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
             "about", "assistant",
@@ -191,7 +198,7 @@ class DeepLinkRouterTest {
             "dict_manage", "poetry", "js_toolbar_plugins", "clipboard_sync",
             "neural_rerank", "external_dir",
         )
-        assertEquals(31, keys.size)
+        assertEquals(33, keys.size)
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
         }
@@ -222,7 +229,7 @@ class DeepLinkRouterTest {
 
     @Test
     fun `catalog pages missing from old router set are now reachable`() {
-        // 目录页 20 键中旧路由直配集漏掉的四页：行点击映射本就有
+        // 目录页 21 键中旧路由直配集漏掉的页面：行点击映射本就有
         // 对应回调（截图／布局／语音发 AI），补进
         // 直配集后深链端到端可达。
         val keys = listOf(

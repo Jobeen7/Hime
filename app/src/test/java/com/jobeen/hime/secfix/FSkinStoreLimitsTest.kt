@@ -45,6 +45,10 @@ class FSkinStoreLimitsTest {
         assertFalse(KeyIconValueParser.pngWithinBudget(bytes))
         assertEquals(2, AndroidIconBitmapDecoder.sampleSizeFor(2048, 512, 1024))
         assertEquals(1, AndroidIconBitmapDecoder.sampleSizeFor(512, 512, 1024))
+        assertTrue(AndroidIconBitmapDecoder.dimensionsWithinBudget(2048, 2048))
+        assertFalse(AndroidIconBitmapDecoder.dimensionsWithinBudget(2049, 1024))
+        assertFalse(AndroidIconBitmapDecoder.dimensionsWithinBudget(3000, 1500))
+        assertFalse(AndroidIconBitmapDecoder.dimensionsWithinBudget(0, 1))
     }
 
     @Test fun iconLoaderNegativeCacheAvoidsReparse() {

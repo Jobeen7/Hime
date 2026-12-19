@@ -121,7 +121,7 @@ class DatabaseMigrationTest {
                 val byText = rows.associateBy { it.text }
                 // 两组各只剩一行、无重复文本、截断未抛唯一约束
                 assertEquals(setOf("abcdefghij", "klmnopqrst"), byText.keys)
-                // 组一留的是置顶的超限行（截断后与等长行同文本）
+                // 组一留的是置顶的超限行（截断后与等长行外部本）
                 assertTrue(byText.getValue("abcdefghij").pinned)
                 assertEquals(50L, byText.getValue("abcdefghij").timestamp)
                 // 组二留的是置顶的等长行本身

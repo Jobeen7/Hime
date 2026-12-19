@@ -23,10 +23,9 @@ import java.util.zip.ZipFile
  * 18.1.13 无法区分，WanxiangUpdateManagerTest 钉住
  * BUILTIN_SCHEMA_VERSION == "v18.1.13" 时 zip 缺失也照过；
  * 哨兵使测试在 zip 缺失时失败，显式告警）。
- * 盖戳验证：unzip -p app/src/main/assets/resource.zip
- * shared/version.txt 应为 18.3.0，且 WanxiangUpdateManagerTest
- * 钉住 BUILTIN_SCHEMA_VERSION == "v18.3.0"（该测试只在盖戳值
- * 正确时通过）。
+ * 盖戳验证：测试直接读取 app/src/main/assets/resource.zip 中的
+ * shared/version.txt，并与构建生成的 BUILTIN_SCHEMA_VERSION 比较；
+ * 资源可按已验证的版本随包发布，不要求追到最新版。
  * 注意：构建脚本里 `java` 会解析到 Java 插件扩展，不能写
  * `java.util.zip.ZipFile` 全限定名，故用上面 import；`try` 不作
  * 返回值表达式，用语句形式＋显式 return。
@@ -383,6 +382,8 @@ dependencies {
     // sherpa-onnx 1.13.5-qnn：唯一本地 AAR，来源 k2-fsa/sherpa-onnx releases；
     // sha256: 49fb0cb0e8ff126471080886f47cae6e71fc253ce0e348036da4c7ca7dd74f3a
     implementation(files("libs/sherpa-onnx-1.13.5-qnn.aar"))
+    // Pinned offline copy; source, hash and license are recorded beside the JAR.
+    implementation(files("libs/snakeyaml-2.0.jar"))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.timber)
     // B3：图标主题 SVG→Drawable（AndroidSvgRenderer）。

@@ -159,6 +159,10 @@ class KeyActionHandler(
         }
         // F02：先做删后重打学习观测（用原始键序，纠错归一化之前）。
         noteTypingForCorrection(action)
+        // 外部皮肤「键盘设置 · 键盘日志」：开启时记按键动作类型（不记文本内容）。
+        if (KeyboardPagePrefs.isKeyboardLogEnabled(service)) {
+            DiagLog.d("keylog", "key_action", mapOf("type" to action.javaClass.simpleName))
+        }
         // P4 分段探针（分发段）：起点标记；门控关时 stageStart 返回 -1，
         // 末尾 noteStage 即 no-op。早返回路径（MultiReturnAction 取不到
         // 输入连接）不产生样本——该路径本就不走到引擎分发。

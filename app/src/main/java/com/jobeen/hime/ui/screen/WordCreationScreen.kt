@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +25,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 
 /** 独立造词页状态（2026-10-29 批量第 5 项）：词语＋编码 → 导入当前词典 */
 class WordCreationUiState {
@@ -99,18 +99,15 @@ fun WordCreationScreen(
                         )
                     }
                 }
-                Button(
+                PrismWideButton(
+                    text = stringResource(R.string.word_creation_import),
                     onClick = onImport,
                     enabled = !state.busy &&
                         state.word.isNotBlank() &&
                         state.code.isNotBlank() &&
                         state.selectedDict != null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                ) {
-                    Text(stringResource(R.string.word_creation_import))
-                }
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                )
             }
             state.error?.let { error ->
                 Spacer(Modifier.height(8.dp))

@@ -529,6 +529,10 @@ object PerfMonitor {
 
     /** 仅测试用：清聚合与配对状态（不碰落盘目录配置），并复位诊断门控与看门狗。 */
     internal fun resetForTest() {
+        // Drain writes enqueued by another test before resetting global state;
+        // otherwise a burst can leave pendingWrites at its cap and make the
+        // next test's record() silently drop its JSONL append.
+        flush()
         synchronized(lock) {
             aggregates.clear()
             // m-20：样本水库与全量最小值、定种随机一并复位。

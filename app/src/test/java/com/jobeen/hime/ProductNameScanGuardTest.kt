@@ -25,7 +25,7 @@ import org.junit.Test
  * emoji-search.json 表情关键词，词条是
  * 通用词；豁免锚定资产路径，同名源码包照扫）、长句重排模型
  * 上游直链下载 URL 一处（Lee 2026-12-13 16:52 定长句重排模型
- * 改上游直链；只豁免该 URL 本身且锚定模型包单文件，同文件
+ * 改上游直链；只豁免该 URL 本身且锚定模型包单文件，外部件
  * 其余行与其它文件照扫）、licenses 全文
  * （根 licenses/ 与 assets/licenses/）、gitignored 厂商源码目录
  * app/src/main/cpp/deps（不在仓库跟踪范围，与既有扫查口径一致）。
@@ -109,7 +109,10 @@ class ProductNameScanGuardTest {
             "/assets/candidate-card/" in p || "/assets/dicts/" in p ||
             "/assets/opencc/" in p || p.endsWith(".dict.yaml") ||
             // 表情搜索关键词数据（通用英文词条，与 dicts 同类，锚定单文件）。
-            p == "app/src/main/assets/emoji-search.json"
+            p == "app/src/main/assets/emoji-search.json" ||
+            // 外部皮肤格式的原样测试样本（内容即被测数据，锚定单文件）。
+            p == "app/src/test/resources/skins/color-scheme-yaml/pinned-theme.yaml" ||
+            p == "app/src/test/resources/source-fixtures/preset-keyboards-29721ce.yaml"
     }
 
     @Test

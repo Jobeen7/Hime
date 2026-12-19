@@ -11,12 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +50,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.Dispatchers
@@ -334,13 +333,11 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                             modifier = Modifier.size(22.dp),
                         )
                         grammarDownloading -> ProgressButton(grammarProgress)
-                        grammarLanguage != null -> Button(
+                        grammarLanguage != null -> PrismSmallButton(
+                            text = stringResource(R.string.download),
                             onClick = { downloadGrammar(grammarLanguage!!) },
                             enabled = !updating && !updatePending && !deployBusy,
-                            shape = MaterialTheme.shapes.large,
-                        ) {
-                            Text(stringResource(R.string.download), fontSize = rowSubFontSize)
-                        }
+                        )
                     }
                 }
             }
@@ -467,65 +464,37 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp),
                         )
-                        Button(
+                        PrismSmallButton(
+                            text = stringResource(R.string.schema_update_check),
                             onClick = { checkWanxiangUpdate() },
-                            shape = MaterialTheme.shapes.large,
-                        ) {
-                            Text(
-                                stringResource(R.string.schema_update_check),
-                                fontSize = rowSubFontSize,
-                                maxLines = 1,
-                            )
-                        }
+                        )
                     }
                     updating -> ProgressButton(
                         progress = updateProgress?.let {
                             if (it.total > 0L) it.downloaded.toFloat() / it.total.toFloat() else 0f
                         } ?: 0f,
                     )
-                    checkingUpdate -> Button(
+                    checkingUpdate -> PrismSmallButton(
+                        text = stringResource(R.string.schema_update_checking),
                         onClick = {},
                         enabled = false,
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        Text(
-                            stringResource(R.string.schema_update_checking),
-                            fontSize = rowSubFontSize,
-                            maxLines = 1,
-                        )
-                    }
-                    info?.hasUpdate == true && updateStale -> Button(
+                    )
+                    info?.hasUpdate == true && updateStale -> PrismSmallButton(
+                        text = stringResource(R.string.schema_update_check),
                         onClick = { checkWanxiangUpdate() },
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        Text(
-                            stringResource(R.string.schema_update_check),
-                            fontSize = rowSubFontSize,
-                            maxLines = 1,
-                        )
-                    }
-                    info?.hasUpdate == true -> Button(
+                    )
+                    info?.hasUpdate == true -> PrismSmallButton(
+                        text = stringResource(R.string.schema_update_start),
                         onClick = { startWanxiangUpdate(info) },
                         enabled = !grammarDownloading && !grammarPending && !deployBusy,
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        Text(
-                            stringResource(R.string.schema_update_start),
-                            fontSize = rowSubFontSize,
-                        )
-                    }
+                        selected = true,
+                    )
                     // 无官方源时不提供检查按钮（状态区已说明原因）。
                     updateSource !is WanxiangUpdateManager.UpdateSource.Wanxiang -> {}
-                    else -> Button(
+                    else -> PrismSmallButton(
+                        text = stringResource(R.string.schema_update_check),
                         onClick = { checkWanxiangUpdate() },
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        Text(
-                            stringResource(R.string.schema_update_check),
-                            fontSize = rowSubFontSize,
-                            maxLines = 1,
-                        )
-                    }
+                    )
                 }
             }
     }

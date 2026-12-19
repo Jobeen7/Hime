@@ -532,6 +532,13 @@ object SkinImageStore {
         val names = SkinImageStoreLogic.candidateNames(assetId)
         // 1. 皮肤库目录（用户皮肤资产）
         val library = runCatching { App.skinLibraryDir }.getOrNull()
+        if (assetId.startsWith(com.jobeen.hime.skin.pack.KeyboardSkinStore.IMAGE_ASSET_PREFIX)) {
+            val file = library?.let {
+                com.jobeen.hime.skin.pack.KeyboardSkinStore.resolveAsset(it, assetId)
+            } ?: return null
+            if (!file.isFile || file.length() <= 0) return null
+            return runCatching { FileInputStream(file) }.getOrNull()
+        }
         if (library != null) {
             for (name in names) {
                 for (dir in listOf("skins", "assets", "skins/assets")) {

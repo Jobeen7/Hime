@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.ui.screen
 
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.widget.Toast
@@ -26,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +46,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.jobeen.hime.R
 import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
@@ -62,6 +66,9 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.PrismHairline
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,16 +89,34 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
     var loading by remember { mutableStateOf(!ThemePackStore.isIconLoaded()) }
     var iconThemes by remember { mutableStateOf<List<IconThemePack>>(emptyList()) }
     var iconFailures by remember { mutableStateOf(ThemePackStore.iconFailures()) }
-    var activeIconTheme by remember {
-        mutableStateOf(SkinLibraryPrefs.getActiveIconTheme(context))
+    var selectionRevision by remember { mutableStateOf(0) }
+    DisposableEffect(context) {
+        val prefs = listOf(
+            IconThemeStore.PREFS_NAME,
+            SkinLibraryPrefs.PREFS_NAME,
+            BoundThemeOverrides.PREFS_NAME,
+        ).map { context.getSharedPreferences(it, android.content.Context.MODE_PRIVATE) }
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            selectionRevision++
+        }
+        prefs.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
+        onDispose { prefs.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) } }
     }
+    val activeIconTheme = remember(selectionRevision) {
+        SkinLibraryPrefs.getActiveIconTheme(context)
+    }
+    val manualSelection = remember(selectionRevision) {
+        IconThemeStore.hasManualSelection(context)
+    }
+    val boundThemeName = remember(selectionRevision) {
+        BoundThemeOverrides.iconThemeName(context)?.takeIf { it.isNotBlank() }
+    }
+    val boundIconActive = !manualSelection && boundThemeName != null
+    val activeThemeName = remember(selectionRevision) {
+        if (boundIconActive) boundThemeName else IconThemeStore.getActiveName(context)
+    }
+    val systemDefaultActive = activeThemeName == null
     val applyFailedText = stringResource(R.string.icon_theme_apply_failed)
-    // 主题优先（来源仓口径）：皮肤绑定图标覆盖生效中时，行上
-    // 选中态是用户自选（待恢复值）、生效的是绑定套，提示行
-    // 明示出来不假选中；自选不清绑定，切换皮肤后自选生效。
-    val boundIconActive = remember {
-        BoundThemeOverrides.iconThemeId(context) != null
-    }
 
     LaunchedEffect(Unit) {
         val icons = withContext(Dispatchers.IO) { ThemePackStore.loadIconThemes(context) }
@@ -121,7 +146,6 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
             IconThemeStore.setActiveName(context, null)
             IconThemeManager.invalidate()
             SkinLibraryPrefs.bumpIconThemeRevision(context)
-            activeIconTheme = null
         }
     }
 
@@ -155,14 +179,12 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
                         IconThemeParser.parseFullTheme(bytes)
                             ?: error("icon theme parse failed: ${pack.iconThemeId}")
                     }
-                    // 主题优先：自选只写用户全局（待恢复值），
-                    // 绑定覆盖层不动，生效位继续由绑定套占。
+                    // 显式自选立即生效，绑定保留供“跟随皮肤”恢复。
                     IconThemeManager.applyTheme(context, full, bundled = true)
                 }
             }
             if (ok.isSuccess) {
                 SkinLibraryPrefs.setActiveIconTheme(context, pack.iconThemeId)
-                activeIconTheme = pack.iconThemeId
             } else {
                 DiagLog.e("icon-theme", "pack_apply_failed", mapOf("id" to pack.iconThemeId))
                 Toast.makeText(context, applyFailedText, Toast.LENGTH_SHORT).show()
@@ -171,7 +193,12 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
     }
 
     if (!loading && iconThemes.isEmpty() && iconFailures.isEmpty()) return
-    SettingsGroup(title = stringResource(R.string.icon_theme_section)) {
+    SettingsGroup(title = stringResource(R.string.icon_theme_active)) {
+        Text(
+            text = activeThemeName ?: stringResource(R.string.icon_theme_system_default),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(vertical = 12.dp),
+        )
         if (loading) {
             Text(
                 text = stringResource(R.string.layout_editor_loading),
@@ -186,6 +213,19 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
                 modifier = Modifier.padding(vertical = 12.dp),
             )
         }
+        IconThemeRow(
+            title = stringResource(R.string.icon_theme_follow_skin),
+            subtitle = stringResource(R.string.icon_theme_follow_skin_desc),
+            isActive = !manualSelection,
+            onClick = { IconThemeManager.followSkinBinding(context) },
+            leading = {
+                Image(
+                    painter = painterResource(R.drawable.ic_toolbar_emoji),
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp),
+                )
+            },
+        )
         if (iconFailures.isNotEmpty()) {
             Text(
                 text = String.format(
@@ -209,7 +249,7 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
         IconThemeRow(
             title = stringResource(R.string.icon_theme_system_default),
             subtitle = stringResource(R.string.icon_theme_default_icon),
-            isActive = activeIconTheme == null,
+            isActive = systemDefaultActive,
             onClick = { previewSystemDefault = true },
             leading = {
                 // 系统默认＝内置默认键盘／工具栏图标，行首图用默认工具栏
@@ -221,23 +261,35 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
                 )
             },
         )
-        for (iconTheme in iconThemes) {
-            IconThemeRow(
-                title = iconTheme.name,
-                subtitle = String.format(
-                    stringResource(R.string.icon_theme_count),
-                    iconTheme.iconCount,
-                ),
-                isActive = activeIconTheme == iconTheme.iconThemeId,
-                onClick = { openPreview(iconTheme) },
-                leading = {
-                    IconThemePreview(
-                        pack = iconTheme,
-                        isActive = activeIconTheme == iconTheme.iconThemeId,
-                    )
-                },
-            )
+    }
+    // 页顶栏已是「图标主题」，卡内不再重复同名组头，直接展示主题网格。
+    GroupCard {
+        iconThemes.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { pack ->
+                    Column(
+                        Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
+                            .background(prismColors.fill).clickable { openPreview(pack) }
+                            .padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        IconThemePreview(pack = pack, isActive = activeThemeName == pack.name)
+                        Text(pack.name, style = prismType.subheadline, fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = if (activeThemeName == pack.name) stringResource(R.string.icon_theme_active)
+                                else stringResource(R.string.icon_theme_count, pack.iconCount),
+                            style = prismType.footnote,
+                            color = prismColors.secondaryLabel,
+                        )
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(12.dp))
         }
+    }
+    SettingsGroup(title = stringResource(R.string.icon_theme_edit)) {
         // 用户图标倍率（70–160%，与主题缩放双 clamp）：全局唯一入口，
         // 与单钮图标大小（dp）是不同功能，不重复。写偏好即 bump
         // 代次，已建键盘按新倍率重读工具栏/键面图标。
@@ -268,7 +320,7 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
         IconThemePreviewDialog(
             title = pack.name,
             theme = previewTheme,
-            isActive = activeIconTheme == pack.iconThemeId,
+            isActive = activeThemeName == pack.name,
             onDismiss = { previewPack = null },
             onUse = {
                 applyPackIconTheme(pack, previewTheme)
@@ -278,14 +330,12 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
     }
     if (previewSystemDefault) {
         SystemDefaultPreviewDialog(
-            isActive = activeIconTheme == null,
+            isActive = systemDefaultActive,
             onDismiss = { previewSystemDefault = false },
             onUse = {
-                // 主题优先：切系统默认同为自选，只写用户全局，
-                // 绑定覆盖层不动，切换皮肤后系统默认生效。
+                // 系统默认也是显式选择，立即生效。
                 IconThemeManager.clearActive(context)
                 SkinLibraryPrefs.setActiveIconTheme(context, null)
-                activeIconTheme = null
                 previewSystemDefault = false
             },
         )
@@ -309,10 +359,9 @@ private fun IconThemePreviewDialog(
     onDismiss: () -> Unit,
     onUse: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        SettingsPageScaffold(title = title, onBack = onDismiss) {
+        GroupCard {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (theme == null) {
                     Text(
@@ -339,26 +388,22 @@ private fun IconThemePreviewDialog(
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onUse, enabled = theme != null && !isActive) {
-                Text(
-                    stringResource(
+            Spacer(Modifier.height(12.dp))
+            PrismWideButton(
+                text = stringResource(
                         if (isActive) {
                             R.string.icon_theme_active
                         } else {
                             R.string.icon_theme_preview_use
                         },
                     ),
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+                onClick = onUse,
+                enabled = theme != null && !isActive,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        }
+    }
 }
 
 /** 系统默认预览：内置默认工具栏图标 + 含义说明，确认后清除图标主题。 */
@@ -368,10 +413,9 @@ private fun SystemDefaultPreviewDialog(
     onDismiss: () -> Unit,
     onUse: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.icon_theme_system_default)) },
-        text = {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        SettingsPageScaffold(title = stringResource(R.string.icon_theme_system_default), onBack = onDismiss) {
+        GroupCard {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (painter in listOf(
@@ -394,26 +438,22 @@ private fun SystemDefaultPreviewDialog(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onUse, enabled = !isActive) {
-                Text(
-                    stringResource(
+            Spacer(Modifier.height(12.dp))
+            PrismWideButton(
+                text = stringResource(
                         if (isActive) {
                             R.string.icon_theme_active
                         } else {
                             R.string.icon_theme_preview_use
                         },
                     ),
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+                onClick = onUse,
+                enabled = !isActive,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        }
+    }
 }
 
 /**
@@ -487,7 +527,7 @@ private fun IconThemePreview(pack: IconThemePack, isActive: Boolean) {
     }
     Box(
         modifier = Modifier
-            .size(32.dp)
+            .size(64.dp)
             .clip(CircleShape)
             .background(prismColors.fill)
             .then(
@@ -504,7 +544,7 @@ private fun IconThemePreview(pack: IconThemePack, isActive: Boolean) {
             Image(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = null,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(56.dp),
                 contentScale = ContentScale.Fit,
             )
         } else {

@@ -1224,7 +1224,7 @@ object SchemePackageImport {
     }
 
     /**
-     * 事务化安装：候选目录 + 原子换位（同父目录 rename，同文件系统）。
+     * 事务化安装：候选目录 + 原子换位（同父目录 rename，外部件系统）。
      *
      * @param stagingDir 暂存盘（extractZip 的产物，含 wrapperPrefix 前缀路径）
      * @param targetDir 目标目录（将被替换；不存在时为全新安装）

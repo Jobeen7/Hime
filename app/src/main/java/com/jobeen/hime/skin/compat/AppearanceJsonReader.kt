@@ -9,6 +9,7 @@ import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.skinReadIssue
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.SkinBackgroundGradient
 import com.jobeen.hime.skin.model.SpriteFrame
 import com.jobeen.hime.skin.model.parseSpriteMaps
 import com.jobeen.hime.skin.model.WhitelistAction
@@ -19,9 +20,11 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import com.jobeen.hime.base.util.asSafePrimitive
+import com.jobeen.hime.skin.image.SkinImageStoreLogic
+import com.jobeen.hime.skin.image.UserBackgroundStoreLogic
 
 /**
- * 外观/布局 JSON 直读（kotlinx.serialization，字段子集，`ignoreUnknownKeys = true`）：
+ * rgbaAppearance/布局 JSON 直读（kotlinx.serialization，字段子集，`ignoreUnknownKeys = true`）：
  * - 布局文档：`{id, name, input, rows[]}`（行/键/动作/长按）；
  * - 外观文档：`{formatVersion, id, name, appearance, skin, candidateBar}`；
  * - 皮肤文档：`{formatVersion, id, name, variants{light,dark}, typography, keycap, spacing}`。
@@ -36,8 +39,8 @@ import com.jobeen.hime.base.util.asSafePrimitive
  * 往返有损点（F10 直读口径，解码即丢、编码找不回；跨端往返见 [CrossDeviceJson]）：
  * 1. 双语 literal 的 `asciiValue`：不消费（记 `ascii_value_ignored`）；
  * 2. 合并键 `codes`：不消费，只用 action 的码（记 `merged_codes_skipped`）；
- * 3. `candidateBar` 缺失：按默认候选栏（记 `candidate_bar_missing`）；存在时亦不消费；
- * 4. 图片背景：只记引用，不解内嵌图数据（记 `image_background_unresolved`）；
+ * 3. `candidateBar` 缺失：按默认候选栏；存在时转换受检静态候选布局，未映射项记 issue；
+ * 4. Hime 图片背景只记引用；显式 rgbaAppearance 来源会验证 data URL、提取资源并交导入器安装；
  * 5. 未知字段：丢弃并记 `unknown_keys_dropped`（本文件级）；跨端编解码器保留未知节点；
  * 6. 无等价物的动作种（模式切换/假名等）：落空操作（记 `action_unsupported`）；
  * 7. `keyStyles`：Hime 自有扩展字段（M-I7），wire 皮肤文档可带；
@@ -113,6 +116,13 @@ object AppearanceJsonReader {
         val align: String? = null,
     )
 
+    private data class BackgroundProjection(
+        val color: String? = null,
+        val image: String? = null,
+        val align: String? = null,
+        val gradient: SkinBackgroundGradient? = null,
+    )
+
     @Serializable
     data class SkinVariantDoc(
         val colors: Map<String, String>? = null,
@@ -166,6 +176,8 @@ object AppearanceJsonReader {
         val animations: Map<String, JsonObject> = emptyMap(),
         /** 单键样式（M-I7，Hime 自有扩展字段；缺失 = 无单键样式）。 */
         val keyStyles: Map<String, SkinStyle.KeyFaceStyle> = emptyMap(),
+        /** Hime extension preserving independent variant backgrounds after source normalization. */
+        val explicitBackgroundVariants: Boolean = false,
     )
 
     @Serializable
@@ -188,6 +200,10 @@ object AppearanceJsonReader {
         val issues: List<SkinIssue>,
         /** 精灵图表（M-R2）：皮肤 JSON 顶层 `sprites` 节点解析结果。 */
         val spriteMaps: Map<String, Map<String, SpriteFrame>> = emptyMap(),
+        /** Validated data-URL image bytes keyed by the relative asset id in the style. */
+        val embeddedAssets: Map<String, ByteArray> = emptyMap(),
+        /** Persisted source dialect so ambiguous RGBA values are interpreted consistently on reload. */
+        val sourceFormat: String? = null,
     )
 
     /** 内容嗅探：外观文档（含 skin）/ 布局文档（含 rows + input）/ 裸皮肤文档（含 variants）/ 其他。 */
@@ -209,7 +225,7 @@ object AppearanceJsonReader {
     }
 
     /**
-     * 解析后的 `background.image` 节点判定：外观/裸皮肤文档浅/深任一变体的
+     * 解析后的 `background.image` 节点判定：rgbaAppearance/裸皮肤文档浅/深任一变体的
      * background.image 非空即带图。只看该节点，不扫全文子串。
      */
     internal fun backgroundImagePresent(tree: JsonObject): Boolean {
@@ -226,7 +242,29 @@ object AppearanceJsonReader {
     private fun appearanceLimit(tree: JsonObject): Int =
         if (backgroundImagePresent(tree)) MAX_APPEARANCE_BYTES_WITH_IMAGE else MAX_APPEARANCE_BYTES
 
-    fun decode(text: String, skinIdHint: String? = null): Decoded? {
+    fun decode(text: String, skinIdHint: String? = null): Decoded? =
+        decodeInternal(text, skinIdHint, forceRgbaAppearance = false)
+
+    /** Decode an explicitly named `*.rgbaAppearanceskin.json` file using rgbaAppearance's RGBA wire colors. */
+    fun decodeRgbaAppearance(text: String, skinIdHint: String? = null): Decoded? =
+        decodeInternal(text, skinIdHint, forceRgbaAppearance = true)
+
+    /** A JSON document with this rgbaAppearance-only discriminant uses the rgbaAppearance color/background rules. */
+    fun hasGradientAppearance(text: String): Boolean {
+        val tree = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return false
+        return hasGradientAppearance(tree)
+    }
+
+    private fun hasGradientAppearance(tree: JsonObject): Boolean {
+        val skin = tree["skin"] as? JsonObject ?: tree
+        val variants = skin["variants"] as? JsonObject ?: return false
+        return listOf("light", "dark").any { mode ->
+            val background = ((variants[mode] as? JsonObject)?.get("background") as? JsonObject)
+            background?.get("type")?.asSafePrimitive()?.contentOrNull == "linearGradient"
+        }
+    }
+
+    private fun decodeInternal(text: String, skinIdHint: String?, forceRgbaAppearance: Boolean): Decoded? {
         val bytes = text.toByteArray(Charsets.UTF_8)
         // FMT-m38：上限检查移到解析之前——先按三档上限的最大值（带图 2 MB）
         // 粗限，超限直接拒收，不再先付全量解析成本；通过后再按嗅探结果
@@ -236,7 +274,12 @@ object AppearanceJsonReader {
         // 嗅探与精确上限判定都按树上节点做，不按全文子串。
         val tree = runCatching { json.parseToJsonElement(text) as? JsonObject }
             .getOrNull() ?: return null
-        // M-R2：顶层 sprites 节点一次解析，三种文档共用（布局／外观／裸皮肤）。
+        // `linearGradient` is not a Hime skin type and is definitive evidence of rgbaAppearance.
+        // Explicit .rgbaAppearanceskin.json files also need this path for otherwise-overlapping solid skins.
+        val rgbaAppearance = forceRgbaAppearance || hasGradientAppearance(tree)
+        if (rgbaAppearance && bytes.size > 128 * 1024 && !backgroundImagePresent(tree)) return null
+        val embeddedAssets = linkedMapOf<String, ByteArray>()
+        // M-R2：顶层 sprites 节点一次解析，三种文档共用（布局／rgbaAppearance／裸皮肤）。
         val spriteMaps = parseSpriteMaps(tree["sprites"])
         val decoded = when (sniff(tree)) {
             Sniffed.LAYOUT -> {
@@ -249,7 +292,7 @@ object AppearanceJsonReader {
                 if (bytes.size > appearanceLimit(tree)) return null
                 val doc = runCatching { json.decodeFromJsonElement(AppearanceDoc.serializer(), tree) }.getOrNull()
                     ?: return null
-                decodeAppearance(doc, skinIdHint)?.withUnknownKeys(tree, Sniffed.APPEARANCE)
+                decodeAppearance(doc, skinIdHint, rgbaAppearance, embeddedAssets)?.withUnknownKeys(tree, Sniffed.APPEARANCE)
             }
             Sniffed.SKIN -> {
                 if (bytes.size > appearanceLimit(tree)) return null
@@ -261,19 +304,31 @@ object AppearanceJsonReader {
                 // issues = emptyList()，issue 全丢，与 APPEARANCE 路
                 //（decodeAppearance 传表并返回）不一致。
                 val issues = mutableListOf<SkinIssue>()
-                val style = decodeSkin(doc, issues) ?: return null
+                val style = decodeSkin(doc, issues, rgbaAppearance, embeddedAssets) ?: return null
                 Decoded(
                     skinId = skinIdHint?.takeIf { it.isNotBlank() } ?: doc.id,
                     name = doc.name,
                     layout = null,
                     style = style,
                     issues = issues,
+                    sourceFormat = sourceFormat(doc.formatVersion, rgbaAppearance),
                 ).withUnknownKeys(tree, Sniffed.SKIN)
             }
             Sniffed.OTHER -> null
         }
-        return decoded?.copy(spriteMaps = spriteMaps)
+        return decoded?.copy(
+            spriteMaps = spriteMaps,
+            embeddedAssets = embeddedAssets,
+            sourceFormat = decoded.sourceFormat ?: sourceFormat(
+                (tree["skin"] as? JsonObject ?: tree)["formatVersion"]
+                    ?.asSafePrimitive()?.contentOrNull?.toIntOrNull() ?: 1,
+                rgbaAppearance,
+            ),
+        )
     }
+
+    private fun sourceFormat(version: Int, rgbaAppearance: Boolean): String? =
+        if (rgbaAppearance) "rgba-appearance-v${version.coerceIn(1, 2)}" else null
 
     // ---- 已知字段表（未知键丢弃时记 issue 用） ----
 
@@ -283,7 +338,7 @@ object AppearanceJsonReader {
     private val skinKeys = setOf(
         "formatVersion", "id", "name", "author", "variants", "typography", "keycap", "spacing", "sprites",
         // SK-N2 按键动效（见 SkinDoc；丢弃的定义在 decodeSkin 记 issue）。
-        "keyAnimation", "spaceAnimation", "animations",
+        "keyAnimation", "spaceAnimation", "animations", "explicitBackgroundVariants",
     )
     private val variantKeys = setOf("colors", "background")
     private val backgroundKeys = setOf(
@@ -300,6 +355,91 @@ object AppearanceJsonReader {
     )
     private val actionKeys = setOf("type", "value", "asciiValue")
     private val optionKeys = setOf("label", "action")
+    private val RGBA_COLOR_ROLES = setOf(
+        "panel", "key", "control", "accent", "text", "secondaryText",
+        "accentText", "pressed", "selected", "border",
+    )
+
+    private fun rgbaToArgbHex(value: String): String? {
+        if (!value.startsWith('#')) return null
+        val body = value.substring(1)
+        if (body.length != 6 && body.length != 8) return null
+        if (!body.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+        return if (body.length == 8) "#${body.substring(6, 8)}${body.substring(0, 6)}" else value
+    }
+
+    private fun sourceColor(value: String, rgbaAppearance: Boolean): String? {
+        val normalized = if (rgbaAppearance) rgbaToArgbHex(value) ?: return null else value
+        val argb = parseSkinHexColor(normalized) ?: return null
+        return formatSkinHexColor(argb)
+    }
+
+    private fun validRgbaBackground(bg: SkinBackgroundDoc): Boolean {
+        fun valid(value: String?): Boolean = value?.let(::rgbaToArgbHex) != null
+        return when (bg.type) {
+            "solid" -> valid(bg.color) && bg.from == null && bg.to == null && bg.direction == null &&
+                bg.colors == null && bg.image == null && bg.align == null
+            "linearGradient" -> {
+                if (bg.color != null || bg.image != null || bg.align != null) return false
+                if (bg.colors != null) {
+                    bg.from == null && bg.to == null && bg.colors.size in 2..4 &&
+                        bg.colors.all(::valid) && bg.direction in setOf("vertical", "horizontal", "diagonal")
+                } else {
+                    valid(bg.from) && valid(bg.to) && bg.direction == "vertical"
+                }
+            }
+            "image" -> bg.color == null && bg.from == null && bg.to == null && bg.direction == null &&
+                bg.colors == null && bg.align in setOf("top", "center", "bottom") &&
+                bg.image?.let(::decodeRgbaAppearanceImage) != null
+            else -> false
+        }
+    }
+
+    private fun hasRgbaV2Feature(doc: SkinDoc): Boolean {
+        fun rgba(values: Map<String, String>?): Boolean = values?.values?.any { it.length == 9 } == true
+        fun background(bg: SkinBackgroundDoc?): Boolean = bg != null && (
+            bg.type == "image" || bg.colors != null ||
+                listOf(bg.color, bg.from, bg.to).any { it?.length == 9 }
+            )
+        return rgba(doc.variants.light?.colors) || rgba(doc.variants.dark?.colors) ||
+            background(doc.variants.light?.background) || background(doc.variants.dark?.background)
+    }
+
+    private fun decodeRgbaAppearanceImage(dataUrl: String): ByteArray? {
+        val match = Regex("^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$").matchEntire(dataUrl)
+            ?: return null
+        val bytes = decodeImageBase64(match.groupValues[2]) ?: return null
+        if (!UserBackgroundStoreLogic.isValidImage(bytes)) return null
+        val expected = when (match.groupValues[1]) {
+            "png" -> "png"
+            "jpeg" -> "jpg"
+            "webp" -> "webp"
+            else -> return null
+        }
+        return bytes.takeIf { UserBackgroundStoreLogic.detectExtension(it) == expected }
+    }
+
+    /** Canonical padded Base64 without Java API 26 or Android SDK stubs. */
+    private fun decodeImageBase64(value: String): ByteArray? {
+        if (value.isEmpty() || value.length % 4 != 0) return null
+        val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        val padding = value.takeLast(2).count { it == '=' }
+        val bytes = ByteArray(value.length / 4 * 3 - padding)
+        var output = 0
+        for (offset in value.indices step 4) {
+            val a = alphabet.indexOf(value[offset]); val b = alphabet.indexOf(value[offset + 1])
+            val c = if (value[offset + 2] == '=') 0 else alphabet.indexOf(value[offset + 2])
+            val d = if (value[offset + 3] == '=') 0 else alphabet.indexOf(value[offset + 3])
+            if (a < 0 || b < 0 || c < 0 || d < 0) return null
+            if (offset == value.length - 4 &&
+                (padding == 2 && (b and 15) != 0 || padding == 1 && (c and 3) != 0)) return null
+            val packed = (a shl 18) or (b shl 12) or (c shl 6) or d
+            if (output < bytes.size) bytes[output++] = (packed ushr 16).toByte()
+            if (output < bytes.size) bytes[output++] = (packed ushr 8).toByte()
+            if (output < bytes.size) bytes[output++] = packed.toByte()
+        }
+        return bytes
+    }
 
     /**
      * 收集树上超出已知字段表的键（点分路径，如 `skin.variants.light.background.foo`）。
@@ -434,13 +574,20 @@ object AppearanceJsonReader {
         )
     }
 
-    private fun decodeAppearance(doc: AppearanceDoc, skinIdHint: String?): Decoded? {
+    private fun decodeAppearance(
+        doc: AppearanceDoc,
+        skinIdHint: String?,
+        rgbaAppearance: Boolean,
+        embeddedAssets: MutableMap<String, ByteArray>,
+    ): Decoded? {
         val issues = mutableListOf<SkinIssue>()
-        if (doc.id.isBlank() || doc.name.isBlank()) return null
+        if (doc.formatVersion !in 1..2 || doc.id.isBlank() || doc.name.isBlank() || doc.id != doc.skin.id) return null
         if (doc.candidateBar == null) {
             issues += skinReadIssue("candidate_bar_missing", "", doc.id, template = R.string.skin_issue_candidate_bar_missing)
         }
-        val style = decodeSkin(doc.skin, issues) ?: return null
+        val skinStyle = decodeSkin(doc.skin, issues, rgbaAppearance, embeddedAssets) ?: return null
+        val panel = doc.candidateBar?.let { AppearanceCandidateBarReader.decode(it, doc.skin.id, issues) ?: return null }
+        val style = if (panel != null) skinStyle.copy(externalPanel = panel) else skinStyle
         return Decoded(
             skinId = skinIdHint?.takeIf { it.isNotBlank() } ?: doc.id,
             name = doc.name,
@@ -451,7 +598,12 @@ object AppearanceJsonReader {
     }
 
     /** 皮肤文档 → SkinStyle：非法值拒绝整文件（与来源的“非法值仍拒绝”同口径）。 */
-    fun decodeSkin(doc: SkinDoc, issues: MutableList<SkinIssue> = mutableListOf()): SkinStyle? {
+    fun decodeSkin(
+        doc: SkinDoc,
+        issues: MutableList<SkinIssue> = mutableListOf(),
+        rgbaAppearance: Boolean = false,
+        embeddedAssets: MutableMap<String, ByteArray> = mutableMapOf(),
+    ): SkinStyle? {
         if (doc.formatVersion !in 1..2) return null
         if (doc.id.isEmpty() || !doc.id.all { it.isLetterOrDigit() || it == '-' || it == '_' }) return null
         if (doc.name.isBlank()) return null
@@ -460,6 +612,7 @@ object AppearanceJsonReader {
         if (!doc.typography.keySize.isFinite() || doc.typography.keySize !in 16.0..28.0) return null
         if (!doc.typography.secondarySize.isFinite() || doc.typography.secondarySize !in 10.0..16.0) return null
         if (!doc.typography.candidateSize.isFinite() || doc.typography.candidateSize !in 8.0..30.0) return null
+        if (rgbaAppearance && doc.typography.candidateSize !in 16.0..30.0) return null
         if (!doc.keycap.cornerRadius.isFinite() || doc.keycap.cornerRadius !in 0.0..16.0) return null
         if (!doc.keycap.borderWidth.isFinite() || doc.keycap.borderWidth !in 0.0..2.0) return null
         if (doc.keycap.shadow !in setOf("none", "subtle")) return null
@@ -469,8 +622,9 @@ object AppearanceJsonReader {
             val colors = variant?.colors ?: return null
             val out = linkedMapOf<String, String>()
             for ((k, v) in colors) {
-                if (k !in SkinStyle.COLOR_ROLES) return null
-                val hex = parseSkinHexColor(v) ?: return null
+                if (k !in (if (rgbaAppearance) RGBA_COLOR_ROLES else SkinStyle.COLOR_ROLES)) return null
+                val sourceValue = if (rgbaAppearance) rgbaToArgbHex(v) ?: return null else v
+                val hex = parseSkinHexColor(sourceValue) ?: return null
                 // FMT-m17：旧口径 `and 0xFFFFFF` 丢 alpha（半透明角色被写死
                 // 不透明）——改用 formatSkinHexColor：FF 时 6 位，否则 8 位。
                 out[k] = formatSkinHexColor(hex)
@@ -485,7 +639,7 @@ object AppearanceJsonReader {
         // “非法值拒绝整文件”同口径：记 issue 后拒收。
         for (variant in listOf(doc.variants.light, doc.variants.dark)) {
             val type = variant?.background?.type
-            if (type != null && type !in setOf("solid", "gradient", "image")) {
+            if (type != null && type !in setOf("solid", "gradient", "linearGradient", "image")) {
                 issues += skinReadIssue(
                     "background_type_unknown", "", doc.id,
                     template = R.string.skin_issue_background_type_unknown, args = listOf(type),
@@ -493,20 +647,51 @@ object AppearanceJsonReader {
                 return null
             }
         }
-        fun background(variant: SkinVariantDoc?): Pair<String?, String?> {
-            val bg = variant?.background ?: return null to null
+        fun background(variant: SkinVariantDoc?): BackgroundProjection? {
+            val bg = variant?.background ?: return BackgroundProjection()
+            if (rgbaAppearance && !validRgbaBackground(bg)) return null
             return when (bg.type) {
-                "solid" -> bg.color to null
-                "gradient" -> (bg.from ?: bg.colors?.firstOrNull()) to null
-                "image" -> null to bg.image
-                else -> null to null
+                "solid" -> {
+                    val color = bg.color?.let { sourceColor(it, rgbaAppearance) } ?: return null
+                    BackgroundProjection(color = color)
+                }
+                "gradient", "linearGradient" -> {
+                    val rawColors = bg.colors ?: listOfNotNull(bg.from, bg.to)
+                    if (rawColors.size !in 2..4) return null
+                    val colors = rawColors.map { sourceColor(it, rgbaAppearance) ?: return null }
+                    if (bg.type == "linearGradient" && bg.colors == null && bg.direction != "vertical") return null
+                    val direction = bg.direction ?: "vertical"
+                    if (direction !in setOf("vertical", "horizontal", "diagonal")) return null
+                    BackgroundProjection(
+                        gradient = SkinBackgroundGradient(colors, direction),
+                        color = colors.first(),
+                    )
+                }
+                "image" -> {
+                    val image = bg.image ?: return null
+                    val align = bg.align
+                    if (rgbaAppearance && align !in setOf("top", "center", "bottom")) return null
+                    val asset = if (rgbaAppearance && image.startsWith("data:image/")) {
+                        val bytes = decodeRgbaAppearanceImage(image) ?: return null
+                        val assetId = "appearance_bg_${UserBackgroundStoreLogic.sha256Hex(bytes).take(16)}.${UserBackgroundStoreLogic.detectExtension(bytes)}"
+                        embeddedAssets[assetId] = bytes
+                        assetId
+                    } else image
+                    BackgroundProjection(image = asset, align = align)
+                }
+                else -> return null
             }
         }
-        val (lightBgColor, lightBgImage) = background(doc.variants.light)
-        val (darkBgColor, darkBgImage) = background(doc.variants.dark)
-        if (doc.variants.light?.background?.type == "image" ||
-            doc.variants.dark?.background?.type == "image"
-        ) {
+        if (rgbaAppearance && doc.formatVersion == 1 && hasRgbaV2Feature(doc)) return null
+        val lightBg = background(doc.variants.light) ?: return null
+        val darkBg = background(doc.variants.dark) ?: return null
+        val lightBgColor = lightBg.color
+        val lightBgImage = lightBg.image
+        val darkBgColor = darkBg.color
+        val darkBgImage = darkBg.image
+        val unresolvedImage = listOf(doc.variants.light?.background, doc.variants.dark?.background)
+            .any { it?.type == "image" && !it.image.orEmpty().startsWith("data:image/") }
+        if (unresolvedImage) {
             issues += skinReadIssue("image_background_unresolved", "", doc.id, template = R.string.skin_issue_image_background_unresolved)
         }
         // SK-N2 按键动效：主题级规格与动效表（缺关键字段的定义整条
@@ -525,12 +710,19 @@ object AppearanceJsonReader {
             darkColors = dark ?: emptyMap(),
             backgroundImage = lightBgImage,
             darkBackgroundImage = darkBgImage,
-            backgroundColor = lightBgColor ?: darkBgColor,
+            backgroundImageAlign = lightBg.align,
+            darkBackgroundImageAlign = darkBg.align,
+            backgroundColor = lightBgColor,
+            darkBackgroundColor = darkBgColor,
+            backgroundGradient = lightBg.gradient,
+            darkBackgroundGradient = darkBg.gradient,
+            explicitBackgroundVariants = rgbaAppearance || doc.explicitBackgroundVariants,
             typography = SkinStyle.Typography(
                 keySize = doc.typography.keySize,
                 secondarySize = doc.typography.secondarySize,
                 candidateSize = doc.typography.candidateSize,
                 family = doc.typography.family,
+                weight = doc.typography.weight,
             ),
             keycap = SkinStyle.Keycap(
                 cornerRadius = doc.keycap.cornerRadius,

@@ -52,6 +52,31 @@ class IconThemeSwitchWiringTest {
         )
     }
 
+    @Test fun optionPreferenceListenerFollowsWindowLifecycle() {
+        val source = windowViewSource()
+        val attached = source.indexOf("override fun onAttachedToWindow()")
+        val detached = source.indexOf("override fun onDetachedFromWindow()")
+        assertTrue("窗口缺少 attach 生命周期入口", attached >= 0)
+        assertTrue("窗口缺少 detach 生命周期入口", detached > attached)
+
+        val attachedBody = source.substring(attached, detached)
+        assertTrue(
+            "窗口重新挂载时必须注册选项偏好监听，否则复用窗口后切换方案不刷新",
+            attachedBody.contains("registerOptionPrefsListener()"),
+        )
+
+        val detachedBody = source.substring(detached)
+        assertTrue(
+            "窗口销毁时必须注销选项偏好监听，避免泄漏与重复刷新",
+            detachedBody.contains("unregisterOptionPrefsListener()"),
+        )
+        assertTrue(
+            "选项偏好监听必须触发异步状态刷新",
+            source.contains("OptionsApplier.isOptionDependency(key)") &&
+                source.contains("refreshOptionStateAsync()"),
+        )
+    }
+
     private fun windowViewSource(): String {
         val root = resolveModuleRoot()
         val file = File(

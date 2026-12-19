@@ -40,6 +40,7 @@ import com.jobeen.hime.skin.library.ThemeRotationPrefs
 import com.jobeen.hime.skin.pack.ThemePackFamily
 import com.jobeen.hime.skin.random.RandomThemeGenerator
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.PrismCheckbox
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
@@ -73,7 +74,7 @@ fun SkinRandomRotationSection(
     val rotationEmptyText = stringResource(R.string.skin_rotation_empty)
     val monetUnsupportedText = stringResource(R.string.skin_monet_mapping_unsupported)
 
-    SettingsGroup(title = stringResource(R.string.skin_random_section)) {
+    GroupCard {
         NavRow(
             title = stringResource(R.string.skin_random_generate),
             subtitle = stringResource(R.string.skin_random_generate_sub),

@@ -66,7 +66,9 @@ class CompactThemeFullFieldsTest {
         ),
         backgroundBlurRadius = 10f,
         backgroundBrightness = 1.5f,
-        keySounds = ThemeKeySounds(click = "sounds/click.wav"),
+        keySounds = ThemeKeySounds(
+            click = "sounds/click.wav", actions = mapOf("space" to "sounds/space.wav"),
+        ),
     )
 
     @Test fun fromPack_carriesFullFields() {
@@ -85,6 +87,7 @@ class CompactThemeFullFieldsTest {
         assertEquals(10f, c.backgroundBlurRadiusDp, 0.001f)
         assertEquals(1.5f, c.backgroundBrightness, 0.001f)
         assertEquals("sounds/click.wav", compact.keySounds?.click)
+        assertEquals(mapOf("space" to "sounds/space.wav"), compact.toThemeKeySounds().actions)
         assertEquals("sans", compact.binding?.font)
         assertEquals("fengchuihe", compact.binding?.fontSet)
         assertEquals("pop-set", compact.binding?.soundSet)

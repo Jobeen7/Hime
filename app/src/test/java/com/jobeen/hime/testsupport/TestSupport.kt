@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 
 /**
@@ -110,3 +111,19 @@ suspend fun runWithTempDirSuspend(prefix: String = "hime-test-", block: suspend 
 /** 新建临时目录（进程退出时删；用后删不删由调用方定，沿用旧口径）。 */
 fun tempDir(prefix: String = "hime-test"): File =
     Files.createTempDirectory(prefix).toFile().also { it.deleteOnExit() }
+
+/** Symlink-focused security tests skip when the Windows host cannot create the fixture. */
+fun createSymlinkOrAssumeOnWindows(link: java.nio.file.Path, target: java.nio.file.Path) {
+    try {
+        Files.createSymbolicLink(link, target)
+    } catch (e: IOException) {
+        if (!System.getProperty("os.name").contains("win", ignoreCase = true)) throw e
+        org.junit.Assume.assumeTrue("Windows requires Developer Mode or symlink privilege", false)
+    } catch (e: UnsupportedOperationException) {
+        if (!System.getProperty("os.name").contains("win", ignoreCase = true)) throw e
+        org.junit.Assume.assumeTrue("Windows requires Developer Mode or symlink privilege", false)
+    } catch (e: SecurityException) {
+        if (!System.getProperty("os.name").contains("win", ignoreCase = true)) throw e
+        org.junit.Assume.assumeTrue("Windows requires Developer Mode or symlink privilege", false)
+    }
+}

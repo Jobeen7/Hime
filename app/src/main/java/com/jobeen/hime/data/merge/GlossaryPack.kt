@@ -182,6 +182,32 @@ class GlossaryPack private constructor(
         /** 英语（'en' 大端字符值，与 .bge 头部的 lang 编码一致）。 */
         const val LANG_EN = 0x00006E65
 
+        /** Validate an install candidate without mmap so Windows can rename it after validation. */
+        fun isValidFile(file: File, expectedLang: Int): Boolean = runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                val size = raf.length()
+                if (size !in HEADER_SIZE.toLong()..MAX_PACK_BYTES) return false
+                val header = ByteBuffer.allocate(HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+                raf.readFully(header.array())
+                if (header.getInt(0) != MAGIC || header.getInt(8) != expectedLang) return false
+
+                val entryCount = header.getInt(12)
+                val senseCount = header.getInt(16)
+                val offKeys = header.getInt(20)
+                val offRecs = header.getInt(24)
+                val offArena = header.getInt(28)
+                val arenaSize = header.getInt(32)
+                fun rangeOk(off: Int, count: Int, rowSize: Int): Boolean =
+                    off >= HEADER_SIZE && count >= 0 &&
+                        off.toLong() + count.toLong() * rowSize <= size
+
+                entryCount >= 0 && senseCount >= 0 &&
+                    rangeOk(offKeys, entryCount, KEY_SIZE) &&
+                    rangeOk(offRecs, senseCount, REC_SIZE) &&
+                    rangeOk(offArena, arenaSize, 1)
+            }
+        }.getOrDefault(false)
+
         fun open(file: File): GlossaryPack? =
             runCatching {
                 RandomAccessFile(file, "r").use { raf ->

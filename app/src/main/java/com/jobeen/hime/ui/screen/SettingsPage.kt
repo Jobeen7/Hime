@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -40,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -53,6 +56,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -200,6 +204,13 @@ fun SettingsPageScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrollState = rememberScrollState()
+    var scrollPageTitle by rememberSaveable { mutableStateOf(title) }
+    LaunchedEffect(title) {
+        if (scrollPageTitle != title) {
+            scrollState.scrollTo(0)
+            scrollPageTitle = title
+        }
+    }
     val registry = remember { RowAnchorRegistry() }
     val (pendingTitle, pendingSection) = remember { PendingFocus.consume() }
     val targetTitle = focusTitle ?: pendingTitle
@@ -219,6 +230,8 @@ fun SettingsPageScaffold(
                                 fontSize = ScreenComponent.barFontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = prismColors.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         // 返回是 38dp 圆形玻璃钮 + 自绘细箭头（PrismBackButton），
@@ -264,12 +277,13 @@ fun SettingsPageScaffold(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(padding)
+                            .imePadding()
                             .verticalScroll(scrollState)
                             .padding(horizontal = PrismMetrics.listMarginCompact)
                             // 底栏浮在内容之上（列表从玻璃下面滚过去，玻璃才有
                             // 东西可折射）；只留尾部安全区，滚到底最后一行
                             // 能露在底栏之上。
-                            .padding(bottom = ScaffoldDockReserve)
+                            .padding(top = PrismMetrics.appBarContentGap, bottom = ScaffoldDockReserve)
                             .onGloballyPositioned { coords: LayoutCoordinates ->
                                 registry.columnY = coords.positionInRoot().y
                             },
@@ -330,6 +344,8 @@ fun SettingsPageLazyScaffold(
                                 fontSize = ScreenComponent.barFontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = prismColors.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         navigationIcon = {
@@ -364,9 +380,10 @@ fun SettingsPageLazyScaffold(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(padding)
+                            .imePadding()
                             .padding(horizontal = horizontalPadding)
                             // 底栏浮在内容之上，留尾部安全区。
-                            .padding(bottom = ScaffoldDockReserve),
+                            .padding(top = PrismMetrics.appBarContentGap, bottom = ScaffoldDockReserve),
                         content = { content() },
                     )
                 }
@@ -399,12 +416,13 @@ fun ParentSectionList(
         onBack = onBack,
     ) {
         ScreenComponent.GroupCard {
-            rows.forEach { row ->
+            rows.forEachIndexed { index, row ->
                 ScreenComponent.NavRow(
                     title = row.title,
                     subtitle = row.subtitle,
                     onClick = row.onClick,
                 )
+                if (index < rows.lastIndex) ScreenComponent.GroupDivider(startInset = 0.dp)
             }
         }
     }
@@ -473,6 +491,7 @@ fun SettingsDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
                 // 内容根铺满整个 Dialog 窗口，Dialog 自带的点框外检测
                 // 永远触发不了，须自己在外层接点按关闭。
                 .clickable(
@@ -539,6 +558,7 @@ fun SettingsDialog(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.headlineSmall,
+                            color = prismColors.label,
                             modifier = Modifier.padding(horizontal = 24.dp),
                         )
                         if (description != null) {
@@ -569,6 +589,7 @@ fun SettingsDialog(
                                         text = sectionTitle,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
+                                        color = prismColors.label,
                                     )
                                     Spacer(Modifier.height(8.dp))
                                     sectionContent()

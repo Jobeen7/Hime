@@ -9,13 +9,13 @@ import org.junit.Test
 
 /**
  * AI 辅助页清理守卫：系统／用户提示词只列不改的展示组与命令面板
- * 前缀组已删（默认绑定与数据层不动），服务商与指令保留。
+ * 前缀组已删；提示词数据现在用于指令编辑器关联，不能误删有效接线。
  * Compose 接线以源码扫描断言（与 ExtP2FirstUseConfirmTest 同款）。
  */
 class AiSettingsCleanupGuardTest {
 
     @Test
-    fun promptAndPrefixGroupsRemovedFromAiSettings() {
+    fun readOnlyPromptAndDeadPrefixGroupsStayRemoved() {
         val source = readMain("ui/screen/AiSettingsScreen.kt")
         for (gone in listOf(
             "R.string.ai_system_prompts",
@@ -24,8 +24,6 @@ class AiSettingsCleanupGuardTest {
             "R.string.ai_prefix",
             "R.string.ai_history_prefix",
             "R.string.ai_history_limit",
-            "getSystemPrompts()",
-            "getUserPrompts()",
             "getCommandViewAiPrefix",
             "getCommandViewAiHistoryPrefix",
             "getConversationHistoryLimit",
@@ -35,6 +33,18 @@ class AiSettingsCleanupGuardTest {
         // 服务商与指令保留。
         assertTrue("服务商组须保留", source.contains("R.string.ai_providers"))
         assertTrue("指令组须保留", source.contains("R.string.ai_instructions"))
+        // 读取提示词供指令编辑器选择，并保存引用；不再是旧的只读展示组。
+        for (required in listOf(
+            "repository.getSystemPrompts()",
+            "repository.getUserPrompts()",
+            "R.string.ai_instruction_system_prompt",
+            "R.string.ai_instruction_user_prompt",
+            "systemPromptID = instructionSystemPromptId.ifBlank { null }",
+            "userPromptID = instructionUserPromptId.ifBlank { null }",
+            "repository.updateInstruction(saved)",
+        )) {
+            assertTrue("指令编辑器缺少有效接线：$required", source.contains(required))
+        }
     }
 
     @Test

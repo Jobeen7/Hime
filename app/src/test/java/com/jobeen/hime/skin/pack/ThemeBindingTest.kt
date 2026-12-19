@@ -242,6 +242,7 @@ class ThemeBindingTest {
         GlobalFonts.setChoice(context, FontRole.CANDIDATE, FontChoice.System("monospace"))
         SkinLibraryPrefs.setActiveIconTheme(context, "icon:sise")
         IconThemeStore.setActiveName(context, "sise")
+        IconThemeStore.setManualSelection(context, false)
         KeyboardManager.Keyboard.setActiveCustomLayoutId(context, "custom-user")
         KeyboardManager.Keyboard.Feedback.setSoundEnabled(context, true)
         KeyboardManager.Keyboard.Feedback.setSoundVolume(context, 90)
@@ -349,6 +350,44 @@ class ThemeBindingTest {
         assertEquals(before + 1, SkinLibraryPrefs.getIconThemeRevision(context))
         IconThemeManager.clearActive(context)
         assertEquals(before + 2, SkinLibraryPrefs.getIconThemeRevision(context))
+    }
+
+    @Test fun manualIconSelectionAppliesImmediatelyAndCanFollowSkinAgain() {
+        setUserGlobals()
+        switchToBound()
+        val custom = com.jobeen.hime.skin.icon.HimeIconTheme(
+            name = "custom",
+            icons = mapOf("toolbar.clipboard" to "<svg viewBox='0 0 32 32'></svg>"),
+        )
+        IconThemeManager.applyTheme(context, custom)
+        SkinLibraryPrefs.setActiveIconTheme(context, "icon:custom")
+        IconThemeManager.invalidate()
+        assertTrue(IconThemeStore.hasManualSelection(context))
+        assertEquals("custom", IconThemeManager.activeTheme(context).name)
+        assertEquals("icon:custom", SkinLibraryPrefs.getEffectiveIconTheme(context))
+        assertEquals("wuti", com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.iconThemeName(context))
+
+        val revision = SkinLibraryPrefs.getIconThemeRevision(context)
+        IconThemeManager.followSkinBinding(context)
+        assertEquals(revision + 1, SkinLibraryPrefs.getIconThemeRevision(context))
+        assertFalse(IconThemeStore.hasManualSelection(context))
+        assertEquals("wuti", IconThemeManager.activeTheme(context).name)
+        assertEquals("icon:wuti", SkinLibraryPrefs.getEffectiveIconTheme(context))
+        assertEquals("custom", IconThemeStore.getActiveName(context))
+    }
+
+    @Test fun systemDefaultSelectionIsNotReplacedBySkinBinding() {
+        setUserGlobals()
+        switchToBound()
+        IconThemeManager.clearActive(context)
+        SkinLibraryPrefs.setActiveIconTheme(context, null)
+        IconThemeManager.invalidate()
+        assertTrue(IconThemeStore.hasManualSelection(context))
+        assertTrue(IconThemeManager.activeTheme(context).icons.isEmpty())
+        assertNull(SkinLibraryPrefs.getEffectiveIconTheme(context))
+        assertEquals("wuti", com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.iconThemeName(context))
+        IconThemeManager.followSkinBinding(context)
+        assertEquals("wuti", IconThemeManager.activeTheme(context).name)
     }
 
     @Test fun switchBackRestoresUserGlobals() {

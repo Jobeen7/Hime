@@ -10,12 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,12 +36,16 @@ import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.PoetryLookup
 import com.jobeen.hime.data.merge.PoetryPrefs
 import com.jobeen.hime.data.merge.PoetryStore
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismCheckbox
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,6 +80,14 @@ fun PoetryScreen(onBack: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var showPackDialog by remember { mutableStateOf(false) }
     var packs by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    val dismissPackDialog = {
+        showPackDialog = false
+        // Preferences change as rows are toggled, but the preview and summary
+        // derive their values outside the dialog. Refresh for every dismissal
+        // path (including Back/outside tap), not only the explicit Close button.
+        refresh++
+        Unit
+    }
 
     // 首载在 IO 线程拷出内置包（约 8 MB，只跑一次）并打开内存映射；
     // 之后只读已加载的包，不在组合里做文件 IO。
@@ -90,7 +103,14 @@ fun PoetryScreen(onBack: () -> Unit) {
     } else {
         stringResource(R.string.poetry_status_ready, packs.size)
     }
-    val results = remember(query, refresh) {
+    val results = remember(
+        query,
+        refresh,
+        maxDisplay.toInt(),
+        minTitleLen.toInt(),
+        minSegLen.toInt(),
+        packs,
+    ) {
         if (query.isBlank()) emptyList()
         else PoetryLookup.query(
             texts = listOf(query),
@@ -133,7 +153,7 @@ fun PoetryScreen(onBack: () -> Unit) {
         title = stringResource(R.string.poetry_title),
         onBack = onBack,
     ) {
-        SettingsGroup(title = stringResource(R.string.poetry_title)) {
+        GroupCard {
             val enabledTitle = stringResource(R.string.poetry_enable)
             val onEnabledChange: (Boolean) -> Unit = {
                 enabled = it
@@ -199,23 +219,20 @@ fun PoetryScreen(onBack: () -> Unit) {
                     .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
+                PrismSmallButton(
+                    text = if (packs.isEmpty()) {
+                        stringResource(R.string.poetry_packs_none)
+                    } else {
+                        stringResource(R.string.poetry_packs_summary, packs.size, enabledCount)
+                    },
                     enabled = packs.isNotEmpty(),
                     onClick = { showPackDialog = true },
-                ) {
-                    Text(
-                        text = if (packs.isEmpty()) {
-                            stringResource(R.string.poetry_packs_none)
-                        } else {
-                            stringResource(R.string.poetry_packs_summary, packs.size, enabledCount)
-                        },
-                    )
-                }
-                Button(
+                )
+                PrismWideButton(
+                    text = stringResource(R.string.poetry_import),
+                    modifier = Modifier.weight(1f),
                     onClick = { runCatching { importPack.launch(arrayOf("*/*")) } },
-                ) {
-                    Text(text = stringResource(R.string.poetry_import))
-                }
+                )
             }
             if (message.isNotEmpty()) {
                 Text(
@@ -272,33 +289,43 @@ fun PoetryScreen(onBack: () -> Unit) {
         val checked = remember(packs) {
             packs.map { (id, _) -> PoetryPrefs.isPackEnabled(context, id) }.toMutableStateList()
         }
-        GlassAlertDialog(
-            onDismissRequest = { showPackDialog = false },
-            title = { Text(text = stringResource(R.string.poetry_pack_choose)) },
-            text = {
-                Column {
+        SettingsDialog(
+            onDismissRequest = dismissPackDialog,
+            title = stringResource(R.string.poetry_pack_choose),
+            scrollable = false,
+            body = {
+                Column(
+                    modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    ScreenComponent.GroupCard {
                     for ((index, pair) in packs.withIndex()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    checked[index] = !checked[index]
+                                    PoetryPrefs.setPackEnabled(context, pair.first, checked[index])
+                                }
+                                .padding(vertical = 6.dp),
                         ) {
-                            Checkbox(
+                            PrismCheckbox(
                                 checked = checked[index],
-                                onCheckedChange = { value ->
-                                    checked[index] = value
-                                    PoetryPrefs.setPackEnabled(context, pair.first, value)
-                                },
+                                onCheckedChange = null,
                             )
+                            Spacer(Modifier.width(12.dp))
                             Text(text = pair.second)
                         }
                     }
+                    }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showPackDialog = false; refresh++ }) {
-                    Text(text = stringResource(R.string.close))
-                }
-            },
+            actions = listOf(
+                SettingsDialogAction(
+                    text = stringResource(R.string.close),
+                    onClick = dismissPackDialog,
+                ),
+            ),
         )
     }
 }

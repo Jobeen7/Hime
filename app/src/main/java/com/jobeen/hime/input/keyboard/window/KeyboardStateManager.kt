@@ -49,6 +49,7 @@ object KeyboardStateManager {
         fun onShowKeyboard(keyboard: IKeyboard)
         fun onHideKeyboard(keyboard: IKeyboard)
         fun onKeyboardChanged(keyboard: IKeyboard)
+        fun onReturnKeyTypeChanged(returnKeyType: String) = Unit
     }
 
     var callback: Callback? = null
@@ -129,7 +130,7 @@ object KeyboardStateManager {
     private const val KEY_SCHEME_KEYBOARD_PREFIX = "scheme_keyboard."
     /**
      * 诊断“最后已知状态”键（审计第 2 项）：切方案／切键盘时写进
-     * keyboard_settings（与 KeyboardManager 偏好同文件）；导出快照节
+     * keyboard_settings（与 KeyboardManager 偏好外部件）；导出快照节
      * （工人 A）读此三键，从未写过时读不到、导出写“未知”。键名已与
      * 导出侧定死，不得擅自改名。只记 id／名，不记用户数据。
      */
@@ -530,7 +531,10 @@ object KeyboardStateManager {
             ToastUtil.showToast(appContext.getString(R.string.fab_deploy_busy))
             return currentSchema?.id.orEmpty()
         }
-        if (schemas.isEmpty()) return ""
+        if (schemas.size <= 1) {
+            ToastUtil.showToast(appContext.getString(R.string.schema_no_other_enabled))
+            return currentSchema?.id.orEmpty()
+        }
         val index = schemas.indexOf(currentSchema)
         updateCurrentSchema(if (index >= 0) schemas[(index + 1) % schemas.size] else schemas.first())
         switchTo(schemaLayoutName(currentSchema))
@@ -1012,7 +1016,8 @@ object KeyboardStateManager {
                 // 与 rotate/select/onAttach 同线程（applicationScope 为
                 // MainScope），本分支不另起协程、不搬移队列。
                 val (resolved, target) = resolveEngineSchemaTarget(
-                    schemas, message, currentKeyboardName, defaultKeyboardName
+                    schemas, message, currentKeyboardName, defaultKeyboardName,
+                    runCatching { CustomLayoutStore.listIds(appContext) }.getOrDefault(emptyList()),
                 )
                 updateCurrentSchema(resolved)
                 // 启动时序保护：键盘窗口尚未建立（factory 未注入，
@@ -1048,6 +1053,7 @@ object KeyboardStateManager {
         }
         lastAppliedReturnKey = next
         keyboard.updateEditorInfo(info, lastInputEmpty, isComposing)
+        callback?.onReturnKeyTypeChanged(currentReturnKeyType())
     }
 }
 
@@ -1068,7 +1074,9 @@ object KeyboardStateManager {
  *   indexOf 等值语义一致，且能补回补取失败时原始消息缺失的
  *   layout/punctuation/kind（原始串只有 id/name 两段）；表内无此
  *   id 时原样用消息。
- * - 切换目标：解析后 layout 非空时即该 layout；layout 为空且当前
+ * - 切换目标：解析后 layout 非空时，按 select/rotate 相同的方案
+ *   ID/显示名优先匹配现有自创布局；显式 custom: 目标保持原样。
+ *   layout 为空且当前
  *   已有键盘时以当前键盘名为目标——只刷空格文案与标点模式，不虚
  *   构一个布局（空 layout 时硬 fallback 到 Qwerty 会把键盘错切走）；
  *   当前尚无键盘时退回默认布局，与 onAttach 首挂口径一致。
@@ -1079,9 +1087,20 @@ internal fun resolveEngineSchemaTarget(
     message: EngineMessage.Schema,
     currentKeyboardName: String?,
     defaultKeyboardName: String,
+    availableCustomLayoutIds: Collection<String> = emptyList(),
 ): Pair<EngineMessage.Schema, String> {
     val resolved = known.find { it.id == message.id } ?: message
-    val target = resolved.layout.ifEmpty { currentKeyboardName ?: defaultKeyboardName }
+    val target = if (resolved.layout.isEmpty()) {
+        currentKeyboardName ?: defaultKeyboardName
+    } else if (resolved.layout.startsWith(LayoutTypeRouting.PREFIX)) {
+        resolved.layout
+    } else {
+        // Use the same schema-named layout decision as select/rotate. Otherwise
+        // their engine echo can replace custom:<schemaId> with the builtin face.
+        com.jobeen.hime.skin.runtime.SchemaLayoutSelector
+            .select(resolved.id, resolved.name, availableCustomLayoutIds)
+            ?.let { LayoutTypeRouting.nameFor(it) } ?: resolved.layout
+    }
     return resolved to target
 }
 

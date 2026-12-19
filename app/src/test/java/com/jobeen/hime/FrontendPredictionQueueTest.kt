@@ -51,7 +51,7 @@ class FrontendPredictionQueueTest {
     @Test
     fun fieldChangeClearDropsOldEntries() {
         // 换框推进代次时整队清空（RimeEngine 在推进点调
-        // clear）：旧框条目不被新框的同文本 Commit 认领
+        // clear）：旧框条目不被新框的外部本 Commit 认领
         val queue = FrontendPredictionQueue()
         runBlocking {
             queue.offerAndEmit("旧框粘贴", fieldGen = 3L) { }
@@ -134,17 +134,17 @@ class FrontendPredictionQueueTest {
         // 目引用本身，摘除只命中自己那一条
         val queue = FrontendPredictionQueue()
         runBlocking {
-            queue.offerAndEmit("同文", fieldGen = 2L) { }
+            queue.offerAndEmit("外部", fieldGen = 2L) { }
         }
         assertThrows(RuntimeException::class.java) {
             runBlocking {
-                queue.offerAndEmit("同文", fieldGen = 2L) { throw RuntimeException("boom") }
+                queue.offerAndEmit("外部", fieldGen = 2L) { throw RuntimeException("boom") }
             }
         }
         // 恰余一条且恰可被认领一次
         assertEquals(1, queue.size())
-        assertTrue(queue.claim("同文", currentGen = 2L))
-        assertFalse(queue.claim("同文", currentGen = 2L))
+        assertTrue(queue.claim("外部", currentGen = 2L))
+        assertFalse(queue.claim("外部", currentGen = 2L))
         assertEquals(0, queue.size())
     }
 

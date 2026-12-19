@@ -79,6 +79,7 @@ sealed class FontChoice {
 object GlobalFonts {
     const val PREFS_NAME = AppAppearance.PREFS_NAME
     private const val KEY_VERSION = "font.version"
+    private const val KEY_ENABLED = "font.enabled"
     private const val FONTS_DIR = "fonts"
     const val MAX_IMPORT_BYTES = 32L * 1024 * 1024
     val IMPORT_EXTENSIONS: Set<String> = setOf("ttf", "otf")
@@ -97,11 +98,25 @@ object GlobalFonts {
 
     /** 全部字体偏好键（服务监听路由用：字体键变化→强制刷新）。 */
     val ALL_KEYS: Set<String> =
-        FontRole.entries.map { keyFor(it) }.toSet() + KEY_VERSION
+        FontRole.entries.map { keyFor(it) }.toSet() + KEY_VERSION + KEY_ENABLED
 
     /** 字体版本（每次字体保存＋1；0＝未保存过）。 */
     fun version(context: Context): Int =
         prefs(context).getInt(KEY_VERSION, 0)
+
+    /** 「启用键盘字体」总开关（外部皮肤键盘字体→设置页）：关闭时全部角色回落系统默认。 */
+    fun isKeyboardFontEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ENABLED, true)
+
+    /** 切换「启用键盘字体」：与字体保存同口径版本＋1、清缓存。 */
+    fun setKeyboardFontEnabled(context: Context, enabled: Boolean) {
+        val p = prefs(context)
+        p.edit {
+            putBoolean(KEY_ENABLED, enabled)
+            putInt(KEY_VERSION, p.getInt(KEY_VERSION, 0) + 1)
+        }
+        clearCaches()
+    }
 
     fun getChoice(context: Context, role: FontRole): FontChoice =
         FontChoice.parse(prefs(context).getString(keyFor(role), null))
@@ -115,6 +130,8 @@ object GlobalFonts {
      * syncThemeBinding「字体集在时清遗留单字体」。
      */
     fun getEffectiveChoice(context: Context, role: FontRole): FontChoice {
+        // 总开关关：键盘字体整体不生效，全部角色回落系统默认。
+        if (!isKeyboardFontEnabled(context)) return FontChoice.Follow
         BoundThemeOverrides.fontSet(context)?.let { setName ->
             // 命名字体集注册表优先（逐角色）；集内未写角色回落用户值。
             NamedSets.fontSet(context, setName)?.let { set ->
@@ -320,7 +337,7 @@ object GlobalFonts {
      * 系统字体种类有限，64 恒不触发；文件缓存键含长度＋mtime，
      * 同名文件被替换即产生新键、旧键必须淘汰，32 够用。
      * 日志集合只记前 N 个——缺失文件／未知族名是长尾，记满即停，
-     * 不再随不同文件名无界增长。
+     * 不再随不外部件名无界增长。
      */
     internal const val SYSTEM_FONT_CACHE_CAP = 64
     internal const val FILE_FONT_CACHE_CAP = 32

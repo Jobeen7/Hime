@@ -179,7 +179,7 @@ object UserDictPrefs {
         prefs.edit().putLong(KEY_SYNC_DOWNLOAD_TIME_PREFIX + fileName, timeMs).apply()
     }
 
-    // 明文总开关已迁至 CleartextPrefs（同文件同键，旧值直接沿用）。
+    // 明文总开关已迁至 CleartextPrefs（外部件同键，旧值直接沿用）。
 
     fun isConfigured(): Boolean =
         server.isNotBlank() && username.isNotBlank() && password.isNotEmpty()

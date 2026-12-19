@@ -630,6 +630,7 @@ class KeyboardWindowView(
     // 故声明必须在 init 之前；onDetachedFromWindow 内注销）。
     private val optionPrefs =
         context.getSharedPreferences(CandidateManager.PREFS_NAME, Context.MODE_PRIVATE)
+    private var optionPrefsListenerRegistered = false
     private val optionPrefsListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             // 菜单开关改偏好 → 引擎偏好监听同批应用选项；本刷新经
@@ -638,8 +639,6 @@ class KeyboardWindowView(
         }
 
     init {
-        // 选项偏好监听。
-        optionPrefs.registerOnSharedPreferenceChangeListener(optionPrefsListener)
         panel.onRecordingStop = {
             if (cloudVoiceActive) {
                 stopCloudVoice(discard = true)
@@ -1067,6 +1066,7 @@ class KeyboardWindowView(
      * onMeasure 热路径。
      */
     private fun layoutModelForHeight(name: String): LayoutModel? {
+        com.jobeen.hime.skin.runtime.KeyboardSkinRuntime.snapshotFor(context, name)?.layout?.let { return it }
         val layoutId = LayoutTypeRouting.layoutIdOf(name) ?: return null
         runCatching {
             com.jobeen.hime.data.App.skinLibraryDir
@@ -1150,9 +1150,20 @@ class KeyboardWindowView(
             composing = lastComposing != null,
             asciiMode = lastKnownOptionValues["ascii_mode"] == true,
             options = lastKnownOptionValues.filterValues { it }.keys,
+            returnKeyType = keyboardStateManager.currentReturnKeyType(),
         )
 
     private fun buildCustomKeyboard(name: String): IKeyboard {
+        com.jobeen.hime.skin.runtime.KeyboardSkinRuntime.snapshotFor(context, name)?.let { snapshot ->
+            val rows = com.jobeen.hime.skin.runtime.KeyboardSkinRuntime.rowsFor(snapshot, inputStateSnapshot())
+            if (rows.isNotEmpty()) {
+                return GenericLayoutKeyboard(
+                    context, cachedColors, name, rows,
+                    LayoutKeyDefBuilder.toSidePanelDefs(snapshot.layout),
+                    rowHeightWeights = snapshot.layout.rowHeightWeights?.map { it.toFloat() },
+                )
+            }
+        }
         val layoutId = LayoutTypeRouting.layoutIdOf(name)
         if (layoutId != null) {
             runCatching {
@@ -1177,6 +1188,7 @@ class KeyboardWindowView(
                     val keyboard = GenericLayoutKeyboard(
                         context, cachedColors, name, keyDefs,
                         com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toSidePanelDefs(snapshot.layout),
+                        rowHeightWeights = snapshot.layout.rowHeightWeights?.map { it.toFloat() },
                     )
                     return keyboard
                 }
@@ -1194,6 +1206,7 @@ class KeyboardWindowView(
                     return GenericLayoutKeyboard(
                         context, cachedColors, name, keyDefs,
                         LayoutKeyDefBuilder.toSidePanelDefs(packModel),
+                        rowHeightWeights = packModel.rowHeightWeights?.map { it.toFloat() },
                     )
                 }
                 DiagLog.e(
@@ -1219,6 +1232,7 @@ class KeyboardWindowView(
                     return GenericLayoutKeyboard(
                         context, cachedColors, name, keyDefs,
                         LayoutKeyDefBuilder.toSidePanelDefs(model),
+                        rowHeightWeights = model.rowHeightWeights?.map { it.toFloat() },
                     )
                 }
             }
@@ -1232,6 +1246,7 @@ class KeyboardWindowView(
                     return GenericLayoutKeyboard(
                         context, cachedColors, name, keyDefs,
                         LayoutKeyDefBuilder.toSidePanelDefs(preset),
+                        rowHeightWeights = preset.rowHeightWeights?.map { it.toFloat() },
                     )
                 }
             }
@@ -1486,6 +1501,7 @@ class KeyboardWindowView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        registerOptionPrefsListener()
         // 对照来源仓 attach 时索要 Insets：换视图/重挂后系统不
         // 主动重分发，不索要则监听器无机会回填分发值。
         ViewCompat.requestApplyInsets(this)
@@ -1542,7 +1558,7 @@ class KeyboardWindowView(
         // 输入统计（2026-10-29 item-1 C）：窗口 detach 时落盘一次
         // （平时 5s 防抖写，detach 是兜底 flush）。
         com.jobeen.hime.input.stats.InputStats.flush()
-        optionPrefs.unregisterOnSharedPreferenceChangeListener(optionPrefsListener)
+        unregisterOptionPrefsListener()
         panel.onFinishInputView(true)
         // 方案选择弹窗挂在本窗口的 token 上，窗口销毁时一并关掉，
         // 避免弹窗残留在已销毁的窗口上（单例在 build 覆盖前也会自关）
@@ -1557,6 +1573,19 @@ class KeyboardWindowView(
         SpeechUiBridge.clear()
         preeditPinner.detach(wm)
         super.onDetachedFromWindow()
+    }
+
+    /** View may be detached and reused when the IME is hidden; re-arm its listener on each attach. */
+    private fun registerOptionPrefsListener() {
+        if (optionPrefsListenerRegistered) return
+        optionPrefs.registerOnSharedPreferenceChangeListener(optionPrefsListener)
+        optionPrefsListenerRegistered = true
+    }
+
+    private fun unregisterOptionPrefsListener() {
+        if (!optionPrefsListenerRegistered) return
+        optionPrefs.unregisterOnSharedPreferenceChangeListener(optionPrefsListener)
+        optionPrefsListenerRegistered = false
     }
 
     // 工具栏隐藏开关缓存：全局偏好（toolbar_user.json 顶层 hideToolbar，
@@ -1654,6 +1683,7 @@ class KeyboardWindowView(
             moveHandle.visibility = View.GONE
             resizeRightHandle.visibility = View.GONE
             resizeBottomHandle.visibility = View.GONE
+            traceKeyboardHeight(neededH, neededH)
             setMeasuredDimension(rootW, neededH)
             return
         }
@@ -1675,7 +1705,47 @@ class KeyboardWindowView(
             android.view.View.MeasureSpec.makeMeasureSpec(kbH, android.view.View.MeasureSpec.EXACTLY),
         )
         measureHandles(frame.width)
+        traceKeyboardHeight(rootH, kbH)
         setMeasuredDimension(rootW, rootH)
+    }
+
+    private var lastHeightTraceName: String? = null
+    private var lastHeightTraceWindow = -1
+    private var lastHeightTraceCard = -1
+    private var lastHeightTraceScreen = -1
+    private var lastHeightTraceFloating = false
+
+    /** Record changed measurements only; diagnostics must distinguish a fullscreen
+     * floating host from a keyboard card whose height was actually enlarged. */
+    private fun traceKeyboardHeight(windowHeight: Int, cardHeight: Int) {
+        val name = currentKeyboard?.name()
+        val screenHeight = fullScreenHeight()
+        if (lastHeightTraceName == name && lastHeightTraceWindow == windowHeight &&
+            lastHeightTraceCard == cardHeight && lastHeightTraceScreen == screenHeight &&
+            lastHeightTraceFloating == floatingOn
+        ) return
+        lastHeightTraceName = name
+        lastHeightTraceWindow = windowHeight
+        lastHeightTraceCard = cardHeight
+        lastHeightTraceScreen = screenHeight
+        lastHeightTraceFloating = floatingOn
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val tablet = resources.configuration.smallestScreenWidthDp >= 600
+        DiagLog.d(
+            "keyboard-layout", "height_measured",
+            mapOf(
+                "keyboard" to name,
+                "windowHeightPx" to windowHeight,
+                "cardHeightPx" to cardHeight,
+                "screenHeightPx" to screenHeight,
+                "floating" to floatingOn,
+                "landscape" to landscape,
+                "tablet" to tablet,
+                "layoutPercent" to currentLayoutModel?.heightPercentFor(tablet, landscape),
+                "themePercent" to cachedColors.keyboardHeight?.percentFor(tablet, landscape),
+                "minimumHeightPx" to minimumHeight,
+            ),
+        )
     }
 
     /**
@@ -2320,6 +2390,7 @@ class KeyboardWindowView(
         imeToastView.refreshTheme(cachedColors)
         preeditPinner.refreshTheme(context)
         keyboardStateManager.rebuild()
+        if (!skinShowsComposition()) preeditPinner.hide(wm)
         voiceOverlay.applyColors(
             cachedColors.background,
             cachedColors.specialKeyBackground,
@@ -2402,6 +2473,11 @@ class KeyboardWindowView(
             kbHost.background = null
             kbHost.setBackgroundColor(baseColor)
             if (!floatingOn) setBackgroundColor(baseColor)
+            scheme.backgroundGradient?.let { gradient ->
+                backgroundRenderView.baseColor = baseColor
+                backgroundRenderView.gradient = gradient
+                backgroundRenderView.visibility = View.VISIBLE
+            }
             return
         }
         val cachedBitmap = windowBackgroundBitmap
@@ -2505,10 +2581,14 @@ class KeyboardWindowView(
     ) {
         val placement = currentPlacement()
         for (layer in listOf(backgroundRenderView, backgroundMirrorView)) {
+            layer.gradient = null
             layer.bitmap = bitmap
             layer.placement = placement
             layer.legacyMode = mode
             layer.legacyGlassCrop = glassCrop
+            layer.imageVerticalAlignment = cachedColors.backgroundImageAlign.takeUnless {
+                windowBackgroundIsUserOverride || windowBackgroundAsset in studioSettings.slides
+            }
             layer.baseColor = baseColor
             layer.mirrorEnabled = studioSettings.mirrorEnabled
         }
@@ -2692,6 +2772,8 @@ class KeyboardWindowView(
         backgroundMirrorView.visibility = View.GONE
         backgroundRenderView.bitmap = null
         backgroundMirrorView.bitmap = null
+        backgroundRenderView.gradient = null
+        backgroundMirrorView.gradient = null
         backgroundRenderView.previousBitmap = null
         backgroundMirrorView.previousBitmap = null
     }
@@ -2717,14 +2799,19 @@ class KeyboardWindowView(
         return KeyboardManager.Keyboard.Padding.getHorizontalDp(context)
     }
 
-    /**
-     * 条区高度固定 48dp（M-R4：皮肤工具栏高度入口已随皮肤工具栏
-     * 删除，无模型字段可接，不接线；工具栏定制只走图标主题覆盖）。
-     * onMeasure 与 onLayout 同调本函数，度量与布局不得各算一套。
-     */
+    /** Measurement and layout share the bounded imported strip height; ordinary Hime stays 48dp. */
     private fun panelBarHeightPx(density: Float): Int {
-        return (PANEL_HEIGHT_DP * density).roundToInt()
+        val external = com.jobeen.hime.input.panel.panelSkinSnapshot(
+            context, keyboardStateManager.currentKeyboardType,
+        )?.style?.externalPanel
+        return (com.jobeen.hime.skin.model.ExternalCandidateGeometry.barHeightDp(
+            external, PANEL_HEIGHT_DP.toFloat(),
+        ) * density).roundToInt()
     }
+
+    private fun skinShowsComposition(): Boolean =
+        com.jobeen.hime.input.panel.panelSkinSnapshot(context, keyboardStateManager.currentKeyboardType)
+            ?.style?.externalPanel?.compositionVisible != false
 
 
     // 仅当解析出的配色与当前缓存不一致时才全量刷新（主题/跟随系统深浅变化等场景）。
@@ -2811,6 +2898,7 @@ class KeyboardWindowView(
     private var lastFedPreedit: String? = null
     private var lastKnownOptionValues: Map<String, Boolean> = emptyMap()
     private var optionRefreshSeq = 0
+    private var lastFaceConditionSignature: String? = null
 
 
     /** 接线轮 R1：方案／回车类型变化时喂给通知状态（变化才喂）。 */
@@ -2825,6 +2913,30 @@ class KeyboardWindowView(
         if (returnType != lastFedReturnKeyType) {
             lastFedReturnKeyType = returnType
         }
+        refreshSkinFaceConditionsIfChanged()
+    }
+
+    /** Rebuild once when a source skin's visual face selector changes. */
+    fun onReturnKeyTypeChanged(returnKeyType: String) {
+        lastFedReturnKeyType = returnKeyType
+        refreshSkinFaceConditionsIfChanged(returnKeyType)
+    }
+
+    private fun refreshSkinFaceConditionsIfChanged(returnKeyType: String = keyboardStateManager.currentReturnKeyType()) {
+        val optionNames = com.jobeen.hime.skin.runtime.KeyboardSkinRuntime.conditionOptionNames(context)
+        val usesReturnKeyType = com.jobeen.hime.skin.runtime.KeyboardSkinRuntime.hasReturnKeyFaceConditions(context)
+        if (optionNames.isEmpty() && !usesReturnKeyType) {
+            lastFaceConditionSignature = null
+            return
+        }
+        val signature = buildString {
+            append(SkinLibraryPrefs.getActivePackFamily(context)).append('|')
+            optionNames.sorted().forEach { name -> append(name).append('=').append(lastKnownOptionValues[name] == true).append(';') }
+            if (usesReturnKeyType) append("return=").append(returnKeyType.uppercase())
+        }
+        val previous = lastFaceConditionSignature
+        lastFaceConditionSignature = signature
+        if (previous != null && previous != signature) keyboardStateManager.rebuild()
     }
 
     /**
@@ -2842,8 +2954,7 @@ class KeyboardWindowView(
     fun refreshOptionStateAsync() {
         val seq = ++optionRefreshSeq
         val schemaId = keyboardStateManager.getCurrentSchema()?.id ?: return
-        // 皮肤 v3 死壳删除后快照恒为 null，条件选项名恒为空。
-        val conditionOptionNames = emptyList<String>()
+        val conditionOptionNames = com.jobeen.hime.skin.runtime.KeyboardSkinRuntime.conditionOptionNames(context)
         appScope.launch {
             val engine = EngineFactory.current() as? IRimeJob ?: return@launch
             // 切方案竞态自愈（动态值刷新口径）：引擎切方案走 actions
@@ -2880,6 +2991,7 @@ class KeyboardWindowView(
             }
             if (seq != optionRefreshSeq) return@launch
             lastKnownOptionValues = values
+            refreshSkinFaceConditionsIfChanged()
             // 接线轮 R3：选项标签经纯映射填入钩子并原地推送
             // （无值项缺席，键回落静态 label）。
             optionLabelValues = OptionStateMapper.mapOptionLabels(switches, values)
@@ -2977,7 +3089,7 @@ class KeyboardWindowView(
         pushDynamicTexts()
         // 内嵌输入模式：组字串已直送输入框，悬浮药丸（含行内联想幽灵文本）不显示。
         // （关中药丸半途切开时，候选到达先于下一次组字更新，此门把旧药丸挡下。）
-        if (!embedded) {
+        if (!embedded && skinShowsComposition()) {
             // 行内联想：首选到后刷新气泡幽灵文本；气泡正显示时重测宽重显
             refreshInlineSuggestion()
             if (preeditPinner.view.preeditItems.isNotEmpty()) {
@@ -3107,7 +3219,7 @@ class KeyboardWindowView(
                 else segments
             preeditPinner.updateDynamicPreedit(items)
             refreshInlineSuggestion()
-            if (passwordField) {
+            if (passwordField || !skinShowsComposition()) {
                 preeditPinner.hide(wm)
             } else if (items.isEmpty()) {
                 preeditPinner.hide(wm)
@@ -3171,7 +3283,7 @@ class KeyboardWindowView(
         //    主题自身的四档回落已在 percentFor 内完成，故只占通用槽，
         //    横屏专属槽为 null；无主题高度时跳过）；
         // 4. 未指定时按方向读原有竖/横屏设置（读写已钳制到滑杆域，
-        //    出口再钳制 20–100%，见 resolveHeightPercent）。
+        //    出口再按方向钳制到 20–50 / 20–70%，见 resolveHeightPercent）。
         // 当前键盘为空（尚未显示）时布局项取不到，安全回退到
         // App 设置，显示后重测即生效。
         // 当前键盘为空（尚未显示）时布局项取不到，安全回退到

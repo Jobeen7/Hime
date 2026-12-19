@@ -6,12 +6,16 @@ import com.jobeen.hime.data.merge.LayoutImport
 import com.jobeen.hime.engine.event.KeyModifier
 import com.jobeen.hime.engine.event.KeyModifiers
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.skin.compat.cskin.CskinButtonDef
+import com.jobeen.hime.skin.compat.cskin.CskinConfigParser
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.pack.SkinBundleArchive
+import com.jobeen.hime.skin.runtime.CskinInputState
+import com.jobeen.hime.skin.runtime.CskinStateEvaluator
 import com.jobeen.hime.skin.runtime.KeyVariant
 import com.jobeen.hime.skin.runtime.VariantCondition
 import java.io.ByteArrayInputStream
@@ -28,15 +32,15 @@ import kotlinx.serialization.json.JsonPrimitive
  * + 按键音），走既有 validate→installer 漏斗，不新造格式、
  * 不新入口。
  *
- * 一期口径（与消费面核查结论一致）：
- * - 主键盘面（pinyin 手机竖屏）转 layout.json 并绑定；其余键盘
- *   面 / 横屏 / 平板 / 浮动声明登记为 issue，不硬塞。
+ * 转换口径：
+ * - 主键盘面兼容 layout.json；已声明页面及设备/方向路由保存为
+ *   KeyboardSkinDocument，运行时按类型选择对应页面。
  * - 逐键色归并为普通/特殊/重音三档进主题角色，昼夜双模天然
  *   成立；几何数值（圆角/边框宽与色/键距）归并进主题包
  *   geometry 段与边框角色，工具栏图标映射进图标主题工具栏槽，
- *   候选细色进候选角色；主字号/动画仍登记未生效。
+ *   候选细色进候选角色；逐键外观、字号与基础按压缩放保存到页面样式。
  * - 系统图标名经映射表转自有 Material 图标名，由方案色染色，
- *   昼夜自动跟随；图片前景转 PNG data URI 图标槽。
+ *   昼夜自动跟随；图片前景保留命名子图，仅小型整图兼容图标槽。
  * - 动作逐项对应白名单；不可直译项（深链/短语名/脚本名/浮动
  *   面板/皮肤自有状态等）剔除并登记，绝不静默。
  * - v1 状态写法（notification / uppercasedState* / 条件前景）
@@ -136,6 +140,7 @@ object ExternalSkinPackConverter {
     private fun unzip(bytes: ByteArray, issues: Issues): Pack? {
         val files = LinkedHashMap<String, ByteArray>()
         val names = ArrayList<String>()
+        val seenNames = HashSet<String>()
         var total = 0L
         val ok = runCatching {
             ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
@@ -143,6 +148,13 @@ object ExternalSkinPackConverter {
                 while (entry != null) {
                     if (names.size >= MAX_ENTRIES) return@use false
                     val name = entry.name.replace('\\', '/')
+                    // ZIP names are case-insensitive on common desktop file
+                    // systems. Reject aliases rather than silently allowing a
+                    // later entry to overwrite the earlier map entry.
+                    if (!seenNames.add(name.lowercase())) {
+                        issues.add("重复条目拒绝：$name")
+                        return@use false
+                    }
                     names += name
                     if (!entry.isDirectory && isSafeEntryName(name)) {
                         val data = readCapped(zip, MAX_ENTRY_BYTES)
@@ -170,19 +182,28 @@ object ExternalSkinPackConverter {
 
     private fun isSafeEntryName(name: String): Boolean =
         name.isNotBlank() && !name.startsWith("/") &&
-            name.split('/').none { it == ".." } &&
+            name.split('/').none { it.isBlank() || it == "." || it == ".." } &&
+            name.none { it.code < 32 } &&
             !Regex("^[A-Za-z]:").containsMatchIn(name)
 
-    /** 保留：config、双模布局 YAML、音效、resources 小图。 */
-    private fun shouldKeep(name: String, size: Int): Boolean = when {
-        name.endsWith("config.yaml") -> size <= MAX_LAYOUT_BYTES
-        (name.contains("/light/") || name.contains("/dark/")) &&
-            name.endsWith(".yaml") && !name.contains("/resources/") ->
-            size <= MAX_LAYOUT_BYTES
-        name.contains("/sound/") || name.contains("/sounds/") -> size <= 4 * 1024 * 1024
-        name.contains("/resources/") && name.endsWith(".png") ->
-            size <= MAX_ICON_IMAGE_BYTES
-        else -> false
+    /** 保留：config、双模布局 YAML、音效、字体、resources 图片。 */
+    private fun shouldKeep(name: String, size: Int): Boolean {
+        // Prefixing the safe ZIP path lets root-level and single-folder packs
+        // share the same namespace checks (both are accepted by configRoot).
+        val path = "/$name"
+        return when {
+            path.endsWith("config.yaml") -> size <= MAX_LAYOUT_BYTES
+            (path.contains("/light/") || path.contains("/dark/")) &&
+                path.endsWith(".yaml") && !path.contains("/resources/") ->
+                size <= MAX_LAYOUT_BYTES
+            path.contains("/sound/") || path.contains("/sounds/") -> size <= 4 * 1024 * 1024
+            path.contains("/fonts/") && path.substringAfterLast('.').lowercase() in setOf("ttf", "otf", "ttc") ->
+                size <= 16 * 1024 * 1024
+            path.contains("/resources/") && path.endsWith(".png") ->
+                size <= com.jobeen.hime.skin.pack.KeyboardSkinDocument.MAX_ASSET_BYTES
+            path.contains("/resources/") && path.endsWith(".yaml") -> size <= MAX_LAYOUT_BYTES
+            else -> false
+        }
     }
 
     private fun readCapped(zip: ZipInputStream, cap: Int): ByteArray? {
@@ -220,7 +241,7 @@ object ExternalSkinPackConverter {
     private fun YMap?.get(key: String): LayoutImport.YamlNode? = this?.get(key)
 
     private fun parseYaml(text: String?): YMap? =
-        text?.let { LayoutImport.parseTree(it) }.asMap()
+        text?.let { ExternalSkinYaml.parseTree(it) }.asMap()
 
     // ---- 主入口 ---------------------------------------------------
 
@@ -228,19 +249,22 @@ object ExternalSkinPackConverter {
         if (!isExternalPack(bytes)) return null
         val issues = Issues()
         val pack = unzip(bytes, issues) ?: return null
-        val config = parseYaml(pack.text("config.yaml")) ?: return null
-        val author = config.get("author").scalar()?.take(64) ?: ""
+        val configText = pack.text("config.yaml")
+        val config = parseYaml(configText) ?: return null
+        val cskinConfig = CskinConfigParser.parseConfig(configText)
+        val author = (config.get("author").scalar() ?: cskinConfig.author.takeIf { it.isNotBlank() })
+            ?.take(64) ?: ""
         val folderName = pack.root.trim('/').substringAfterLast('/')
             .takeIf { it.isNotBlank() && !it.contains('\uFFFD') }
-        val name = config.get("name").scalar()?.take(64)
+        val name = (config.get("name").scalar() ?: cskinConfig.name.takeIf { it.isNotBlank() })
+            ?.take(64)
             ?: folderName?.take(64)
             ?: author.takeIf { it.isNotBlank() }?.let { "$it 皮肤" }
             ?: "外部皮肤"
-        val schemaV2 = config.get("schemaVersion").scalar() == "2"
+        val schemaV2 = cskinConfig.schemaVersion >= 2 || config.get("schemaVersion").scalar() == "2"
         issues.add(
             if (schemaV2) "状态写法：v2（states）" else "状态写法：v1（notification）",
         )
-        registerUnboundFaces(config, issues)
         registerExtras(pack, config, issues)
 
         val stem = mainStem(config) ?: return null
@@ -248,16 +272,21 @@ object ExternalSkinPackConverter {
         val darkDoc = parseYaml(pack.text("dark/$stem.yaml"))
         if (darkDoc == null) issues.add("dark 主布局缺失：$stem（深色回落浅色配色）")
 
-        val sounds = convertSounds(pack, config, issues)
+        val sounds = ExternalSkinSoundConverter.convert(
+            config.get("keySound"),
+            pack::bytes,
+            issues::add,
+        )
         val lightTheme = themeJson(
             name = name, isDark = false, doc = lightDoc,
-            soundRefs = sounds.refs, issues = issues,
+            soundRefs = sounds.refs, soundActions = sounds.actions, issues = issues,
         )
         val darkTheme = themeJson(
             name = name, isDark = true, doc = darkDoc ?: lightDoc,
-            soundRefs = sounds.refs, issues = issues,
+            soundRefs = sounds.refs, soundActions = sounds.actions, issues = issues,
         )
         val layout = convertLayout(name, lightDoc, pack, issues)
+        val completeSkin = completeKeyboardSkin(name, config, stem, pack, issues)
         val iconJson = iconThemeJson(name, author, layout.icons, issues)
         val components = SkinBundleArchive.Components(
             name = name.take(128),
@@ -266,6 +295,8 @@ object ExternalSkinPackConverter {
             iconThemeJson = iconJson,
             layoutJson = LayoutModelJson.encode(layout.model).toByteArray(Charsets.UTF_8),
             sounds = sounds.files,
+            keyboardSkinJson = completeSkin?.first?.encode(),
+            keyboardSkinAssets = completeSkin?.second.orEmpty(),
         )
         return Result(
             components = components,
@@ -276,6 +307,69 @@ object ExternalSkinPackConverter {
             keyCount = layout.model.rows.sumOf { it.size },
             iconCount = layout.icons.size,
         )
+    }
+
+    /** Keep every declared page in one validated document; source scripts are never executed. */
+    private fun completeKeyboardSkin(
+        name: String, config: YMap, main: String, pack: Pack, issues: Issues,
+    ): Pair<com.jobeen.hime.skin.pack.KeyboardSkinDocument, Map<String, ByteArray>>? {
+        val declarations = linkedMapOf<String, String>()
+        val declaredStems = linkedSetOf(main)
+        for ((type, devices) in config) {
+            for ((device, orientations) in devices.asMap().orEmpty()) {
+                val targetDevice = when (device) {
+                    "phone", "iPhone" -> "phone"
+                    "pad", "iPad" -> "tablet"
+                    else -> continue
+                }
+                for ((orientation, value) in orientations.asMap().orEmpty()) {
+                    if (orientation !in setOf("portrait", "landscape", "floating")) continue
+                    val stem = value.scalar() ?: continue
+                    declaredStems += stem
+                    if (orientation == "floating") continue
+                    val targetType = when (type) {
+                        "pinyin26" -> "pinyin"
+                        "symbolics" -> "symbolic"
+                        "emoji" -> "emojis"
+                        else -> type
+                    }
+                    if (!Regex("[A-Za-z0-9_-]{1,64}").matches(targetType)) continue
+                    declarations["$targetDevice:$orientation:$targetType"] = stem
+                }
+            }
+        }
+        val fontResult = ExternalSkinFonts.parse(config.get("fontFace"), pack::bytes, issues::add)
+        val builder = ExternalKeyboardSkinBuilder(pack::bytes, issues::add, fontResult.faces)
+        val pages = linkedMapOf<String, com.jobeen.hime.skin.pack.KeyboardSkinPage>()
+        val ids = linkedMapOf<String, String>()
+        for (stem in declaredStems.take(64)) {
+            val light = parseYaml(pack.text("light/$stem.yaml")) ?: run {
+                issues.add("键盘页面文件缺失：$stem")
+                continue
+            }
+            val dark = parseYaml(pack.text("dark/$stem.yaml"))
+            val model = convertLayout(name, light, pack, issues).model
+            val id = "page-${ids.size}"
+            if (model.keyCount == 0 || LayoutModelJson.decode(LayoutModelJson.encode(model), id) == null) {
+                issues.add("动态集合页面使用 Hime 内置面板回退：$stem（${model.rows.size} 行/${model.keyCount} 键）")
+                continue
+            }
+            pages[id] = builder.page(model, light, dark)
+            ids[stem] = id
+        }
+        val defaultPage = ids[main] ?: return null
+        val routes = declarations.mapNotNull { (route, stem) -> ids[stem]?.let { route to it } }.toMap()
+        val document = com.jobeen.hime.skin.pack.KeyboardSkinDocument(
+            defaultPage, pages, routes, fontFaces = fontResult.faces,
+        )
+        val assets = (builder.assets + fontResult.assets).filterKeys { it in document.assetReferences() }
+        val invalid = document.validate()
+        if (invalid.isNotEmpty() || !document.validateAssets(assets)) {
+            issues.add("完整皮肤校验失败：${invalid.take(3).joinToString()}；保留基础主题")
+            return null
+        }
+        issues.add("已保留 ${pages.size} 个键盘页面、${routes.size} 条设备方向路由、${assets.size} 张图片")
+        return document to assets
     }
 
     /** 主键盘面：pinyin 手机竖屏优先，逐级回落。 */
@@ -337,47 +431,35 @@ object ExternalSkinPackConverter {
             issues.add("demo 预览图无包条目，丢弃登记")
         }
         if (rel.any { it.startsWith("jsonnet/") }) {
-            issues.add("jsonnet 源码不消费（只吃已生成布局），未编译的布局变体拿不到")
+            val metadataKeys = setOf("name", "author", "description", "schemaVersion", "fontFace", "keySound")
+            val referencedStems = config.entries
+                .filter { it.key !in metadataKeys }
+                .flatMap { (_, devices) ->
+                    devices.asMap().orEmpty().filterKeys {
+                        it in setOf("phone", "iPhone", "pad", "iPad")
+                    }.values.flatMap { orientations ->
+                        orientations.asMap().orEmpty()
+                            .filterKeys { it in setOf("portrait", "landscape", "floating") }
+                            .values.mapNotNull { it.scalar() }
+                    }
+                }
+                .distinct()
+            val missing = referencedStems.filter { stem ->
+                !pack.exists("light/$stem.yaml")
+            }
+            if (missing.isNotEmpty()) {
+                issues.add(
+                    "jsonnet 模板不执行；缺少编译布局输出，相关页面无法导入：" +
+                        missing.take(8).joinToString() +
+                        if (missing.size > 8) " 等 ${missing.size} 个" else "",
+                )
+            }
         }
-        if (config.get("fontFace") != null) {
-            issues.add("fontFace 字体未导入（一期登记）")
-        }
-        val pngs = rel.count { it.endsWith(".png") }
-        if (pngs > 20) issues.add("图片资源 $pngs 件：仅主面小图转图标，其余登记未导入")
+        // Referenced page images are retained by completeKeyboardSkin. Unused
+        // animation frames and preview images do not need an installed asset.
     }
 
     // ---- 按键音 ---------------------------------------------------
-
-    private class Sounds(val refs: Map<String, String>, val files: Map<String, ByteArray>)
-
-    private fun convertSounds(pack: Pack, config: YMap, issues: Issues): Sounds {
-        val keySound = config.get("keySound").asMap() ?: return Sounds(emptyMap(), emptyMap())
-        val tiers = listOf("input" to "click", "delete" to "delete", "system" to "modifier")
-        val refs = LinkedHashMap<String, String>()
-        val files = LinkedHashMap<String, ByteArray>()
-        for ((srcKey, tier) in tiers) {
-            val file = keySound.get(srcKey).scalar() ?: continue
-            val ext = file.substringAfterLast('.', "").lowercase()
-            if (ext !in setOf("wav", "mp3", "ogg", "flac", "m4a", "aac")) {
-                issues.add("按键音格式不支持，丢弃：$file")
-                continue
-            }
-            val data = pack.bytes("sound/$file") ?: pack.bytes("sounds/$file")
-                ?: pack.bytes(file)
-            if (data == null) {
-                issues.add("按键音文件缺失，丢弃：$file")
-                continue
-            }
-            val ref = "sounds/$tier.$ext"
-            refs[tier] = ref
-            files[ref] = data
-        }
-        val actions = keySound.get("actions").asList()
-        if (actions.isNotEmpty()) {
-            issues.add("keySound.actions 逐动作音效无对应档位，登记未导入 ×${actions.size}")
-        }
-        return Sounds(refs, files)
-    }
 
     // ---- 配色推导 -------------------------------------------------
 
@@ -392,8 +474,8 @@ object ExternalSkinPackConverter {
                 val v = s.toLong(16)
                 val rgb = (v shr 8).toInt()
                 val a = (v and 0xFF).toInt()
-                // 近透明色（玻璃/图片皮肤的占位底）按缺源色处理。
-                if (a < 0x10) null else (a shl 24) or rgb
+                // Transparency is a deliberate part of layered skins, including alpha 0.
+                (a shl 24) or rgb
             }
             else -> null
         }
@@ -458,7 +540,7 @@ object ExternalSkinPackConverter {
         val candidateLabel: Int, val preferredText: Int?,
         val candidateTextSize: Double?, val enterNeutralBg: Int?,
         val enterNeutralText: Int?, val altTextColor: Int?,
-        val iconColor: Int?, val spaceBg: Int?,
+        val iconColor: Int?, val accentIconColor: Int?, val spaceBg: Int?,
         val toolbarIconColor: Int?, val candidateBg: Int?,
         val candidatePressed: Int?, val preferredBg: Int?,
         val preferredComment: Int?, val preferredIndex: Int?,
@@ -478,7 +560,16 @@ object ExternalSkinPackConverter {
         }
         fun bgOf(b: YMap): Int? =
             geometryColor(doc, b.get("backgroundStyle").scalar(), "normalColor")
-        fun fgColors(b: YMap): List<Int> = foregroundStyles(doc, b, issues)
+        // 字形前景层：只认承载文字/图标的样式，跳过几何装饰层。
+        // 外部皮肤系样本把高光描边（micaTapRim，buttonStyleType=geometry）与
+        // 径向渐变（micaTapCore）排在前景数组最前，其 normalColor 是
+        // 近透明光晕色（如 #8ED8FF18）：混进字色众数或取「首个前景色」
+        // 会把键字/回车图标/回车字染成近透明色（云母V2·气浪键字、
+        // 云母V2·折光回车图标因此几乎不可见）。几何层的颜色归背景
+        // 几何处理，不参与字形色推导。
+        fun glyphStylesOf(b: YMap): List<YMap> = foregroundStyles(doc, b, issues)
+            .filter { it.get("buttonStyleType").scalar() != "geometry" }
+        fun fgColors(b: YMap): List<Int> = glyphStylesOf(b)
             .mapNotNull { parseColor(it.get("normalColor").scalar()) }
 
         val keyboardBgName = doc.get("keyboardStyle").asMap()
@@ -495,6 +586,7 @@ object ExternalSkinPackConverter {
         val enter = buttons.firstOrNull { it.get("action").scalar() == "enter" }
         var accentBg: Int? = null
         var accentText: Int? = null
+        var accentIcon: Int? = null
         var enterNeutralBg: Int? = null
         var enterNeutralText: Int? = null
         if (enter != null) {
@@ -506,11 +598,17 @@ object ExternalSkinPackConverter {
                 )
                 if (obg != null && obg != enterNeutralBg) {
                     accentBg = obg
-                    accentText = foregroundNames(
+                    val overrideGlyphs = foregroundNames(
                         override.get("foregroundStyle"), issues,
-                    ).firstNotNullOfOrNull { name ->
-                        parseColor(styleOf(doc, name).get("normalColor").scalar())
+                    ).mapNotNull { styleOf(doc, it) }
+                        .filter { it.get("buttonStyleType").scalar() != "geometry" }
+                    accentText = overrideGlyphs.firstNotNullOfOrNull {
+                        parseColor(it.get("normalColor").scalar())
                     }
+                    accentIcon = overrideGlyphs.firstNotNullOfOrNull {
+                        if (it.get("buttonStyleType").scalar() != "systemImage") null
+                        else parseColor(it.get("normalColor").scalar())
+                    } ?: accentText
                 }
             }
             if (accentBg == null && enterNeutralBg != null &&
@@ -618,6 +716,7 @@ object ExternalSkinPackConverter {
             enterNeutralText = enterNeutralText,
             altTextColor = altTextColor,
             iconColor = iconColor,
+            accentIconColor = accentIcon,
             spaceBg = space?.let { bgOf(it) },
             toolbarIconColor = toolbarIconColor,
             candidateBg = candidateBg,
@@ -654,6 +753,7 @@ object ExternalSkinPackConverter {
         isDark: Boolean,
         doc: YMap,
         soundRefs: Map<String, String>,
+        soundActions: Map<String, String>,
         issues: Issues,
     ): ByteArray {
         val p = derivePalette(doc, isDark, issues)
@@ -687,7 +787,7 @@ object ExternalSkinPackConverter {
             colors["altKeyIconColor"] = it
             colors["backspaceKeyIconColor"] = it
         }
-        colors["accentKeyIconColor"] = p.accentText
+        colors["accentKeyIconColor"] = p.accentIconColor ?: p.accentText
         p.enterNeutralBg?.let { colors["enterKeyNeutralBackgroundColor"] = it }
         p.enterNeutralText?.let { colors["enterKeyNeutralTextColor"] = it }
         colors["enterKeyAccentBackgroundColor"] = p.accentBg
@@ -718,11 +818,14 @@ object ExternalSkinPackConverter {
         p.candidateTextSize?.takeIf { it in 8.0..28.0 }?.let {
             root["candidateTextSize"] = JsonPrimitive(it)
         }
-        heightPercent(doc)?.let { pct ->
-            root["keyboardHeight"] = JsonObject(
-                mapOf("heightPercent" to JsonPrimitive(pct)),
-            )
+        val heightTiers = linkedMapOf<String, JsonPrimitive>()
+        heightPercent(doc, landscape = false)?.let {
+            heightTiers["heightPercent"] = JsonPrimitive(it)
         }
+        heightPercent(doc, landscape = true)?.let {
+            heightTiers["heightPercentLandscape"] = JsonPrimitive(it)
+        }
+        if (heightTiers.isNotEmpty()) root["keyboardHeight"] = JsonObject(heightTiers)
         // 皮肤指定几何（圆角/边框宽/键距，dp；pt 与 dp 同量级直用）。
         val geometry = LinkedHashMap<String, JsonPrimitive>()
         p.cornerRadius?.let { geometry["cornerRadius"] = JsonPrimitive(it) }
@@ -730,10 +833,15 @@ object ExternalSkinPackConverter {
         p.hMargin?.let { geometry["keyHMargin"] = JsonPrimitive(it) }
         p.vMargin?.let { geometry["keyVMargin"] = JsonPrimitive(it) }
         if (geometry.isNotEmpty()) root["geometry"] = JsonObject(geometry)
-        if (soundRefs.isNotEmpty()) {
-            root["keySounds"] = JsonObject(
-                soundRefs.mapValues { JsonPrimitive(it.value) },
-            )
+        if (soundRefs.isNotEmpty() || soundActions.isNotEmpty()) {
+            val keySounds = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
+            keySounds.putAll(soundRefs.mapValues { JsonPrimitive(it.value) })
+            if (soundActions.isNotEmpty()) {
+                keySounds["actions"] = JsonObject(
+                    soundActions.mapValues { JsonPrimitive(it.value) },
+                )
+            }
+            root["keySounds"] = JsonObject(keySounds)
         }
         return JsonObject(root).toString().toByteArray(Charsets.UTF_8)
     }
@@ -743,11 +851,12 @@ object ExternalSkinPackConverter {
      * （contentHeight = 屏高 × percent/100，App 默认 24、竖屏
      * 滑杆 20–50）；旧换算以 216pt 为 100 写出约 97，键盘铺满
      * 全屏。总高 = 键盘面 + 工具栏 + 预编辑（声明三件套），以
-     * 参考屏高 844pt 换算；vh 声明本身即屏高占比近似（1vh =
-     * 屏高 1% 的十分之一口径见样本，23.7vh≈整键盘高），同理
-     * 按总高比例折算。结果钳制在竖屏滑杆域 20–50 内。
+     * 参考屏高 844pt 换算；横屏使用 390pt 短边参考。vh 声明本身
+     * 即屏高占比近似（1vh = 屏高 1% 的十分之一口径见样本，
+     * 23.7vh≈整键盘高），同理按总高比例折算。结果按方向钳制在
+     * 竖屏 20–50、横屏 20–70 域内。
      */
-    private fun heightPercent(doc: YMap): Double? {
+    private fun heightPercent(doc: YMap, landscape: Boolean = false): Double? {
         fun pt(field: String): Double? {
             val raw = doc.get(field).scalar() ?: return null
             val num = raw.removeSuffix("vh").removeSuffix("pt")
@@ -757,8 +866,13 @@ object ExternalSkinPackConverter {
         val keyboard = pt("keyboardHeight") ?: return null
         val total = keyboard + (pt("toolbarHeight") ?: 0.0) +
             (pt("preeditHeight") ?: 0.0)
-        val pct = total / 844.0 * 100.0
-        return pct.takeIf { it.isFinite() }?.coerceIn(20.0, 50.0)
+        // External .cskin heights are points. Hime consumes a percentage of
+        // the current window height, so landscape uses the 390pt short edge
+        // reference instead of the portrait 844pt canvas.
+        val referenceHeight = if (landscape) 390.0 else 844.0
+        val max = if (landscape) 70.0 else 50.0
+        val pct = total / referenceHeight * 100.0
+        return pct.takeIf { it.isFinite() }?.coerceIn(20.0, max)
     }
 
     /** v1 notification + v2 states 归一为覆盖对象列表。 */
@@ -768,6 +882,72 @@ object ExternalSkinPackConverter {
         button.get("notification").asMap()?.let { out += it }
         for (n in button.get("states").asList()) n.asMap()?.let { out += it }
         return out
+    }
+
+    // ---- Cskin 模型复用（解析器 + 状态求值器） ---------------------
+
+    /** LayoutImport.YamlNode → 纯 Map/List/Scalar，喂 CskinConfigParser。 */
+    private fun LayoutImport.YamlNode?.toPlainValue(): Any? = when (this) {
+        null -> null
+        is LayoutImport.Scalar -> text
+        is LayoutImport.ListNode -> items.map { it.toPlainValue() }
+        is LayoutImport.MapNode -> {
+            val out = LinkedHashMap<String, Any?>(entries.size)
+            for ((k, v) in entries) out[k] = v.toPlainValue()
+            out
+        }
+    }
+
+    /** 纯 Map/List/Scalar → LayoutImport.YamlNode，回喂 convertAction。 */
+    private fun Any?.toYamlNode(): LayoutImport.YamlNode? = when (this) {
+        null -> null
+        is Map<*, *> -> LayoutImport.MapNode(
+            entries.mapNotNull { (k, v) ->
+                val key = k?.toString() ?: return@mapNotNull null
+                key to (v.toYamlNode() ?: LayoutImport.Scalar(""))
+            },
+        )
+        is List<*> -> LayoutImport.ListNode(mapNotNull { it.toYamlNode() })
+        is Boolean -> LayoutImport.Scalar(if (this) "true" else "false")
+        else -> LayoutImport.Scalar(toString())
+    }
+
+    private fun YMap.toPlainMap(): Map<String, Any?> {
+        val out = LinkedHashMap<String, Any?>(size)
+        for ((k, v) in this) out[k] = v.toPlainValue()
+        return out
+    }
+
+    /**
+     * 把当前按键交给 CskinConfigParser 解析成 [CskinButtonDef]，
+     * 供状态求值器补齐 v2 键级 `uppercased` / `capsLocked` / `preediting`
+     * 与 `states` 内的动作覆盖；解析失败返回 null（不阻断转换）。
+     */
+    private fun cskinButtonDef(doc: YMap, cell: String, button: YMap): CskinButtonDef? {
+        return runCatching {
+            val notifications = LinkedHashMap<String, Map<String, Any?>>()
+            for ((k, v) in doc.toPlainMap()) {
+                @Suppress("UNCHECKED_CAST")
+                val map = v as? Map<String, Any?> ?: continue
+                if (map.containsKey("notificationType")) notifications[k] = map
+            }
+            val plain = button.toPlainMap()
+            val schema = if (plain.containsKey("notification")) 1 else 2
+            CskinConfigParser.parseButton(cell, plain, notifications, schema)
+        }.getOrNull()
+    }
+
+    /** 状态求值后的动作节点：仅当状态覆盖真的改写了基础动作时返回。 */
+    private fun stateActionNode(
+        def: CskinButtonDef?,
+        baseAction: Any?,
+        state: CskinInputState,
+    ): LayoutImport.YamlNode? {
+        if (def == null) return null
+        val effective = runCatching {
+            CskinStateEvaluator.effectiveOverride(def, state).action
+        }.getOrNull() ?: return null
+        return effective.takeIf { it != baseAction }?.toYamlNode()
     }
 
     // ---- 布局转换 -------------------------------------------------
@@ -802,6 +982,17 @@ object ExternalSkinPackConverter {
         val cell: String,
         val width: Double,
         val rowSpan: Int = 1,
+        val spanCol: Int? = null,
+        val spanColEnd: Int? = null,
+        /** Absolute normalized x origin for a source column span. */
+        val spanStart: Double? = null,
+        val alignSpanEnd: Boolean = false,
+    )
+
+    private data class ConvertedRows(
+        val rows: List<List<Placed>>,
+        /** Normalized model-row height; null means the source declares no useful row sizing. */
+        val rowHeightWeights: List<Double>? = null,
     )
 
     /**
@@ -811,11 +1002,36 @@ object ExternalSkinPackConverter {
      *   按高度分数转 rowSpan 拼回行矩阵。
      * 嵌套 stack 递归拍平；悬空 Cell 占位保留几何。
      */
-    private fun layoutRows(doc: YMap, issues: Issues): List<List<Placed>> {
-        val top = doc.get("keyboardLayout").asList()
+    private fun layoutRows(doc: YMap, issues: Issues): ConvertedRows {
+        // A generated skin can wrap the complete keyboard in one root stack object.
+        // Strip only structural full-keyboard wrappers; keep the actual row/column stacks.
+        var top = doc.get("keyboardLayout").asList().ifEmpty {
+            listOfNotNull(doc.get("keyboardLayout").takeIf { it.asMap() != null })
+        }
+        repeat(8) {
+            if (top.size == 1) {
+                val root = top.single().asMap()
+                val vertical = root.get("VStack").asMap().get("subviews").asList()
+                val horizontal = root.get("HStack").asMap().get("subviews").asList()
+                val wrappedColumns = vertical.singleOrNull()?.asMap()?.let { nested ->
+                    val columns = stackSubviews(nested, "HStack")
+                    columns.takeIf { items ->
+                        items.isNotEmpty() && items.all { it.asMap()?.get("VStack") != null }
+                    }
+                }
+                when {
+                    // Numeric layouts may wrap one HStack of vertical columns in
+                    // a full-keyboard VStack. Keep the columns as columns so
+                    // their independent segment heights can be aligned globally.
+                    wrappedColumns != null -> top = wrappedColumns
+                    vertical.isNotEmpty() && vertical.all { it.asMap()?.get("Cell") == null } -> top = vertical
+                    horizontal.isNotEmpty() && horizontal.all { it.asMap()?.get("VStack") != null } -> top = horizontal
+                }
+            }
+        }
         if (top.isEmpty()) {
             issues.add("keyboardLayout 缺失或为空")
-            return emptyList()
+            return ConvertedRows(emptyList())
         }
         val stacks = top.mapNotNull { it.asMap() }
         val allV = stacks.isNotEmpty() && stacks.all { it.get("VStack") != null }
@@ -829,8 +1045,17 @@ object ExternalSkinPackConverter {
         doc: YMap,
         top: List<LayoutImport.YamlNode>,
         issues: Issues,
-    ): List<List<Placed>> {
+    ): ConvertedRows {
         val rows = ArrayList<List<Placed>>()
+        val rowHeights = ArrayList<Double?>()
+        fun appendRow(cells: List<String>, rowStack: LayoutImport.YamlNode? = null) {
+            if (cells.isEmpty()) return
+            rows += placedRow(doc, cells)
+            val row = rowStack.asMap()
+            val hstack = row.get("HStack").asMap()
+            val styleName = hstack.get("style").scalar()
+            rowHeights += sizeFraction(styleOf(doc, styleName).get("size").asMap(), "height")
+        }
         fun cellsOf(node: LayoutImport.YamlNode): List<String> {
             val out = ArrayList<String>()
             val m = node.asMap() ?: return out
@@ -847,27 +1072,48 @@ object ExternalSkinPackConverter {
             when {
                 m.get("HStack") != null -> {
                     val cells = stackSubviews(m, "HStack").flatMap { cellsOf(it) }
-                    if (cells.isNotEmpty()) rows += placedRow(doc, cells)
+                    appendRow(cells, node)
                 }
                 m.get("VStack") != null -> {
                     // 行式中的列栈：逐子项成行拍平登记。
                     issues.add("布局嵌套 VStack 拍平为行")
                     for (sub in stackSubviews(m, "VStack")) {
                         val cells = cellsOf(sub)
-                        if (cells.isNotEmpty()) rows += placedRow(doc, cells)
+                        appendRow(cells, sub)
                     }
                 }
-                m.get("Cell") != null -> rows += placedRow(doc, cellsOf(node))
+                m.get("Cell") != null -> appendRow(cellsOf(node), null)
             }
         }
-        return rows
+        return ConvertedRows(rows, normalizeRowHeights(rowHeights))
+    }
+
+    /** Source HStack height proportions are per row; missing entries share unclaimed height. */
+    private fun normalizeRowHeights(raw: List<Double?>): List<Double>? {
+        if (raw.isEmpty()) return null
+        val known = raw.filterNotNull().filter { it.isFinite() && it > 0.0 }
+        if (known.isEmpty()) return null
+        val knownTotal = known.sum()
+        val unknownCount = raw.count { it == null }
+        val values = if (unknownCount > 0 && knownTotal < 1.0) {
+            val remainder = 1.0 - knownTotal
+            raw.map { value -> value ?: remainder / unknownCount }
+        } else if (unknownCount > 0) {
+            // Conflicting/overfull declarations cannot identify the missing row heights.
+            // Uniform fallback preserves a usable keyboard and avoids zero-height rows.
+            return List(raw.size) { 1.0 / raw.size }
+        } else {
+            raw.map { it ?: return null }
+        }
+        val total = values.sum().takeIf { it.isFinite() && it > 0.0 } ?: return null
+        return values.map { it / total }
     }
 
     private fun columnRows(
         doc: YMap,
         columns: List<YMap>,
         issues: Issues,
-    ): List<List<Placed>> {
+    ): ConvertedRows {
         // 每列：(行段列表, 列宽分数)。行段 = (cells, 高度分数)。
         data class Segment(val cells: List<String>, val height: Double?)
         val colSegments = ArrayList<List<Segment>>()
@@ -903,22 +1149,42 @@ object ExternalSkinPackConverter {
             }
             colSegments += segments
         }
-        // 高度分数 → rowSpan 单位：最小正分数为 1 单位；无分数段
-        // 按剩余均分；总单位取各列最大值。
-        fun spansOf(segments: List<Segment>): List<Int> {
+        // Resolve every column in the same 0..1 vertical space first. A local
+        // minimum is not a row unit: [3/4, unspecified] must occupy [3, 1]
+        // rows beside four equal cells, rather than two one-row cells.
+        fun heightsOf(segments: List<Segment>): List<Double> {
             val known = segments.mapNotNull { it.height }.filter { it > 0 }
-            val unit = known.minOrNull() ?: (1.0 / segments.size.coerceAtLeast(1))
             val remaining = (1.0 - known.sum()).coerceAtLeast(0.0)
             val unknownCount = segments.count { it.height == null }
-            return segments.map { seg ->
-                val h = seg.height
-                    ?: if (unknownCount > 0) remaining / unknownCount else unit
-                maxOf(1, Math.round(h / unit).toInt())
+            val heights = segments.map { seg ->
+                seg.height ?: if (remaining > 0.0 && unknownCount > 0) {
+                    remaining / unknownCount
+                } else {
+                    1.0 / segments.size.coerceAtLeast(1)
+                }
+            }
+            val total = heights.sum().takeIf { it > 0.0 } ?: 1.0
+            return heights.map { it / total }
+        }
+        val boundaries = colSegments.map { segments ->
+            var position = 0.0
+            listOf(0.0) + heightsOf(segments).map { height ->
+                position += height
+                position.coerceAtMost(1.0)
             }
         }
-        val colSpans = colSegments.map { spansOf(it) }
-        val totalRows = colSpans.maxOfOrNull { it.sum() } ?: 0
-        if (totalRows == 0) return emptyList()
+        val cuts = boundaries.flatten().sorted().fold(ArrayList<Double>()) { out, value ->
+            if (out.isEmpty() || kotlin.math.abs(out.last() - value) > 0.000001) out += value
+            out
+        }
+        val totalRows = cuts.size - 1
+        if (totalRows <= 0) return ConvertedRows(emptyList())
+        if (totalRows > 64) {
+            issues.add("列式布局垂直分段超过 64，保留前 64 行")
+        }
+        fun rowFor(boundary: Double): Int = cuts.indices.minByOrNull {
+            kotlin.math.abs(cuts[it] - boundary)
+        } ?: 0
         // 列宽：声明分数优先，余量均分给未声明列。
         val knownWidth = colWidths.filterNotNull().sum()
         val unknownCols = colWidths.count { it == null }
@@ -930,51 +1196,93 @@ object ExternalSkinPackConverter {
             }
         }
         val rows = Array(totalRows) { ArrayList<Placed>() }
+        // Keep the source's absolute column origins.  spanCol counts ordinary
+        // keys in the destination row and cannot distinguish two columns when
+        // every key in that row spans multiple rows.  Widths may be overfull
+        // (some cskin files use design-space fractions which sum above 1), so
+        // normalize against the actual resolved total rather than clipping the
+        // individual declarations.
+        val columnStarts = widths.runningFold(0.0) { acc, width -> acc + width }
         for ((ci, segments) in colSegments.withIndex()) {
-            var row = 0
             for ((si, seg) in segments.withIndex()) {
-                val span = colSpans[ci][si]
+                val row = rowFor(boundaries[ci][si])
+                val span = (rowFor(boundaries[ci][si + 1]) - row).coerceAtLeast(1)
                 if (row >= totalRows) break
                 val cellWidths = seg.cells.map { cell ->
                     sizeFraction(doc.get(cell).asMap().get("size").asMap(), "width")
                 }
                 val known = cellWidths.filterNotNull().sum()
                 val unknown = cellWidths.count { it == null }
+                val fallbackCellWidth = if (unknown > 0) {
+                    (1.0 - known).coerceAtLeast(0.05) / unknown
+                } else {
+                    1.0 / seg.cells.size.coerceAtLeast(1)
+                }
+                val resolvedCellWidths = cellWidths.map { it ?: fallbackCellWidth }
                 for ((ki, cell) in seg.cells.withIndex()) {
-                    val frac = cellWidths[ki]
-                        ?: if (unknown > 0) {
-                            (1.0 - known).coerceAtLeast(0.05) / unknown
-                        } else {
-                            1.0 / seg.cells.size
-                        }
+                    val frac = resolvedCellWidths[ki]
                     rows[row] += Placed(
                         cell = cell,
                         width = widths[ci] * frac,
                         rowSpan = span,
+                        // BaseKeyboard inserts a spacer before this many ordinary
+                        // keys; explicit end alignment follows rows whose key
+                        // counts differ (for example a tall right-hand return key).
+                        spanCol = if (span > 1) rows[row].count { it.rowSpan <= 1 } else null,
+                        spanColEnd = if (span > 1) rows[row].count { it.rowSpan <= 1 } + 1 else null,
+                        spanStart = if (span > 1) {
+                            val cellPrefix = resolvedCellWidths.take(ki).sum()
+                            (columnStarts[ci] + widths[ci] * cellPrefix)
+                                .takeIf { it.isFinite() }
+                        } else {
+                            null
+                        },
+                        alignSpanEnd = span > 1 && ci == columns.lastIndex && ki == seg.cells.lastIndex,
                     )
                 }
-                row += span
             }
         }
-        return rows.filter { it.isNotEmpty() }
+        val normalizedRows = rows.map { row ->
+            // Mirror LayoutKeyDefBuilder: weights below one keep their absolute
+            // board fractions; an overfull row is divided by its total. Use
+            // the converter's final per-key clamp while calculating that total.
+            val rowDivisor = row.sumOf { it.width.coerceIn(0.01, 1.0) }.coerceAtLeast(1.0)
+            row.map { placed ->
+                placed.copy(
+                    spanCol = if (placed.alignSpanEnd) null else placed.spanCol,
+                    spanColEnd = if (placed.alignSpanEnd) null else placed.spanColEnd,
+                    spanStart = placed.spanStart?.div(rowDivisor)?.coerceIn(0.0, 1.0),
+                )
+            }
+        }.filter { it.isNotEmpty() }
+        val intervalWeights = cuts.zipWithNext { start, end -> end - start }
+            .take(normalizedRows.size)
+        val weightTotal = intervalWeights.sum()
+        return ConvertedRows(
+            rows = normalizedRows,
+            rowHeightWeights = intervalWeights.takeIf { it.size == normalizedRows.size && weightTotal > 0.0 }
+                ?.map { it / weightTotal },
+        )
     }
 
     /** size.width/height 分数：{percentage:x} / "a/b" / 数值(≤1 分数，>1 为 pt 忽略)。 */
     private fun sizeFraction(size: YMap?, field: String): Double? {
         val node = size.get(field) ?: return null
         node.asMap().get("percentage").scalar()?.toDoubleOrNull()?.let {
-            return it.takeIf { v -> v > 0 }
+            return it.takeIf { v -> v.isFinite() && v > 0 }
         }
         val s = node.scalar() ?: return null
         if (s.contains('/')) {
             val parts = s.split('/')
             val a = parts.getOrNull(0)?.toDoubleOrNull()
             val b = parts.getOrNull(1)?.toDoubleOrNull()
-            if (a != null && b != null && b != 0.0) return (a / b).takeIf { it > 0 }
+            if (a != null && b != null && b != 0.0) {
+                return (a / b).takeIf { it.isFinite() && it > 0 }
+            }
             return null
         }
         val v = s.toDoubleOrNull() ?: return null
-        return v.takeIf { it > 0 && it <= 1.0 }
+        return v.takeIf { it.isFinite() && it > 0 && it <= 1.0 }
     }
 
     private fun placedRow(doc: YMap, cells: List<String>): List<Placed> {
@@ -1165,7 +1473,8 @@ object ExternalSkinPackConverter {
         issues: Issues,
     ): LayoutResult {
         val icons = LinkedHashMap<String, String>()
-        val rows = layoutRows(doc, issues).take(64).map { row ->
+        val convertedRows = layoutRows(doc, issues)
+        val rows = convertedRows.rows.take(64).map { row ->
             row.take(128).map { placed ->
                 convertKey(placed, doc, pack, icons, issues)
             }
@@ -1175,7 +1484,10 @@ object ExternalSkinPackConverter {
             layoutId = "external-main",
             name = name,
             rows = rows,
-            heightPercent = heightPercent(doc),
+            heightPercent = heightPercent(doc, landscape = false),
+            heightPercentLandscape = heightPercent(doc, landscape = true),
+            rowHeightWeights = convertedRows.rowHeightWeights?.take(rows.size)
+                ?.takeIf { it.size == rows.size },
         )
         return LayoutResult(model, icons)
     }
@@ -1193,7 +1505,9 @@ object ExternalSkinPackConverter {
             return LayoutKeyModel(
                 stableId = stableId(placed.cell), label = "",
                 widthWeight = placed.width, rowSpan = placed.rowSpan,
-                alignSpanEnd = false,
+                alignSpanEnd = placed.alignSpanEnd,
+                spanCol = placed.spanCol, spanColEnd = placed.spanColEnd,
+                spanStart = placed.spanStart,
                 tap = SkinAction.Command(WhitelistAction.NONE),
                 swipeUp = null, swipeDown = null, longPress = null,
             )
@@ -1212,12 +1526,26 @@ object ExternalSkinPackConverter {
             return LayoutKeyModel(
                 stableId = collectionId ?: stableId(placed.cell), label = "",
                 widthWeight = placed.width, rowSpan = placed.rowSpan,
-                alignSpanEnd = false,
+                alignSpanEnd = placed.alignSpanEnd,
+                spanCol = placed.spanCol, spanColEnd = placed.spanColEnd,
+                spanStart = placed.spanStart,
                 tap = SkinAction.Command(WhitelistAction.NONE),
                 swipeUp = null, swipeDown = null, longPress = null,
             )
         }
         val styles = foregroundStyles(doc, button, issues)
+        // 状态求值（v2 键级 uppercased / capsLocked / preediting 与 states 内动作覆盖）
+        val cskinDef = cskinButtonDef(doc, placed.cell, button)
+        val baseActionPlain = button.get("action").toPlainValue()
+        val uppercasedStateAction = stateActionNode(
+            cskinDef, baseActionPlain, CskinInputState(uppercased = true, hasText = true),
+        )
+        val capsLockedStateAction = stateActionNode(
+            cskinDef, baseActionPlain, CskinInputState(capsLocked = true, hasText = true),
+        )
+        val preeditStateAction = stateActionNode(
+            cskinDef, baseActionPlain, CskinInputState(preediting = true, hasText = true),
+        )
         val textStyles = styles.filter {
             it.get("buttonStyleType").scalar() == "text" &&
                 !it.get("text").scalar().isNullOrBlank() &&
@@ -1258,6 +1586,12 @@ object ExternalSkinPackConverter {
                     }
                 }
                 "fileImage" -> {
+                    // Atlas frames are retained by ExternalKeyboardSkinBuilder.
+                    // Encoding the complete atlas per key is both wrong visually
+                    // and expensive for large skins with hundreds of image keys.
+                    val image = style.get("normalImage").asMap()
+                    val frame = image.get("image").scalar()
+                    if (frame != null && frame != "default") continue
                     val file = style.get("normalImage").asMap().get("file").scalar()
                         ?: style.get("normalImage").scalar()
                     val data = file?.let {
@@ -1267,7 +1601,7 @@ object ExternalSkinPackConverter {
                     if (file != null && data == null) {
                         issues.add("图片前景文件缺失或超限：$file")
                     }
-                    if (data != null) {
+                    if (data != null && data.size <= MAX_ICON_IMAGE_BYTES) {
                         val uri = runCatching {
                             "data:image/png;base64," +
                                 AndroidBase64Codec.encodeToString(data)
@@ -1277,7 +1611,8 @@ object ExternalSkinPackConverter {
                                 placed.cell, tap, uri, icons,
                             )
                         } else {
-                            issues.add("图片前景超图标值上限，丢弃：$file")
+                            // Complete page rendering owns this image even when
+                            // the optional legacy icon representation is too big.
                         }
                     }
                 }
@@ -1298,17 +1633,22 @@ object ExternalSkinPackConverter {
         }
         // 长按：hintSymbolsStyle 的 symbolStyles 文本 → symbol 动作列表。
         val longPress = longPressActions(doc, button, issues)
-        // 大写态：v2 uppercased / v1 uppercasedStateAction。
+        // 大写态：v2 uppercased / capsLocked / v1 uppercasedStateAction。
         val uppercasedTap = convertAction(
             button.get("uppercased").asMap().get("action")
-                ?: button.get("uppercasedStateAction"),
+                ?: button.get("uppercasedStateAction")
+                ?: button.get("capsLocked").asMap().get("action")
+                ?: uppercasedStateAction
+                ?: capsLockedStateAction,
             issues,
         )
         // 预编辑态动作：whenPreeditChanged / preeditStateAction /
-        // notification preeditChanged。
+        // notification preeditChanged / v2 preediting / states 覆盖。
         var preeditTap = convertAction(
             button.get("whenPreeditChanged").asMap().get("action")
-                ?: button.get("preeditStateAction"),
+                ?: button.get("preeditStateAction")
+                ?: button.get("preediting").asMap().get("action")
+                ?: preeditStateAction,
             issues,
         )
         val variants = ArrayList<KeyVariant>()
@@ -1363,7 +1703,7 @@ object ExternalSkinPackConverter {
             }
         }
         if (button.get("animation") != null) {
-            issues.add("按键动画降级丢弃（纯视觉）")
+            issues.add("基础按压缩放进入页面样式；目标图层/逐帧/粒子动画暂不支持")
         }
         if (button.get("hintStyle") != null || button.get("hintSymbolsGridStyle") != null) {
             issues.add("长按气泡样式无对应，登记（动作面已转 longPress）")
@@ -1373,7 +1713,9 @@ object ExternalSkinPackConverter {
             label = label,
             widthWeight = placed.width.coerceIn(0.01, 1.0),
             rowSpan = placed.rowSpan,
-            alignSpanEnd = false,
+            alignSpanEnd = placed.alignSpanEnd,
+            spanCol = placed.spanCol, spanColEnd = placed.spanColEnd,
+            spanStart = placed.spanStart,
             tap = tap,
             swipeUp = convertAction(button.get("swipeUpAction"), issues),
             swipeDown = convertAction(button.get("swipeDownAction"), issues),
@@ -1443,7 +1785,7 @@ object ExternalSkinPackConverter {
             tap is SkinAction.Command && tap.action == WhitelistAction.SPACE ->
                 "keys.space"
             tap is SkinAction.Command &&
-                tap.action == WhitelistAction.TOGGLE_ASCII_MODE -> "keys.language"
+                tap.action == WhitelistAction.TOGGLE_ASCII_MODE -> "keys.language_ascii"
             tap is SkinAction.KeyboardType && tap.type == "emojis" -> "keys.emoji"
             tap is SkinAction.KeyboardType && tap.type == "symbolic" -> "keys.symbols"
             tap is SkinAction.KeyboardType && tap.type == "numeric" -> "keys.numpad"

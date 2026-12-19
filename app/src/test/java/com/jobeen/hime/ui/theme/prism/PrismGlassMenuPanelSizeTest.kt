@@ -68,6 +68,30 @@ class PrismGlassMenuPanelSizeTest {
     }
 
     @Test
+    fun scrimAndPanelHaveStableHitTestOrder() {
+        val src = sourceText()
+        // The full-screen dismiss layer is a sibling of the panel. Keep the
+        // panel explicitly above it so menu rows receive taps instead of the
+        // scrim closing the menu.
+        assertTrue(src.contains(".zIndex(0f)"))
+        assertTrue(src.contains(".zIndex(1f)"))
+    }
+
+    private fun sourceText(): String {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".")
+        repeat(6) {
+            val current = dir ?: return@repeat
+            val candidate = File(
+                current,
+                "app/src/main/java/com/jobeen/hime/ui/theme/prism/PrismGlassMenu.kt",
+            )
+            if (candidate.isFile) return candidate.readText()
+            dir = current.parentFile
+        }
+        throw AssertionError("PrismGlassMenu.kt not found")
+    }
+
+    @Test
     fun panelSizeAtZero_isMorphCircle() {
         val (w, h) = menuPanelSizeAt(0f, 138.dp, 288.dp)
         assertEquals(38.dp, w)

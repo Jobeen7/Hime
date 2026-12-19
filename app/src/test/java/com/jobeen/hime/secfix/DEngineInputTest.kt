@@ -102,7 +102,10 @@ class DEngineInputTest {
             assertTrue(WebDavSync.isSnapshotFile(input))
             val output = File(dir, "out.txt")
             WebDavSync.convertUserDbSnapshotFile(input, output)
-            assertEquals("陈瑶\tchen yao\t3\n你好\tni hao\t2\n", output.readText())
+            assertEquals(
+                "陈瑶\tchen yao\t3\n你好\tni hao\t2\n",
+                output.readText().replace("\r\n", "\n"),
+            )
         } finally { dir.deleteRecursively() }
     }
 

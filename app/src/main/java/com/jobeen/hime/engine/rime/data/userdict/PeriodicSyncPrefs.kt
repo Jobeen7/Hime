@@ -8,7 +8,7 @@ import com.jobeen.hime.base.util.appContext
 /**
  * 后台定期同步配置（2026-10-29 批量第 5 项）。
  *
- * 与 WebDAV 配置同文件（user_dict_sync，设备本地状态、不随备份走）：
+ * 与 WebDAV 配置外部件（user_dict_sync，设备本地状态、不随备份走）：
  * 定时任务是本机调度状态，换设备后由用户重新开启。
  */
 object PeriodicSyncPrefs {

@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -101,6 +102,12 @@ import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.compat.ExternalSkinPackConverter
+import com.jobeen.hime.skin.compat.CompactPaletteThemeJson
+import com.jobeen.hime.skin.compat.CustomThemeArchiveConverter
+import com.jobeen.hime.skin.compat.ColorSchemeYamlConverter
+import com.jobeen.hime.skin.compat.TypedThemeArchiveConverter
+import com.jobeen.hime.skin.compat.ThemeBundleArchiveConverter
+import com.jobeen.hime.skin.compat.PresetKeyboardsYamlConverter
 import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.image.SceneryBackgrounds
 import com.jobeen.hime.skin.image.SkinImageStoreLogic
@@ -126,6 +133,7 @@ import com.jobeen.hime.skin.pack.familyIdFor
 import com.jobeen.hime.skin.pack.toKeyboardTheme
 import com.jobeen.hime.skin.random.RandomThemeGenerator
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
@@ -187,11 +195,13 @@ fun BuiltinThemeScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     // 内置主题卡选中态（原库页 305-315：偏好在本地镜像，点卡/扫码导入
     // 旧主题时同步更新；深浅不由卡片决定，一律走颜色模式三项）。
     var colorMode by remember { mutableStateOf(SkinLibraryPrefs.getColorMode(context)) }
     // 顶栏 ⋮ 菜单展开态（原库页 :296）。
     var showTopMenu by remember { mutableStateOf(false) }
+    var librarySection by rememberSaveable { mutableStateOf<String?>(null) }
     // 风景主题卡内 ⋮ 菜单：锚点由卡片上报，菜单本体挂页根 overlay。
     var sceneryMenuOpen by remember { mutableStateOf(false) }
     var sceneryMenuAt by remember { mutableStateOf(DpOffset.Zero) }
@@ -351,6 +361,8 @@ fun BuiltinThemeScreen(
     val archiveImportedFormat = stringResource(R.string.skin_lib_archive_imported)
     val archiveBackgroundMissingText =
         stringResource(R.string.skin_lib_archive_background_missing)
+    val paletteAudioMissingFormat = stringResource(R.string.skin_palette_audio_missing)
+    val paletteBackgroundMissingText = stringResource(R.string.skin_palette_background_missing)
     // 归档导入满槽选槽时，丢图提示随选槽成功弹窗一起给（不静默）。
     var pendingArchiveBackgroundMissing by rememberSaveable { mutableStateOf(false) }
     val bundleImportedFormat = stringResource(R.string.skin_bundle_imported)
@@ -920,6 +932,151 @@ fun BuiltinThemeScreen(
             }
         return importBundleBytes(exported)
     }
+
+    // Raw Jime palette files have no layout or embedded resources. Keep them in
+    // the existing user-pack list, preserving validated sound/binding references.
+    suspend fun importCompactPaletteBytes(bytes: ByteArray): CompactPaletteThemeJson.Imported? {
+        val imported = withContext(Dispatchers.IO) {
+            ThemePackStore.load(context)
+            CompactPaletteThemeJson.importInto(
+                App.skinLibraryDir, bytes, ThemePackStore.packs(),
+            )
+        } ?: return null
+        ThemePackStore.addUserPack(imported.pack)
+        packFamilies = ThemePackStore.families()
+        packFailures = ThemePackStore.failures()
+        DiagLog.i(
+            "SkinImport", "palette_theme_imported",
+            mapOf(
+                "id" to imported.pack.skinId,
+                "missingAudio" to imported.missingAudioRefs.size,
+                "missingBackground" to imported.missingBackground,
+            ),
+        )
+        return imported
+    }
+
+    fun paletteImportWarnings(imported: CompactPaletteThemeJson.Imported): String = buildString {
+        if (imported.missingAudioRefs.isNotEmpty()) {
+            append("\n")
+            append(String.format(paletteAudioMissingFormat, imported.missingAudioRefs.sorted().joinToString(", ")))
+        }
+        if (imported.missingBackground) append("\n$paletteBackgroundMissingText")
+    }
+
+    // Portable palette archives use the same bundle validation and installer as
+    // complete skins; diagnostics are shown in both single and batch summaries.
+    suspend fun importCustomThemeBytes(bytes: ByteArray): Pair<String, String>? {
+        val converted = withContext(Dispatchers.IO) {
+            CustomThemeArchiveConverter.convert(bytes)
+        } ?: return null
+        val bundle = withContext(Dispatchers.IO) {
+            SkinBundleArchive.export(converted.components)
+        } ?: return null
+        val name = importBundleBytes(bundle) ?: return null
+        val warnings = converted.issues.map { issue ->
+            val message = when (issue.code) {
+                CustomThemeArchiveConverter.IssueCode.BACKGROUND_FILES_MISSING -> R.string.skin_compat_background_missing
+                CustomThemeArchiveConverter.IssueCode.SOURCE_IMAGE_NOT_RETAINED -> R.string.skin_compat_source_image_omitted
+                CustomThemeArchiveConverter.IssueCode.CROP_METADATA_NOT_RETAINED -> R.string.skin_compat_crop_omitted
+                CustomThemeArchiveConverter.IssueCode.UNKNOWN_THEME_FIELDS,
+                CustomThemeArchiveConverter.IssueCode.UNKNOWN_BACKGROUND_FIELDS -> R.string.skin_compat_fields_omitted
+                CustomThemeArchiveConverter.IssueCode.BACKGROUND_SETTING_CLAMPED -> R.string.skin_compat_value_adjusted
+                CustomThemeArchiveConverter.IssueCode.UNUSED_ARCHIVE_FILES -> R.string.skin_compat_unused_files
+                CustomThemeArchiveConverter.IssueCode.BINDING_NOT_RETAINED -> R.string.skin_compat_binding_omitted
+            }
+            resources.getString(message, issue.detail)
+        }.distinct().joinToString("\n")
+        return name to warnings.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
+    }
+
+    suspend fun importThemeBundleBytes(bytes: ByteArray): Pair<String, String>? {
+        val converted = withContext(Dispatchers.IO) {
+            ThemeBundleArchiveConverter.convert(bytes)
+        } ?: return null
+        val names = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
+        for (components in converted.components) {
+            val bundle = withContext(Dispatchers.IO) { SkinBundleArchive.export(components) }
+            val name = bundle?.let { importBundleBytes(it) }
+            if (name == null) warnings += resources.getString(R.string.skin_compat_variant_failed, components.name)
+            else names += name
+        }
+        if (names.isEmpty()) return null
+        warnings += converted.issues.map { issue ->
+            val message = when (issue.code) {
+                ThemeBundleArchiveConverter.IssueCode.THEME_WARNING -> R.string.skin_compat_theme_warning
+                ThemeBundleArchiveConverter.IssueCode.MISSING_RESOURCE -> R.string.skin_compat_component_missing
+                ThemeBundleArchiveConverter.IssueCode.INVALID_RESOURCE -> R.string.skin_compat_component_invalid
+                ThemeBundleArchiveConverter.IssueCode.UNSUPPORTED_COMPONENT -> R.string.skin_compat_component_omitted
+                ThemeBundleArchiveConverter.IssueCode.UNSUPPORTED_SURFACE -> R.string.skin_compat_surface_omitted
+                ThemeBundleArchiveConverter.IssueCode.OMITTED_BINDING -> R.string.skin_compat_binding_omitted
+                ThemeBundleArchiveConverter.IssueCode.OMITTED_FIELD -> R.string.skin_compat_fields_omitted
+                ThemeBundleArchiveConverter.IssueCode.ICON_OMITTED -> R.string.skin_compat_icon_omitted
+                ThemeBundleArchiveConverter.IssueCode.FAMILY_SPLIT -> R.string.skin_compat_family_split
+                ThemeBundleArchiveConverter.IssueCode.UNUSED_FILES -> R.string.skin_compat_unused_files
+            }
+            resources.getString(message, issue.detail)
+        }
+        return names.joinToString(", ") to warnings.distinct().joinToString("\n")
+            .takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
+    }
+
+    suspend fun importTypedThemeBytes(bytes: ByteArray): Pair<String, String>? {
+        val converted = withContext(Dispatchers.IO) {
+            TypedThemeArchiveConverter.convert(bytes)
+        } ?: return null
+        val bundle = withContext(Dispatchers.IO) {
+            SkinBundleArchive.export(converted.components)
+        } ?: return null
+        val name = importBundleBytes(bundle) ?: return null
+        val warnings = converted.issues.map { issue ->
+            val message = when (issue.code) {
+                TypedThemeArchiveConverter.IssueCode.INVALID_COLOR -> R.string.skin_compat_color_fallback
+                TypedThemeArchiveConverter.IssueCode.IMAGE_MISSING -> R.string.skin_compat_surface_missing
+                TypedThemeArchiveConverter.IssueCode.IMAGE_INVALID -> R.string.skin_compat_surface_invalid
+                TypedThemeArchiveConverter.IssueCode.UNSUPPORTED_SURFACE -> R.string.skin_compat_surface_omitted
+                TypedThemeArchiveConverter.IssueCode.UNKNOWN_FIELDS -> R.string.skin_compat_fields_omitted
+                TypedThemeArchiveConverter.IssueCode.UNUSED_FILES -> R.string.skin_compat_unused_files
+                TypedThemeArchiveConverter.IssueCode.PALETTE_NOT_RETAINED -> R.string.skin_compat_variant_failed
+            }
+            resources.getString(message, issue.detail)
+        }.distinct().joinToString("\n")
+        return name to warnings.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
+    }
+
+    suspend fun importPresetKeyboardsBytes(bytes: ByteArray): Pair<String, String>? {
+        val converted = withContext(Dispatchers.IO) {
+            PresetKeyboardsYamlConverter.convert(bytes)
+        } ?: return null
+        val bundle = withContext(Dispatchers.IO) {
+            SkinBundleArchive.export(converted.components)
+        } ?: return null
+        val name = importBundleBytes(bundle) ?: return null
+        val warnings = converted.issues.distinct().joinToString("\n")
+        return name to warnings.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
+    }
+
+    suspend fun importColorSchemeBytes(bytes: ByteArray): Pair<String, String>? {
+        val converted = withContext(Dispatchers.IO) {
+            ColorSchemeYamlConverter.convert(bytes)
+        }
+        if (converted.isEmpty()) return null
+        val names = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
+        for (conversion in converted) {
+            val bundle = withContext(Dispatchers.IO) {
+                SkinBundleArchive.export(conversion.components)
+            }
+            val name = bundle?.let { importBundleBytes(it) }
+            if (name == null) warnings += resources.getString(R.string.skin_compat_variant_failed, conversion.components.name)
+            else names += name
+            warnings += conversion.issues
+        }
+        if (names.isEmpty()) return null
+        return names.joinToString(", ") to warnings.distinct().joinToString("\n")
+            .takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
+    }
     // 皮肤导入唯一入口（再核查 C 组：此前归档 ZIP／批量／直读三入口
     // 分散，用户须先知道文件形态）：单文件与多文件同一选择器，按
     // 内容嗅探分流——整套包走整套导入、单主题归档走归档导入（单
@@ -987,9 +1144,50 @@ fun BuiltinThemeScreen(
                                 String.format(bundleImportedFormat, name)
                         }
                     }
+                    bytes != null && withContext(Dispatchers.IO) { ThemeBundleArchiveConverter.isCandidate(bytes) } -> {
+                        val imported = importThemeBundleBytes(bytes)
+                        dialogText = if (imported == null) archiveInvalidTitleText to archiveInvalidBodyText
+                        else archiveImportedTitleText to (String.format(bundleImportedFormat, imported.first) + imported.second)
+                    }
+                    bytes != null && withContext(Dispatchers.IO) { TypedThemeArchiveConverter.isCandidate(bytes) } -> {
+                        val imported = importTypedThemeBytes(bytes)
+                        dialogText = if (imported == null) archiveInvalidTitleText to archiveInvalidBodyText
+                        else archiveImportedTitleText to (String.format(bundleImportedFormat, imported.first) + imported.second)
+                    }
+                    bytes != null && withContext(Dispatchers.IO) { CustomThemeArchiveConverter.isCandidate(bytes) } -> {
+                        val imported = importCustomThemeBytes(bytes)
+                        dialogText = if (imported == null) archiveInvalidTitleText to archiveInvalidBodyText
+                        else archiveImportedTitleText to (String.format(bundleImportedFormat, imported.first) + imported.second)
+                    }
+                    bytes != null && withContext(Dispatchers.IO) { ColorSchemeYamlConverter.isCandidate(bytes) } -> {
+                        val imported = importColorSchemeBytes(bytes)
+                        dialogText = if (imported == null) archiveInvalidTitleText to archiveInvalidBodyText
+                        else archiveImportedTitleText to (String.format(bundleImportedFormat, imported.first) + imported.second)
+                    }
+                    bytes != null && withContext(Dispatchers.IO) { PresetKeyboardsYamlConverter.isCandidate(bytes) } -> {
+                        val imported = importPresetKeyboardsBytes(bytes)
+                        dialogText = if (imported == null) archiveInvalidTitleText to archiveInvalidBodyText
+                        else archiveImportedTitleText to (String.format(bundleImportedFormat, imported.first) + imported.second)
+                    }
                     bytes != null && bytes.size <= ThemeArchive.MAX_ARCHIVE_BYTES &&
                         ThemeArchive.importWithAssets(bytes) != null -> {
                         applyArchiveImport(ThemeArchive.importWithAssets(bytes)!!)
+                    }
+                    bytes != null && CompactPaletteThemeJson.isThemeJson(bytes) -> {
+                        val imported = importCompactPaletteBytes(bytes)
+                        if (imported == null) {
+                            dialogText = archiveInvalidTitleText to archiveInvalidBodyText
+                        } else {
+                            val family = packFamilies.firstOrNull {
+                                it.light?.skinId == imported.pack.skinId ||
+                                    it.dark?.skinId == imported.pack.skinId
+                            }
+                            if (family != null) activatePackFamily(family)
+                            val applied = family != null && activePackFamily == family.familyId
+                            val format = if (applied) archiveImportedFormat else bundleImportedFormat
+                            dialogText = archiveImportedTitleText to
+                                (String.format(format, imported.pack.name) + paletteImportWarnings(imported))
+                        }
                     }
                     else -> {
                         val name = importDirectSkin(uri)
@@ -1009,6 +1207,14 @@ fun BuiltinThemeScreen(
                     SkinBundleArchive.isBundle(bytes) -> importBundleBytes(bytes)
                     ExternalSkinPackConverter.isExternalPack(bytes) ->
                         importExternalPackBytes(bytes)
+                    withContext(Dispatchers.IO) { ThemeBundleArchiveConverter.isCandidate(bytes) } -> importThemeBundleBytes(bytes)?.let { it.first + it.second }
+                    withContext(Dispatchers.IO) { TypedThemeArchiveConverter.isCandidate(bytes) } -> importTypedThemeBytes(bytes)?.let { it.first + it.second }
+                    withContext(Dispatchers.IO) { CustomThemeArchiveConverter.isCandidate(bytes) } -> importCustomThemeBytes(bytes)?.let { it.first + it.second }
+                    withContext(Dispatchers.IO) { ColorSchemeYamlConverter.isCandidate(bytes) } -> importColorSchemeBytes(bytes)?.let { it.first + it.second }
+                    withContext(Dispatchers.IO) { PresetKeyboardsYamlConverter.isCandidate(bytes) } -> importPresetKeyboardsBytes(bytes)?.let { it.first + it.second }
+                    CompactPaletteThemeJson.isThemeJson(bytes) -> importCompactPaletteBytes(bytes)?.let {
+                        it.pack.name + paletteImportWarnings(it)
+                    }
                     else -> {
                         val archive = bytes
                             .takeIf { it.size <= ThemeArchive.MAX_ARCHIVE_BYTES }
@@ -1121,9 +1327,44 @@ fun BuiltinThemeScreen(
         return
     }
 
+    BackHandler(enabled = showScanSourceDialog) { showScanSourceDialog = false }
+    if (showScanSourceDialog) {
+        SettingsPageScaffold(
+            title = stringResource(R.string.merged_skin_import),
+            onBack = { showScanSourceDialog = false },
+        ) {
+            SettingsGroup(title = stringResource(R.string.merged_skin_import)) {
+                NavRow(
+                    title = stringResource(R.string.merged_skin_import),
+                    onClick = { showScanSourceDialog = false; skinImportLauncher.launch(arrayOf("*/*")) },
+                )
+            }
+            SettingsGroup(title = stringResource(R.string.keyboard_theme_scan_source)) {
+                NavRow(
+                    title = stringResource(R.string.keyboard_theme_scan_camera),
+                    onClick = { showScanSourceDialog = false; launchQrScan() },
+                )
+                ScreenComponent.GroupDivider()
+                NavRow(
+                    title = stringResource(R.string.keyboard_theme_scan_gallery),
+                    onClick = { showScanSourceDialog = false; galleryLauncher.launch("image/*") },
+                )
+            }
+        }
+        return
+    }
+    BackHandler(enabled = librarySection != null) { librarySection = null }
+
     SettingsPageScaffold(
-        title = stringResource(R.string.keyboard_theme),
-        onBack = onBack,
+        title = stringResource(when (librarySection) {
+            "skins" -> R.string.skin_section
+            "backgrounds" -> R.string.user_background_section
+            "custom" -> R.string.custom_theme_section
+            "icons" -> R.string.icon_theme_section
+            "rotation" -> R.string.skin_random_section
+            else -> R.string.keyboard_theme
+        }),
+        onBack = { if (librarySection != null) librarySection = null else onBack() },
         actions = {
             // 顶栏 ⋮ 钮。菜单本体挂在页根 overlay 上（PrismGlassMenu 要铺满
             // 整页；Material DropdownMenu 在独立 Popup 窗口里画，采样不到背板）。
@@ -1201,6 +1442,53 @@ fun BuiltinThemeScreen(
             )
         },
     ) {
+        if (librarySection == null) {
+            SettingsGroup(title = stringResource(R.string.icon_theme_active)) {
+                Text(
+                    text = activeSkin?.name ?: currentTheme().displayName(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+                if (activeSkin == null) {
+                    SkinMiniPreview(
+                        palette = miniPreviewPalette(currentTheme().colors),
+                        layoutRows = previewRows,
+                    )
+                } else {
+                    NavRow(
+                        title = deactivateImportedText,
+                        onClick = { if (deactivateImportedSkin()) toast(importedDeactivatedText) },
+                    )
+                }
+                NavRow(
+                    title = stringResource(R.string.skin_edit_current_theme),
+                    onClick = {
+                        when {
+                            isThemeEditorBlockedByPack(activePackFamily) -> toast(packNotEditableText)
+                            activeSkin != null -> toast(skinNotEditableText)
+                            else -> showThemeEditor = true
+                        }
+                    },
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            GroupCard {
+                NavRow(title = stringResource(R.string.skin_section), onClick = { librarySection = "skins" })
+                ScreenComponent.GroupDivider()
+                NavRow(title = stringResource(R.string.user_background_section), onClick = { librarySection = "backgrounds" })
+                ScreenComponent.GroupDivider()
+                NavRow(title = stringResource(R.string.icon_theme_section), onClick = { librarySection = "icons" })
+                ScreenComponent.GroupDivider()
+                NavRow(title = stringResource(R.string.custom_theme_section), onClick = { librarySection = "custom" })
+                ScreenComponent.GroupDivider()
+                NavRow(title = stringResource(R.string.skin_random_section), onClick = { librarySection = "rotation" })
+            }
+            Spacer(Modifier.height(16.dp))
+            GroupCard {
+                NavRow(title = stringResource(R.string.merged_skin_import), onClick = { showScanSourceDialog = true })
+            }
+        }
         // 键盘皮肤页排版（2026-12-12 Jobeen 令重排）：按重要性五组——
         // 颜色模式／皮肤／背景／自定义／随机主题（图标主题已挪工具栏设置）。原内置主题与
         // 内置主题包同为选皮肤，合为一组连续卡片；风景背景与自选背景图
@@ -1208,6 +1496,7 @@ fun BuiltinThemeScreen(
         // 颜色模式不套分组卡：分段轨道本身就是框，再套 26dp 圆角玻璃卡
         // 会成双层框（外卡被撑成胶囊、内轨四边大留白，2026-12-12 装机）。
         // 组头与轨道直接排，轨道左右缘与下方分组卡对齐。
+        if (librarySection == null || librarySection == "skins") {
         Column(modifier = Modifier.fillMaxWidth()) {
         val colorModeTitle = stringResource(R.string.skin_color_mode_section)
         PrismSectionHeader(
@@ -1265,7 +1554,10 @@ fun BuiltinThemeScreen(
             }
         }
         }
-        SettingsGroup(title = stringResource(R.string.skin_section)) {
+        }
+        if (librarySection == "skins") {
+        Spacer(Modifier.height(16.dp))
+        GroupCard {
             // B3：已激活导入皮肤时给出停用入口（清激活态＋属于该皮肤的
             // 当前布局）；无激活皮肤时不占位。切包／风景／内置卡／重置
             // 时同样先停用（见各激活口），导入皮肤与内置侧二选一。
@@ -1378,7 +1670,9 @@ fun BuiltinThemeScreen(
                     }
                 }
         }
-        SettingsGroup(title = stringResource(R.string.user_background_section)) {
+        }
+        if (librarySection == "backgrounds") {
+        GroupCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (row in KeyboardThemePresets.SceneryThemes.chunked(2)) {
                     Row(
@@ -1427,6 +1721,7 @@ fun BuiltinThemeScreen(
             }
             UserBackgroundRows(onOpenStudio = { showBackgroundStudio = true })
         }
+        }
         // M-I14：自定义主题删除列表（用户包 + 旧槽自定义主题）：各行带
         // 删除按钮，点按弹确认；两表都空时只剩编辑／新增两行。
         val userPacks = remember(packFamilies) {
@@ -1438,7 +1733,8 @@ fun BuiltinThemeScreen(
         val corruptUserPacks = remember(packFailures) {
             packFailures.filter { it.displayName != null }
         }
-        SettingsGroup(title = stringResource(R.string.custom_theme_section)) {
+        if (librarySection == "custom") {
+        GroupCard {
             // 编辑入口：组内行，副标题为当前生效主题名；点行进应用内
             // 主题样式编辑子页（不再各立 Activity）。
             // M-A4：包家族激活时编辑器只能改内置槽位主题（ThemeEditorPage
@@ -1482,18 +1778,26 @@ fun BuiltinThemeScreen(
                 },
             )
             if (userPacks.isNotEmpty() || customThemes.isNotEmpty() || corruptUserPacks.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // 每行之间补发丝分隔线（此前 4dp 紧贴无分隔，整列看起来像
+                // 一团文字＋右侧一列红色「删除」）。
+                val totalRows = userPacks.size + customThemes.size + corruptUserPacks.size
+                var rowIndex = 0
+                Column {
                     for (pack in userPacks) {
                         CustomThemeDeleteRow(
                             title = pack.name,
                             onDeleteClick = { pendingDeleteUserPack = pack },
                         )
+                        rowIndex++
+                        if (rowIndex < totalRows) ScreenComponent.GroupDivider()
                     }
                     for (theme in customThemes) {
                         CustomThemeDeleteRow(
                             title = theme.displayName(),
                             onDeleteClick = { pendingDeleteCustomTheme = theme },
                         )
+                        rowIndex++
+                        if (rowIndex < totalRows) ScreenComponent.GroupDivider()
                     }
                     // M-I3：损坏的用户包灰显一行（名取登记名，副标题“已损坏”），
                     // 可删；不进主题包清单、不谎报为可用主题。
@@ -1504,13 +1808,19 @@ fun BuiltinThemeScreen(
                             greyed = true,
                             onDeleteClick = { pendingDeleteCorruptPack = failure },
                         )
+                        rowIndex++
+                        if (rowIndex < totalRows) ScreenComponent.GroupDivider()
                     }
                 }
             }
         }
+        }
         // 图标主题组（皮肤页唯一入口；工具栏页旧入口已撤）。
+        if (librarySection == "icons") {
         IconThemeSection(onOpenEditor = { showIconEditor = true })
+        }
         // E 组：随机生成／随机选／亮暗轮换池／Monet 映射（单入口组）。
+        if (librarySection == "rotation") {
         SkinRandomRotationSection(
             families = packFamilies,
             currentFamilyId = activePackFamily,
@@ -1518,6 +1828,7 @@ fun BuiltinThemeScreen(
             onGenerateRandom = { generateRandomTheme() },
             onActivateFamily = { family -> activatePackFamily(family) },
         )
+        }
     }
 
     // ---- 对话框组（原库页 1158-1172） ----
@@ -1531,40 +1842,6 @@ fun BuiltinThemeScreen(
                 SettingsDialogAction(
                     text = stringResource(R.string.cancel),
                     onClick = { dialogText = null },
-                ),
-            ),
-        )
-    }
-    // 扫码来源选择（简意 :525-549 原样：相机／相册两项＋取消；
-    // 相机走现有 launchQrScan()，相册走图库选图＋解码）。
-    if (showScanSourceDialog) {
-        SettingsDialog(
-            onDismissRequest = { showScanSourceDialog = false },
-            title = stringResource(R.string.keyboard_theme_scan_source),
-            body = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PrismTextButton(
-                        text = stringResource(R.string.keyboard_theme_scan_camera),
-                        onClick = {
-                            showScanSourceDialog = false
-                            launchQrScan()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    PrismTextButton(
-                        text = stringResource(R.string.keyboard_theme_scan_gallery),
-                        onClick = {
-                            showScanSourceDialog = false
-                            galleryLauncher.launch("image/*")
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            actions = listOf(
-                SettingsDialogAction(
-                    text = stringResource(R.string.cancel),
-                    onClick = { showScanSourceDialog = false },
                 ),
             ),
         )
@@ -1873,7 +2150,7 @@ private fun CustomThemeDeleteRow(
     onDeleteClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

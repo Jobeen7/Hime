@@ -19,6 +19,9 @@ import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.keyboard.key.CustomGestureView
 import com.jobeen.hime.input.keyboard.key.borderedKeyBackgroundDrawable
 import com.jobeen.hime.input.keyboard.key.flatKeyBackgroundDrawable
+import com.jobeen.hime.skin.icon.KeyIconResolver
+import com.jobeen.hime.skin.icon.TextEditorIconSlots
+import com.jobeen.hime.skin.icon.IconDrawableInfo
 import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.above
 import splitties.views.dsl.constraintlayout.below
@@ -68,6 +71,7 @@ class TextEditView(
     private var hasSelection = false
     private var userSelection = false
     private var hasContent = false
+    private var themedIconResolver: KeyIconResolver? = null
 
     private fun TextEditingButton.onClickRepeating(block: () -> Unit) {
         setOnClickListener { block() }
@@ -230,6 +234,7 @@ class TextEditView(
     init {
         addView(root, LayoutParams(matchParent, matchParent))
         wireListeners()
+        refreshIconTheme()
         updateSelection(hasSelection, userSelection)
     }
 
@@ -285,6 +290,7 @@ class TextEditView(
         this.hasSelection = hasSelection
         this.userSelection = userSelection
         selectButton.isActivated = hasSelection || userSelection
+        refreshSelectionIcon()
         if (hasSelection) {
             selectAllButton.visibility = View.GONE
             cutButton.visibility = View.VISIBLE
@@ -303,6 +309,7 @@ class TextEditView(
     }
 
     override fun show() {
+        refreshIconTheme()
         if (visibility != VISIBLE) {
             hasSelection = false
             userSelection = false
@@ -319,6 +326,38 @@ class TextEditView(
             selectAllButton, cutButton, copyButton, pasteButton, backspaceButton,
         )
         buttons.forEach { it.refreshColors(newColors) }
+        refreshIconTheme()
+    }
+
+    private fun refreshIconTheme() {
+        themedIconResolver = KeyIconResolver.forActiveTheme(context)
+        listOf(
+            leftButton to TextEditorIconSlots.Button.LEFT,
+            upButton to TextEditorIconSlots.Button.UP,
+            downButton to TextEditorIconSlots.Button.DOWN,
+            rightButton to TextEditorIconSlots.Button.RIGHT,
+            homeButton to TextEditorIconSlots.Button.HOME,
+            endButton to TextEditorIconSlots.Button.END,
+            selectAllButton to TextEditorIconSlots.Button.SELECT_ALL,
+            cutButton to TextEditorIconSlots.Button.CUT,
+            copyButton to TextEditorIconSlots.Button.COPY,
+            pasteButton to TextEditorIconSlots.Button.PASTE,
+            backspaceButton to TextEditorIconSlots.Button.BACKSPACE,
+        ).forEach { (button, slot) -> applyThemedIcon(button, slot) }
+        refreshSelectionIcon()
+    }
+
+    private fun refreshSelectionIcon() =
+        applyThemedIcon(selectButton, TextEditorIconSlots.Button.SELECT)
+
+    private fun applyThemedIcon(button: TextEditingButton, identity: TextEditorIconSlots.Button) {
+        val active = hasSelection || userSelection
+        val resolver = themedIconResolver ?: return
+        val baseSize = dp(26)
+        val icon = TextEditorIconSlots.candidates(identity, active).firstNotNullOfOrNull { slot ->
+            resolver.drawableInfoForSlot(slot, button.iconInkColor, baseSize, baseSize)
+        }
+        button.setThemedIcon(icon)
     }
 }
 
@@ -348,6 +387,12 @@ class TextEditingButton(
     private var pressedLayerAlpha = 0
     private var wasPressed = false
     private var bgAnimator: Animator? = null
+    private var defaultTextRes: Int? = null
+    private var defaultIconRes: Int? = null
+    private var themedIconTint: Boolean = true
+    private var themedDrawable: android.graphics.drawable.Drawable? = null
+
+    val iconInkColor: Int get() = if (hasActivatedState && isActivated) textActive else textNormal
 
     val textView: TextView = textView {
         isClickable = false
@@ -372,19 +417,56 @@ class TextEditingButton(
     }
 
     fun setText(resId: Int) {
+        defaultTextRes = resId
+        defaultIconRes = null
+        themedIconTint = true
+        themedDrawable = null
         textView.textResource = resId
         removeView(imageView)
+        removeView(textView)
         add(textView, frameLParams(wrapContent, wrapContent) {
             gravity = Gravity.CENTER
         })
     }
 
     fun setIcon(resId: Int) {
+        defaultIconRes = resId
+        defaultTextRes = null
+        themedIconTint = true
+        themedDrawable = null
         imageView.imageResource = resId
         removeView(textView)
+        removeView(imageView)
         add(imageView, frameLParams(dp(26), dp(26)) {
             gravity = Gravity.CENTER
         })
+    }
+
+    /** A theme icon replaces only the face; missing/disabled slots restore the original label or icon. */
+    fun setThemedIcon(icon: IconDrawableInfo?) {
+        if (icon == null) {
+            if (themedDrawable == null) return
+            val text = defaultTextRes
+            val image = defaultIconRes
+            if (text != null) setText(text) else if (image != null) setIcon(image)
+            applyTextColors()
+            return
+        }
+        if (themedDrawable === icon.drawable && imageView.parent === this &&
+            themedIconTint == icon.tintWithTheme
+        ) {
+            applyTextColors()
+            return
+        }
+        themedDrawable = icon.drawable
+        themedIconTint = icon.tintWithTheme
+        imageView.setImageDrawable(icon.drawable)
+        removeView(textView)
+        removeView(imageView)
+        val width = icon.drawable.intrinsicWidth.takeIf { it > 0 } ?: dp(26)
+        val height = icon.drawable.intrinsicHeight.takeIf { it > 0 } ?: dp(26)
+        add(imageView, frameLParams(width, height) { gravity = Gravity.CENTER })
+        applyTextColors()
     }
 
     fun enableActivatedState() {
@@ -404,16 +486,16 @@ class TextEditingButton(
                     intArrayOf(textActive, textNormal),
                 ),
             )
-            imageView.imageTintList = ColorStateList(
+            imageView.imageTintList = if (themedIconTint) ColorStateList(
                 arrayOf(
                     intArrayOf(android.R.attr.state_activated),
                     intArrayOf(),
                 ),
                 intArrayOf(textActive, textNormal),
-            )
+            ) else null
         } else {
             textView.setTextColor(textNormal)
-            imageView.imageTintList = ColorStateList.valueOf(textNormal)
+            imageView.imageTintList = if (themedIconTint) ColorStateList.valueOf(textNormal) else null
         }
     }
 

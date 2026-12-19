@@ -3,6 +3,7 @@ package com.jobeen.hime.skin.editor
 
 import com.jobeen.hime.input.keyboard.impl.BaseKeyboard
 import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.skin.layout.SpanColumnPlacement
 import kotlin.math.abs
 
 /**
@@ -79,13 +80,27 @@ object KeyLayoutGeometry {
         hMarginDp: Float,
         vMarginDp: Float,
         density: Float,
+        rowHeightWeights: List<Float>? = null,
     ): LayoutResult {
         val issues = ArrayList<RowIssue>()
         val rects = ArrayList<KeyRect>()
         if (keyLayout.isEmpty() || widthPx <= 0f || heightPx <= 0f) {
             return LayoutResult(rects, issues, widthPx, heightPx)
         }
-        val rowH = heightPx / keyLayout.size
+        val validRowWeights = rowHeightWeights?.takeIf { weights ->
+            weights.size == keyLayout.size && weights.all { it.isFinite() && it > 0f } &&
+                weights.sumOf { it.toDouble() }.isFinite() && weights.sumOf { it.toDouble() } > 0.0
+        }?.let { weights ->
+            val total = weights.sumOf { it.toDouble() }
+            weights.map { (it.toDouble() / total).toFloat() }
+        }
+        val rowBounds = ArrayList<Pair<Float, Float>>(keyLayout.size)
+        var rowTop = 0f
+        for (index in keyLayout.indices) {
+            val rowBottom = rowTop + heightPx * (validRowWeights?.get(index) ?: (1f / keyLayout.size))
+            rowBounds += rowTop to rowBottom
+            rowTop = rowBottom
+        }
         val hMarginPx = hMarginDp * density
         val vMarginPx = vMarginDp * density
 
@@ -123,8 +138,11 @@ object KeyLayoutGeometry {
             for (rowIndex in sd.startRow..sd.endRow) spansByRow[rowIndex] += sd
         }
         val rowSpans = keyLayout.indices.map { rowIndex ->
-            val inRowCount = partColumns[rowIndex].size
-            spansByRow[rowIndex]
+            val partWidths = keyLayout[rowIndex]
+                .filter { it.appearance.rowSpan <= 1 }
+                .map { it.appearance.percentWidth }
+            val inRowCount = partWidths.size
+            val ordered = spansByRow[rowIndex]
                 .map { sd ->
                     sd to BaseKeyboard.spacerCol(
                         sd.def.appearance.spanCol,
@@ -132,7 +150,18 @@ object KeyLayoutGeometry {
                         inRowCount,
                     )
                 }
-                .sortedBy { it.second }
+                .sortedBy { (span, column) ->
+                    span.def.appearance.spanStart?.takeIf { it.isFinite() && it in 0f..1f }
+                        ?: (column.toFloat() / inRowCount.coerceAtLeast(1))
+                }
+            val columns = SpanColumnPlacement.columns(partWidths, ordered.map { (span, column) ->
+                SpanColumnPlacement.Span(
+                    span.def.appearance.percentWidth,
+                    column,
+                    span.def.appearance.spanStart,
+                )
+            })
+            ordered.mapIndexed { index, (span, _) -> span to columns[index] }
         }
         val rowSpanScales = keyLayout.indices.map { rowIndex ->
             val parts = keyLayout[rowIndex].filterNot { it.appearance.rowSpan > 1 }
@@ -179,15 +208,14 @@ object KeyLayoutGeometry {
             )
             var keyCursor = 0
             var x = 0f
-            val top = rowIndex * rowH
-            val bottom = top + rowH
+            val (top, bottom) = rowBounds[rowIndex]
             for (element in elements) {
                 val w = element.width * widthPx
                 if (!element.isSpacer) {
                     val col = partColumns[rowIndex][keyCursor]
                     val def = parts[keyCursor++]
                     val f = faceRect(def, x, top, x + w, bottom)
-                    rects += KeyRect(
+                    if (def.appearance.visibility == android.view.View.VISIBLE) rects += KeyRect(
                         path = KeyPath(layoutId, rowIndex, col),
                         def = def,
                         left = x, top = top, right = x + w, bottom = bottom,
@@ -207,8 +235,10 @@ object KeyLayoutGeometry {
                 if (other.first === sd) break
                 left += other.first.def.appearance.percentWidth
             }
-            left += startParts.take(sd.spanCol)
+            val startColumn = startCovering.firstOrNull { it.first === sd }?.second ?: sd.spanCol
+            left += startParts.take(startColumn)
                 .sumOf { it.appearance.percentWidth.toDouble() }.toFloat() * startScale
+            sd.def.appearance.spanStart?.takeIf { it.isFinite() && it in 0f..1f }?.let { left = it }
             val spanWidth = sd.def.appearance.percentWidth
             val bias = if (1f - spanWidth > 0f) {
                 (left / (1f - spanWidth)).coerceIn(0f, 1f)
@@ -217,8 +247,8 @@ object KeyLayoutGeometry {
             }
             val x = bias * (1f - spanWidth) * widthPx
             val w = spanWidth * widthPx
-            val top = sd.startRow * rowH
-            val bottom = (sd.endRow + 1) * rowH
+            val top = rowBounds[sd.startRow].first
+            val bottom = rowBounds[sd.endRow].second
             val col = sd.column
             val f = faceRect(sd.def, x, top, x + w, bottom)
             rects += KeyRect(

@@ -8,6 +8,7 @@ import com.jobeen.hime.skin.layout.SplitConfiguration
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.SkinBackgroundGradient
 import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.model.skinReadIssue
 import kotlinx.serialization.builtins.MapSerializer
@@ -784,7 +785,8 @@ object CrossDeviceJson {
             out["skin"] = skinTree
             doc.candidateBar?.let { out["candidateBar"] = it }
         } else {
-            val knownKeys = setOf("formatVersion", "id", "name", "variants", "typography", "keycap", "spacing")
+            val knownKeys = setOf("formatVersion", "id", "name", "variants", "typography", "keycap", "spacing",
+                "explicitBackgroundVariants")
             out = doc.sourceTree.filterKeys { it !in knownKeys }.toMutableMap()
             out["formatVersion"] = JsonPrimitive(sourceFormatVersion(doc.sourceTree))
             out["id"] = JsonPrimitive(doc.id)
@@ -802,9 +804,8 @@ object CrossDeviceJson {
 
     /**
      * SkinStyle → skin 节点：只覆写样式建模的字段（颜色/背景/
-     * 字号/圆角/间距），其余源节点（如 typography.weight、
-     * keyStyles）原样保留；无源树时按解码默认值写。
-     * 样式未建模的背景（深色纯色、渐变）沿用源节点，不丢弃。
+     * 字号/字重/圆角/间距），其余源节点（如 keyStyles）原样保留；
+     * 无源树时按解码默认值写。深浅图片、纯色和渐变均从模型导出。
      */
     private fun buildSkinTree(style: SkinStyle, sourceSkin: JsonObject?, id: String, name: String): JsonObject {
         val source = sourceSkin ?: JsonObject(emptyMap())
@@ -814,11 +815,17 @@ object CrossDeviceJson {
         )
         out["id"] = JsonPrimitive(id)
         out["name"] = JsonPrimitive(name)
+        // Hime-only metadata: a missing dark background means no background for
+        // independent source variants, rather than inheriting the light image/ramp.
+        if (style.explicitBackgroundVariants) out["explicitBackgroundVariants"] = JsonPrimitive(true)
+        else out.remove("explicitBackgroundVariants")
         val sourceVariants = source["variants"]?.asSafeObject() ?: JsonObject(emptyMap())
         fun variantTree(
             colors: Map<String, String>,
             backgroundImage: String?,
             backgroundColor: String?,
+            gradient: SkinBackgroundGradient?,
+            imageAlign: String?,
             sourceVariant: JsonObject?,
         ): JsonObject {
             val variant = mutableMapOf<String, JsonElement>()
@@ -830,8 +837,15 @@ object CrossDeviceJson {
                     mapOf(
                         "type" to JsonPrimitive("image") as JsonElement,
                         "image" to JsonPrimitive(backgroundImage),
+                        "align" to JsonPrimitive(imageAlign ?: "center"),
                     ),
                 )
+            } else if (gradient != null) {
+                variant["background"] = JsonObject(mapOf(
+                    "type" to JsonPrimitive("gradient"),
+                    "colors" to JsonArray(gradient.colors.map(::JsonPrimitive)),
+                    "direction" to JsonPrimitive(gradient.direction),
+                ))
             } else if (backgroundColor != null) {
                 variant["background"] = JsonObject(
                     mapOf(
@@ -846,14 +860,16 @@ object CrossDeviceJson {
         }
         val variants = mutableMapOf<String, JsonElement>()
         val lightSource = sourceVariants["light"]?.asSafeObject()
-        if (style.colors.isNotEmpty() || style.backgroundImage != null || style.backgroundColor != null) {
-            variants["light"] = variantTree(style.colors, style.backgroundImage, style.backgroundColor, lightSource)
+        if (style.colors.isNotEmpty() || style.backgroundImage != null || style.backgroundColor != null || style.backgroundGradient != null) {
+            variants["light"] = variantTree(style.colors, style.backgroundImage, style.backgroundColor,
+                style.backgroundGradient, style.backgroundImageAlign, lightSource)
         } else if (lightSource != null) {
             variants["light"] = lightSource
         }
         val darkSource = sourceVariants["dark"]?.asSafeObject()
-        if (style.darkColors.isNotEmpty() || style.darkBackgroundImage != null) {
-            variants["dark"] = variantTree(style.darkColors, style.darkBackgroundImage, null, darkSource)
+        if (style.darkColors.isNotEmpty() || style.darkBackgroundImage != null || style.darkBackgroundColor != null || style.darkBackgroundGradient != null) {
+            variants["dark"] = variantTree(style.darkColors, style.darkBackgroundImage, style.darkBackgroundColor,
+                style.darkBackgroundGradient, style.darkBackgroundImageAlign, darkSource)
         } else if (darkSource != null) {
             variants["dark"] = darkSource
         }
@@ -867,6 +883,7 @@ object CrossDeviceJson {
             typography["candidateSize"] = num(it, fieldNode(source, "typography", "candidateSize"))
         }
         style.typography.family?.let { typography["family"] = JsonPrimitive(it) }
+        style.typography.weight?.let { typography["weight"] = JsonPrimitive(it) }
         if (typography.isNotEmpty()) out["typography"] = JsonObject(typography)
         val keycap = (source["keycap"]?.asSafeObject()?.toMutableMap() ?: mutableMapOf())
         style.keycap.cornerRadius?.let { keycap["cornerRadius"] = num(it, fieldNode(source, "keycap", "cornerRadius")) }

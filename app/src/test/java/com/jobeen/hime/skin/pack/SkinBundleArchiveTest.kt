@@ -2,12 +2,16 @@
 package com.jobeen.hime.skin.pack
 
 import com.jobeen.hime.base.util.JsonUtil
+import com.jobeen.hime.base.feedback.ThemeSoundActions
 import com.jobeen.hime.data.keyboard.theme.FontChoice
 import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinAction
+import com.jobeen.hime.skin.model.SkinStyle
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -94,6 +98,69 @@ class SkinBundleArchiveTest {
         assertArrayEquals(
             byteArrayOf(0, 1, 0, 0, 1, 2, 3), bundle.font?.fileBytes,
         )
+    }
+
+    private fun keyboardSkin(jsonLayout: ByteArray = layoutJson()): KeyboardSkinDocument =
+        KeyboardSkinDocument(
+            defaultPage = "letters",
+            pages = mapOf(
+                "letters" to KeyboardSkinPage(
+                    layout = Json.parseToJsonElement(jsonLayout.toString(Charsets.UTF_8)).jsonObject,
+                    lightStyle = SkinStyle(backgroundImage = "resources/bg.png"),
+                    sprites = Json.parseToJsonElement("""{"resources/sheet.png":{"base":{"rect":{"x":0,"y":0,"width":1,"height":1}}}}""").jsonObject,
+                ),
+            ),
+            routes = mapOf("phone:portrait:pinyin" to "letters"),
+        )
+
+    private fun tinyPng(): ByteArray = ByteArray(33).apply {
+        byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a).copyInto(this)
+        this[11] = 13
+        "IHDR".toByteArray().copyInto(this, 12)
+        this[19] = 1
+        this[23] = 1
+    }
+
+    @Test fun keyboardSkinComponentRoundTripsWithoutLegacyThemeComponents() {
+        val skin = keyboardSkin()
+        val bytes = SkinBundleArchive.export(
+            SkinBundleArchive.Components(
+                name = "纯键盘皮肤",
+                keyboardSkinJson = skin.encode(),
+                keyboardSkinAssets = mapOf("resources/bg.png" to tinyPng(), "resources/sheet.png" to tinyPng()),
+            ),
+        )
+        assertNotNull(bytes)
+        val bundle = SkinBundleArchive.import(bytes!!)
+        assertNotNull(bundle)
+        assertEquals("测试布局", bundle?.keyboardSkin?.layoutModel("letters")?.name)
+        assertArrayEquals(tinyPng(), bundle?.keyboardSkinAssets?.get("resources/bg.png"))
+    }
+
+    @Test fun keyboardSkinArchiveRejectsOrphanImageAndSupportsMoreThanLegacyEntryCount() {
+        val base = keyboardSkin()
+        val refs = (0 until 30).associate { index ->
+            "image$index" to SkinStyle.KeyFaceStyle(
+                normalImage = com.jobeen.hime.skin.model.SkinImageRef("resources/$index.png", "base"),
+            )
+        }
+        val many = base.copy(
+            pages = base.pages + ("letters" to base.pages.getValue("letters").copy(
+                lightStyle = SkinStyle(keyStyles = refs),
+            )),
+        )
+        val components = SkinBundleArchive.Components(
+            name = "多图皮肤",
+            keyboardSkinJson = many.encode(),
+            keyboardSkinAssets = (0 until 30).associate { "resources/$it.png" to tinyPng() } +
+                ("resources/sheet.png" to tinyPng()),
+        )
+        val archive = SkinBundleArchive.export(components)
+        assertNotNull(archive)
+        assertEquals(31, SkinBundleArchive.import(archive!!)?.keyboardSkinAssets?.size)
+        assertNull(SkinBundleArchive.export(components.copy(
+            keyboardSkinAssets = components.keyboardSkinAssets + ("resources/orphan.png" to tinyPng()),
+        )))
     }
 
     @Test fun singleThemeOnlyBundleRoundTrips() {
@@ -204,7 +271,10 @@ class SkinBundleArchiveTest {
                 sound = ThemeSoundBinding(enabled = true, volume = 40, setName = "音效集"),
             ),
             candidateBarUsesNinePatch = true,
-            keySounds = ThemeKeySounds(click = "sounds/click.wav"),
+            keySounds = ThemeKeySounds(
+                click = "sounds/click.wav",
+                actions = mapOf("space" to "sounds/space.wav"),
+            ),
             keyboardHeight = com.jobeen.hime.skin.model.KeyboardHeightTiers(
                 portrait = 45.0, landscape = 65.0,
             ),
@@ -216,6 +286,113 @@ class SkinBundleArchiveTest {
         assertEquals(true, back.pack.candidateBarUsesNinePatch)
         assertEquals(pack.keySounds, back.pack.keySounds)
         assertEquals(pack.keyboardHeight, back.pack.keyboardHeight)
+    }
+
+    @Test fun actionOnlySoundSurvivesBundleRoundTripAndMissingFileIsRejected() {
+        val base = ThemePackParser.parse(
+            themeJson("动作音", false), "user:sound", "skins/user:sound/theme-pack.json",
+        ) as ThemePackResult.Ok
+        val pack = base.pack.copy(
+            keySounds = ThemeKeySounds(actions = mapOf("enter" to "sounds/enter.wav")),
+        )
+        val components = SkinBundleArchive.Components(
+            name = "动作音", lightThemeJson = UserThemePack.encode(pack),
+            sounds = mapOf("sounds/enter.wav" to byteArrayOf(1, 2, 3)),
+        )
+        val archive = SkinBundleArchive.export(components)
+        assertNotNull(archive)
+        val imported = SkinBundleArchive.import(archive!!)
+        assertEquals(pack.keySounds, imported?.lightTheme?.keySounds)
+        assertArrayEquals(byteArrayOf(1, 2, 3), imported?.sounds?.get("sounds/enter.wav"))
+        assertNull(SkinBundleArchive.export(components.copy(sounds = emptyMap())))
+    }
+
+    @Test fun exportRejectsNonNormalizedSoundReference() {
+        val base = ThemePackParser.parse(
+            themeJson("非法路径音", false), "user:bad-sound", "skins/user:bad-sound/theme-pack.json",
+        ) as ThemePackResult.Ok
+        val pack = base.pack.copy(
+            keySounds = ThemeKeySounds(actions = mapOf("enter" to "sounds\\enter.wav")),
+        )
+        val components = SkinBundleArchive.Components(
+            name = "非法路径音",
+            lightThemeJson = UserThemePack.encode(pack),
+            sounds = mapOf("sounds\\enter.wav" to byteArrayOf(1, 2, 3)),
+        )
+        assertNull(SkinBundleArchive.export(components))
+    }
+
+    @Test fun maximumKeyboardAssetsAndSoundReferencesFitArchiveEntryLimit() {
+        val baseSkin = keyboardSkin()
+        val imageStyles = (0 until KeyboardSkinDocument.MAX_ASSETS).associate { index ->
+            "image$index" to SkinStyle.KeyFaceStyle(
+                normalImage = com.jobeen.hime.skin.model.SkinImageRef("resources/$index.png", "base"),
+            )
+        }
+        val skin = baseSkin.copy(
+            pages = baseSkin.pages + ("letters" to baseSkin.pages.getValue("letters").copy(
+                lightStyle = SkinStyle(keyStyles = imageStyles),
+                sprites = Json.parseToJsonElement("{}").jsonObject,
+            )),
+        )
+        val lightBaseTheme = ThemePackParser.parse(
+            themeJson("最大资产", false), "user:max-assets", "skins/user:max-assets/theme-pack.json",
+        ) as ThemePackResult.Ok
+        val darkBaseTheme = ThemePackParser.parse(
+            themeJson("最大资产 Dark", true), "user:max-assets-dark", "skins/user:max-assets-dark/theme-pack.json",
+        ) as ThemePackResult.Ok
+        val lightActions = (0 until ThemeSoundActions.MAX_ACTIONS).associate { index ->
+            ThemeSoundActions.character("action-$index")!! to "sounds/action-$index.wav"
+        }
+        val darkActions = (0 until ThemeSoundActions.MAX_ACTIONS).associate { index ->
+            ThemeSoundActions.character("dark-action-$index")!! to "sounds/dark-action-$index.wav"
+        }
+        val lightSoundRefs = mapOf(
+            "click" to "sounds/tier-click.wav",
+            "delete" to "sounds/tier-delete.wav",
+            "modifier" to "sounds/tier-modifier.wav",
+        )
+        val darkSoundRefs = mapOf(
+            "click" to "sounds/dark-tier-click.wav",
+            "delete" to "sounds/dark-tier-delete.wav",
+            "modifier" to "sounds/dark-tier-modifier.wav",
+        )
+        val lightTheme = lightBaseTheme.pack.copy(
+            backgroundImage = "max-assets.png",
+            keySounds = ThemeKeySounds(
+                click = lightSoundRefs.getValue("click"),
+                delete = lightSoundRefs.getValue("delete"),
+                modifier = lightSoundRefs.getValue("modifier"),
+                actions = lightActions,
+            ),
+        )
+        val darkTheme = darkBaseTheme.pack.copy(
+            keySounds = ThemeKeySounds(
+                click = darkSoundRefs.getValue("click"),
+                delete = darkSoundRefs.getValue("delete"),
+                modifier = darkSoundRefs.getValue("modifier"),
+                actions = darkActions,
+            ),
+        )
+        val soundFiles = (lightActions.values + darkActions.values +
+            lightSoundRefs.values + darkSoundRefs.values).associateWith { byteArrayOf(1) }
+        val components = fullComponents().copy(
+            lightThemeJson = UserThemePack.encode(lightTheme),
+            darkThemeJson = UserThemePack.encode(darkTheme),
+            keyboardSkinJson = skin.encode(),
+            background = com.jobeen.hime.data.keyboard.theme.ThemeArchive.BackgroundAsset(
+                "max-assets.png", tinyPng(),
+            ),
+            keyboardSkinAssets = (0 until KeyboardSkinDocument.MAX_ASSETS)
+                .associate { "resources/$it.png" to tinyPng() },
+            sounds = soundFiles,
+        )
+        val archive = SkinBundleArchive.export(components)
+        assertNotNull("maximum declared components should fit the entry cap", archive)
+        val bundle = SkinBundleArchive.import(archive!!)
+        assertNotNull(bundle)
+        assertEquals(KeyboardSkinDocument.MAX_ASSETS, bundle?.keyboardSkinAssets?.size)
+        assertEquals(ThemeSoundActions.MAX_ACTIONS * 2 + 6, bundle?.sounds?.size)
     }
 
     @Test fun isBundleFalseForSingleThemeArchiveShape() {

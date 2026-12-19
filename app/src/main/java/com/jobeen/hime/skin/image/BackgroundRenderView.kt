@@ -9,11 +9,15 @@ import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
 import android.os.PowerManager
 import android.graphics.RectF
 import android.view.View
+import com.jobeen.hime.skin.model.SkinBackgroundGradient
+import com.jobeen.hime.skin.model.parseSkinHexColor
 
 /**
  * 背景图渲染层：摆放框＋动态变换＋镜像填充＋轮播淡入，一层画完。
@@ -96,6 +100,18 @@ class BackgroundRenderView(context: Context) : View(context) {
     /** 玻璃路旧几何：fill 为居中裁剪（非玻璃为拉伸铺满）。 */
     var legacyGlassCrop: Boolean = false
 
+    /** Explicit source image alignment uses cover instead of legacy stretch. */
+    var imageVerticalAlignment: String? = null
+
+    /** A shader is built only when theme or bounds change, never on every draw. */
+    var gradient: SkinBackgroundGradient? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            refreshGradient()
+            invalidate()
+        }
+
     /** 轮播淡出中的上一张（淡入完成由窗口清掉引用）。 */
     var previousBitmap: Bitmap? = null
     var previousPlacement: BackgroundStudioLogic.Placement? = null
@@ -132,6 +148,21 @@ class BackgroundRenderView(context: Context) : View(context) {
     }
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        refreshGradient()
+    }
+
+    private fun refreshGradient() {
+        val ramp = gradient
+        val colors = ramp?.colors?.mapNotNull(::parseSkinHexColor).orEmpty()
+        gradientPaint.shader = if (width > 0 && height > 0 && colors.size >= 2) {
+            val end = backgroundGradientEnd(ramp?.direction, width.toFloat(), height.toFloat())
+            LinearGradient(0f, 0f, end.first, end.second, colors.toIntArray(), null, Shader.TileMode.CLAMP)
+        } else null
+    }
 
     // 镜像瓦缓存：同一摆放/框尺寸下逐帧复用，不在绘制里重算分配。
     private var tileCacheKey: String? = null
@@ -199,6 +230,7 @@ class BackgroundRenderView(context: Context) : View(context) {
     @SuppressLint("NewApi") // 动图层只在 Android 9+ 非空。
     private fun drawCardContent(canvas: Canvas, w: Float, h: Float) {
         canvas.drawColor(baseColor)
+        if (gradientPaint.shader != null) canvas.drawRect(0f, 0f, w, h, gradientPaint)
         val current = bitmap ?: return
         if (current.isRecycled) return
         canvas.save()
@@ -255,6 +287,8 @@ class BackgroundRenderView(context: Context) : View(context) {
             BackgroundStudioLogic.place(
                 bmp.width.toFloat(), bmp.height.toFloat(), w, h, place,
             )
+        } else if (imageVerticalAlignment != null) {
+            alignedBackgroundImageFrame(bmp.width.toFloat(), bmp.height.toFloat(), w, h, imageVerticalAlignment)
         } else {
             BackgroundStudioLogic.legacyFrame(
                 bmp.width.toFloat(), bmp.height.toFloat(), w, h, legacyMode,

@@ -51,6 +51,7 @@ class LayoutModelJsonTest {
         heightPercentLandscape = 60.0,
         heightPercentTablet = 45.0,
         heightPercentTabletLandscape = 65.0,
+        rowHeightWeights = listOf(0.25, 0.75),
     )
 
     @Test fun roundTrip_preservesLabelWidthActions() {
@@ -65,6 +66,7 @@ class LayoutModelJsonTest {
         assertEquals(model.heightPercentLandscape, back.heightPercentLandscape)
         assertEquals(model.heightPercentTablet, back.heightPercentTablet)
         assertEquals(model.heightPercentTabletLandscape, back.heightPercentTabletLandscape)
+        assertEquals(model.rowHeightWeights, back.rowHeightWeights)
         assertEquals(2, back.rows.size)
         assertEquals(3, back.rows[0].size)
         assertEquals(2, back.rows[1].size)
@@ -80,6 +82,20 @@ class LayoutModelJsonTest {
         assertEquals(SkinAction.Command(WhitelistAction.DELETE), backspace.tap)
         assertEquals(SkinAction.Command(WhitelistAction.SPACE), back.rows[1][0].tap)
         assertTrue(decoded.issues.isEmpty())
+    }
+
+    @Test fun rowHeightWeights_areNormalizedAndMisalignedValuesFallBack() {
+        val valid = """{"name":"加权行","rowHeightWeights":[1,3],"rows":[{"keys":[{"stableId":"a","label":"a","width":1,"tap":{"kind":"text","value":"a"}}]},{"keys":[{"stableId":"b","label":"b","width":1,"tap":{"kind":"text","value":"b"}}]}]}"""
+        val decoded = LayoutModelJson.decode(valid, "row-heights")!!
+        assertEquals(listOf(0.25, 0.75), decoded.model.rowHeightWeights)
+        val encoded = LayoutModelJson.encode(decoded.model)
+        assertTrue(encoded.contains("\"rowHeightWeights\""))
+        assertEquals(listOf(0.25, 0.75), LayoutModelJson.decode(encoded, "row-heights")!!.model.rowHeightWeights)
+
+        val badCount = valid.replace("[1,3]", "[1]")
+        assertNull(LayoutModelJson.decode(badCount, "row-heights")!!.model.rowHeightWeights)
+        val badValue = valid.replace("[1,3]", "[1,0]")
+        assertNull(LayoutModelJson.decode(badValue, "row-heights")!!.model.rowHeightWeights)
     }
 
     @Test fun heightTiers_outOfRange_ignoredWithIssue() {
@@ -304,6 +320,27 @@ class LayoutModelJsonTest {
         assertEquals(0, row[2].spanCol)
         assertEquals(1, row[2].spanColEnd)
         assertEquals(2, decoded.issues.filter { it.template == R.string.layout_issue_span_invalid }.size)
+    }
+
+    @Test fun spanStart_roundTripsAndInvalidValueFallsBack() {
+        val source = sampleModel().copy(rows = listOf(listOf(
+            key("left", "L", 0.25).copy(rowSpan = 2, spanStart = 0.25),
+            key("right", "R", 0.25).copy(rowSpan = 2, spanStart = 0.75),
+        )), rowHeightWeights = listOf(1.0))
+        val json = LayoutModelJson.encode(source)
+        val decoded = LayoutModelJson.decode(json, "span-start")!!
+        assertEquals(0.25, decoded.model.rows.single()[0].spanStart!!, 1e-6)
+        assertEquals(0.75, decoded.model.rows.single()[1].spanStart!!, 1e-6)
+        assertEquals(0, decoded.issues.size)
+
+        val invalid = """{"name":"T","rows":[{"keys":[
+            {"stableId":"bad","label":"x","width":0.2,"spanStart":1.2},
+            {"stableId":"valid","label":"y","width":0.2,"spanStart":0.4}
+        ]}]}"""
+        val recovered = LayoutModelJson.decode(invalid, "span-start-invalid")!!
+        assertNull(recovered.model.rows.single()[0].spanStart)
+        assertEquals(0.4, recovered.model.rows.single()[1].spanStart!!, 1e-6)
+        assertEquals(1, recovered.issues.count { it.template == R.string.layout_issue_span_invalid })
     }
 
     // E1：FMT-m22 —— 长按多项解码期记 issue（与校验器同口径），数据保留不截断。

@@ -296,6 +296,78 @@ fun CloudVoicePluginsScreen(
         }
     }
 
+    // 密钥在独立表单页编辑，字段仍逐项保存，已存值不会回显。
+    val keysPlugin = keysTarget
+    if (keysPlugin != null) {
+        BackHandler { keysTarget = null }
+        SettingsPageScaffold(
+            title = stringResource(R.string.cloud_voice_keys_title),
+            onBack = { keysTarget = null },
+        ) {
+            GroupCard {
+                Text(
+                    text = stringResource(R.string.cloud_voice_keys_desc),
+                    fontSize = rowSubFontSize,
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+            for (decl in keysPlugin.settings.filter { it.type == SettingType.SECRET }) {
+                Spacer(Modifier.height(16.dp))
+                GroupCard {
+                    SecretFieldRow(
+                        pluginId = keysPlugin.id,
+                        decl = decl,
+                        secrets = secrets,
+                        onChanged = { refreshTick++ },
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    val inputPlugin = detailPlugin
+    val inputDecl = textDecl
+    if (inputPlugin != null && inputDecl != null) {
+        var textValue by remember(inputPlugin.id, inputDecl.key) {
+            mutableStateOf(detailSettings[inputDecl.key] ?: inputDecl.defaultValue)
+        }
+        BackHandler { textDecl = null }
+        SettingsPageScaffold(
+            title = inputDecl.label,
+            onBack = { textDecl = null },
+            actions = {
+                PrismTextButton(
+                    text = stringResource(R.string.cloud_voice_save),
+                    onClick = {
+                        writeDetail(inputDecl.key, textValue)
+                        textDecl = null
+                    },
+                    contentColor = MaterialTheme.colorScheme.primary,
+                )
+            },
+        ) {
+            GroupCard {
+                PrismTextField(
+                    value = textValue,
+                    onValueChange = { textValue = it },
+                    label = { Text(inputDecl.label) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (inputDecl.type == SettingType.NUMBER) {
+                            KeyboardType.Number
+                        } else {
+                            KeyboardType.Text
+                        },
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                )
+            }
+        }
+        return
+    }
+
     // 详情页返回：先回列表，不直接退出。
     BackHandler(enabled = detailPlugin != null) {
         detailPlugin = null
@@ -325,13 +397,14 @@ fun CloudVoicePluginsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Spacer(Modifier.height(4.dp))
+                GroupCard {
                 Text(
                     text = stringResource(R.string.cloud_voice_hosts) + "：" +
                         detail.hosts.joinToString("、") +
                         " · " + detail.version,
                     fontSize = rowSubFontSize,
                     color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(top = 12.dp),
                 )
                 val preset = VoiceModelCatalog.presetForPlugin(detail.id)
                 if (preset != null) {
@@ -346,8 +419,9 @@ fun CloudVoicePluginsScreen(
                         color = prismColors.secondaryLabel,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                GroupCard {
+                Spacer(Modifier.height(12.dp))
+                }
+                SettingsGroup(title = stringResource(R.string.cloud_voice_settings_list)) {
                     for (decl in detail.settings) {
                         when (decl.type) {
                             SettingType.SECRET -> {
@@ -823,85 +897,7 @@ fun CloudVoicePluginsScreen(
         )
     }
 
-    // 密钥对话框：只显已填／未填，永不回显值。
-    val keysPlugin = keysTarget
-    if (keysPlugin != null) {
-        SettingsDialog(
-            onDismissRequest = { keysTarget = null },
-            title = stringResource(R.string.cloud_voice_keys_title),
-            scrollable = false,
-            body = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                ) {
-                    Text(stringResource(R.string.cloud_voice_keys_desc))
-                    Spacer(Modifier.height(8.dp))
-                    for (decl in keysPlugin.settings.filter { it.type == SettingType.SECRET }) {
-                        SecretFieldRow(
-                            pluginId = keysPlugin.id,
-                            decl = decl,
-                            secrets = secrets,
-                            onChanged = { refreshTick++ },
-                        )
-                    }
-                }
-            },
-            actions = listOf(
-                SettingsDialogAction(
-                    text = stringResource(R.string.cloud_voice_cancel),
-                    onClick = { keysTarget = null },
-                ),
-                SettingsDialogAction(
-                    text = stringResource(R.string.cloud_voice_save),
-                    onClick = { keysTarget = null },
-                ),
-            ),
-        )
-    }
-
-    // 行输入对话框（文本／数字行）：即写即生效，保存当即落盘并刷新行摘要。
     val detailForDialog = detailPlugin
-    val inputDecl = textDecl
-    if (detailForDialog != null && inputDecl != null) {
-        var textValue by remember(inputDecl.key) {
-            mutableStateOf(detailSettings[inputDecl.key] ?: inputDecl.defaultValue)
-        }
-        SettingsDialog(
-            onDismissRequest = { textDecl = null },
-            title = inputDecl.label,
-            scrollable = false,
-            body = {
-                PrismTextField(
-                    shape = MaterialTheme.shapes.medium,
-                    value = textValue,
-                    onValueChange = { textValue = it },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = if (inputDecl.type == SettingType.NUMBER) {
-                            KeyboardType.Number
-                        } else {
-                            KeyboardType.Text
-                        },
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            actions = listOf(
-                SettingsDialogAction(
-                    text = stringResource(R.string.cloud_voice_cancel),
-                    onClick = { textDecl = null },
-                ),
-                SettingsDialogAction(
-                    text = stringResource(R.string.cloud_voice_save),
-                    onClick = {
-                        writeDetail(inputDecl.key, textValue)
-                        textDecl = null
-                    },
-                ),
-            ),
-        )
-    }
-
     // 行单选对话框：单选显现值；腾讯两级联动在 applySelect 内处理。
     val selectDeclNow = selectDecl
     if (detailForDialog != null && selectDeclNow != null) {
@@ -968,9 +964,9 @@ private fun SecretFieldRow(
     secrets: KeystoreSecretStore,
     onChanged: () -> Unit,
 ) {
-    var text by remember { mutableStateOf("") }
-    var filled by remember { mutableStateOf(secrets.has(pluginId, decl.key)) }
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+    var text by remember(pluginId, decl.key) { mutableStateOf("") }
+    var filled by remember(pluginId, decl.key) { mutableStateOf(secrets.has(pluginId, decl.key)) }
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = decl.label,
@@ -993,18 +989,22 @@ private fun SecretFieldRow(
                 },
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PrismTextField(
-                shape = MaterialTheme.shapes.medium,
-                value = text,
-                onValueChange = { text = it },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
+        PrismTextField(
+            shape = MaterialTheme.shapes.medium,
+            value = text,
+            onValueChange = { text = it },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
             PrismTextButton(
                 text = stringResource(R.string.cloud_voice_save),
+                enabled = text.isNotEmpty(),
                 onClick = {
                     if (text.isNotEmpty()) {
                         secrets.put(pluginId, decl.key, text)
@@ -1014,6 +1014,7 @@ private fun SecretFieldRow(
                     }
                 },
             )
+            Spacer(Modifier.width(20.dp))
             PrismTextButton(
                 text = stringResource(R.string.cloud_voice_clear),
                 onClick = {

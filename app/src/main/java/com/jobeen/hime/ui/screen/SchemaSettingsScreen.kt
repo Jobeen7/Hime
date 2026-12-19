@@ -39,17 +39,13 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -131,6 +127,9 @@ import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.ui.screen.ScreenComponent.rowFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import kotlin.math.roundToInt
@@ -1223,11 +1222,10 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.weight(1f))
-                            TextButton(
+                            PrismTextButton(
+                                text = stringResource(R.string.schema_download_add_header),
                                 onClick = { downloadFormHeaders.add("" to "") },
-                            ) {
-                                Text(stringResource(R.string.schema_download_add_header))
-                            }
+                            )
                         }
                         downloadFormHeaders.forEachIndexed { index, header ->
                             if (index > 0) {
@@ -1263,20 +1261,12 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                         },
                                     )
                                 }
-                                IconButton(
+                                PrismIconButton(
+                                    icon = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.schema_download_header_remove),
                                     onClick = { downloadFormHeaders.removeAt(index) },
                                     enabled = downloadFormHeaders.size > 1,
-                                    modifier = Modifier.size(40.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        contentDescription = stringResource(
-                                            R.string.schema_download_header_remove,
-                                        ),
-                                        modifier = Modifier.size(20.dp),
-                                        tint = prismColors.secondaryLabel,
-                                    )
-                                }
+                                )
                             }
                         }
                     }
@@ -1290,27 +1280,20 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                Button(
+                PrismWideButton(
+                    text = stringResource(R.string.schema_download_save),
                     onClick = { submitDownloadForm() },
                     enabled = !downloadSavingHeaders,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.inverseSurface,
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    ),
-                ) {
-                    Text(stringResource(R.string.schema_download_save))
-                }
-                TextButton(
+                )
+                PrismTextButton(
+                    text = stringResource(R.string.schema_download_cancel),
                     onClick = {
                         downloadFormOpen = false
                         downloadFormError = null
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.schema_download_cancel))
-                }
+                )
                 Spacer(Modifier.height(16.dp))
             }
             return@Scaffold
@@ -1362,9 +1345,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { cancelDownload() }) {
-                    Text(stringResource(R.string.schema_download_cancel_download))
-                }
+                PrismSmallButton(text = stringResource(R.string.schema_download_cancel_download), onClick = { cancelDownload() })
             }
             return@Scaffold
         }
@@ -1383,9 +1364,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.error,
                 )
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { downloadError = null }) {
-                    Text(stringResource(R.string.schema_banner_close))
-                }
+                PrismSmallButton(text = stringResource(R.string.schema_banner_close), onClick = { downloadError = null })
             }
             return@Scaffold
         }
@@ -1455,14 +1434,11 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                             tint = MaterialTheme.colorScheme.onPrimary,
                                         )
                                     }
-                                    IconButton(onClick = { deleteDownloadEntry(entry) }) {
-                                        Icon(
-                                            Icons.Filled.Delete,
-                                            contentDescription = null,
-                                            modifier = Modifier.scale(0.8f),
-                                            tint = prismColors.secondaryLabel,
-                                        )
-                                    }
+                                    PrismIconButton(
+                                        icon = Icons.Filled.Delete,
+                                        contentDescription = stringResource(R.string.schema_download_header_remove),
+                                        onClick = { deleteDownloadEntry(entry) },
+                                    )
                                 }
                                 if (index < downloadEntries.lastIndex) {
                                     GroupDivider()
@@ -1527,7 +1503,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                             style = prismType.subheadline,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
-                        TextButton(onClick = {
+                        PrismTextButton(text = stringResource(R.string.schema_switch_retry), onClick = {
                             scope.launch {
                                 withContext(Dispatchers.IO) {
                                     SchemeDirs.ensureMigrated(
@@ -1537,9 +1513,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                 }
                                 migrationErrorText = SchemeDirs.migrationError(context)
                             }
-                        }) {
-                            Text(stringResource(R.string.schema_switch_retry))
-                        }
+                        })
                 }
             }
             if (schemasEmpty) {
@@ -1873,14 +1847,12 @@ private fun SchemaManageContent(
                 color = prismColors.secondaryLabel,
             )
             Spacer(Modifier.weight(1f))
-            Button(
+            PrismSmallButton(
+                text = stringResource(R.string.schema_manage_save),
                 onClick = { onSave(draftEnabled.toList()) },
                 enabled = draftEnabled.isNotEmpty(),
-                shape = MaterialTheme.shapes.large,
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
-            ) {
-                Text(stringResource(R.string.schema_manage_save), style = prismType.subheadline)
-            }
+                selected = true,
+            )
         }
         Spacer(Modifier.height(4.dp))
         GroupCard {
@@ -2132,7 +2104,7 @@ private fun downloadErrorText(error: DownloadErrorState): String = when (error.k
         stringResource(R.string.schema_download_error_http, error.httpCode)
     SchemeDownload.DownloadErrorKind.REDIRECT_DOWNGRADE ->
         stringResource(R.string.schema_download_error_redirect)
-    // 体积上限与导入同口径、同文案（zip ≤ 256MiB）。
+    // 体积上限与导入同口径、外部案（zip ≤ 256MiB）。
     SchemeDownload.DownloadErrorKind.TOO_LARGE ->
         stringResource(R.string.schema_import_error_too_large)
     SchemeDownload.DownloadErrorKind.INCOMPLETE ->
@@ -2336,15 +2308,14 @@ private fun SchemeDirBrowserContent(
                 style = prismType.subheadline,
                 modifier = Modifier.weight(1f),
             )
-            Button(
+            PrismSmallButton(
+                text = stringResource(R.string.schema_dir_use),
                 onClick = {
-                    val target = detailDir ?: return@Button
+                    val target = detailDir ?: return@PrismSmallButton
                     onUseDir(target)
                 },
                 enabled = detailDir != null && detailDir != currentDir && !switching,
-            ) {
-                Text(stringResource(R.string.schema_dir_use))
-            }
+            )
         }
     }
 }

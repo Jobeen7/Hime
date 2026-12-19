@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -83,11 +85,15 @@ import com.jobeen.hime.ui.theme.prism.PrismMetrics
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
 import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTheme
+import com.jobeen.hime.ui.theme.prism.contrastSafeTextColor
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
+import com.jobeen.hime.ui.theme.prism.GlassSurface
+import com.jobeen.hime.ui.theme.prism.GlassStyle
 
 // chips 下拉的两个锚点来源（PrismGlassMenu 每次只渲染一块板）。
 private const val CHIP_KEYBOARD = 0
@@ -275,10 +281,31 @@ fun ThemeEditorScreen(
     // M-U4：系统返回键同样走确认（对话框打开时让位给对话框自身的返回关闭）。
     androidx.activity.compose.BackHandler(enabled = !showDiscardDialog) { requestBack() }
 
+    // Editing a light/dark variant must not inherit a foreground whose contrast
+    // was calculated for the opposite mode. Use the actual page base as the
+    // reference and preserve the accent when it already passes AA text contrast.
+    val editorPrismColors = prismColors.copy(
+        label = contrastSafeTextColor(prismColors.page, prismColors.label),
+        secondaryLabel = contrastSafeTextColor(prismColors.page, prismColors.secondaryLabel),
+        tertiaryLabel = contrastSafeTextColor(prismColors.page, prismColors.tertiaryLabel),
+    )
+    val editorAccent = contrastSafeTextColor(prismColors.page, MaterialTheme.colorScheme.primary)
+    val editorMaterialColors = MaterialTheme.colorScheme.copy(
+        primary = editorAccent,
+        onPrimary = contrastSafeTextColor(editorAccent, MaterialTheme.colorScheme.onPrimary),
+        secondary = editorAccent,
+    )
+    MaterialTheme(
+        colorScheme = editorMaterialColors,
+        typography = MaterialTheme.typography,
+        shapes = MaterialTheme.shapes,
+    ) {
+      CompositionLocalProvider(PrismTheme.LocalColors provides editorPrismColors) {
+
     // 22sp 标题脚手架（SettingsPageLazyScaffold：内容自身滚动）；
     // 撤销／应用移出顶栏，改底部固定操作栏（见内容区末尾）。
     SettingsPageLazyScaffold(
-        title = stringResource(R.string.theme_editor_title) + " · ${state.draft.themeName}",
+        title = stringResource(R.string.theme_editor_title),
         onBack = { requestBack() },
         actions = {
             // 菜单本体挂页根 overlay（PrismGlassMenu 要铺满整页）。
@@ -350,6 +377,22 @@ fun ThemeEditorScreen(
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = state.draft.themeName,
+                    style = prismType.headline,
+                    color = prismColors.label,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = stringResource(if (state.isDirty) R.string.theme_editor_unsaved else R.string.theme_editor_saved),
+                    style = prismType.footnote,
+                    color = if (state.isDirty) MaterialTheme.colorScheme.primary else prismColors.secondaryLabel,
+                )
+            }
             // ---- 固定预览区（不随下方滚动） ----
             // 预览区调试自证行已删；背景走主题色，不再硬编码深色值。
             Box(
@@ -478,9 +521,8 @@ fun ThemeEditorScreen(
                 stringResource(R.string.theme_editor_tab_shadow),
                 stringResource(R.string.theme_editor_tab_key),
             )
-            // 页签横排：与颜色模式同一分段轨道口径（轨道圆角 14、
-            // 内距 3、段圆角 11、选中强调色 18%），六页签均分一行，
-            // 不再用 M3 TabRow 横带切断页面背景。
+            // 页签横排：六页签等分整行（不再横向滚动），避免窄屏下末页
+            // 被右缘裁掉半截；轨道圆角 14、内距 3、段圆角 11、选中强调色 18%。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -495,13 +537,14 @@ fun ThemeEditorScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 44.dp)
                             .clip(RoundedCornerShape(11.dp))
                             .background(
                                 if (selected) accent.copy(alpha = 0.18f)
                                 else Color.Transparent,
                             )
                             .clickable { mutate { state.switchTab(index) } }
-                            .padding(vertical = 9.dp),
+                            .padding(horizontal = 2.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -514,6 +557,8 @@ fun ThemeEditorScreen(
                             },
                             color = if (selected) accent else prismColors.secondaryLabel,
                             maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -547,12 +592,18 @@ fun ThemeEditorScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
             // ---- 底部固定操作栏（撤销／应用移出顶栏） ----
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            // 与上方滚动内容留 8dp 间隙并收进卡片圆角，避免操作栏直接压住
+            // 内容最后一行（此前紧贴内容区，滚动到底时「按键底色」行被切一半）。
+            Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            GlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                style = GlassStyle.regular(prismColors.isDark),
             ) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
                 PrismWideButton(
                     text = stringResource(R.string.theme_editor_undo),
                     onClick = { mutate { state.undo() } },
@@ -573,6 +624,8 @@ fun ThemeEditorScreen(
                     enabled = state.isDirty,
                     modifier = Modifier.weight(1f),
                 )
+              }
+            }
             }
         }
     }
@@ -665,6 +718,8 @@ fun ThemeEditorScreen(
                 )
             },
         )
+    }
+      }
     }
 }
 
@@ -764,6 +819,7 @@ private fun ChipButton(
 ) {
     Box(
         modifier = modifier
+            .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(
                 if (selected) {
@@ -773,9 +829,13 @@ private fun ChipButton(
                 },
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(text = text, style = prismType.caption1)
+        Text(
+            text = text,
+            style = prismType.subheadline,
+            color = if (selected) MaterialTheme.colorScheme.primary else prismColors.label,
+        )
     }
 }
 
@@ -805,13 +865,14 @@ private fun ColorRow(
                     color = prismColors.secondaryLabel,
                 )
             }
+            Text(
+                text = argb?.let { SkinColorRoles.hexOf(it) }
+                    ?: stringResource(R.string.theme_editor_color_unset),
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
-        Text(
-            text = argb?.let { SkinColorRoles.hexOf(it) }
-                ?: stringResource(R.string.theme_editor_color_unset),
-            style = prismType.footnote,
-            color = prismColors.secondaryLabel,
-        )
         Spacer(modifier = Modifier.width(10.dp))
         Box(
             modifier = Modifier
@@ -899,7 +960,7 @@ private fun MultiChipsRow(
         Text(text = title, style = prismType.body)
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp),
         ) {
             options.forEachIndexed { index, option ->
                 ChipButton(

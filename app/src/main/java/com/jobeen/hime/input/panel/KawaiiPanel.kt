@@ -2224,6 +2224,13 @@ class KawaiiPanel(
             } else {
                 State.Composing(list, visibleHighlighted, generation.toLong())
             }
+            // 外部皮肤「键盘设置 · 候选字显示模式」：纵向显示时组字候选自动
+            // 展开为多行网格（等同手动展开候选栏），横向显示保持条带。
+            if (!predictions &&
+                com.jobeen.hime.input.KeyboardPagePrefs.isDisplayVertical(context)
+            ) {
+                view.setExpanded(true)
+            }
             // 展开态的网格更新已由 state setter 的同态复用分支（或跨态时
             // applyStateRender 的 showExpand）完成，此处再调一次是每键全量
             // 网格布局 ×2，旧实现一直双跑
@@ -2303,6 +2310,7 @@ class KawaiiPanel(
         // 同一配色只解析一次再分发：旧实现每个子视图各 resolve 一遍（共 5 次，
         // 每次都读主题配置并构建整套 ColorScheme）
         renderContext.invalidateDisplaySettings()
+        renderContext.externalPanel = panelSkinSnapshot(context, effectiveType)?.style?.externalPanel
         val colors = panelColorScheme(context, effectiveType)
         view.refreshTheme(effectiveType)
         candidateGrid.refreshTheme(context, effectiveType)

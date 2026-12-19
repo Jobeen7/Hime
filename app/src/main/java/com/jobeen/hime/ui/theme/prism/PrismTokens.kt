@@ -8,11 +8,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.pow
 
 /**
  * 上游 / prism_ui 设计令牌的 Compose 移植。
@@ -38,7 +40,7 @@ object PrismCorner {
     val xxl = 28.dp
 
     /** 分组列表（iOS 27 inset grouped）的卡片圆角。 */
-    val listGroup = 26.dp
+    val listGroup = 22.dp
 
     /** 对话框圆角，比分组卡片更圆。 */
     val alert = 34.dp
@@ -52,13 +54,13 @@ object PrismCorner {
 
 object PrismMetrics {
     /** 列表行最小高度（iOS 最小点按目标）。 */
-    val listRowMinHeight = 54.dp
+    val listRowMinHeight = 50.dp
 
     /** 单行行内纵向留白。 */
     val listRowVerticalPadding = 15.5.dp
 
     /** 双行（标题＋副标题）行内纵向留白。 */
-    val listTwoLineRowVerticalPadding = 10.dp
+    val listTwoLineRowVerticalPadding = 8.dp
 
     /** 行首字形槽宽：字形居中，标题自 40 起。 */
     val listLeadingSlotWidth = 24.dp
@@ -225,10 +227,32 @@ fun prismColorsOf(scheme: androidx.compose.material3.ColorScheme): PrismColors {
         tertiaryLabel = if (dark) scheme.onSurfaceVariant.copy(alpha = 0.82f)
             // 浅色 0.90 透明度实测只有 3.12:1，改成不透明再压深 25%
             else androidx.compose.ui.graphics.lerp(scheme.onSurfaceVariant, androidx.compose.ui.graphics.Color.Black, 0.25f),
-        separator = scheme.outlineVariant.copy(alpha = if (dark) 0.55f else 0.75f),
+        // 参考图卡片行间是浅色发丝线（白 ~16%），此前的深色 outlineVariant
+        // 叠在深蓝玻璃上几乎看不见，改成白色低透明。
+        separator = if (dark) Color(0x29FFFFFF)
+            else scheme.outlineVariant.copy(alpha = 0.75f),
         fill = scheme.onSurface.copy(alpha = if (dark) 0.16f else 0.07f),
         isDark = dark,
     )
+}
+
+/** Keep small editor labels readable when the stored M3 foreground and page
+ * background come from different color modes. Preserves a passing brand color. */
+fun contrastSafeTextColor(background: Color, preferred: Color, minimumRatio: Float = 4.5f): Color {
+    val opaqueBackground = background.compositeOver(Color.Black).copy(alpha = 1f)
+    fun ratio(foreground: Color): Float {
+        val visible = foreground.compositeOver(opaqueBackground)
+        fun linear(color: Color): Float {
+            fun channel(value: Float): Float =
+                if (value <= 0.04045f) value / 12.92f else ((value + 0.055f) / 1.055f).pow(2.4f)
+            return .2126f * channel(color.red) + .7152f * channel(color.green) + .0722f * channel(color.blue)
+        }
+        val high = maxOf(linear(visible), linear(opaqueBackground))
+        val low = minOf(linear(visible), linear(opaqueBackground))
+        return (high + 0.05f) / (low + 0.05f)
+    }
+    if (ratio(preferred) >= minimumRatio) return preferred
+    return listOf(Color.Black, Color.White).maxBy { ratio(it) }
 }
 
 private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue

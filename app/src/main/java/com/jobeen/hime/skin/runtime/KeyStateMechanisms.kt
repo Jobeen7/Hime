@@ -51,6 +51,8 @@ data class InputStateSnapshot(
     val disabled: Boolean = false,
     /** 已开启的方案选项名集合（如 ascii_mode 以外的开关）。 */
     val options: Set<String> = emptySet(),
+    /** Current editor return key token (ENTER/GO/SEARCH/NEXT/SEND/DONE...). */
+    val returnKeyType: String? = null,
 )
 
 /**

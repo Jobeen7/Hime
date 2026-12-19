@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -62,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.text.style.TextAlign
 import com.jobeen.hime.ui.theme.prism.PrismIconButton
 import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismChevron
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -72,6 +75,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -105,6 +109,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -112,12 +117,18 @@ import com.jobeen.hime.R
 import com.jobeen.hime.base.util.TraditionalConverter
 import com.jobeen.hime.data.merge.FloatingKeyboard
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.data.manager.SchemeDirs
+import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.input.stats.InputStats
+import com.jobeen.hime.skin.library.MiniPreviewPalette
+import com.jobeen.hime.skin.library.SkinMiniPreview
+import com.jobeen.hime.skin.library.miniPreviewPalette
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.PrismChip
 import com.jobeen.hime.ui.theme.prism.PrismBackButton
-import com.jobeen.hime.ui.theme.prism.PrismIconButton
 
 // 方案 A（2026-11-12 他定）：主钮 4 层实心圆全删，只留磨砂玻璃底，
 // 故颜色常量一并删除。
@@ -196,11 +207,22 @@ fun MainScreen(    /**
     // 入口只在主页页签，搜索页替换主页内容列（顶栏不动）。
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var settingsMenuOpen by remember { mutableStateOf(false) }
+    // 「更多」菜单的重置应用设置：与关于页同一套两步确认弹窗，就地弹框不跳页。
+    var resetStep by remember { mutableStateOf(0) }
+    var resetting by remember { mutableStateOf(false) }
+    val moreScope = rememberCoroutineScope()
+    val moreContext = LocalContext.current
+    val settingsCategory = remember(settingsCategoryKey) {
+        (settingsCategories() + symbolBarSettingsCategory()).firstOrNull { it.key == settingsCategoryKey }
+    }
     // 星芒旋转角度（U-L4）：必须在 FAB 覆盖层条件之外持有——覆盖层只在
     // 主页组合，进组页／搜索页即离开组合，角度放钮内会归零；旋转进度
     // 随页内态保存，点按后未转完就离页再回来继续转完。
     var spinDegrees by rememberSaveable { mutableFloatStateOf(0f) }
     val homeScroll = rememberScrollState()
+    LaunchedEffect(settingsCategoryKey, selectedTab) { homeScroll.scrollTo(0) }
     val searchScroll = rememberScrollState()
     val fabAnyRunning = deployRunning || syncRunning
 
@@ -224,7 +246,9 @@ fun MainScreen(    /**
     // 搜索入口只在主页页签：切走页签即关搜索页，不让搜索页
     // 盖在文件／工具／关于页签内容之上。
     LaunchedEffect(selectedTab) {
-        if (selectedTab != HimeTab.HOME) searchOpen = false
+        if (selectedTab != HimeTab.HOME && selectedTab != HimeTab.SETTINGS) searchOpen = false
+        if (selectedTab != HimeTab.SETTINGS) settingsCategoryKey = null
+        settingsMenuOpen = false
     }
 
 
@@ -350,7 +374,7 @@ fun MainScreen(    /**
         "scheme_update" to { onOpenSection("schema", "scheme_update") },
         "rime" to { onOpenSection("schema", "rime") },
         "language_learning" to { onOpenSection("schema", "language_learning") },
-        "candidates" to onOpenModelSettings,
+        "candidates" to { onOpenSection("candidates", "candidates") },
         "smart_prediction" to { onOpenSection("candidates", "smart_prediction") },
         "smart_learning" to { onOpenSection("candidates", "smart_learning") },
         "contacts" to { onOpenSection("candidates", "contacts") },
@@ -359,10 +383,31 @@ fun MainScreen(    /**
         "poetry" to { onOpenSection("userdict", "poetry") },
         "kb_screenshot" to onOpenKbScreenshot,
         "keyboard" to onOpenKeyboardSettings,
+        "keyboard_extra" to {
+            context.startActivity(Intent(context, com.jobeen.hime.ui.ExtraKeyboardSettingsActivity::class.java))
+        },
+        "input_behavior" to {
+            context.startActivity(Intent(context, com.jobeen.hime.ui.InputBehaviorActivity::class.java))
+        },
+        "sound_haptics" to {
+            context.startActivity(Intent(context, com.jobeen.hime.ui.SoundHapticsActivity::class.java))
+        },
+        "symbol_bar_number" to {
+            context.startActivity(
+                Intent(context, com.jobeen.hime.ui.SymbolBarSettingsActivity::class.java)
+                    .putExtra(com.jobeen.hime.ui.SymbolBarSettingsActivity.EXTRA_KIND, com.jobeen.hime.skin.symbol.SymbolBarKind.NUMBER.name),
+            )
+        },
+        "symbol_bar_t9" to {
+            context.startActivity(
+                Intent(context, com.jobeen.hime.ui.SymbolBarSettingsActivity::class.java)
+                    .putExtra(com.jobeen.hime.ui.SymbolBarSettingsActivity.EXTRA_KIND, com.jobeen.hime.skin.symbol.SymbolBarKind.T9.name),
+            )
+        },
         "skin" to onOpenKeyboardTheme,
         "keyboardMenu" to onOpenKeyboardMenu,
         "layout_editor" to onOpenLayoutEditor,
-        "toolbar" to onOpenToolbar,
+        "toolbar" to { onOpenSection("toolbar", "toolbar") },
         "js_toolbar_plugins" to { onOpenSection("toolbar", "js_toolbar_plugins") },
         "appearance" to onOpenAppearance,
         // 关于页签的三个直达入口（2026-12-10）：外观与主题、运行日志、许可证
@@ -384,7 +429,14 @@ fun MainScreen(    /**
         "clipboard" to onOpenClipboard,
         "clipboard_sync" to { onOpenSection("clipboard", "clipboard_sync") },
         "phrase" to onOpenPhrase,
-        "ai" to onOpenAi,
+        "script" to { onOpenSection("toolbar", "js_toolbar_plugins") },
+        "command_panel" to {
+            context.startActivity(
+                Intent(context, com.jobeen.hime.ui.UtilityToolsActivity::class.java)
+                    .putExtra(com.jobeen.hime.ui.UtilityToolsActivity.EXTRA_SECTION, "command_panel"),
+            )
+        },
+        "ai" to { onOpenSection("ai", "ai") },
         "assistant" to { onOpenSection("ai", "assistant") },
         "ai_theme_assistant" to { onOpenSection("ai", "ai_theme_assistant") },
         "neural_rerank" to { onOpenSection("ai", "neural_rerank") },
@@ -393,6 +445,30 @@ fun MainScreen(    /**
         "stats" to onOpenInputStats,
         "backup" to onOpenBackup,
         "files" to onOpenFiles,
+        "wifi_transfer" to {
+            context.startActivity(
+                Intent(context, com.jobeen.hime.ui.UtilityFilesActivity::class.java)
+                    .putExtra(com.jobeen.hime.ui.UtilityFilesActivity.EXTRA_SECTION, "wifi_transfer"),
+            )
+        },
+        "net_storage" to {
+            context.startActivity(
+                Intent(context, com.jobeen.hime.ui.UtilityFilesActivity::class.java)
+                    .putExtra(com.jobeen.hime.ui.UtilityFilesActivity.EXTRA_SECTION, "net_storage"),
+            )
+        },
+        "leveldb" to {
+            context.startActivity(
+                Intent(context, com.jobeen.hime.ui.UtilityFilesActivity::class.java)
+                    .putExtra(com.jobeen.hime.ui.UtilityFilesActivity.EXTRA_SECTION, "leveldb"),
+            )
+        },
+        "file_cleanup" to {
+            context.startActivity(
+                Intent(context, com.jobeen.hime.ui.UtilityFilesActivity::class.java)
+                    .putExtra(com.jobeen.hime.ui.UtilityFilesActivity.EXTRA_SECTION, "file_cleanup"),
+            )
+        },
         "external_dir" to { onOpenSection("files", "external_dir") },
         "about" to onOpenAbout,
     )
@@ -412,20 +488,25 @@ fun MainScreen(    /**
     val visiblePages = remember(tabPageKeys) {
         val byKey = catalogPages().associateBy { it.key }
         // 页签直达键（fonts/scheme_update/rime/theme/logs/licenses）
-        // 不在目录页集内（目录保持 22 父页口径），
+        // 不在目录页集内，
         // 在此按本地模型目录表合成行数据，标题/副标题/图标同源。
         tabPageKeys.mapNotNull { byKey[it] ?: tabDirectPages[it] }
-    }
+    }.let { pages -> if (selectedTab == HimeTab.SETTINGS) emptyList() else pages }
 
     // 搜索页解析：目录页＋行一次解析成字符串，纯搜索函数在其上跑；
     // 行定位标题：缺省行标题，键盘行定位到所在分类行。目录口径不变：
-    // 22 页＋162 行，搜索只读目录，不新增入口。
+    // 21 页＋137 行，搜索只读目录，不新增入口。
+    val categoryDestinations = remember {
+        settingsCategories().flatMap { it.entries }.associateBy { it.key }
+    }
     val resolvedPages = catalogPages().map { page ->
+        val categoryTitle = settingsCategoryTitleResForPage(page.key)
+            ?.let { stringResource(it) } ?: groupTitle(page.group)
         ResolvedPage(
             page.key,
-            stringResource(page.titleRes),
+            stringResource(categoryDestinations[page.key]?.titleRes ?: page.titleRes),
             page.subtitleRes?.let { stringResource(it) },
-            groupTitle(page.group),
+            categoryTitle,
         )
     }
     val resolvedRows = catalogRows().mapNotNull { row ->
@@ -436,8 +517,10 @@ fun MainScreen(    /**
         ResolvedRow(
             title = stringResource(row.titleRes),
             pageKey = row.pageKey,
-            pageTitle = page.title,
-            groupTitle = page.groupTitle,
+            pageTitle = categoryDestinations[row.pageKey]?.titleRes
+                ?.let { stringResource(it) } ?: page.title,
+            groupTitle = settingsCategoryTitleResForPage(row.pageKey)
+                ?.let { stringResource(it) } ?: page.groupTitle,
             sectionTitle = row.sectionRes?.let { stringResource(it) },
             focusTitle = row.focusTitleRes?.let { stringResource(it) },
             sectionKey = row.sectionKey,
@@ -455,10 +538,51 @@ fun MainScreen(    /**
     // 本地模型版在此用本地 Animatable + graphicsLayer，与 Jime 不一致
     // （先全亮一帧、背板采旧贴图），已删，不作参照。
 
+    fun backFromSettingsCategory() {
+        settingsCategoryKey = if (settingsCategoryKey == "__all__" ||
+            settingsCategoryKey == "symbol_bars") null else "__all__"
+    }
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         // 透明底：极光背景由外层 GlassPageRoot 提供，玻璃卡才有东西可折射。
         containerColor = Color.Transparent,
         topBar = {
+            if (selectedTab == HimeTab.HOME) {
+                // 主页顶栏（对齐参考主页）：左侧品牌图标＋名称，右侧键盘试打与搜索两枚玻璃圆钮。
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = prismColors.label,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.home_brand_title),
+                        style = prismType.title3,
+                        fontWeight = FontWeight.SemiBold,
+                        color = prismColors.label,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PrismIconButton(
+                        icon = Icons.Filled.Keyboard,
+                        contentDescription = stringResource(R.string.test_input_title),
+                        onClick = { testInputState.open() },
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    PrismIconButton(
+                        icon = Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.main_search_hint),
+                        onClick = { searchOpen = true },
+                    )
+                }
+            } else {
             // Jime 页签页顶栏：标题居中、17sp 半粗、次级层色（不是左对齐大标题）。
             CenterAlignedTopAppBar(
                 // 透明顶栏：极光要透上来；scrolled 态也要透明，
@@ -467,10 +591,24 @@ fun MainScreen(    /**
                     containerColor = Color.Transparent,
                     scrolledContainerColor = Color.Transparent,
                 ),
+                navigationIcon = {
+                    if (selectedTab == HimeTab.SETTINGS && settingsCategoryKey != null) {
+                        Box(Modifier.padding(start = 12.dp)) {
+                            PrismBackButton(
+                                contentDescription = stringResource(R.string.back),
+                                onClick = { backFromSettingsCategory() },
+                            )
+                        }
+                    }
+                },
                 title = {
                     // 标题＝当前页签名（主页／设置／文件／工具／关于），页签切换时跟着换。
                     Text(
-                        text = pageTitles()[selectedTab] ?: stringResource(R.string.hero_app_name),
+                        text = when {
+                            settingsCategory != null -> stringResource(settingsCategory.titleRes)
+                            settingsCategoryKey == "__all__" -> stringResource(R.string.settings_landing_heading)
+                            else -> pageTitles()[selectedTab] ?: stringResource(R.string.hero_app_name)
+                        },
                         style = prismType.title2.copy(fontSize = ScreenComponent.barFontSize),
                         fontWeight = FontWeight.SemiBold,
                         color = prismColors.label,
@@ -497,11 +635,20 @@ fun MainScreen(    /**
                             )
                         }
                     }
+                    if (selectedTab == HimeTab.SETTINGS && settingsCategoryKey == null) {
+                        Box(Modifier.padding(end = 12.dp)) {
+                            com.jobeen.hime.ui.theme.prism.PrismMoreButton(
+                                contentDescription = stringResource(R.string.settings_landing_heading),
+                                onClick = { settingsMenuOpen = true },
+                            )
+                        }
+                    }
                     // 2026-11-12 Jobeen 明说去掉：右上角 ⋮ 菜单整个删除——
                     // 菜单里只有同步／部署两项，与 FAB 的同步／部署完全重叠；
                     // 同步／部署只走 FAB。
                 },
             )
+            }
         },
         // 底栏不在这里：Jime 把底栏挂在 Activity 层（ImeActivity），任何页面都在。
         // Hime 照搬同一位置——见 ImeActivity.onCreate 的 LiquidPrismDock。
@@ -680,30 +827,6 @@ fun MainScreen(    /**
                 }
                 Spacer(Modifier.height(16.dp))
             } else {
-                // 搜索入口：只在主页页签、设置卡之上，一张玻璃卡一行
-                // （放大镜＋提示文），点按进独立搜索页（进页时收起测试
-                // 面板，与进子页一致）；其余页签不重复挂入口。
-                if (selectedTab == HimeTab.HOME) {
-                    GroupCard {
-                        PrismRow(
-                            title = stringResource(R.string.main_search_hint),
-                            onClick = {
-                                testInputState.onNavigateAway()
-                                searchOpen = true
-                            },
-                            showChevron = false,
-                            horizontalPadding = 0.dp,
-                            leading = {
-                                Icon(
-                                    Icons.Filled.Search,
-                                    contentDescription = null,
-                                    tint = prismColors.secondaryLabel,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            },
-                        )
-                    }
-                }
                 // 测试输入面板：覆盖式底部面板（不占主页布局），打开即聚焦并调键盘。
                 if (testInputState.isOpen) {
                     TestInputPanelSheet(
@@ -717,10 +840,8 @@ fun MainScreen(    /**
                         },
                     )
                 }
-                // Jime 式主页：一张卡，直接列出本页签的设置页入口。
-                // 不再有组标题、不再有分类行、不再有组页这一层 ——
-                // 每页签一张卡直接列入口（主页 3 行／设置 9 行／文件 4 行／工具 7 行），
-                // 点哪行直接进哪页。
+                // 设置页先按八个任务分类展示；进入分类后再列出实际设置页。
+                // 其余页签仍使用各自的入口列表。
                 // 用 GroupCard 而不是裸 GlassSurface：行内的横向 24dp 留白由它提供，
                 // 裸玻璃面会让行文字直接贴到卡片左沿（16dp 页边距上）。
                 if (selectedTab == HimeTab.ABOUT) {
@@ -730,6 +851,180 @@ fun MainScreen(    /**
                         onOpenLogs = { rowClicks.getValue("logs")() },
                         onOpenLicenses = { rowClicks.getValue("licenses")() },
                     )
+                } else if (selectedTab == HimeTab.HOME) {
+                    HomeDashboard(
+                        onOpenSchema = onOpenSchemaSettings,
+                        onDeploy = onDeploy,
+                        onSync = onSync,
+                        deploying = deployRunning,
+                        syncing = syncRunning,
+                        onOpenStats = onOpenInputStats,
+                        onOpenSkin = onOpenKeyboardTheme,
+                        onTryKeyboard = { testInputState.open() },
+                    )
+                } else if (selectedTab == HimeTab.SETTINGS) {
+                    if (settingsCategoryKey == null) {
+                        GroupCard {
+                            NavRow(
+                                title = stringResource(R.string.keyboard_settings),
+                                subtitle = stringResource(R.string.settings_keyboard_entry_desc),
+                                icon = Icons.Outlined.Tune,
+                                iconTint = prismColors.secondaryLabel,
+                                onClick = onOpenKeyboardSettings,
+                            )
+                            GroupDivider(startInset = 40.dp)
+                            NavRow(
+                                title = stringResource(R.string.kb_cat_behavior),
+                                subtitle = stringResource(R.string.settings_behavior_entry_desc),
+                                icon = Icons.Outlined.TextFields,
+                                iconTint = prismColors.secondaryLabel,
+                                onClick = { rowClicks.getValue("input_behavior")() },
+                            )
+                            GroupDivider(startInset = 40.dp)
+                            NavRow(
+                                title = stringResource(R.string.settings_sound_haptics),
+                                subtitle = stringResource(R.string.settings_sound_haptics_desc),
+                                icon = Icons.Outlined.VolumeUp,
+                                iconTint = prismColors.secondaryLabel,
+                                onClick = { rowClicks.getValue("sound_haptics")() },
+                            )
+                            GroupDivider(startInset = 40.dp)
+                            NavRow(
+                                title = stringResource(R.string.keyboard_fonts),
+                                subtitle = stringResource(R.string.settings_fonts_entry_desc),
+                                icon = Icons.Outlined.TextFormat,
+                                iconTint = prismColors.secondaryLabel,
+                                onClick = onOpenAppearanceFonts,
+                            )
+                            GroupDivider(startInset = 40.dp)
+                            NavRow(
+                                title = stringResource(R.string.toolbar_title),
+                                subtitle = stringResource(R.string.settings_toolbar_entry_desc),
+                                icon = Icons.Outlined.GridView,
+                                iconTint = prismColors.secondaryLabel,
+                                onClick = { rowClicks.getValue("toolbar")() },
+                            )
+                            GroupDivider(startInset = 40.dp)
+                            NavRow(
+                                title = stringResource(R.string.keyboard_menu_title),
+                                subtitle = stringResource(R.string.settings_menu_entry_desc),
+                                icon = Icons.Outlined.Menu,
+                                iconTint = prismColors.secondaryLabel,
+                                onClick = onOpenKeyboardMenu,
+                            )
+                            GroupDivider(startInset = 40.dp)
+                            NavRow(
+                                title = stringResource(R.string.settings_symbols),
+                                subtitle = stringResource(R.string.settings_symbols_desc),
+                                icon = Icons.Outlined.TextFields,
+                                iconTint = prismColors.secondaryLabel,
+                                onClick = { settingsCategoryKey = "symbol_bars" },
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        GroupCard {
+                            NavRow(
+                                title = stringResource(R.string.kb_extra_title),
+                                subtitle = stringResource(R.string.settings_extra_entry_desc),
+                                icon = Icons.Outlined.Tune,
+                                iconTint = prismColors.secondaryLabel,
+                                onClick = { rowClicks.getValue("keyboard_extra")() },
+                            )
+                        }
+                    } else if (settingsCategoryKey == "__all__") {
+                        settingsCategories().forEach { category ->
+                            SettingsCategoryCard(
+                                category = category,
+                                onClick = {
+                                    fabExpanded = false
+                                    testInputState.onNavigateAway()
+                                    settingsCategoryKey = category.key
+                                },
+                            )
+                            // 卡片之间补 10dp：滚动列整体 spacedBy(4dp)，不加只有 4dp 缝。
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    } else if (settingsCategory != null) {
+                        if (settingsCategory.key == "symbol_bars") {
+                            // 外部皮肤「符号栏设置」页（符号类型/布局偏好/背景色/长按提示颜色/高度/内距）。
+                            SymbolBarSettingsPage(
+                                onBack = { settingsCategoryKey = null },
+                                onOpenKind = { kind ->
+                                    testInputState.onNavigateAway()
+                                    rowClicks.getValue(
+                                        if (kind == com.jobeen.hime.skin.symbol.SymbolBarKind.T9) {
+                                            "symbol_bar_t9"
+                                        } else {
+                                            "symbol_bar_number"
+                                        },
+                                    )()
+                                },
+                            )
+                        } else {
+                            SettingsCategoryOverview(category = settingsCategory)
+                            Spacer(Modifier.height(12.dp))
+                            GroupCard {
+                                settingsCategory.entries.forEachIndexed { index, entry ->
+                                    NavRow(
+                                        title = stringResource(entry.titleRes),
+                                        subtitle = entry.subtitleRes?.let { stringResource(it) },
+                                        icon = entry.icon,
+                                        iconTint = prismColors.secondaryLabel,
+                                        iconSize = 24.dp,
+                                        onClick = {
+                                            testInputState.onNavigateAway()
+                                            rowClicks.getValue(entry.key)()
+                                        },
+                                    )
+                                    if (index < settingsCategory.entries.lastIndex) GroupDivider(startInset = 48.dp)
+                                }
+                            }
+                        }
+                    }
+                } else if (selectedTab == HimeTab.FILES) {
+                    // 文件页签按参考分为「文件与传输」「数据管理」两组卡片，
+                    // 每组带组标题，行内图标＋标题＋副标题＋›，与设置分类页同形。
+                    val transferKeys = setOf("files", "wifi_transfer", "net_storage", "scheme_update")
+                    val transfer = visiblePages.filter { it.key in transferKeys }
+                    val data = visiblePages.filter { it.key !in transferKeys }
+                    if (transfer.isNotEmpty()) {
+                        SettingsGroup(title = stringResource(R.string.files_group_transfer)) {
+                            transfer.forEachIndexed { index, page ->
+                                NavRow(
+                                    title = stringResource(page.titleRes),
+                                    subtitle = page.subtitleRes?.let { stringResource(it) },
+                                    icon = page.icon,
+                                    iconTint = prismColors.secondaryLabel,
+                                    iconSize = 24.dp,
+                                    onClick = {
+                                        fabExpanded = false
+                                        testInputState.onNavigateAway()
+                                        rowClicks.getValue(page.key)()
+                                    },
+                                )
+                                if (index < transfer.lastIndex) GroupDivider(startInset = 48.dp)
+                            }
+                        }
+                    }
+                    if (data.isNotEmpty()) {
+                        SettingsGroup(title = stringResource(R.string.files_group_data)) {
+                            data.forEachIndexed { index, page ->
+                                NavRow(
+                                    title = stringResource(page.titleRes),
+                                    subtitle = page.subtitleRes?.let { stringResource(it) },
+                                    icon = page.icon,
+                                    iconTint = prismColors.secondaryLabel,
+                                    iconSize = 24.dp,
+                                    onClick = {
+                                        fabExpanded = false
+                                        testInputState.onNavigateAway()
+                                        rowClicks.getValue(page.key)()
+                                    },
+                                )
+                                if (index < data.lastIndex) GroupDivider(startInset = 48.dp)
+                            }
+                        }
+                    }
                 } else {
                     GroupCard {
                         visiblePages.forEachIndexed { index, page ->
@@ -768,7 +1063,8 @@ fun MainScreen(    /**
             // 只在「主页」页签出现：Jime 的 FAB 栈挂在主页（部署／同步是
             // 主页的事），其余四页没有 FAB；各页也各自留了
             // 底部安全区，飘一个钮在右下角只会挡住末行。
-            if (!searchOpen && selectedTab == HimeTab.HOME &&
+            // 部署/同步已内联到主页方案卡（对齐参考），主页不再飘悬浮球，避免遮挡键盘预览。
+            if (false && !searchOpen && selectedTab == HimeTab.HOME &&
                 containerSize != IntSize.Zero
             ) {
                 val fanoutX = displayX + (fabSizePx - with(density) { 52.dp.toPx() }) / 2
@@ -937,10 +1233,75 @@ fun MainScreen(    /**
         }
     }
 
+    com.jobeen.hime.ui.theme.prism.PrismGlassMenu(
+        expanded = settingsMenuOpen,
+        onDismiss = { settingsMenuOpen = false },
+        offset = com.jobeen.hime.ui.theme.prism.topBarMenuOffset(),
+        items = listOf(
+            // 外部皮肤「更多」下拉四项：重置应用设置／导入应用设置／导出应用设置／重置应用图标。
+            com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem(stringResource(R.string.about_reset)) {
+                if (!resetting) resetStep = 1
+            },
+            com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem(stringResource(R.string.main_more_import_settings)) {
+                testInputState.onNavigateAway()
+                rowClicks.getValue("backup")()
+            },
+            com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem(stringResource(R.string.main_more_export_settings)) {
+                testInputState.onNavigateAway()
+                rowClicks.getValue("backup")()
+            },
+            com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem(stringResource(R.string.main_more_reset_icon)) {
+                com.jobeen.hime.ui.theme.LauncherIcon.setSelected(
+                    moreContext,
+                    com.jobeen.hime.ui.theme.LauncherIcon.DEFAULT_SLUG,
+                )
+                android.widget.Toast.makeText(
+                    moreContext,
+                    moreContext.getString(R.string.main_more_reset_icon_done),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            },
+        ),
+    )
+    // 重置应用设置两步确认（与关于页同一组件、同一逻辑）。
+    ScreenComponent.ResetConfirmDialogs(
+        step = resetStep,
+        onStepChange = { resetStep = it },
+        onConfirmed = {
+            if (!resetting) {
+                resetting = true
+                moreScope.launch {
+                    val result = com.jobeen.hime.data.manager.AppReset.resetToInitialState(moreContext)
+                    resetting = false
+                    result.onSuccess {
+                        val intent = Intent(moreContext, com.jobeen.hime.ui.MainActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        }
+                        moreContext.startActivity(intent)
+                        (moreContext as? android.app.Activity)?.finish()
+                    }.onFailure {
+                        android.widget.Toast.makeText(
+                            moreContext,
+                            moreContext.getString(R.string.about_reset_failed),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            }
+        },
+    )
+    }
+
     // 面板为底部面板时由面板自身处理返回（下滑／返回收起），主页返回链不再收面板。
-    BackHandler(enabled = searchOpen || fabExpanded) {
-        if (searchOpen) searchOpen = false
-        else fabExpanded = false
+    BackHandler(enabled = settingsMenuOpen || searchOpen || fabExpanded ||
+        (selectedTab == HimeTab.SETTINGS && settingsCategoryKey != null)
+    ) {
+        when {
+            settingsMenuOpen -> settingsMenuOpen = false
+            searchOpen -> searchOpen = false
+            selectedTab == HimeTab.SETTINGS && settingsCategoryKey != null -> backFromSettingsCategory()
+            else -> fabExpanded = false
+        }
     }
 }
 
@@ -1123,6 +1484,532 @@ internal fun fabAsteriskArmEnd(index: Int, dotR: Float): Pair<Float, Float> {
 /** FAB 栈展开后的单个动作：实心蓝绿圆钮（52dp）＋小字标签在下；
  * 图标 32dp，米白箭头。两动作字形为等尺寸圆箭头 PNG
  *（内容 120×120，128 框）：部署单向、同步双向。 */
+/** Home uses the same scheme/status/keyboard sequence as the reference hub. */
+@Composable
+private fun HomeDashboard(
+    onOpenSchema: () -> Unit,
+    onDeploy: () -> Unit,
+    onSync: () -> Unit,
+    deploying: Boolean,
+    syncing: Boolean,
+    onOpenStats: () -> Unit,
+    onOpenSkin: () -> Unit,
+    onTryKeyboard: () -> Unit,
+) {
+    val context = LocalContext.current
+    val directory = remember(context) { SchemeDirs.currentDirName(context) }
+    var today by remember { mutableStateOf<InputStats.PeriodStats?>(null) }
+    var streakDays by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            InputStats.snapshot(InputStats.Period.DAY) to InputStats.homeStreakDays()
+        }
+        today = loaded.first
+        streakDays = loaded.second
+    }
+    val palette = miniPreviewPalette(KeyboardColors.resolve(context))
+
+    // 1) 方案卡（对齐参考主页首卡）：左图标＋方案名/目录，右侧两枚胶囊按钮。
+    GroupCard {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).clickable(onClick = onOpenSchema),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(Color(0xFF9CC7F5), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "→",
+                        color = Color(0xFF1B3A6B),
+                        style = prismType.title3,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (directory == SchemeDirs.INITIAL_DIR) {
+                            stringResource(R.string.home_default_scheme)
+                        } else {
+                            directory
+                        },
+                        style = prismType.body,
+                        fontWeight = FontWeight.SemiBold,
+                        color = prismColors.label,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.home_current_scheme_dir) + " ›",
+                        style = prismType.subheadline,
+                        color = prismColors.secondaryLabel,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            HomePillButton(
+                text = stringResource(if (deploying) R.string.home_deploying else R.string.fab_deploy),
+                enabled = !deploying && !syncing,
+                onClick = onDeploy,
+            )
+            Spacer(Modifier.width(8.dp))
+            HomePillButton(
+                text = stringResource(if (syncing) R.string.home_syncing else R.string.fab_sync),
+                enabled = !deploying && !syncing,
+                onClick = onSync,
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+
+    // 2) 输入统计卡（对齐参考第二卡）：标题＋有效时长徽标，大数字＋上屏徽标，
+    //    分隔线下四列指标（均速/击键/码长/键准·回改）。
+    val total = today?.total
+    val chars = (total?.chars ?: 0L).toDouble()
+    val keys = (total?.keypresses ?: 0L).toDouble()
+    val typingSec = ((total?.typingMs ?: 0L) / 1000.0)
+    GroupCard(modifier = Modifier.clickable(onClick = onOpenStats)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.home_today_input),
+                style = prismType.subheadline,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(R.string.home_active_duration, (total?.typingMs ?: 0L) / 1000L, streakDays),
+                style = prismType.caption1,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier
+                    .background(prismColors.fill, RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            PrismChevron()
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = (total?.chars ?: 0L).toString(),
+                style = prismType.largeTitle,
+                fontWeight = FontWeight.Bold,
+                color = prismColors.label,
+            )
+            Text(
+                text = stringResource(R.string.home_characters),
+                style = prismType.body,
+                color = prismColors.label,
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.home_commit_count, total?.commits ?: 0L),
+                style = prismType.caption1,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier
+                    .background(prismColors.fill, RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        GroupDivider()
+        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+            HomeMetric(
+                title = stringResource(R.string.home_average_speed),
+                value = today?.avgSpeed?.let { "%.0f".format(it) } ?: "—",
+                unit = stringResource(R.string.home_speed_unit),
+                modifier = Modifier.weight(1f),
+            )
+            HomeMetric(
+                title = stringResource(R.string.home_keypress_rate),
+                value = if (typingSec > 0) "%.2f".format(keys / typingSec) else "—",
+                unit = stringResource(R.string.home_keypress_unit),
+                modifier = Modifier.weight(1f),
+            )
+            HomeMetric(
+                title = stringResource(R.string.home_code_length),
+                value = if (chars > 0) "%.2f".format(keys / chars) else "—",
+                unit = stringResource(R.string.home_codelen_unit),
+                modifier = Modifier.weight(1f),
+            )
+            HomeMetric(
+                title = stringResource(R.string.home_accuracy),
+                value = today?.accuracy?.let { "%.0f%%".format(it * 100.0) } ?: "—",
+                unit = stringResource(R.string.home_accuracy_unit, total?.corrections ?: 0L),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+
+    // 3) 我的键盘卡（对齐参考第三卡）：标题＋完整体验，键盘预览，底部当前使用＋明暗切换。
+    GroupCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 14.dp, bottom = 10.dp)
+                .clickable(onClick = onTryKeyboard),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.home_my_keyboard),
+                style = prismType.body,
+                fontWeight = FontWeight.SemiBold,
+                color = prismColors.label,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(R.string.home_full_experience),
+                style = prismType.subheadline,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.width(4.dp))
+            PrismChevron()
+        }
+        HomeKeyboardPreview(
+            palette = palette,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onTryKeyboard),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.home_current_using,
+                    stringResource(R.string.home_default_scheme),
+                ),
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Row(
+                modifier = Modifier
+                    .background(prismColors.fill, RoundedCornerShape(50))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(50)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.LightMode,
+                        contentDescription = null,
+                        tint = prismColors.label,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Outlined.DarkMode,
+                        contentDescription = null,
+                        tint = prismColors.secondaryLabel,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+
+    // 4) 键盘皮肤区：标题＋入口卡（参考为皮肤网格，先保留入口行）。
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .clickable(onClick = onOpenSkin),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.keyboard_theme),
+            style = prismType.body,
+            fontWeight = FontWeight.SemiBold,
+            color = prismColors.label,
+            modifier = Modifier.weight(1f),
+        )
+        PrismChevron()
+    }
+    // 参考为两列皮肤卡网格：当前皮肤缩略卡＋进入皮肤库卡。
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GlassSurface(
+            modifier = Modifier.weight(1f).clickable(onClick = onOpenSkin),
+            cornerRadius = 18.dp,
+            style = GlassStyle.regular(prismColors.isDark),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+                SkinMiniPreview(palette = palette, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.home_default_scheme),
+                    style = prismType.footnote,
+                    fontWeight = FontWeight.Medium,
+                    color = prismColors.label,
+                )
+            }
+        }
+        GlassSurface(
+            modifier = Modifier.weight(1f).clickable(onClick = onOpenSkin),
+            cornerRadius = 18.dp,
+            style = GlassStyle.regular(prismColors.isDark),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().height(112.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Style,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.home_skin_entry_desc),
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeMetric(title: String, value: String, unit: String?, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, style = prismType.footnote, color = prismColors.secondaryLabel, maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        Text(value, style = prismType.title3, color = prismColors.label, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (unit != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(unit, style = prismType.caption1, color = prismColors.secondaryLabel, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun HomePillButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    GlassSurface(
+        modifier = Modifier.clickable(enabled = enabled, onClick = onClick),
+        cornerRadius = 20.dp,
+        style = GlassStyle.pill(prismColors.isDark),
+    ) {
+        Text(
+            text = text,
+            style = prismType.subheadline,
+            fontWeight = FontWeight.Medium,
+            color = if (enabled) prismColors.label else prismColors.tertiaryLabel,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+    }
+}
+
+/** 主页键盘预览：按当前皮肤调色板画工具栏＋四行按键，替代原来的 72dp 条形缩略图。 */
+@Composable
+private fun HomeKeyboardPreview(palette: MiniPreviewPalette, modifier: Modifier = Modifier) {
+    val keyShape = RoundedCornerShape(9.dp)
+    Column(
+        modifier = modifier
+            .background(palette.background, RoundedCornerShape(16.dp))
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            listOf(
+                Icons.Outlined.Apps,
+                Icons.Outlined.EmojiEmotions,
+                Icons.Outlined.Edit,
+                Icons.Outlined.ContentPaste,
+                Icons.Outlined.ContentPaste,
+                Icons.Outlined.KeyboardArrowDown,
+            ).forEach { icon ->
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = palette.keyText.copy(alpha = 0.92f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        PreviewKeyRow(listOf("，", "1 @/.", "2 ABC", "3 DEF", "⌫"), special = setOf(0, 4), weights = listOf(0.8f, 1f, 1f, 1f, 1f), palette = palette, keyShape = keyShape)
+        PreviewKeyRow(listOf("。", "4 GHI", "5 JKL", "6 MNO", "换行"), special = setOf(0, 4), weights = listOf(0.8f, 1f, 1f, 1f, 1f), palette = palette, keyShape = keyShape)
+        PreviewKeyRow(listOf("？", "7 PQRS", "8 TUV", "9 WXYZ", "发送"), special = setOf(0, 4), weights = listOf(0.8f, 1f, 1f, 1f, 1f), palette = palette, keyShape = keyShape)
+        PreviewKeyRow(listOf("！", "123", "Hime", "中/英"), special = setOf(0, 1, 3), weights = listOf(0.8f, 1f, 2.2f, 1f), palette = palette, keyShape = keyShape, accent = setOf(2))
+    }
+}
+
+@Composable
+private fun PreviewKeyRow(
+    labels: List<String>,
+    special: Set<Int>,
+    weights: List<Float>,
+    palette: MiniPreviewPalette,
+    keyShape: androidx.compose.ui.graphics.Shape,
+    accent: Set<Int> = emptySet(),
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        labels.forEachIndexed { index, label ->
+            val isSpecial = index in special
+            val isAccent = index in accent
+            Box(
+                modifier = Modifier
+                    .weight(weights.getOrNull(index) ?: 1f)
+                    .height(34.dp)
+                    .background(
+                        when {
+                            isAccent -> Color(0xFF6FE3C8)
+                            isSpecial -> palette.special
+                            else -> palette.key
+                        },
+                        keyShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = prismType.caption1,
+                    fontWeight = FontWeight.Medium,
+                    color = when {
+                        isAccent -> Color(0xFF0B3B33)
+                        isSpecial -> palette.specialText
+                        else -> palette.keyText
+                    },
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Settings hub tile: a separate live-glass card, matching the grouped panels used inside settings. */
+@Composable
+private fun SettingsCategoryCard(
+    category: SettingsCategory,
+    onClick: () -> Unit,
+) {
+    val dark = prismColors.isDark
+    GlassSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        cornerRadius = 22.dp,
+        style = GlassStyle.regular(dark),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(prismColors.secondaryLabel.copy(alpha = 0.12f), RoundedCornerShape(15.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = category.icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(category.titleRes),
+                    style = prismType.body,
+                    fontWeight = FontWeight.SemiBold,
+                    color = prismColors.label,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = stringResource(category.subtitleRes),
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "›",
+                style = prismType.title2,
+                color = prismColors.tertiaryLabel,
+            )
+        }
+    }
+}
+
+/** Small context panel at the top of a category page; the actual options stay grouped below it. */
+@Composable
+private fun SettingsCategoryOverview(category: SettingsCategory) {
+    val dark = prismColors.isDark
+    GlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 22.dp,
+        style = GlassStyle.regular(dark),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = category.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.width(14.dp))
+            Text(
+                text = stringResource(category.subtitleRes),
+                style = prismType.subheadline,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.settings_entry_count, category.entries.size),
+                style = prismType.caption1,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
 private enum class FabGlyph { DEPLOY, SYNC }
 
 @Composable
@@ -1189,9 +2076,9 @@ private fun dockLabels(): Map<HimeTab, String> = himeDockLabels()
  * 页签页顶栏标题。Jime 的底栏写「关于」、页标题写「关于我们」——
  * 两者不是同一串文案，所以单独给一份，不能复用 [dockLabels]。
  */
-private fun pageTitles(): Map<HimeTab, String> = dockLabels() + (HimeTab.ABOUT to "关于我们")
+private fun pageTitles(): Map<HimeTab, String> = dockLabels() + (HimeTab.ABOUT to "关于")
 
-/** 搜索面包屑组名：与五页签同名（组›页›分段）。 */
+/** 搜索面包屑兜底组名；目录页优先使用八个设置分类。 */
 @Composable
 private fun groupTitle(group: MainSettingGroup): String = when (group) {
     MainSettingGroup.HOME -> stringResource(R.string.main_group_home)

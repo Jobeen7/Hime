@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.WindowInsets
@@ -106,7 +107,7 @@ internal fun morphScrimAlpha(progress: Float): Float = 0.18f * progress.coerceIn
  * 菜单板终高（预计算）：每项 46dp（13dp 上下内边距＋20dp 行高）
  * ＋上下留白 12dp，与 [MenuColumn] 的实际排布同口径。
  */
-internal fun menuPanelHeight(itemCount: Int): Dp = (itemCount * 46).dp + 12.dp
+internal fun menuPanelHeight(itemCount: Int): Dp = (itemCount * 51).dp + 12.dp
 
 /**
  * 菜单板终宽（预计算）：最长项文字宽＋左右内边距 36dp（18×2），
@@ -221,6 +222,9 @@ fun PrismGlassMenu(
         androidx.compose.foundation.layout.Box(
             Modifier
                 .fillMaxSize()
+                // Keep the dismiss layer below the menu panel even when the
+                // page host contains its own elevated/semantics layers.
+                .zIndex(0f)
                 .background(Color.Black.copy(alpha = morphScrimAlpha(p)))
                 // 遮罩关波纹（与对话框全屏关闭层同口径）：默认波纹
                 // 边界是整屏，点遮罩关闭时亮波纹扫满全页闪光。
@@ -259,6 +263,10 @@ fun PrismGlassMenu(
         val targetH = estHeight
         GlassSurface(
             modifier = placement
+                // The panel must win hit testing over the full-screen scrim;
+                // explicit z ordering also prevents Scaffold/FAB layers from
+                // visually covering the menu during the morph animation.
+                .zIndex(1f)
                 .offset(x = morphOff.x, y = morphOff.y)
                 // 全程显式尺寸（含 p=1）：终尺寸随菜单项预计算，
                 // 打开期间菜单项变化时 targetW/targetH 同步重算，

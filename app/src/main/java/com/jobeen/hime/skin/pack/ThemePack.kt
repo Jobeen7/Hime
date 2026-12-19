@@ -3,12 +3,16 @@ package com.jobeen.hime.skin.pack
 
 import android.graphics.Color
 import com.jobeen.hime.base.feedback.KeySoundKind
+import com.jobeen.hime.base.feedback.ThemeSoundActions
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.model.KeyboardHeightTiers
+import com.jobeen.hime.skin.model.SkinBackgroundGradient
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.parseSkinHexColor
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -18,6 +22,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import java.io.File
+import java.util.Locale
 
 /**
  * 内置主题包（F09b）：随包发行的主题包文件（assets 内
@@ -121,10 +126,21 @@ data class ThemePack(
     val keyBorderWidthDp: Float? = null,
     val keyHMarginDp: Float? = null,
     val keyVMarginDp: Float? = null,
+    /** Optional linear ramps. Missing fields keep the original solid-colour behaviour. */
+    val backgroundGradient: SkinBackgroundGradient? = null,
+    val keyBackgroundGradient: SkinBackgroundGradient? = null,
+    /** Per-kind keycap artwork: selector -> normal/pressed asset IDs. */
+    val keySurfaces: Map<String, ThemePackKeySurface> = emptyMap(),
 ) {
     /** 角色色值取用：缺失返回 null（调用方按缺失处理，不补默认值）。 */
     fun color(role: String): Int? = colors[role]
 }
+
+/** Normal and pressed raster assets selected by a semantic keyboard key role. */
+data class ThemePackKeySurface(
+    val normal: String? = null,
+    val pressed: String? = null,
+)
 /**
  * 每皮按键音（C 项）：主题包自带的按键音效引用，三档——普通键
  * click / 删除键 delete / 修饰键 modifier（与引擎的三档音效
@@ -143,8 +159,10 @@ data class ThemeKeySounds(
     val click: String? = null,
     val delete: String? = null,
     val modifier: String? = null,
+    /** Specific keyboard action selector (e.g. `space` or `character:1`) → pack-relative audio. */
+    val actions: Map<String, String> = emptyMap(),
 ) {
-    val isEmpty: Boolean get() = click == null && delete == null && modifier == null
+    val isEmpty: Boolean get() = click == null && delete == null && modifier == null && actions.isEmpty()
 
     /** 取某档引用的包内相对路径；未写返回 null。 */
     fun refFor(kind: KeySoundKind): String? = when (kind) {
@@ -162,6 +180,22 @@ data class ThemeKeySounds(
             refFor(kind)?.let { kind to "$skinId/$it" }
         }.toMap()
 
+    /** Action selector → pack-scoped asset id. */
+    fun actionAssetIds(skinId: String): Map<String, String> =
+        actions.filter { (selector, ref) ->
+            ThemeSoundActions.isValid(selector) &&
+                ThemeKeySoundsParser.isSafeRelativeSoundRef(ref) &&
+                ThemeKeySoundsParser.isSupportedSoundExtension(ref)
+        }.mapValues { (_, ref) -> "$skinId/$ref" }
+
+    fun referencedFiles(): Set<String> =
+        (listOfNotNull(click, delete, modifier) + actions
+            .filter { (selector, _) -> ThemeSoundActions.isValid(selector) }.values)
+            .filter {
+                ThemeKeySoundsParser.isSafeRelativeSoundRef(it) &&
+                    ThemeKeySoundsParser.isSupportedSoundExtension(it)
+            }.toSet()
+
     /**
      * 落盘映射（资产 id -> 包目录下的实际文件）：只含磁盘上真实
      * 存在的文件；缺失文件不进安装表，该档播放时回退出厂音。
@@ -169,17 +203,16 @@ data class ThemeKeySounds(
      * 引用本身不安全时（直接构造绕过解析）同样跳过，不越界读盘。
      */
     fun installFiles(skinId: String, packDir: File): Map<String, File> =
-        assetIds(skinId).mapNotNull { (kind, assetId) ->
-            val ref = refFor(kind)!!
+        referencedFiles().mapNotNull { ref ->
             if (!ThemeKeySoundsParser.isSafeRelativeSoundRef(ref)) null
             else {
                 val file = File(packDir, ref)
-                if (file.isFile) assetId to file else null
+                if (file.isFile) "$skinId/$ref" to file else null
             }
         }.toMap()
 }
 
-/** `keySounds` 解析结果：成功带三档引用，失败带稳定原因码与诊断细节。 */
+/** `keySounds` 解析结果：成功带档位与逐动作引用，失败带稳定原因码与诊断细节。 */
 sealed class ThemeKeySoundsResult {
     data class Ok(val sounds: ThemeKeySounds) : ThemeKeySoundsResult()
     data class Failed(val reason: String, val detail: String) : ThemeKeySoundsResult()
@@ -206,6 +239,7 @@ object ThemeKeySoundsParser {
                 "invalid_key_sounds", "keySounds is not an object",
             )
         val refs = mutableMapOf<KeySoundKind, String>()
+        val actionRefs = LinkedHashMap<String, String>()
         for ((kind, key) in KIND_KEYS) {
             when (val v = obj[key]) {
                 null, is JsonNull -> Unit
@@ -237,11 +271,55 @@ object ThemeKeySoundsParser {
                 )
             }
         }
+        when (val actions = obj["actions"]) {
+            null, is JsonNull -> Unit
+            is JsonObject -> {
+                if (actions.size > ThemeSoundActions.MAX_ACTIONS) {
+                    return ThemeKeySoundsResult.Failed(
+                        "invalid_key_sounds", "keySounds.actions exceeds the supported limit",
+                    )
+                }
+                for ((selector, value) in actions) {
+                    if (!ThemeSoundActions.isValid(selector)) {
+                        return ThemeKeySoundsResult.Failed(
+                            "invalid_key_sounds", "keySounds.actions contains an unsupported selector",
+                        )
+                    }
+                    val primitive = value as? JsonPrimitive
+                        ?: return ThemeKeySoundsResult.Failed(
+                            "invalid_key_sounds", "keySounds.actions value is not a string",
+                        )
+                    if (!primitive.isString) {
+                        return ThemeKeySoundsResult.Failed(
+                            "invalid_key_sounds", "keySounds.actions value is not a string",
+                        )
+                    }
+                    val text = primitive.content.trim()
+                    if (text.isEmpty()) continue
+                    if (!isSafeRelativeSoundRef(text)) {
+                        return ThemeKeySoundsResult.Failed(
+                            "invalid_key_sounds", "keySounds.actions reference is not a safe relative path",
+                        )
+                    }
+                    if (!isSupportedSoundExtension(text)) {
+                        return ThemeKeySoundsResult.Failed(
+                            "unsupported_sound_format",
+                            "keySounds.actions uses an unsupported audio format: $text",
+                        )
+                    }
+                    actionRefs[selector] = text
+                }
+            }
+            else -> return ThemeKeySoundsResult.Failed(
+                "invalid_key_sounds", "keySounds.actions is not an object",
+            )
+        }
         return ThemeKeySoundsResult.Ok(
             ThemeKeySounds(
                 click = refs[KeySoundKind.Click],
                 delete = refs[KeySoundKind.Delete],
                 modifier = refs[KeySoundKind.Modifier],
+                actions = actionRefs,
             ),
         )
     }
@@ -251,8 +329,16 @@ object ThemeKeySoundsParser {
      * 空串不由这里判定（解析层先把空白值按未写处理）。
      */
     fun isSafeRelativeSoundRef(ref: String): Boolean {
-        if (ref.startsWith("/")) return false
-        return ref.split("/").none { it == ".." }
+        // Sound references are normalized, forward-slash relative paths.
+        // Callers can construct ThemeKeySounds directly, so this also guards
+        // archive export from backslashes, drive prefixes and dot segments.
+        if (ref.isBlank() || ref.startsWith("/") || ref.startsWith("\\") ||
+            ref.contains('\\') || ref.contains(':')
+        ) return false
+        val parts = ref.split('/')
+        if (parts.any { it.isEmpty() || it == "." || it == ".." }) return false
+        if (parts.any { part -> part.any { c -> c.code < 32 || c.code == 127 } }) return false
+        return true
     }
 
     /**
@@ -282,6 +368,17 @@ object ThemePackParser {
 
     /** 主题包文件上限 256 KB（与外观 JSON 的无图预算同口径；内置包均 < 1 KB）。 */
     const val MAX_THEME_BYTES = 256 * 1024
+    const val MAX_KEY_SURFACE_SELECTORS = 64
+    private val KEY_SURFACE_SELECTORS = setOf("key", "letter", "function", "action", "space", "enter", "backspace")
+
+    private fun isSafeKeySurfaceSelector(value: String): Boolean = value in KEY_SURFACE_SELECTORS ||
+        value.matches(Regex("id:key_[a-z0-9_]{1,80}"))
+
+    private fun surfaceAsset(raw: JsonElement?): String? {
+        val value = (raw as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+            ?.takeIf { it.isNotEmpty() } ?: return null
+        return value.takeIf { SkinBundleArchive.isSafeSurfaceAssetId(it) }
+    }
 
     /** 背景图模糊半径上限（dp，C1+C2；与外部模型 blurRadius 0–25 同范围）。 */
     const val MAX_BACKGROUND_BLUR_RADIUS_DP = 25f
@@ -403,6 +500,8 @@ object ThemePackParser {
         add("candidateTextSize")
         add("geometry")
         add("surfaceImages")
+        addAll(listOf("backgroundGradient", "keyBackgroundGradient"))
+        add("keySurfaceImages")
     }
 
     /**
@@ -544,6 +643,53 @@ object ThemePackParser {
         val backgroundBrightness =
             (root["backgroundBrightness"] as? JsonPrimitive)?.doubleOrNull
                 ?.toFloat()?.coerceIn(MIN_BACKGROUND_BRIGHTNESS, MAX_BACKGROUND_BRIGHTNESS) ?: 1f
+        val gradients = LinkedHashMap<String, SkinBackgroundGradient>()
+        for (field in listOf("backgroundGradient", "keyBackgroundGradient")) {
+            val raw = root[field]
+            if (raw == null || raw is JsonNull) continue
+            val obj = raw as? JsonObject
+                ?: return ThemePackResult.Failed("invalid_gradient", "$field is not an object")
+            val stops = obj["colors"] as? JsonArray
+                ?: return ThemePackResult.Failed("invalid_gradient", "$field.colors is not an array")
+            val colors = stops.mapNotNull { (it as? JsonPrimitive)?.takeIf { it.isString }?.content }
+            val direction = (obj["direction"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?: if (obj["direction"] == null) "vertical" else ""
+            if (colors.size != stops.size || colors.size !in 2..4 ||
+                colors.any { parseSkinHexColor(it) == null } ||
+                direction !in setOf("horizontal", "vertical", "diagonal")
+            ) return ThemePackResult.Failed("invalid_gradient", "$field has invalid colours or direction")
+            gradients[field] = SkinBackgroundGradient(colors, direction)
+        }
+        val keySurfaces = LinkedHashMap<String, ThemePackKeySurface>()
+        val keySurfacesNode = root["keySurfaceImages"]
+        if (keySurfacesNode != null && keySurfacesNode !is JsonNull) {
+            val objectNode = keySurfacesNode as? JsonObject
+                ?: return ThemePackResult.Failed("invalid_key_surfaces", "keySurfaceImages is not an object")
+            if (objectNode.size > MAX_KEY_SURFACE_SELECTORS) {
+                return ThemePackResult.Failed("invalid_key_surfaces", "too many key surface selectors")
+            }
+            for ((rawSelector, rawSurface) in objectNode) {
+                val selector = rawSelector.lowercase(Locale.ROOT)
+                if (!isSafeKeySurfaceSelector(selector)) {
+                    return ThemePackResult.Failed("invalid_key_surfaces", "invalid selector")
+                }
+                val surface = rawSurface as? JsonObject
+                    ?: return ThemePackResult.Failed("invalid_key_surfaces", "key surface is not an object")
+                val normal = surfaceAsset(surface["normal"])
+                    ?: if (surface["normal"] == null || surface["normal"] is JsonNull) null
+                    else return ThemePackResult.Failed("invalid_key_surfaces", "invalid normal asset")
+                val pressed = surfaceAsset(surface["pressed"])
+                    ?: if (surface["pressed"] == null || surface["pressed"] is JsonNull) null
+                    else return ThemePackResult.Failed("invalid_key_surfaces", "invalid pressed asset")
+                if (normal == null && pressed == null) {
+                    return ThemePackResult.Failed("invalid_key_surfaces", "empty key surface")
+                }
+                if ((surface.keys - setOf("normal", "pressed")).isNotEmpty()) {
+                    return ThemePackResult.Failed("invalid_key_surfaces", "unknown key surface fields")
+                }
+                keySurfaces[selector] = ThemePackKeySurface(normal, pressed)
+            }
+        }
         // C 项每皮按键音：可选对象；类型错误/越界路径即整包失败
         //（见 ThemeKeySoundsParser，不静默丢弃写错的引用）。
         val keySounds = when (val parsed = ThemeKeySoundsParser.parse(root["keySounds"])) {
@@ -611,6 +757,9 @@ object ThemePackParser {
                 keyBorderWidthDp = geo("borderWidth", 8f),
                 keyHMarginDp = geo("keyHMargin", 20f),
                 keyVMarginDp = geo("keyVMargin", 20f),
+                backgroundGradient = gradients["backgroundGradient"],
+                keyBackgroundGradient = gradients["keyBackgroundGradient"],
+                keySurfaces = keySurfaces,
             ),
             unknownKeys = unknownKeys,
         )
@@ -691,6 +840,7 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
         backgroundImageAsset = backgroundImage,
         backgroundBlurRadiusDp = backgroundBlurRadius,
         backgroundBrightness = backgroundBrightness,
+        backgroundGradient = backgroundGradient,
         panel = KeyboardColors.ColorScheme.PanelColors(
             background = role("barColor"),
             toolbarText = c["toolbarTextColor"] ?: role("keyTextColor"),
@@ -747,6 +897,7 @@ fun ThemePack.toSkinStyle(): SkinStyle = SkinStyle(
     darkColors = emptyMap(),
     backgroundImage = backgroundImage,
     backgroundColor = colors["backgroundColor"]?.toRgbHex(),
+    backgroundGradient = backgroundGradient,
     candidateBarUsesNinePatch = candidateBarUsesNinePatch,
     floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch,
     candidateSurfaceImage = candidateSurfaceImage,

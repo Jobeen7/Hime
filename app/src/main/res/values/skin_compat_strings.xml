@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="skin_compat_background_missing">缺少或无法读取背景图，使用纯色背景：%1$s</string>
+    <string name="skin_compat_source_image_omitted">已保留显示用背景图，原始编辑图片未导入：%1$s</string>
+    <string name="skin_compat_crop_omitted">原皮肤的裁剪编辑信息未保留：%1$s</string>
+    <string name="skin_compat_fields_omitted">以下字段没有对应设置，未导入：%1$s</string>
+    <string name="skin_compat_value_adjusted">设置值已调整到支持的范围：%1$s</string>
+    <string name="skin_compat_unused_files">以下文件未被皮肤引用，未导入：%1$s</string>
+    <string name="skin_compat_variant_failed">未能导入配色：%1$s</string>
+    <string name="skin_compat_color_fallback">以下颜色无效，采用默认颜色：%1$s</string>
+    <string name="skin_compat_surface_missing">缺少以下表面图片，采用纯色：%1$s</string>
+    <string name="skin_compat_surface_invalid">以下表面图片无效，采用纯色：%1$s</string>
+    <string name="skin_compat_surface_omitted">以下表面效果暂不支持，未导入：%1$s</string>
+    <string name="skin_compat_theme_warning">配色转换提示：%1$s</string>
+    <string name="skin_compat_component_missing">缺少组件资源：%1$s</string>
+    <string name="skin_compat_component_invalid">组件资源无效，未导入：%1$s</string>
+    <string name="skin_compat_component_omitted">以下组件格式暂不支持，未导入：%1$s</string>
+    <string name="skin_compat_binding_omitted">缺少对应组件，已取消以下绑定：%1$s</string>
+    <string name="skin_compat_icon_omitted">以下图标值没有对应资源，未导入：%1$s</string>
+    <string name="skin_compat_family_split">浅深色使用不同背景，已分别保留为两套独立皮肤：%1$s</string>
+</resources>

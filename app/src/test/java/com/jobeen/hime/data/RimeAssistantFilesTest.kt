@@ -71,11 +71,11 @@ class RimeAssistantFilesTest {
     @Test fun redirectedAndDanglingConfigurationFilesAreNeverReadOrWritten() {
         val user = temp.newFolder()
         val outside = put(temp.newFolder(), "outside.yaml", "private: keep\n")
-        Files.createSymbolicLink(File(user, "link.yaml").toPath(), outside.toPath())
+        com.jobeen.hime.testsupport.createSymlinkOrAssumeOnWindows(File(user, "link.yaml").toPath(), outside.toPath())
         rejects { RimeAssistantFiles.capture(target(user)) }
         assertEquals("private: keep\n", outside.readText())
         val danglingUser = temp.newFolder()
-        Files.createSymbolicLink(
+        com.jobeen.hime.testsupport.createSymlinkOrAssumeOnWindows(
             File(danglingUser, "missing.yaml").toPath(),
             File(outside.parentFile, "absent.yaml").toPath(),
         )

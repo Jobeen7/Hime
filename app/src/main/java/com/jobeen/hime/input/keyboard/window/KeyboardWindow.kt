@@ -44,6 +44,10 @@ class KeyboardWindow(
             override fun onKeyboardChanged(keyboard: IKeyboard) {
                 view.onKeyboardChanged(keyboard)
             }
+
+            override fun onReturnKeyTypeChanged(returnKeyType: String) {
+                view.onReturnKeyTypeChanged(returnKeyType)
+            }
         }
     }
 

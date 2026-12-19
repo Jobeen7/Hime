@@ -5,6 +5,7 @@ package com.jobeen.hime.skin.editor
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.skin.model.SkinImageRef
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.ImageContentMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -36,11 +37,15 @@ class KeyFaceImageResolverTest {
         pressedImage: SkinImageRef? = null,
         leftConnectedImage: SkinImageRef? = null,
         rightConnectedImage: SkinImageRef? = null,
+        normalImageContentMode: ImageContentMode? = null,
+        pressedImageContentMode: ImageContentMode? = null,
     ) = SkinStyle.KeyFaceStyle(
         normalImage = normalImage,
         pressedImage = pressedImage,
         leftConnectedImage = leftConnectedImage,
         rightConnectedImage = rightConnectedImage,
+        normalImageContentMode = normalImageContentMode,
+        pressedImageContentMode = pressedImageContentMode,
     )
 
     @Test
@@ -86,6 +91,36 @@ class KeyFaceImageResolverTest {
         )
         assertEquals(normal, out[0][0].appearance.skinFaceSpriteRef)
         assertEquals(pressed, out[0][0].appearance.skinPressedFaceSpriteRef)
+    }
+
+    @Test
+    fun importedFaceFitModesReachNormalAndPressedDrawableSlots() {
+        val def = keyDef("a")
+        val out = KeyFaceImageResolver.applyToRows(
+            listOf(listOf(def)),
+            mapOf("a" to style(
+                normalImage = normal,
+                pressedImage = pressed,
+                normalImageContentMode = ImageContentMode.CENTER,
+                pressedImageContentMode = ImageContentMode.SCALE_ASPECT_FIT,
+            )),
+        ).single().single().appearance
+        assertEquals(ImageContentMode.CENTER, out.skinFaceContentMode)
+        assertEquals(ImageContentMode.SCALE_ASPECT_FIT, out.skinPressedFaceContentMode)
+    }
+
+    @Test
+    fun sameImageWithDistinctPressedFitStillGetsAPressedDrawable() {
+        val out = KeyFaceImageResolver.applyToRows(
+            listOf(listOf(keyDef("a"))),
+            mapOf("a" to style(
+                normalImage = normal, pressedImage = normal,
+                normalImageContentMode = ImageContentMode.CENTER,
+                pressedImageContentMode = ImageContentMode.SCALE_TO_FILL,
+            )),
+        ).single().single().appearance
+        assertEquals(normal, out.skinPressedFaceSpriteRef)
+        assertEquals(ImageContentMode.SCALE_TO_FILL, out.skinPressedFaceContentMode)
     }
 
     @Test

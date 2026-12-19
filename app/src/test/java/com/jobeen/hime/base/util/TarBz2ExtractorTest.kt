@@ -98,7 +98,7 @@ class TarBz2ExtractorTest {
             val dest = File(root, "dest").apply { mkdirs() }
             val victim = File(dest, "victim.txt").apply { writeText("keep") }
             // 解压前目标位置已是符号链接（指向 dest 内的受害文件）
-            Files.createSymbolicLink(File(dest, "link").toPath(), victim.toPath())
+            com.jobeen.hime.testsupport.createSymlinkOrAssumeOnWindows(File(dest, "link").toPath(), victim.toPath())
             val archive = File(root, "test.tar.bz2")
             buildArchive(archive, listOf(TarEntry.File("link", "pwned".toByteArray())))
             TarBz2ExtractorUtil.extract(archive, dest)

@@ -3278,7 +3278,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 }.getOrDefault(emptyList())
 
                 /** 输入码候选拼到帧首：按 text 去重（输入码候选与 Rime 候选
-                 * 同文时只留一条，2026-11-16 debug 问题 3“辛苦了”重复）；
+                 * 外部时只留一条，2026-11-16 debug 问题 3“辛苦了”重复）；
                  * 高亮下标后移，高亮未知（-1）与总数未知（-1）时保持，
                  * 未知以外加条数。 */
                 fun withPhrasePrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
@@ -3299,7 +3299,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 }
 
                 /** 计算器候选拼到帧首（输入码候选之后、Rime 之前）：纯展示
-                 * 注入，不做 text 去重——结果与 Rime 候选同文时仍保留计算器
+                 * 注入，不做 text 去重——结果与 Rime 候选外部时仍保留计算器
                  * 条（点选语义不同：只上屏结果）；高亮后移、总数同口径。 */
                 fun withCalculatorPrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
                     if (calculatorPrefix.isEmpty()) return msg
@@ -3315,7 +3315,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 }
 
                 /** 符号短码候选拼到帧首（计算器之前、Rime 之前）：纯展示
-                 * 注入，不做 text 去重——符号与 Rime 候选同文时仍保留短码条
+                 * 注入，不做 text 去重——符号与 Rime 候选外部时仍保留短码条
                  * （点选语义不同：只上屏符号）；高亮后移、总数同口径。
                  * 顺序口径：外层先包短码、内层再包计算器，故最终帧为
                  * 短码在前、计算器居中、Rime 候选在后。 */
@@ -3333,7 +3333,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 }
 
                 /** 诗词提示候选拼到帧首（计算器之前）：纯展示注入，
-                 * 不做 text 去重——整首与 Rime 候选同文时仍保留诗词条
+                 * 不做 text 去重——整首与 Rime 候选外部时仍保留诗词条
                  * （点选语义不同：只上屏整首，不进 Rime 选词）；高亮后移、总数同口径。 */
                 fun withPoetryPrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
                     if (poetryPrefix.isEmpty()) return msg

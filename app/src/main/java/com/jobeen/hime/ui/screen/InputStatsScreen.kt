@@ -307,7 +307,6 @@ fun InputStatsScreen(onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-
             item {
                 // 总开关行（标题＋一行说明＋右侧 Switch，与设置页
                 // 开关行同一口径），包进分组卡。

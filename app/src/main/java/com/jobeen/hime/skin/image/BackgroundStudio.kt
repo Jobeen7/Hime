@@ -83,9 +83,10 @@ object BackgroundStudioLogic {
         }
         val width = srcW * scale
         val height = srcH * scale
+        fun cleanZero(value: Float) = if (value == 0f) 0f else value
         return Frame(
-            (dstW - width) * placement.alignX.coerceIn(0f, 1f),
-            (dstH - height) * placement.alignY.coerceIn(0f, 1f),
+            cleanZero((dstW - width) * placement.alignX.coerceIn(0f, 1f)),
+            cleanZero((dstH - height) * placement.alignY.coerceIn(0f, 1f)),
             width, height,
         )
     }
@@ -679,7 +680,7 @@ object BackgroundStudioStore {
         return SlideResult.Ok(assetId)
     }
 
-    /** 去掉一张轮播图：清单与摆放条目同删，文件删（主图同文件时保留）。 */
+    /** 去掉一张轮播图：清单与摆放条目同删，文件删（主图外部件时保留）。 */
     fun removeSlide(libraryDir: File, prefs: SharedPreferences, assetId: String) {
         val current = BackgroundStudioLogic.decodeSlides(prefs.getString(KEY_SLIDES, null))
         prefs.edit {
@@ -694,7 +695,7 @@ object BackgroundStudioStore {
         }
     }
 
-    /** 清空轮播（主图不动）：文件逐个删（与主图同文件保留）。 */
+    /** 清空轮播（主图不动）：文件逐个删（与主图外部件保留）。 */
     fun clearSlides(libraryDir: File, prefs: SharedPreferences) {
         val current = BackgroundStudioLogic.decodeSlides(prefs.getString(KEY_SLIDES, null))
         prefs.edit { remove(KEY_SLIDES) }

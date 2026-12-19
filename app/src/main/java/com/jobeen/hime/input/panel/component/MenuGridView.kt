@@ -71,8 +71,10 @@ class MenuGridView(
         // 菜单顺序取用户配置（12-⑨）：先按存档切页、再按语音可见性
         // 过滤——默认顺序即旧 PAGES 展平，语音开时分页与旧板一致。
         val ids = SharedPrefsKeyboardMenuStore(context).load()
+        // 副本键（emoji#1）按基 id 解析回注册表项：动作、标签、图标与
+        // 图标主题覆盖键都沿用基 id（MenuItem.id 存基 id）。
         val entries = ids.mapNotNull { id ->
-            KeyboardMenuEntries.ALL.firstOrNull { it.id == id }
+            KeyboardMenuEntries.entryOf(id)
         }
         return entries.chunked(KeyboardMenuConfigOps.PAGE_SIZE).map { page ->
             page.filter { entry ->

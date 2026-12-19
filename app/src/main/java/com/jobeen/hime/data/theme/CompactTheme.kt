@@ -29,6 +29,9 @@ data class CompactTheme(
             com.jobeen.hime.skin.pack.ThemeKeySounds(
                 click = it.click?.take(256), delete = it.delete?.take(256),
                 modifier = it.modifier?.take(256),
+                actions = it.actions.entries.take(com.jobeen.hime.base.feedback.ThemeSoundActions.MAX_ACTIONS)
+                    .filter { entry -> com.jobeen.hime.base.feedback.ThemeSoundActions.isValid(entry.key) }
+                    .associate { entry -> entry.key to entry.value.take(256) },
             )
         } ?: com.jobeen.hime.skin.pack.ThemeKeySounds()
 
@@ -158,7 +161,10 @@ data class CompactTheme(
             val base = from(pack.toKeyboardTheme())
             return base.copy(
                 keySounds = pack.keySounds.takeIf { !it.isEmpty }?.let {
-                    CompactKeySounds(click = it.click, delete = it.delete, modifier = it.modifier)
+                    CompactKeySounds(
+                        click = it.click, delete = it.delete, modifier = it.modifier,
+                        actions = it.actions,
+                    )
                 },
                 binding = pack.binding.takeIf { !it.isEmpty }?.let {
                     CompactBinding(
@@ -183,6 +189,7 @@ data class CompactKeySounds(
     @SerialName("c") val click: String? = null,
     @SerialName("d") val delete: String? = null,
     @SerialName("m") val modifier: String? = null,
+    @SerialName("a") val actions: Map<String, String> = emptyMap(),
 )
 
 /** 主题绑定（字体以 [FontChoice.store] 单串编码；全空 = 无绑定）。 */

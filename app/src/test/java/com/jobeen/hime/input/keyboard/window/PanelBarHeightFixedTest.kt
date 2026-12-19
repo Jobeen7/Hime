@@ -7,14 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * M-R4：条区高度写死 48dp，注释撒谎——`panelBarHeightPx` 注释称
- * “皮肤 toolbarHeight 优先”，实现恒返 `PANEL_HEIGHT_DP(48)`；
- * `toolbarHeight` 全仓只出现在这处注释，无模型字段可接。
- * 修法（与 M-R3 一致）：不接线，删撒谎注释并注明固定 48dp
- *（皮肤工具栏已删，工具栏定制只走图标主题覆盖）。
- * 例外：外部皮肤包转换层读声明里的 toolbarHeight 只为折算
- * 总高百分比（2026-12-15 效果对照修复），不接条区高度模型，
- * 故只放行该文件。
+ * M-R4：不支持的 toolbarHeight 不得伪装成条区运行时配置。
+ * 当前候选条允许导入独立的 collapsedHeightDp，测量和布局必须共用
+ * ExternalCandidateGeometry 的 36..56dp 限幅；普通 Hime 仍用 48dp。
+ * 具体边界数值由 ExternalCandidateGeometryTest 直接覆盖。
+ * 外部转换层可读 toolbarHeight，只用于折算包内总高百分比。
  */
 class PanelBarHeightFixedTest {
 
@@ -28,14 +25,15 @@ class PanelBarHeightFixedTest {
         assertTrue("toolbarHeight 应无任何生产引用：$hits", hits.isEmpty())
     }
 
-    @Test fun panelBarHeight_documentsFixed48dp() {
+    @Test fun panelBarHeight_usesSharedBoundedGeometry() {
         val source = File(
             resolveMainRoot(),
             "input/keyboard/window/KeyboardWindowView.kt",
         ).readText()
         assertTrue(
-            "条区高度应注明固定 48dp",
-            source.contains("条区高度固定 48dp"),
+            "条区测量和布局必须使用共用的导入高度限幅函数",
+            source.contains("ExternalCandidateGeometry.barHeightDp(") &&
+                source.contains("external, PANEL_HEIGHT_DP.toFloat()"),
         )
         assertFalse(
             "不得再称皮肤 toolbarHeight 优先",

@@ -44,7 +44,7 @@ enum class SkinColorMode(val stored: String) {
 }
 
 object SkinLibraryPrefs {
-    private const val PREFS_NAME = "skin_library"
+    const val PREFS_NAME = "skin_library"
     private const val KEY_COLOR_MODE = "color_mode"
     /** 生效的内置主题包家族 id（null = 未选包，走内置主题；F09b）。
      * 公开常量：KeyboardWindowView.onConfigChanged 引用它走配色刷新，
@@ -124,13 +124,15 @@ object SkinLibraryPrefs {
             .getString(KEY_ACTIVE_ICON_THEME, null)?.takeIf { it.isNotBlank() }
 
     /**
-     * 生效图标主题 id（皮肤第一批 A，覆盖不改写）：主题绑定覆盖
-     * 用户选择；空串覆盖视为无绑定并自愈清除（三修）；无绑定回
-     * 用户选择。
+     * 生效图标主题 id：显式自选立即生效；跟随皮肤模式优先绑定，
+     * 无绑定回用户选择。与 IconThemeManager 的按名加载保持一致。
      */
     fun getEffectiveIconTheme(context: Context): String? {
         com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
             .healBlankIconOverride(context)
+        if (com.jobeen.hime.skin.icon.IconThemeStore.hasManualSelection(context)) {
+            return getActiveIconTheme(context)
+        }
         return com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
             .iconThemeId(context)?.takeIf { it.isNotBlank() }
             ?: getActiveIconTheme(context)

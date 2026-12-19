@@ -99,7 +99,7 @@ internal fun candidateSortingKey(preedit: String, schemaId: String): String =
  *
  * 域差异（有意保留，不与 [ClipSyncWire.fnv1aHex] 统一）：此处按
  * UTF-16 Char 迭代，[ClipSyncWire.fnv1aHex] 按 UTF-8 字节迭代，
- * 两处同文本的哈希值不可互比。Char 域必须保留——已存排序记录
+ * 两处外部本的哈希值不可互比。Char 域必须保留——已存排序记录
  * （Room candidate_sorting_v2 的 candidateIds）以该口径落盘，
  * 改域会使旧记录全部失效。
  */
@@ -119,7 +119,7 @@ internal fun candidateTextHash(text: String): Int {
  *
  * 同一文本出现多条时候选（同词不同注释等）按出现次序逐个消费：
  * 保存序里该哈希出现几次，就依次取走原列表中该文本的前几条，
- * 不会把一条候选重复取用、也不会漏掉其余同文候选。
+ * 不会把一条候选重复取用、也不会漏掉其余外部候选。
  */
 internal fun applySavedCandidateOrder(
     list: List<Candidate>, savedHashes: List<Int>
@@ -140,7 +140,7 @@ internal fun applySavedCandidateOrder(
             consumed[hash] = next + 1
         }
     }
-    // 未被保存序取走的候选（含取走一部分后的同文余项）按原序追加
+    // 未被保存序取走的候选（含取走一部分后的外部余项）按原序追加
     val seen = HashMap<Int, Int>()
     for (c in list) {
         val hash = candidateTextHash(c.text)

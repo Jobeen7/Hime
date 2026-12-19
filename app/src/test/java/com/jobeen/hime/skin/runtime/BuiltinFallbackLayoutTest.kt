@@ -34,7 +34,7 @@ class BuiltinFallbackLayoutTest {
     fun fourRowsWithFactoryShape() {
         val layout = BuiltinFallbackLayout.layout()
         assertEquals(4, layout.size)
-        assertEquals(listOf(10, 9, 9, 5), layout.map { it.size })
+        assertEquals(listOf(10, 9, 9, 5), layout.map { row -> row.count { it.behaviors.isNotEmpty() } })
         assertTrue(layout.all { row -> row.isNotEmpty() })
     }
 
@@ -54,8 +54,7 @@ class BuiltinFallbackLayoutTest {
         val sums = BuiltinFallbackLayout.layout().map { row ->
             row.sumOf { it.appearance.percentWidth.toDouble() }.toFloat()
         }
-        // N4 行和不变量（2026-11-16）：四行和均为 1.0——旧口径
-        // 行 2 九键各 0.1＝0.9 是违反（与出厂 Qwerty 同修：A/L 0.15）。
+        // Four rows remain full width, including the two invisible A-row insets.
         val expected = listOf(1.0f, 1.0f, 1.0f, 1.0f)
         assertEquals(expected.size, sums.size)
         expected.zip(sums).forEach { (want, got) ->

@@ -245,9 +245,10 @@ fun PrismRow(
             Spacer(Modifier.width(PrismMetrics.listLeadingTitleGap))
         }
         Column(modifier = Modifier.weight(1f)) {
+            // 参考列表行实测：标题约 16sp、副标题约 13sp（此前 17/15 偏大）。
             Text(
                 text = title,
-                style = prismType.body,
+                style = prismType.callout,
                 color = titleColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -256,7 +257,7 @@ fun PrismRow(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = prismType.subheadline,
+                    style = prismType.footnote,
                     color = colors.secondaryLabel,
                     maxLines = subtitleMaxLines,
                     overflow = TextOverflow.Ellipsis,
@@ -276,12 +277,12 @@ fun PrismRow(
 /** 行尾折线几何：18dp 画布，dx 4、dy 6、线宽 1.8（顶栏 20dp 几何等比缩）。 */
 internal val RowChevronGeometry = ChevronGeometry(dx = 4f, dy = 6f, stroke = 1.8f)
 
-/** 尾随箭头：18dp 自绘 ›（单条圆角折线），次级文字色，不抢标题。 */
+/** 尾随箭头：自绘 ›（单条圆角折线），次级文字色，不抢标题。参考图行尾箭头更小更细。 */
 @Composable
 fun PrismChevron(
     modifier: Modifier = Modifier,
     tint: Color = prismColors.tertiaryLabel,
-    size: Dp = 18.dp,
+    size: Dp = 16.dp,
 ) {
     Canvas(modifier.size(size)) {
         drawSegments(
@@ -613,6 +614,7 @@ fun PrismIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    tint: Color = prismColors.label,
 ) {
     PrismCircleButton(
         onClick = onClick,
@@ -622,7 +624,7 @@ fun PrismIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = prismColors.label,
+            tint = tint,
             modifier = Modifier.size(20.dp),
         )
     }

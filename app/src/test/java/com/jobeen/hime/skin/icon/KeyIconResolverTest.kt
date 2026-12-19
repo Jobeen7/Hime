@@ -9,6 +9,8 @@ import android.graphics.drawable.Drawable
 import android.view.inputmethod.EditorInfo
 import com.jobeen.hime.base.speech.cloud.Base64Codec
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.input.keyboard.key.KeyIds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -114,6 +116,119 @@ class KeyIconResolverTest {
         scales = scales,
     )
 
+    private fun key(id: String, action: KeyboardAction, explicitSlot: String? = null) =
+        KeyDef(
+            appearance = KeyDef.Appearance.Text("label", 22f),
+            behaviors = setOf(KeyDef.Behavior.Press(action)),
+            id = id,
+        ).apply { skinIconSlot = explicitSlot }
+
+    @Test fun letterAndNumberKeys_readTheirThemeSlots() {
+        val cases = listOf(
+            Triple(KeyIds.Qwerty.KEY_A, KeyboardAction.KeySequenceAction("a"), "keys.letter.a"),
+            Triple(KeyIds.Number.NUM_KEY_7, KeyboardAction.CommitAction("7"), "keys.numpad.7"),
+        )
+        for ((id, action, slot) in cases) {
+            val source = RecordingSource(mapOf(slot to svgText))
+            assertTrue(resolver(source).drawableForKey(key(id, action)) != null)
+            assertEquals(listOf(slot), source.seenSlots)
+        }
+    }
+
+    @Test fun explicitLayoutSlot_winsOverOrdinaryKeyFallback() {
+        val source = RecordingSource(mapOf("keys.custom" to svgText, "keys.letter.a" to svgText))
+        assertTrue(resolver(source).drawableForKey(
+            key(KeyIds.Qwerty.KEY_A, KeyboardAction.KeySequenceAction("a"), "keys.custom"),
+        ) != null)
+        assertEquals(listOf("keys.custom"), source.seenSlots)
+    }
+
+    @Test fun missingExplicitSlot_fallsBackToLetterTheme() {
+        val source = RecordingSource(mapOf("keys.letter.a" to svgText))
+        assertTrue(resolver(source).drawableForKey(
+            key(KeyIds.Qwerty.KEY_A, KeyboardAction.KeySequenceAction("a"), "keys.custom"),
+        ) != null)
+        assertEquals(listOf("keys.custom", "keys.letter.a"), source.seenSlots)
+    }
+
+    @Test fun importedDefaultReturnSlot_followsEditorState() {
+        val source = RecordingSource(mapOf("keys.return.send" to svgText, "keys.return.default" to svgText))
+        assertTrue(resolver(source).drawableForKey(
+            key("custom:enter", KeyboardAction.ReturnAction(), "keys.return.default"),
+            editorAction = EditorInfo.IME_ACTION_SEND,
+        ) != null)
+        assertEquals(listOf("keys.return.send"), source.seenSlots)
+    }
+
+    @Test fun importedCapsSlot_followsStateButCustomSlotStaysFixed() {
+        val source = RecordingSource(mapOf("keys.capslock.lock" to svgText, "keys.custom.shift" to svgText))
+        val icons = resolver(source)
+        assertTrue(icons.drawableForKey(
+            key("custom:shift", KeyboardAction.CapsAction, "keys.capslock.none"),
+            capsState = KeyIconSlotMap.CapsIconState.LOCK,
+        ) != null)
+        assertTrue(icons.drawableForKey(
+            key("custom:shift", KeyboardAction.CapsAction, "keys.custom.shift"),
+            capsState = KeyIconSlotMap.CapsIconState.LOCK,
+        ) != null)
+        assertEquals(listOf("keys.capslock.lock", "keys.custom.shift"), source.seenSlots)
+    }
+
+    @Test fun asciiToggle_usesDedicatedSlotThenLegacyLanguageFallback() {
+        val source = RecordingSource(mapOf("keys.language" to svgText))
+        assertTrue(resolver(source).drawableForKey(
+            key("custom:ascii", KeyboardAction.ToggleAsciiModeAction),
+        ) != null)
+        assertEquals(listOf("keys.language_ascii", "keys.language"), source.seenSlots)
+    }
+
+    @Test fun missingNumpadSpaceIcon_fallsBackToGenericSpaceIcon() {
+        val source = RecordingSource(mapOf("keys.space" to svgText))
+        assertTrue(resolver(source).drawableForKey(key(KeyIds.Number.NUM_SPACE, KeyboardAction.SpaceAction)) != null)
+        assertEquals(listOf("keys.numpad.space", "keys.space"), source.seenSlots)
+    }
+
+    @Test fun remappedLetterKey_usesNewFunctionalActionIcon() {
+        val source = RecordingSource(mapOf("keys.letter.a" to svgText, "keys.backspace" to svgText))
+        assertTrue(resolver(source).drawableForKey(key(KeyIds.Qwerty.KEY_A, KeyboardAction.BackspaceAction)) != null)
+        assertEquals(listOf("keys.backspace"), source.seenSlots)
+    }
+
+    @Test fun registeredSymbolAndAliasValuesUseThemeGlyphRatherThanFactoryFallback() {
+        val seen = mutableListOf<Pair<String, Int>>()
+        val icon = unsafeDrawable()
+        val source = RecordingSource(mapOf("keys.backspace" to "backspace", "keys.space" to "return"))
+        val resolver = KeyIconResolver(source.lookup,
+            KeyIconLoader(codec = JdkBase64Codec, pngRenderer = FakePngRenderer(null)),
+            IconScales(keyIconScale = 0.95f, spaceIconScale = 1.15f),
+            symbolLoader = { name, size -> seen += name to size; IconDrawableInfo(icon, true) })
+        val backspace = resolver.drawableInfoFor(KeyboardAction.BackspaceAction, baseWidthPx = 100, baseHeightPx = 80)
+        val space = resolver.drawableInfoFor(KeyboardAction.SpaceAction, baseWidthPx = 100, baseHeightPx = 80)
+        assertTrue(backspace?.drawable === icon)
+        assertTrue(backspace?.tintWithTheme == true)
+        assertTrue(space?.drawable === icon)
+        assertEquals(listOf("backspace" to 76, "keyboard_return" to 92), seen)
+    }
+
+    @Test fun actualFactorySchemaSwitchKeyUsesLanguageThemeSlot() {
+        val def = com.jobeen.hime.input.keyboard.impl.QwertyKeyboard.buildLayout(KeyDef.Appearance.Variant.Normal)
+            .flatten().single { it.id == KeyIds.Qwerty.KEY_SCHEMA }
+        val source = RecordingSource(mapOf("keys.language" to svgText))
+        assertTrue(resolver(source).drawableForKey(def) != null)
+        assertEquals(listOf("keys.language"), source.seenSlots)
+    }
+
+    @Test fun encodedOrUnknownValuesNeverEnterRegisteredSymbolRenderer() {
+        var symbolCalls = 0
+        val source = RecordingSource(mapOf("keys.backspace" to svgText, "keys.space" to "not_registered"))
+        val resolver = KeyIconResolver(source.lookup,
+            KeyIconLoader(codec = JdkBase64Codec, pngRenderer = FakePngRenderer(null), svgRenderer = FakeSvgRenderer(unsafeDrawable())),
+            symbolLoader = { _, _ -> symbolCalls++; null })
+        assertTrue(resolver.drawableFor(KeyboardAction.BackspaceAction) != null)
+        assertNull(resolver.drawableFor(KeyboardAction.SpaceAction))
+        assertEquals(0, symbolCalls)
+    }
+
     // ---- 回车 7 态 ----
 
     @Test
@@ -149,6 +264,17 @@ class KeyIconResolverTest {
         assertEquals(listOf("keys.return.default"), source.seenSlots)
     }
 
+    @Test
+    fun returnAction_missingStateIcon_fallsBackToDefaultThemeIcon() {
+        val source = RecordingSource(mapOf("keys.return.default" to svgText))
+        val drawable = resolver(source).drawableFor(
+            KeyboardAction.ReturnAction(),
+            editorAction = EditorInfo.IME_ACTION_SEND,
+        )
+        assertTrue(drawable != null)
+        assertEquals(listOf("keys.return.send", "keys.return.default"), source.seenSlots)
+    }
+
     // ---- 大小写 3 态 ----
 
     @Test
@@ -167,6 +293,17 @@ class KeyIconResolverTest {
             assertTrue("capsState=$capsState 应出图", drawable != null)
             assertEquals(listOf(slot), source.seenSlots)
         }
+    }
+
+    @Test
+    fun capsAction_missingStateIcon_fallsBackToDefaultThemeIcon() {
+        val source = RecordingSource(mapOf("keys.capslock.none" to svgText))
+        val drawable = resolver(source).drawableFor(
+            KeyboardAction.CapsAction,
+            capsState = KeyIconSlotMap.CapsIconState.LOCK,
+        )
+        assertTrue(drawable != null)
+        assertEquals(listOf("keys.capslock.lock", "keys.capslock.none"), source.seenSlots)
     }
 
     // ---- 其余槽位 ----

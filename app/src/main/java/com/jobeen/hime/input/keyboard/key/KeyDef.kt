@@ -11,8 +11,8 @@ open class KeyDef(
     /**
      * 稳定键 ID（皮肤 v3 定稿五.1）：只由布局登记表（[KeyIds]）在
      * 构造处标注；null = 未登记键（侧栏/动态/网格键）。只有皮肤
-     * 覆写装配器、逐键编辑器与对账测试读它，渲染与手势不读——
-     * 无 ID 的键行为与 v1.1.14 逐字节一致。
+     * 覆写装配器、逐键编辑器与图标语义槽位解析读它；
+     * 手势与按键动作不受 ID 影响。
      */
     val id: String? = null,
 ) {
@@ -72,6 +72,8 @@ open class KeyDef(
          */
         open val spanCol: Int? = null,
         open val spanColEnd: Int? = null,
+        /** Exact normalized left edge for imported multi-row columns. */
+        open val spanStart: Float? = null,
     ) {
         /**
          * 单键样式解析结果（2026-10-27 并入项）：只由覆写装配器
@@ -158,6 +160,13 @@ open class KeyDef(
         var skinTextSize: Float? = null
         /** G1 分档字号解析结果：副文字（null = 出厂 altTextSize / 11f）。 */
         var skinAltTextSize: Float? = null
+        /** Immutable skin/font context for imported labels; never writes global font choices. */
+        var skinFontSnapshot: com.jobeen.hime.skin.model.SkinSnapshot? = null
+        var skinFontFamily: String? = null
+        var skinAltFontFamily: String? = null
+        var skinFontWeight: Int? = null
+        var skinAltFontWeight: Int? = null
+        var skinHidePrimaryText: Boolean = false
         /**
          * 拟态顶部小字（2026-10-29 item-1）：只由覆写装配器写在它
          * 生成的外观副本上；AltTextKeyView 顶部小字行渲染，null =
@@ -188,6 +197,9 @@ open class KeyDef(
         var skinHeightFactor: Float? = null
         /** G1 前景多层叠加（装配期已解析，渲染层按序叠加、后层压前层）。 */
         var skinForegroundLayers: List<com.jobeen.hime.skin.model.ResolvedForegroundLayer>? = null
+        /** Imported ordered geometry/image layers; immutable and shared across a keyboard. */
+        var skinCskinLayers: List<com.jobeen.hime.skin.model.CskinSkinLayer>? = null
+        var skinSpriteMaps: Map<String, Map<String, com.jobeen.hime.skin.model.SpriteFrame>> = emptyMap()
         /**
          * t9Symbols 集合键的分区符号（Bin 皮肤左竖栏 tall 键）：
          * 前景层纵向排布的符号表，渲染层按抬手 Y 落区分区提交。
@@ -277,9 +289,10 @@ open class KeyDef(
             /** L1 跨行列区间（可选，见基类）；null = 沿用旧口径。 */
             override val spanCol: Int? = null,
             override val spanColEnd: Int? = null,
+            override val spanStart: Float? = null,
         ) : Appearance(
             percentWidth, variant, border, margin, viewId, visibility,
-            rowSpan, alignSpanEnd, spanCol, spanColEnd,
+            rowSpan, alignSpanEnd, spanCol, spanColEnd, spanStart,
         )
 
         class AltText(
@@ -300,6 +313,7 @@ open class KeyDef(
             alignSpanEnd: Boolean = false,
             spanCol: Int? = null,
             spanColEnd: Int? = null,
+            spanStart: Float? = null,
         ) : Text(
             displayText,
             textSize,
@@ -314,6 +328,7 @@ open class KeyDef(
             alignSpanEnd,
             spanCol,
             spanColEnd,
+            spanStart,
         )
 
         class SidePannel(
@@ -363,9 +378,10 @@ open class KeyDef(
             alignSpanEnd: Boolean = false,
             spanCol: Int? = null,
             spanColEnd: Int? = null,
+            spanStart: Float? = null,
         ) : Text(
             displayText, textSize, textStyle, percentWidth, variant, border,
-            margin, viewId, View.VISIBLE, rowSpan, alignSpanEnd, spanCol, spanColEnd,
+            margin, viewId, View.VISIBLE, rowSpan, alignSpanEnd, spanCol, spanColEnd, spanStart,
         )
     }
 

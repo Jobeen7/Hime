@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -102,6 +103,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     var showQrDialog by rememberSaveable { mutableStateOf(false) }
     var pasteCode by rememberSaveable { mutableStateOf("") }
+    var showPastePage by rememberSaveable { mutableStateOf(false) }
     // 组合期预取的文案（lint 禁 LocalContext 读资源；回调里只用这些 val）。
     val msgQrWrongType = stringResource(R.string.icon_theme_qr_wrong_type)
     val msgQrInvalid = stringResource(R.string.icon_theme_qr_invalid)
@@ -162,6 +164,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         val saved = lastImportedSavedName?.let { theme.copy(name = it) } ?: theme
         lastImportedSavedName = null
         editing = saved
+        showPastePage = false
         originalName = saved.name
         errorText = null
         importedToastName = saved.name
@@ -234,10 +237,22 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         }
     }
 
+    fun navigateBack() {
+        when {
+            editing != null -> { editing = null; originalName = null; errorText = null }
+            showPastePage -> { showPastePage = false; errorText = null }
+            else -> onBack()
+        }
+    }
+    BackHandler(enabled = editing != null || showPastePage) { navigateBack() }
+
     SettingsPageScaffold(
-        title = stringResource(R.string.icon_theme_title),
-        onBack = onBack,
+        title = if (showPastePage) stringResource(R.string.icon_theme_qr_paste)
+            else draft?.name?.takeIf { it.isNotBlank() }
+                ?: stringResource(if (draft == null) R.string.icon_theme_title else R.string.icon_theme_new),
+        onBack = { navigateBack() },
         actions = {
+            if (draft == null && !showPastePage) {
             PrismIconButton(
                 icon = Icons.Filled.Add,
                 contentDescription = stringResource(R.string.icon_theme_new),
@@ -255,8 +270,30 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                 contentDescription = stringResource(R.string.icon_theme_qr_scan),
                 onClick = { launchQrScan() },
             )
+            }
         },
     ) {
+        if (showPastePage) {
+            GroupCard {
+                PrismTextField(
+                    value = pasteCode,
+                    onValueChange = { pasteCode = it },
+                    label = { Text(stringResource(R.string.icon_theme_qr_paste)) },
+                    placeholder = { Text(stringResource(R.string.icon_theme_qr_paste_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = false,
+                )
+                Spacer(Modifier.height(12.dp))
+                PrismWideButton(
+                    text = stringResource(R.string.icon_theme_qr_import),
+                    enabled = pasteCode.isNotBlank(),
+                    onClick = { importPastedCode() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                errorText?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
+            }
+            return@SettingsPageScaffold
+        }
         if (draft == null) {
             // ---- 主题列表 ----
             GroupCard {
@@ -300,22 +337,18 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             GroupCard {
-                Column(Modifier.padding(vertical = 8.dp)) {
-                    PrismTextField(
-                        value = pasteCode,
-                        onValueChange = { pasteCode = it },
-                        label = { Text(stringResource(R.string.icon_theme_qr_paste)) },
-                        placeholder = { Text(stringResource(R.string.icon_theme_qr_paste_hint)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    PrismWideButton(
-                        text = stringResource(R.string.icon_theme_qr_import),
-                        onClick = { importPastedCode() },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                NavRow(title = stringResource(R.string.icon_theme_new), onClick = {
+                    val names = themes.map { it.name }.toSet()
+                    var i = 1
+                    while (String.format(unnamedTemplate, i) in names) i++
+                    editing = HimeIconTheme(name = String.format(unnamedTemplate, i))
+                    originalName = null
+                    errorText = null
+                })
+                com.jobeen.hime.ui.theme.prism.PrismHairline()
+                NavRow(title = stringResource(R.string.icon_theme_qr_scan), onClick = { launchQrScan() })
+                com.jobeen.hime.ui.theme.prism.PrismHairline()
+                NavRow(title = stringResource(R.string.icon_theme_qr_paste), onClick = { showPastePage = true; errorText = null })
             }
             errorText?.let {
                 Spacer(Modifier.height(12.dp))
@@ -486,11 +519,9 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                 scope.launch {
                     runCatching {
                         withContext(Dispatchers.IO) {
-                            // 主题优先：编辑器应用与设置页同口径——
-                            // 自选只写用户全局，不清绑定图标覆盖；
-                            // 自建主题无随包 id，清包 id 使选中态
-                            // 与用户自选一致（生效位由绑定套占，
-                            // 切换皮肤后自选生效）。
+                            // 编辑器应用与设置页同口径：显式自选立即
+                            // 生效，绑定保留；自建主题无随包 id，
+                            // 清包 id 使选中态与自建主题一致。
                             com.jobeen.hime.skin.library.SkinLibraryPrefs
                                 .setActiveIconTheme(context, null)
                             IconThemeManager.applyTheme(context, draft.copy(name = name))
@@ -510,7 +541,10 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                 }
             },
             )
-            Spacer(Modifier.width(8.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        GroupCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             PrismIconButton(
                 icon = Icons.Filled.Share,
                 contentDescription = stringResource(R.string.icon_theme_qr_share),
@@ -533,6 +567,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                 contentDescription = stringResource(R.string.icon_theme_delete),
                 onClick = { showDeleteConfirm = true },
             )
+        }
         }
 
         if (showLauncherDialog) {

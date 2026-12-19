@@ -30,6 +30,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.jobeen.hime.ui.screen.GlassPageRoot
+import com.jobeen.hime.ui.screen.SettingsPageScaffold
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.ui.theme.prism.GlassStyle
 import com.jobeen.hime.ui.theme.prism.GlassSurface
 import com.jobeen.hime.ui.theme.prism.PrismCorner
@@ -135,40 +137,22 @@ private fun SetupScreen(
 ) {
     val isConfigured = isImeEnabled && isImeDefault
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        // 透明：极光从下面透上来，玻璃卡才有东西可折射。
-        color = Color.Transparent,
+    SettingsPageScaffold(
+        title = stringResource(R.string.app_name),
+        onBack = onFinish,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Spacer(Modifier.height(10.dp))
-
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(Modifier.height(14.dp))
-
             Text(
                 text = stringResource(R.string.ime_setup_description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
             )
-
-            Spacer(Modifier.height(36.dp))
 
             SetupStatusCard(
                 title = stringResource(R.string.enable_ime),
@@ -180,8 +164,6 @@ private fun SetupScreen(
                 onAction = onOpenImeSettings,
             )
 
-            Spacer(Modifier.height(12.dp))
-
             SetupStatusCard(
                 title = stringResource(R.string.set_default_ime),
                 description = stringResource(R.string.set_default_ime_desc),
@@ -192,41 +174,14 @@ private fun SetupScreen(
                 onAction = onShowImePicker,
             )
 
-            Spacer(Modifier.height(32.dp))
-
-            val buttonScale by animateFloatAsState(
-                targetValue = if (isConfigured) 1f else 0.98f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-                label = "buttonScale",
-            )
-
-            Button(
+            Spacer(Modifier.height(8.dp))
+            PrismWideButton(
                 onClick = onFinish,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .scale(buttonScale),
-                shape = ExpressiveShapes.medium,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = if (isConfigured) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-                elevation = ButtonDefaults.buttonElevation(
-                    defaultElevation = if (isConfigured) 4.dp else 0.dp,
-                ),
-            ) {
-                Text(
-                    text = if (isConfigured) stringResource(R.string.start_using)
+                text = if (isConfigured) stringResource(R.string.start_using)
                     else stringResource(R.string.enter_settings),
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            Spacer(Modifier.height(32.dp))
+                modifier = Modifier
+                    .fillMaxWidth(),
+            )
         }
     }
 }
@@ -317,23 +272,11 @@ private fun SetupStatusCard(
 
             if (!isComplete) {
                 Spacer(Modifier.height(14.dp))
-                Button(
+                PrismWideButton(
                     onClick = onAction,
+                    text = actionText,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ExpressiveShapes.small,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(
-                        defaultElevation = 2.dp,
-                    ),
-                ) {
-                    Text(
-                        actionText,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
+                )
             }
         }
     }

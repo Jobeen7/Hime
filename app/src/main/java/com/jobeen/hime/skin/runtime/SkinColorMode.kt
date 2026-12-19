@@ -45,7 +45,7 @@ import com.jobeen.hime.base.log.DiagLog
  */
 object SkinColorMode {
 
-    /** 模式存储文件（库页分流的 SkinLibraryPrefs 同文件）。 */
+    /** 模式存储文件（库页分流的 SkinLibraryPrefs 外部件）。 */
     const val PREFS_NAME = "skin_library"
 
     /** 模式存储键（库页菜单分流与本后端共用的契约键名）。 */

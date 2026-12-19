@@ -12,6 +12,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -59,6 +61,10 @@ import com.jobeen.hime.skin.image.UserBackgroundStore
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismRadio
 import com.jobeen.hime.ui.theme.prism.prismColors
 import java.io.File
 import kotlin.math.roundToInt
@@ -244,7 +250,7 @@ fun BackgroundStudioScreen(onBack: () -> Unit) {
             } else {
                 val targets = listOfNotNull(mainAsset) + settings.slides
                 for ((index, asset) in targets.withIndex()) {
-                    NavRow(
+                    PrismRow(
                         title = if (index == 0 && asset == mainAsset) {
                             stringResource(R.string.bg_studio_main_image)
                         } else {
@@ -259,6 +265,14 @@ fun BackgroundStudioScreen(onBack: () -> Unit) {
                             null
                         },
                         onClick = { targetAsset = asset },
+                        horizontalPadding = 0.dp,
+                        showChevron = false,
+                        trailing = {
+                            PrismRadio(
+                                selected = asset == targetAsset,
+                                onClick = { targetAsset = asset },
+                            )
+                        },
                     )
                 }
                 targetAsset?.let { asset ->
@@ -276,18 +290,21 @@ fun BackgroundStudioScreen(onBack: () -> Unit) {
                         PresetButton(
                             stringResource(R.string.bg_studio_fit_cover),
                             Modifier.weight(1f),
+                            selected = placement.fit == "cover",
                         ) {
                             placement = BackgroundStudioLogic.Placement("cover")
                         }
                         PresetButton(
                             stringResource(R.string.bg_studio_fit_height),
                             Modifier.weight(1f),
+                            selected = placement.fit == "fit_height",
                         ) {
                             placement = BackgroundStudioLogic.Placement("fit_height")
                         }
                         PresetButton(
                             stringResource(R.string.bg_studio_fit_width),
                             Modifier.weight(1f),
+                            selected = placement.fit == "fit_width",
                         ) {
                             placement = BackgroundStudioLogic.Placement("fit_width")
                         }
@@ -324,55 +341,62 @@ fun BackgroundStudioScreen(onBack: () -> Unit) {
                     refresh()
                 },
             )
-            for (effect in BackgroundStudioLogic.MotionEffect.entries) {
-                NavRow(
-                    title = stringResource(
-                        when (effect) {
-                            BackgroundStudioLogic.MotionEffect.ZOOM_IN ->
-                                R.string.bg_studio_effect_zoom_in
-                            BackgroundStudioLogic.MotionEffect.ZOOM_OUT ->
-                                R.string.bg_studio_effect_zoom_out
-                            BackgroundStudioLogic.MotionEffect.PAN ->
-                                R.string.bg_studio_effect_pan
-                            BackgroundStudioLogic.MotionEffect.CYCLE ->
-                                R.string.bg_studio_effect_cycle
+            ScreenComponent.GroupDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (effect in BackgroundStudioLogic.MotionEffect.entries) {
+                    PrismSmallButton(
+                        text = stringResource(
+                            when (effect) {
+                                BackgroundStudioLogic.MotionEffect.ZOOM_IN ->
+                                    R.string.bg_studio_effect_zoom_in
+                                BackgroundStudioLogic.MotionEffect.ZOOM_OUT ->
+                                    R.string.bg_studio_effect_zoom_out
+                                BackgroundStudioLogic.MotionEffect.PAN ->
+                                    R.string.bg_studio_effect_pan
+                                BackgroundStudioLogic.MotionEffect.CYCLE ->
+                                    R.string.bg_studio_effect_cycle
+                            },
+                        ),
+                        selected = settings.effect == effect,
+                        enabled = settings.motionEnabled,
+                        onClick = {
+                            BackgroundStudioStore.setEffect(context, effect)
+                            refresh()
                         },
-                    ),
-                    subtitle = if (settings.effect == effect) {
-                        stringResource(R.string.bg_studio_selected)
-                    } else {
-                        null
-                    },
-                    enabled = settings.motionEnabled,
-                    onClick = {
-                        BackgroundStudioStore.setEffect(context, effect)
-                        refresh()
-                    },
-                )
+                    )
+                }
             }
-            for (speed in BackgroundStudioLogic.MotionSpeed.entries) {
-                NavRow(
-                    title = stringResource(
-                        when (speed) {
-                            BackgroundStudioLogic.MotionSpeed.SLOW ->
-                                R.string.bg_studio_speed_slow
-                            BackgroundStudioLogic.MotionSpeed.NORMAL ->
-                                R.string.bg_studio_speed_normal
-                            BackgroundStudioLogic.MotionSpeed.FAST ->
-                                R.string.bg_studio_speed_fast
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (speed in BackgroundStudioLogic.MotionSpeed.entries) {
+                    PrismSmallButton(
+                        text = stringResource(
+                            when (speed) {
+                                BackgroundStudioLogic.MotionSpeed.SLOW ->
+                                    R.string.bg_studio_speed_slow
+                                BackgroundStudioLogic.MotionSpeed.NORMAL ->
+                                    R.string.bg_studio_speed_normal
+                                BackgroundStudioLogic.MotionSpeed.FAST ->
+                                    R.string.bg_studio_speed_fast
+                            },
+                        ),
+                        selected = settings.speed == speed,
+                        enabled = settings.motionEnabled,
+                        onClick = {
+                            BackgroundStudioStore.setSpeed(context, speed)
+                            refresh()
                         },
-                    ),
-                    subtitle = if (settings.speed == speed) {
-                        stringResource(R.string.bg_studio_selected)
-                    } else {
-                        null
-                    },
-                    enabled = settings.motionEnabled,
-                    onClick = {
-                        BackgroundStudioStore.setSpeed(context, speed)
-                        refresh()
-                    },
-                )
+                    )
+                }
             }
         }
 
@@ -398,6 +422,7 @@ fun BackgroundStudioScreen(onBack: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SlideThumbnail(asset)
                     Spacer(Modifier.size(12.dp))
@@ -409,16 +434,18 @@ fun BackgroundStudioScreen(onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
-                    TextButton(onClick = {
+                    PrismTextButton(
+                        text = stringResource(R.string.common_delete),
+                        contentColor = MaterialTheme.colorScheme.error,
+                        onClick = {
                         scope.launch {
                             withContext(Dispatchers.IO) {
                                 BackgroundStudioStore.removeSlide(context, asset)
                             }
                             refresh()
                         }
-                    }) {
-                        Text(stringResource(R.string.common_delete))
-                    }
+                        },
+                    )
                 }
             }
             if (settings.slides.isNotEmpty()) {
@@ -479,18 +506,18 @@ fun BackgroundStudioScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun PresetButton(text: String, modifier: Modifier, onClick: () -> Unit) {
-    TextButton(
+private fun PresetButton(
+    text: String,
+    modifier: Modifier,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    PrismSmallButton(
+        text = text,
+        selected = selected,
         onClick = onClick,
-        modifier = modifier
-            .border(
-                1.dp,
-                prismColors.separator,
-                RoundedCornerShape(20.dp),
-            ),
-    ) {
-        Text(text, maxLines = 1)
-    }
+        modifier = modifier,
+    )
 }
 
 /**
@@ -655,3 +682,4 @@ private fun SlideThumbnail(assetId: String) {
         )
     }
 }
+

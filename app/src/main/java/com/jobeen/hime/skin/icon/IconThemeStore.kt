@@ -28,6 +28,7 @@ object IconThemeStore {
     const val DIR_NAME = "icon_themes"
     const val PREFS_NAME = "icon_theme"
     const val KEY_ACTIVE = "active_icon_theme"
+    const val KEY_MANUAL_SELECTION = "manual_icon_theme_selection"
     const val MAX_FILE_BYTES = 2 * 1024 * 1024
 
     /** 随包副本哈希记录键前缀（值＝落盘时随包主题的规范哈希）。 */
@@ -42,7 +43,7 @@ object IconThemeStore {
             .map { c -> if (c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '_') c else '-' }
             .joinToString("").trim('-')
             .take(39).trim('-')
-        // 精确名哈希后缀：slug 碰撞（大小写/标点/截断）的不同主题不再同文件。
+        // 精确名哈希后缀：slug 碰撞（大小写/标点/截断）的不同主题不再外部件。
         val hash = "%08x".format(name.trim().hashCode().toLong() and 0xffffffffL)
         return if (slug.isNotBlank()) "$slug-$hash.json" else "theme-$hash.json"
     }
@@ -169,6 +170,17 @@ object IconThemeStore {
     fun setActiveName(context: Context, name: String?) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             if (name == null) remove(KEY_ACTIVE) else putString(KEY_ACTIVE, name)
+        }
+    }
+
+    /** 显式自选优先；未设置过时保留皮肤绑定的默认行为。 */
+    fun hasManualSelection(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_MANUAL_SELECTION, false)
+
+    fun setManualSelection(context: Context, manual: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_MANUAL_SELECTION, manual)
         }
     }
 

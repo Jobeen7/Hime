@@ -1,5 +1,7 @@
 package com.jobeen.hime.base.update
 
+import com.jobeen.hime.base.util.AtomicFiles
+
 import androidx.core.content.edit
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.ResourceExtractorUtil.isPathInsideDir
@@ -193,8 +195,8 @@ object WanxiangUpdateManager {
     // 兜底；展示优先读 shared/version.txt，见 readBundledSchemaVersion）。
     // 构建期盖戳（D-L3，WO36）：值由 Gradle 从 resource.zip 内
     // shared/version.txt 取值生成 BuildConfig 字段，不再手写常量；
-    // 现包内 version.txt 为 18.3.0，盖戳值即 v18.3.0（见
-    // WanxiangUpdateManagerTest 的钉住断言）。
+    // 盖戳值由 app/build.gradle.kts 从随包 resource.zip 的 version.txt
+    // 读取；内置方案保留经过验证的资源版本，不要求升级到最新版。
     val BUILTIN_SCHEMA_VERSION: String = com.jobeen.hime.BuildConfig.BUILTIN_SCHEMA_VERSION
     internal const val KEY_GRAM_PUBLISHED_AT = "gram_published_at"
     // 下载时计算的内容指纹（用于本地/远端比对）
@@ -711,12 +713,8 @@ object WanxiangUpdateManager {
                     .append('\n')
             }
         }
-        val tmp = File(root, UPDATE_INTENT_TMP)
-        FileOutputStream(tmp).use { out ->
-            out.write(text.toByteArray(Charsets.UTF_8))
-            out.fd.sync()
-        }
-        check(tmp.renameTo(File(root, UPDATE_INTENT_FILE))) { "换位意图落盘失败" }
+        AtomicFiles.write(File(root, UPDATE_INTENT_FILE), text)
+        File(root, UPDATE_INTENT_TMP).delete()
     }
 
     /** 读换位意图：缺失、超限或格式非法返回 null。internal 供单测。 */
@@ -857,7 +855,7 @@ object WanxiangUpdateManager {
                     runCatching { DigestUtil.sha256Hex(gramPartial) }.getOrNull() ==
                     intent.gramFp
                 if (partialVerified) {
-                    check(gramPartial.renameTo(gramFile)) { "新模型补装失败" }
+                    AtomicFiles.replace(gramPartial, gramFile)
                     trashDir.deleteRecursivelyNoFollow()
                     writeSwapRecords(prefs, target, intent)
                     deleteIntent()
@@ -1638,7 +1636,7 @@ object WanxiangUpdateManager {
                 // partial 与 target 同目录，rename 本身即原子替换目标文件；
                 // 不要先 delete——那会打开"旧模型已删、新模型未就位"的窗口，
                 // 中途被杀将留下无语法模型而 prefs 仍记旧版本的状态
-                check(gramPartial.renameTo(gramTarget)) { "语法模型落盘失败" }
+                AtomicFiles.replace(gramPartial, gramTarget)
             }
             // 切换完成：旧词库目录在锁内直接删——原事务日志流程要
             // 留着它等提交后清理，日志拆除后没有保留理由；语法模

@@ -3,12 +3,7 @@
 package com.jobeen.hime.ui.screen
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.TextFormat
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Article
-import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
@@ -17,6 +12,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.jobeen.hime.R
 
 /**
  * 主页页签：按参考截图五页签（主页／设置／文件／工具／关于，
@@ -60,14 +56,83 @@ fun pageKeysForTab(tab: HimeTab): List<String> = when (tab) {
         "keyboard", "candidates", "fonts", "toolbar", "keyboardMenu",
         "layout_editor",
     )
-    HimeTab.FILES -> listOf("files", "scheme_update", "userdict", "backup")
+    HimeTab.FILES -> listOf(
+        "files", "wifi_transfer", "net_storage", "scheme_update",
+        "leveldb", "backup", "file_cleanup", "userdict",
+    )
     HimeTab.TOOLS -> listOf(
-        "phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot",
+        "phrase", "clipboard", "script", "command_panel",
+        "ai", "voice", "voice_ai", "stats", "kb_screenshot",
     )
     // 关于页签不走列表渲染（AboutTabContent 整页）：键表只列经
     // rowClicks 打开的三行；诊断导出／重置是页内行、about 即页签本身，
     // 写进键表是从未渲染的假入口（复查组 C）。
     HimeTab.ABOUT -> listOf("theme", "logs", "licenses")
+}
+
+data class SettingsCategory(
+    val key: String,
+    val titleRes: Int,
+    val subtitleRes: Int,
+    val icon: ImageVector,
+    val entries: List<SettingsDestination>,
+)
+
+data class SettingsDestination(
+    val key: String,
+    val titleRes: Int,
+    val icon: ImageVector,
+    val subtitleRes: Int? = null,
+)
+
+/** The settings landing screen follows the eight task groups in the approved IA. */
+fun settingsCategories(): List<SettingsCategory> = listOf(
+    SettingsCategory("scheme_engine", R.string.settings_scheme_engine, R.string.settings_scheme_engine_desc, Icons.Outlined.LibraryBooks,
+        listOf(SettingsDestination("schema", R.string.schema_settings, Icons.Outlined.LibraryBooks, subtitleRes = R.string.entry_schema_desc), SettingsDestination("rime", R.string.rime_title, Icons.Outlined.Settings, subtitleRes = R.string.entry_rime_desc), SettingsDestination("scheme_update", R.string.schema_update_title, Icons.Outlined.Download, subtitleRes = R.string.entry_scheme_update_desc), SettingsDestination("language_learning", R.string.language_learning_title, Icons.Outlined.TextFields, subtitleRes = R.string.entry_language_learning_desc))),
+    SettingsCategory("keyboard", R.string.settings_keyboard, R.string.settings_keyboard_desc, Icons.Outlined.Tune,
+        listOf(SettingsDestination("keyboard", R.string.keyboard_settings, Icons.Outlined.Tune, subtitleRes = R.string.settings_keyboard_entry_desc), SettingsDestination("layout_editor", R.string.layout_editor_title, Icons.Outlined.Dashboard, subtitleRes = R.string.entry_layout_editor_desc), SettingsDestination("kb_screenshot", R.string.kb_screenshot_title, Icons.Outlined.PhotoCamera, subtitleRes = R.string.entry_kb_screenshot_desc))),
+    SettingsCategory("candidates", R.string.settings_candidates, R.string.settings_candidates_desc, Icons.Outlined.Spellcheck,
+        listOf(
+            SettingsDestination("candidates", R.string.prediction_candidates, Icons.Outlined.Spellcheck, subtitleRes = R.string.entry_candidates_desc),
+            SettingsDestination("smart_prediction", R.string.smart_prediction_title, Icons.Outlined.AutoAwesome, subtitleRes = R.string.entry_smart_prediction_desc),
+            SettingsDestination("smart_learning", R.string.smart_learning_title, Icons.Outlined.LibraryBooks, subtitleRes = R.string.entry_smart_learning_desc),
+            SettingsDestination("contacts", R.string.contacts_title, Icons.Outlined.TextFields, subtitleRes = R.string.entry_contacts_desc),
+            SettingsDestination("neural_rerank", R.string.neural_rerank_title, Icons.Outlined.AutoAwesome, subtitleRes = R.string.entry_neural_rerank_desc),
+        )),
+    SettingsCategory("appearance", R.string.settings_appearance, R.string.settings_appearance_desc, Icons.Outlined.DarkMode,
+        listOf(SettingsDestination("skin", R.string.keyboard_theme, Icons.Outlined.TextFormat, subtitleRes = R.string.entry_skin_desc), SettingsDestination("theme", R.string.about_theme_entry, Icons.Outlined.DarkMode, subtitleRes = R.string.entry_theme_desc), SettingsDestination("fonts", R.string.keyboard_fonts, Icons.Outlined.TextFormat, subtitleRes = R.string.settings_fonts_entry_desc))),
+    SettingsCategory("toolbar", R.string.settings_toolbar, R.string.settings_toolbar_desc, Icons.Outlined.GridView,
+        listOf(SettingsDestination("toolbar", R.string.toolbar_title, Icons.Outlined.GridView, subtitleRes = R.string.settings_toolbar_entry_desc), SettingsDestination("js_toolbar_plugins", R.string.js_plugins_title, Icons.Outlined.GridView, subtitleRes = R.string.entry_js_toolbar_plugins_desc), SettingsDestination("keyboardMenu", R.string.keyboard_menu_title, Icons.Outlined.Menu, subtitleRes = R.string.settings_menu_entry_desc), SettingsDestination("symbol_bar_number", R.string.symbol_bar_number_title, Icons.Outlined.Tune, subtitleRes = R.string.entry_symbol_bar_number_desc), SettingsDestination("symbol_bar_t9", R.string.symbol_bar_t9_title, Icons.Outlined.Tune, subtitleRes = R.string.entry_symbol_bar_t9_desc))),
+    SettingsCategory("voice_ai", R.string.settings_voice_ai, R.string.settings_voice_ai_desc, Icons.Outlined.AutoAwesome,
+        listOf(SettingsDestination("voice", R.string.voice_settings, Icons.Outlined.VolumeUp, subtitleRes = R.string.entry_voice_desc), SettingsDestination("voice_ai", R.string.voice_ai_title, Icons.Outlined.RecordVoiceOver, subtitleRes = R.string.entry_voice_ai_desc), SettingsDestination("ai", R.string.ai_title, Icons.Outlined.AutoAwesome, subtitleRes = R.string.entry_ai_desc), SettingsDestination("ai_theme_assistant", R.string.ai_theme_assistant_title, Icons.Outlined.AutoAwesome, subtitleRes = R.string.entry_ai_theme_assistant_desc))),
+    SettingsCategory("data_sync", R.string.settings_data_sync, R.string.settings_data_sync_desc, Icons.Outlined.CloudUpload,
+        listOf(SettingsDestination("userdict", R.string.catalog_dict_title, Icons.Outlined.LibraryBooks, subtitleRes = R.string.entry_userdict_desc), SettingsDestination("phrase", R.string.phrase_title, Icons.Outlined.TextFields, subtitleRes = R.string.entry_phrase_desc), SettingsDestination("clipboard", R.string.clipboard_manager, Icons.Outlined.ContentPaste, subtitleRes = R.string.entry_clipboard_desc), SettingsDestination("clipboard_sync", R.string.clipboard_sync_title, Icons.Outlined.CloudUpload, subtitleRes = R.string.entry_clipboard_sync_desc), SettingsDestination("backup", R.string.backup_restore, Icons.Outlined.CloudUpload, subtitleRes = R.string.entry_backup_desc), SettingsDestination("files", R.string.schema_files, Icons.Outlined.Folder, subtitleRes = R.string.entry_files_desc))),
+    SettingsCategory("advanced", R.string.settings_advanced, R.string.settings_advanced_desc, Icons.Outlined.Settings,
+        listOf(SettingsDestination("stats", R.string.input_stats_title, Icons.Outlined.BarChart, subtitleRes = R.string.entry_stats_desc), SettingsDestination("external_dir", R.string.external_rime_dir_title, Icons.Outlined.Folder, subtitleRes = R.string.entry_external_dir_desc), SettingsDestination("logs", R.string.app_logs, Icons.Outlined.Article, subtitleRes = R.string.entry_logs_desc), SettingsDestination("licenses", R.string.licenses_index, Icons.Outlined.Gavel, subtitleRes = R.string.entry_licenses_desc), SettingsDestination("about", R.string.about_us, Icons.Outlined.Info, subtitleRes = R.string.entry_about_desc))),
+)
+
+/** The reference settings hub has a single symbol-bar entry, then two editable keyboards. */
+fun symbolBarSettingsCategory(): SettingsCategory = SettingsCategory(
+    key = "symbol_bars",
+    titleRes = R.string.settings_symbols,
+    subtitleRes = R.string.settings_symbols_desc,
+    icon = Icons.Outlined.TextFields,
+    entries = listOf(
+        SettingsDestination("symbol_bar_t9", R.string.symbol_bar_t9_title, Icons.Outlined.TextFields, subtitleRes = R.string.entry_symbol_bar_t9_desc),
+        SettingsDestination("symbol_bar_number", R.string.symbol_bar_number_title, Icons.Outlined.Tune, subtitleRes = R.string.entry_symbol_bar_number_desc),
+    ),
+)
+
+fun settingsCategoryTitleResForPage(key: String): Int? = when (key) {
+    "schema", "rime", "scheme_update", "language_learning" -> R.string.settings_scheme_engine
+    "keyboard", "keyboard_extra", "input_behavior", "sound_haptics", "layout_editor", "kb_screenshot" -> R.string.settings_keyboard
+    "candidates", "smart_prediction", "smart_learning", "contacts", "neural_rerank" -> R.string.settings_candidates
+    "skin", "theme", "appearance", "fonts" -> R.string.settings_appearance
+    "toolbar", "keyboardMenu", "symbol_bar_number", "symbol_bar_t9", "js_toolbar_plugins" -> R.string.settings_toolbar
+    "ai", "assistant", "ai_theme_assistant", "voice", "voice_ai" -> R.string.settings_voice_ai
+    "userdict", "dict_manage", "poetry", "phrase", "clipboard", "clipboard_sync", "backup", "files" -> R.string.settings_data_sync
+    "stats", "external_dir", "about", "logs", "licenses" -> R.string.settings_advanced
+    else -> null
 }
 
 /**
@@ -107,16 +172,24 @@ val LocalDockTabSelect = staticCompositionLocalOf<((HimeTab) -> Unit)?> { null }
 val SettingsDockReserve = 104.dp
 
 /**
- * 页签直达键的行数据：这 6 键不在目录页集（目录保持 22 父页
+ * 页签直达键的行数据：这 6 键不在目录页集（目录现有 21 个页面键
  * 口径，守门测试钉死），只在页签卡里出现。分组与所在页签一致。
  * 原 diag_export/reset 两行从未渲染（不在任何页签键表），
  * 2026-12-12 分类合并时删除；功能真入口在关于页签页内行。
  */
 val tabDirectPages: Map<String, CatalogPage> = listOf(
-    CatalogPage("fonts", com.jobeen.hime.R.string.keyboard_fonts, null, MainSettingGroup.SETTINGS, Icons.Outlined.TextFormat),
-    CatalogPage("scheme_update", com.jobeen.hime.R.string.schema_update_title, null, MainSettingGroup.FILES, Icons.Outlined.Download),
-    CatalogPage("rime", com.jobeen.hime.R.string.rime_title, null, MainSettingGroup.HOME, Icons.Outlined.Settings),
-    CatalogPage("theme", com.jobeen.hime.R.string.about_theme_entry, null, MainSettingGroup.ABOUT, Icons.Outlined.DarkMode),
-    CatalogPage("logs", com.jobeen.hime.R.string.app_logs, null, MainSettingGroup.ABOUT, Icons.Outlined.Article),
-    CatalogPage("licenses", com.jobeen.hime.R.string.licenses_index, null, MainSettingGroup.ABOUT, Icons.Outlined.Gavel),
+    CatalogPage("fonts", com.jobeen.hime.R.string.keyboard_fonts, R.string.settings_fonts_entry_desc, MainSettingGroup.SETTINGS, Icons.Outlined.TextFormat),
+    CatalogPage("scheme_update", com.jobeen.hime.R.string.schema_update_title, R.string.entry_scheme_update_desc, MainSettingGroup.FILES, Icons.Outlined.Download),
+    CatalogPage("rime", com.jobeen.hime.R.string.rime_title, R.string.entry_rime_desc, MainSettingGroup.HOME, Icons.Outlined.Settings),
+    CatalogPage("theme", com.jobeen.hime.R.string.about_theme_entry, R.string.entry_theme_desc, MainSettingGroup.ABOUT, Icons.Outlined.DarkMode),
+    CatalogPage("logs", com.jobeen.hime.R.string.app_logs, R.string.entry_logs_desc, MainSettingGroup.ABOUT, Icons.Outlined.Article),
+    CatalogPage("licenses", com.jobeen.hime.R.string.licenses_index, R.string.entry_licenses_desc, MainSettingGroup.ABOUT, Icons.Outlined.Gavel),
+    // 文件页的外部皮肤对齐条目（2026-12-20）：Wi-Fi 文件传输 / 网络存储 / LevelDB / 文件清理。
+    CatalogPage("wifi_transfer", R.string.wifi_transfer_title, R.string.entry_wifi_transfer_desc, MainSettingGroup.FILES, Icons.Outlined.Wifi),
+    CatalogPage("net_storage", R.string.net_storage_title, R.string.entry_net_storage_desc, MainSettingGroup.FILES, Icons.Outlined.Cloud),
+    CatalogPage("leveldb", R.string.leveldb_title, R.string.entry_leveldb_desc, MainSettingGroup.FILES, Icons.Outlined.Storage),
+    CatalogPage("file_cleanup", R.string.file_cleanup_title, R.string.entry_file_cleanup_desc, MainSettingGroup.FILES, Icons.Outlined.CleaningServices),
+    // 工具页的外部皮肤对齐条目（2026-12-20）：脚本 / 命令面板。
+    CatalogPage("script", R.string.script_manager_title, R.string.entry_script_desc, MainSettingGroup.TOOLS, Icons.Outlined.Code),
+    CatalogPage("command_panel", R.string.command_panel_title, R.string.entry_command_panel_desc, MainSettingGroup.TOOLS, Icons.Outlined.Terminal),
 ).associateBy { it.key }

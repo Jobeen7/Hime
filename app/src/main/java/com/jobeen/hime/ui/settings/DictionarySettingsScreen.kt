@@ -14,13 +14,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +39,8 @@ import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismRowDivider
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -140,7 +139,7 @@ fun DictionarySettingsScreen(
             title = { Text(stringResource(R.string.dict_manage_delete_file)) },
             text = { Text(stringResource(R.string.dict_manage_delete_confirm, entry.name)) },
             confirmButton = {
-                TextButton(onClick = {
+                PrismTextButton(text = stringResource(R.string.dict_manage_delete), contentColor = MaterialTheme.colorScheme.error, onClick = {
                     val target = entry
                     deleteTarget = null
                     scope.launch(Dispatchers.IO) {
@@ -154,14 +153,10 @@ fun DictionarySettingsScreen(
                             reload()
                         }
                     }
-                }) {
-                    Text(stringResource(R.string.dict_manage_delete), color = MaterialTheme.colorScheme.error)
-                }
+                })
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
+                PrismTextButton(text = stringResource(android.R.string.cancel), onClick = { deleteTarget = null })
             },
         )
     }
@@ -219,13 +214,12 @@ private fun DictListTab(
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (entry.source == DictRegistry.Source.IMPORTED) {
-                                        IconButton(onClick = { onDelete(entry) }) {
-                                            Icon(
-                                                Icons.Default.Delete,
-                                                contentDescription = stringResource(R.string.dict_manage_delete),
-                                                tint = MaterialTheme.colorScheme.error,
-                                            )
-                                        }
+                                        PrismIconButton(
+                                            icon = Icons.Default.Delete,
+                                            contentDescription = stringResource(R.string.dict_manage_delete),
+                                            onClick = { onDelete(entry) },
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
                                     }
                                     PrismSwitch(
                                         checked = entry.enabled,

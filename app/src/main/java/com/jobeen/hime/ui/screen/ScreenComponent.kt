@@ -189,16 +189,25 @@ object ScreenComponent {
         titleColor: androidx.compose.ui.graphics.Color = prismColors.label,
         content: @Composable () -> Unit,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            PrismSectionHeader(
-                title = title,
-                icon = icon,
-                modifier = Modifier
-                    .padding(start = 16.dp)
-                    .rowAnchor(title),
-            )
+        Column(modifier = Modifier.fillMaxWidth().padding(top = PrismMetrics.listSectionGap)) {
             GroupCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth().rowAnchor(title).padding(top = 12.dp, bottom = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (icon != null) {
+                        Icon(icon, contentDescription = null, tint = titleColor, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(
+                        text = title,
+                        style = prismType.headline,
+                        fontWeight = FontWeight.SemiBold,
+                        color = titleColor,
+                    )
+                }
                 content()
+                Spacer(Modifier.height(8.dp))
             }
         }
     }

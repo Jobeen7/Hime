@@ -1,28 +1,55 @@
 package com.jobeen.hime.ui.screen
 
+import android.content.ClipData
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.FileStamp
@@ -37,32 +64,61 @@ import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
+import com.jobeen.hime.ui.theme.prism.PrismMoreButton
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.jobeen.hime.ui.theme.prism.PrismSmallButton
-import com.jobeen.hime.ui.theme.prism.PrismTextButton
-import com.jobeen.hime.ui.theme.prism.PrismTextField
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 剪贴板页（对齐外部皮肤：顶部两页签「剪贴板 | 设置」）。
+ * - 剪贴板：搜索、收藏筛选 chip、记录卡片（点按拷贝 / 长按多选 / ⋮ 置顶·删除）、底部说明。
+ * - 设置：外部皮肤式三开关卡（监听 → 提示条 → 自动提取验证码，前置未开时置灰）＋
+ *   最大存储数量卡；其后保留 Hime 既有设置（提示条时长、保留天数、去重、粘贴后返回、
+ *   链接清洗、快捷同步）。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ClipboardScreen(
     onBack: () -> Unit,
     initialClipboardId: Long = -1L,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    // clipboard?id= 落点（WO52 4.2 遗留项，镜像 phrase?id=）：
-    // 只带 id 进页时才读历史并定位；不带 id 时本页与原来完全一致。
-    var deepLinkEntries by remember { mutableStateOf<List<ClipboardManager.Entry>?>(null) }
-    val targetIndex = deepLinkEntries
-        ?.let { ClipboardEntryLocator.indexOf(it, initialClipboardId) } ?: -1
-    LaunchedEffect(initialClipboardId) {
-        if (initialClipboardId > 0) {
-            deepLinkEntries = ClipboardManager.getEntriesOrNull(context)
-        }
+    var clipTab by rememberSaveable { mutableIntStateOf(0) }
+    var entries by remember { mutableStateOf<List<ClipboardManager.Entry>>(emptyList()) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    var favOnly by remember { mutableStateOf(false) }
+    var selectedTexts by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var menuEntry by remember { mutableStateOf<ClipboardManager.Entry?>(null) }
+    var menuAnchor by remember { mutableStateOf<Pair<DpOffset, Dp>?>(null) }
+    var clearConfirm by remember { mutableStateOf(false) }
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    val dateFormat = remember { SimpleDateFormat("yyyy年M月d日", Locale.CHINA) }
+
+    LaunchedEffect(refreshTick) {
+        entries = ClipboardManager.getEntriesOrNull(context) ?: emptyList()
     }
+
+    val targetIndex = entries.let { ClipboardEntryLocator.indexOf(it, initialClipboardId) }
+    val focusTitle = if (clipTab == 0 && initialClipboardId > 0 && targetIndex >= 0) {
+        "clipboard_entry_$initialClipboardId"
+    } else {
+        null
+    }
+    val copiedText = stringResource(R.string.clipboard_copied)
 
     var maxEntries by remember { mutableFloatStateOf(ClipboardManager.getMaxEntries(context).toFloat()) }
     var retentionDays by remember { mutableFloatStateOf(ClipboardManager.getRetentionDays(context).toFloat()) }
@@ -73,9 +129,7 @@ fun ClipboardScreen(
         mutableStateOf(ClipboardManager.isPromptEnabled(context))
     }
     // F13d：提示条显示时长（秒），默认 3 秒；单字段哨兵：0 = 关闭
-    // （不显示建议），−1 = 永不超时，>0 = 秒数。滑杆与存值共用
-    // 同一 int 字段（范围 −1..300），没有独立的“永不”开关——
-    // 滑到 −1 再滑回有限值不会丢值（旧两控件关开关会丢回默认 3 秒）。
+    // （不显示建议），−1 = 永不超时，>0 = 秒数。
     var suggestionTimeoutSeconds by remember {
         mutableFloatStateOf(
             ClipboardManager.getSuggestionTimeoutSeconds(context).toFloat(),
@@ -90,10 +144,8 @@ fun ClipboardScreen(
     var returnAfterPaste by remember {
         mutableStateOf(ClipboardManager.isReturnAfterPasteEnabled(context))
     }
-    val scope = rememberCoroutineScope()
 
-    // F13b 链接清洗：规则摘要与预览都在 IO 线程算（首取要解析 106KB
-    // 规则资产，不占主线程）；开关本身只是 prefs 读写，主线程可读。
+    // F13b 链接清洗：规则摘要与预览都在 IO 线程算。
     var clearUrlsEnabled by remember {
         mutableStateOf(ClearUrlsFilter.isEnabled(context))
     }
@@ -105,9 +157,6 @@ fun ClipboardScreen(
         mutableStateOf<ClearUrlsFilter.CleanResult?>(null)
     }
     var rulesMessage by remember { mutableStateOf<String?>(null) }
-    // 回调里不能调 context.getString（Lint LocalContextGetResourceValueCall）：
-    // 组合时先取好文案/格式串，回调里只用 String.format 填数（与
-    // BuiltinThemeScreen 的 legacyImportedFormat 同模式）。
     val clearUrlsUpdateOkFormat = stringResource(R.string.clipboard_clear_urls_update_ok)
     val clearUrlsUpdateBadText = stringResource(R.string.clipboard_clear_urls_update_bad)
     val clearUrlsResetDoneText = stringResource(R.string.clipboard_clear_urls_reset_done)
@@ -129,7 +178,6 @@ fun ClipboardScreen(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
-            // 安全：规则文件有界读（8MiB），超限整单拒绝，不无界进内存。
             val text = runCatching {
                 context.contentResolver.openInputStream(uri)?.use { stream ->
                     val out = java.io.ByteArrayOutputStream()
@@ -161,27 +209,272 @@ fun ClipboardScreen(
     SettingsPageScaffold(
         title = stringResource(R.string.clipboard_manager),
         onBack = onBack,
-        // 目标行经 rowAnchor 注册同名锚点，脚手架等锚点出现后滚到该条。
-        focusTitle = if (targetIndex >= 0) "clipboard_entry_$initialClipboardId" else null,
+        focusTitle = focusTitle,
+        actions = {
+            if (clipTab == 0) {
+                PrismMoreButton(
+                    contentDescription = stringResource(R.string.more),
+                    onClick = { clearConfirm = true },
+                )
+            }
+        },
+        overlay = {
+            val menuTarget = menuEntry
+            PrismGlassMenu(
+                expanded = menuTarget != null,
+                onDismiss = { menuEntry = null },
+                anchor = menuAnchor?.first,
+                anchorTopY = menuAnchor?.second,
+                items = listOf(
+                    PrismGlassMenuItem(
+                        stringResource(
+                            if (menuTarget?.pinned == true) R.string.clipboard_unpin else R.string.clipboard_pin,
+                        ),
+                    ) {
+                        menuEntry = null
+                        if (menuTarget != null) {
+                            scope.launch {
+                                ClipboardManager.setPinned(context, menuTarget.text, !menuTarget.pinned)
+                                refreshTick++
+                            }
+                        }
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.clipboard_copy_action)) {
+                        menuEntry = null
+                        if (menuTarget != null) {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("hime", menuTarget.text))
+                            Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.common_delete)) {
+                        menuEntry = null
+                        if (menuTarget != null) {
+                            scope.launch {
+                                ClipboardManager.removeEntry(context, menuTarget.text)
+                                refreshTick++
+                            }
+                        }
+                    },
+                ),
+            )
+        },
     ) {
-        SettingsGroup(title = stringResource(R.string.clipboard_listening)) {
-                SwitchRow(
-                    title = stringResource(R.string.clipboard_listening),
+        Spacer(Modifier.height(8.dp))
+        // 外部皮肤顶部两页签：剪贴板 / 设置（与键盘字体页同一套轨道样式）。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(prismColors.fill)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            listOf(
+                stringResource(R.string.clipboard_tab_list),
+                stringResource(R.string.clipboard_tab_settings),
+            ).forEachIndexed { index, title ->
+                val selected = index == clipTab
+                val accent = MaterialTheme.colorScheme.primary
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            if (selected) accent.copy(alpha = 0.18f)
+                            else androidx.compose.ui.graphics.Color.Transparent,
+                        )
+                        .clickable { clipTab = index; selectedTexts = emptySet() }
+                        .padding(horizontal = 2.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = title,
+                        style = prismType.subheadline,
+                        color = if (selected) accent else prismColors.secondaryLabel,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        if (clipTab == 0) {
+            // ---- 剪贴板列表页签 ----
+            PrismTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(stringResource(R.string.clipboard_search_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HcFilterChip(
+                    label = stringResource(R.string.clipboard_fav_chip),
+                    selected = favOnly,
+                    star = true,
+                    onClick = { favOnly = !favOnly },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            val filtered = entries.filter { e ->
+                (!favOnly || e.pinned || e.isFavorite) &&
+                    (query.isBlank() || e.text.contains(query.trim(), ignoreCase = true))
+            }
+            if (filtered.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (entries.isEmpty()) R.string.clipboard_empty else R.string.clipboard_no_match,
+                        ),
+                        style = prismType.footnote,
+                        color = prismColors.secondaryLabel,
+                    )
+                }
+            } else {
+                filtered.forEachIndexed { index, entry ->
+                    val isTarget = clipTab == 0 && initialClipboardId > 0 && entry.id == initialClipboardId
+                    val anchorKey = if (isTarget) "clipboard_entry_$initialClipboardId" else null
+                    val selected = entry.text in selectedTexts
+                    ClipboardEntryCard(
+                        entry = entry,
+                        dateText = dateFormat.format(Date(entry.timestamp)),
+                        highlighted = isTarget,
+                        selected = selected,
+                        anchorKey = anchorKey,
+                        onCopy = {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("hime", entry.text))
+                            Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
+                        },
+                        onLongPress = {
+                            selectedTexts = if (selected) selectedTexts - entry.text else selectedTexts + entry.text
+                        },
+                        onMore = { anchor, top ->
+                            menuAnchor = anchor to top
+                            menuEntry = entry
+                        },
+                    )
+                    if (index < filtered.lastIndex) Spacer(Modifier.height(10.dp))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.clipboard_tap_to_copy_note),
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            if (selectedTexts.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.clipboard_selected_count, selectedTexts.size),
+                        style = prismType.footnote,
+                        color = prismColors.secondaryLabel,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PrismSmallButton(
+                        text = stringResource(R.string.common_delete),
+                        onClick = {
+                            val toRemove = selectedTexts
+                            selectedTexts = emptySet()
+                            scope.launch {
+                                ClipboardManager.removeEntries(context, toRemove)
+                                refreshTick++
+                            }
+                        },
+                        selected = false,
+                    )
+                }
+            }
+        } else {
+            // ---- 设置页签 ----
+            HcCard {
+                HcSwitchRow(
+                    title = stringResource(R.string.clipboard_watch_title),
+                    subtitle = stringResource(R.string.clipboard_watch_desc),
                     checked = listeningEnabled,
                     onCheckedChange = {
                         listeningEnabled = it
                         ClipboardManager.setListeningEnabled(context, it)
                     },
                 )
-                SwitchRow(
+                Spacer(Modifier.height(6.dp))
+                HcSwitchRow(
                     title = stringResource(R.string.clipboard_prompt_bar),
+                    subtitle = if (!listeningEnabled) {
+                        stringResource(R.string.clipboard_banner_requires_listener)
+                    } else {
+                        null
+                    },
                     checked = promptEnabled,
+                    enabled = listeningEnabled,
                     onCheckedChange = {
                         promptEnabled = it
                         ClipboardManager.setPromptEnabled(context, it)
                     },
-                    enabled = listeningEnabled,
                 )
+                Spacer(Modifier.height(6.dp))
+                HcSwitchRow(
+                    title = stringResource(R.string.clipboard_auto_extract_code),
+                    subtitle = if (!listeningEnabled) {
+                        stringResource(R.string.clipboard_banner_requires_listener)
+                    } else if (!promptEnabled) {
+                        stringResource(R.string.clipboard_auto_extract_code_requires_banner)
+                    } else {
+                        null
+                    },
+                    checked = autoExtractCode,
+                    enabled = listeningEnabled && promptEnabled,
+                    onCheckedChange = {
+                        autoExtractCode = it
+                        ClipboardManager.setAutoExtractCodeEnabled(context, it)
+                    },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            // 剪贴板最大存储数量：标题＋右侧数值＋滑块（外部皮肤式卡片）。
+            HcCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.clipboard_max_entries_title),
+                        style = prismType.callout,
+                        color = prismColors.label,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = maxEntries.toInt().toString(),
+                        style = prismType.callout,
+                        color = prismColors.secondaryLabel,
+                    )
+                }
+                androidx.compose.material3.Slider(
+                    value = maxEntries,
+                    onValueChange = { maxEntries = it },
+                    onValueChangeFinished = {
+                        ClipboardManager.setMaxEntries(context, maxEntries.toInt())
+                    },
+                    valueRange = 20f..100f,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+
+            SettingsGroup(title = stringResource(R.string.clipboard_history)) {
                 SliderRow(
                     title = stringResource(R.string.clipboard_suggestion_timeout),
                     value = suggestionTimeoutSeconds,
@@ -200,10 +493,8 @@ fun ClipboardScreen(
                     },
                     range = ClipboardSuggestionTimeout.NEVER_TIMEOUT_SECONDS.toFloat()..
                         ClipboardSuggestionTimeout.MAX_TIMEOUT_SECONDS.toFloat(),
-                    // 1 秒一步（301 个档位）：−1 = 永不超时，0 = 关闭。
                     steps = ClipboardSuggestionTimeout.MAX_TIMEOUT_SECONDS -
                         ClipboardSuggestionTimeout.NEVER_TIMEOUT_SECONDS - 1,
-                    // 拖动只更新本地显示，点「确定」才落盘（与记录数量上限同模式）。
                     onValueChange = { suggestionTimeoutSeconds = it },
                     onValueChangeFinished = {
                         ClipboardManager.setSuggestionTimeoutSeconds(
@@ -228,22 +519,9 @@ fun ClipboardScreen(
                     )
                 }
             }
-
+            Spacer(Modifier.height(12.dp))
 
             SettingsGroup(title = stringResource(R.string.clipboard_history)) {
-                SliderRow(
-                    title = stringResource(R.string.clipboard_max_entries),
-                    value = maxEntries,
-                    defaultValue = 100f,
-                    valueLabel = stringResource(R.string.clipboard_max_entries_value, maxEntries.toInt()),
-                    range = 20f..100f,
-                    // 拖动只更新本地显示：setMaxEntries 会立即按新上限裁剪历史，
-                    // 逐帧调用会把途经低点的裁剪全打出去（拖回高位也恢复不了）
-                    onValueChange = { maxEntries = it },
-                    onValueChangeFinished = {
-                        ClipboardManager.setMaxEntries(context, maxEntries.toInt())
-                    },
-                )
                 SliderRow(
                     title = stringResource(R.string.clipboard_retention_days),
                     value = retentionDays,
@@ -256,7 +534,7 @@ fun ClipboardScreen(
                     },
                 )
             }
-
+            Spacer(Modifier.height(12.dp))
 
             SettingsGroup(title = stringResource(R.string.clipboard_rules)) {
                 SwitchRow(
@@ -275,36 +553,9 @@ fun ClipboardScreen(
                         ClipboardManager.setReturnAfterPasteEnabled(context, it)
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.clipboard_auto_extract_code),
-                    checked = autoExtractCode,
-                    onCheckedChange = {
-                        autoExtractCode = it
-                        ClipboardManager.setAutoExtractCodeEnabled(context, it)
-                    },
-                    // 前置提示（WO52 5.2 依赖链：监听 → 提示条 → 自动提取）：
-                    // 任一前置未开时开关不可用，并显示缺哪一项。
-                    enabled = listeningEnabled && promptEnabled,
-                )
-                if (!listeningEnabled) {
-                    Text(
-                        text = stringResource(R.string.clipboard_banner_requires_listener),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = prismColors.secondaryLabel,
-                    )
-                } else if (!promptEnabled) {
-                    Text(
-                        text = stringResource(R.string.clipboard_auto_extract_code_requires_banner),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = prismColors.secondaryLabel,
-                    )
-                }
             }
+            Spacer(Modifier.height(12.dp))
 
-
-            // F13b 链接清洗：开关＋规则来源＋清洗前后预览＋规则更新/恢复。
-            // S26 加法模型：清洗结果另存一行，原文留在历史里（旧实现
-            // 入库后原文不保留）；清洗前后对照看这里的预览。
             SettingsGroup(title = stringResource(R.string.clipboard_clear_urls)) {
                 SwitchRow(
                     title = stringResource(R.string.clipboard_clear_urls),
@@ -397,7 +648,7 @@ fun ClipboardScreen(
                         PrismTextButton(
                             text = stringResource(R.string.clipboard_clear_urls_choose_file),
                             onClick = {
-                            rulesPicker.launch(arrayOf("application/json"))
+                                rulesPicker.launch(arrayOf("application/json"))
                             },
                         )
                     },
@@ -408,15 +659,15 @@ fun ClipboardScreen(
                         PrismTextButton(
                             text = stringResource(R.string.clipboard_clear_urls_reset),
                             onClick = {
-                            if (ClearUrlsFilter.resetRules(context)) {
-                                rulesMessage = clearUrlsResetDoneText
-                                scope.launch(Dispatchers.IO) {
-                                    val refreshed = ClearUrlsFilter.ruleInfo(context)
-                                    withContext(Dispatchers.Main) {
-                                        clearUrlsRuleInfo = refreshed
+                                if (ClearUrlsFilter.resetRules(context)) {
+                                    rulesMessage = clearUrlsResetDoneText
+                                    scope.launch(Dispatchers.IO) {
+                                        val refreshed = ClearUrlsFilter.ruleInfo(context)
+                                        withContext(Dispatchers.Main) {
+                                            clearUrlsRuleInfo = refreshed
+                                        }
                                     }
                                 }
-                            }
                             },
                         )
                     },
@@ -429,9 +680,8 @@ fun ClipboardScreen(
                     )
                 }
             }
+            Spacer(Modifier.height(12.dp))
 
-            // F13c 快捷同步：与 QSTile 磁贴同一触发口径（一次同步 + Toast
-            // 提示结果），经 ClipSyncCoordinator 跑真实同步；未配置不联网。
             SettingsGroup(title = stringResource(R.string.clipboard_quick_sync_title)) {
                 ActionRow(
                     title = stringResource(R.string.clipboard_quick_sync_now),
@@ -458,49 +708,97 @@ fun ClipboardScreen(
                     },
                 )
             }
+        }
+    }
 
-            // clipboard?id= 落点：只带 id 进页时出现。列表顺序与键盘
-            // 面板同一来源（getEntriesOrNull）；目标行高亮＋滚到该条；
-            // 读完仍无该 id 时给明确提示、不崩溃；读库失败（null）
-            // 与“真无此条”不区分——两者都不是可定位的条目。
-            if (initialClipboardId > 0) {
-                val entries = deepLinkEntries
-                if (entries != null) {
-                    SettingsGroup(title = stringResource(R.string.clipboard_history)) {
-                        if (targetIndex < 0) {
-                            Text(
-                                text = stringResource(R.string.clipboard_entry_not_found),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = prismColors.secondaryLabel,
-                            )
-                        } else {
-                            entries.forEachIndexed { index, entry ->
-                                val isTarget = index == targetIndex
-                                Text(
-                                    text = entry.text,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = if (isTarget) {
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .rowAnchor("clipboard_entry_$initialClipboardId")
-                                            .background(
-                                                MaterialTheme.colorScheme.primaryContainer,
-                                                MaterialTheme.shapes.medium,
-                                            )
-                                            .padding(12.dp)
-                                    } else {
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 4.dp, vertical = 6.dp)
-                                    },
-                                )
-                            }
+    if (clearConfirm) {
+        SettingsConfirmDialog(
+            onDismissRequest = { clearConfirm = false },
+            title = stringResource(R.string.clipboard_clear_title),
+            text = stringResource(R.string.clipboard_clear_confirm),
+            confirmText = stringResource(R.string.common_delete),
+            onConfirm = {
+                clearConfirm = false
+                scope.launch {
+                    ClipboardManager.clearAll(context)
+                    selectedTexts = emptySet()
+                    refreshTick++
+                }
+            },
+            dismissText = stringResource(R.string.cancel),
+            confirmColor = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+/** 外部皮肤式收藏筛选 chip：描边药丸，选中时强调色底。 */
+/** 剪贴板记录卡：文本＋日期＋⋮；点按拷贝、长按多选。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ClipboardEntryCard(
+    entry: ClipboardManager.Entry,
+    dateText: String,
+    highlighted: Boolean,
+    selected: Boolean,
+    anchorKey: String?,
+    onCopy: () -> Unit,
+    onLongPress: () -> Unit,
+    onMore: (DpOffset, Dp) -> Unit,
+) {
+    val density = LocalDensity.current
+    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val accent = MaterialTheme.colorScheme.primary
+    HcCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (anchorKey != null) Modifier.rowAnchor(anchorKey) else Modifier)
+            .onGloballyPositioned { coords = it }
+            .combinedClickable(onClick = onCopy, onLongClick = onLongPress),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = entry.text,
+                    style = prismType.callout,
+                    color = if (highlighted) accent else prismColors.label,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = dateText,
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            PrismMoreButton(
+                contentDescription = stringResource(R.string.more),
+                onClick = {
+                    val c = coords
+                    if (c != null) {
+                        with(density) {
+                            val right = c.positionInRoot().x.toDp() + c.size.width.toDp()
+                            val bottom = c.positionInRoot().y.toDp() + c.size.height.toDp()
+                            val top = c.positionInRoot().y.toDp()
+                            onMore(DpOffset(right, bottom), top)
                         }
                     }
-                }
-            }
+                },
+            )
+        }
     }
 }
 

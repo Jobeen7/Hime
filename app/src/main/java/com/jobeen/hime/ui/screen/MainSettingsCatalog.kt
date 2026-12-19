@@ -25,11 +25,12 @@ import com.jobeen.hime.R
 import com.jobeen.hime.base.util.TextUtil
 
 /**
- * 主设置页分组：与五页签一一对应（主页／设置／文件／工具／关于），
+ * 旧目录页分组字段：与五页签一一对应（主页／设置／文件／工具／关于），
  * 固定顺序即页签顺序。2026-12-12 分类合并：原 7 组（输入与方案／
  * 键盘／外观／工具与服务／数据管理／文件与传输／关于）与页签
  * 归属多处不一致、组页整层从未渲染，现并为 5 组，只供搜索
- * 面包屑（组›页›分段）与页签归属对齐。只做导航／呈现层模型：
+ * 仍作为页签路由与兜底字段；设置页面包屑另外按八个任务分类映射。
+ * 只做导航／呈现层模型：
  * 不含点击动作、不含偏好键、不碰键盘服务。
  */
 enum class MainSettingGroup(val key: String) {
@@ -75,34 +76,37 @@ data class CatalogRow(
 )
 
 /** 入口页：与主页行一一对应，键与主页行键一致。分类迁移后只剩父页
- * （19 页、5 组）：并掉的子页键不在此列，只作分段别名（见 parentPageKey）。 */
+ * （21 页、5 组）：并掉的子页键不在此列，只作分段别名（见 parentPageKey）。 */
 fun catalogPages(): List<CatalogPage> = listOf(
     // 主页：输入方案／键盘皮肤（参考图1 方案卡＋键盘皮肤）。
-    CatalogPage("schema", R.string.schema_settings, null, MainSettingGroup.HOME, Icons.Outlined.LibraryBooks),
-    CatalogPage("skin", R.string.keyboard_theme, null, MainSettingGroup.HOME, Icons.Outlined.TextFormat),
+    CatalogPage("schema", R.string.schema_settings, R.string.entry_schema_desc, MainSettingGroup.HOME, Icons.Outlined.LibraryBooks),
+    CatalogPage("skin", R.string.keyboard_theme, R.string.entry_skin_desc, MainSettingGroup.HOME, Icons.Outlined.TextFormat),
     // 设置：键盘设置／候选与预测／工具栏／键盘菜单（参考图2 顺序，
     // 键盘字体为直达行不在目录页集）＋布局（Hime 独有）
     // ＋外观（搜索直达，入口是设置页签的键盘字体与关于页签的主题行）。
-    CatalogPage("keyboard", R.string.keyboard_settings, null, MainSettingGroup.SETTINGS, Icons.Outlined.Tune),
-    CatalogPage("candidates", R.string.catalog_candidates_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.Spellcheck),
-    CatalogPage("toolbar", R.string.toolbar_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.GridView),
-    CatalogPage("keyboardMenu", R.string.keyboard_menu_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.Menu),
-    CatalogPage("layout_editor", R.string.layout_editor_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.Dashboard),
+    CatalogPage("keyboard", R.string.keyboard_settings, R.string.settings_keyboard_entry_desc, MainSettingGroup.SETTINGS, Icons.Outlined.Tune),
+    CatalogPage("keyboard_extra", R.string.kb_extra_title, R.string.settings_extra_entry_desc, MainSettingGroup.SETTINGS, Icons.Outlined.Tune),
+    CatalogPage("input_behavior", R.string.kb_cat_behavior, null, MainSettingGroup.SETTINGS, Icons.Outlined.TextFields),
+    CatalogPage("sound_haptics", R.string.settings_sound_haptics, null, MainSettingGroup.SETTINGS, Icons.Outlined.VolumeUp),
+    CatalogPage("candidates", R.string.catalog_candidates_title, R.string.entry_candidates_desc, MainSettingGroup.SETTINGS, Icons.Outlined.Spellcheck),
+    CatalogPage("toolbar", R.string.toolbar_title, R.string.settings_toolbar_entry_desc, MainSettingGroup.SETTINGS, Icons.Outlined.GridView),
+    CatalogPage("keyboardMenu", R.string.keyboard_menu_title, R.string.settings_menu_entry_desc, MainSettingGroup.SETTINGS, Icons.Outlined.Menu),
+    CatalogPage("layout_editor", R.string.layout_editor_title, R.string.entry_layout_editor_desc, MainSettingGroup.SETTINGS, Icons.Outlined.Dashboard),
     CatalogPage("appearance", R.string.appearance_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.DarkMode),
     // 文件：应用文件／用户词库／备份与恢复（参考图10；方案更新为直达行）。
-    CatalogPage("files", R.string.schema_files, null, MainSettingGroup.FILES, Icons.Outlined.Folder),
-    CatalogPage("userdict", R.string.catalog_dict_title, null, MainSettingGroup.FILES, Icons.Outlined.LibraryBooks),
-    CatalogPage("backup", R.string.backup_restore, null, MainSettingGroup.FILES, Icons.Outlined.CloudUpload),
+    CatalogPage("files", R.string.schema_files, R.string.entry_files_desc, MainSettingGroup.FILES, Icons.Outlined.Folder),
+    CatalogPage("userdict", R.string.catalog_dict_title, R.string.entry_userdict_desc, MainSettingGroup.FILES, Icons.Outlined.LibraryBooks),
+    CatalogPage("backup", R.string.backup_restore, R.string.entry_backup_desc, MainSettingGroup.FILES, Icons.Outlined.CloudUpload),
     // 工具：常用语／剪贴板（参考图21）＋AI／语音／统计／截图（Hime 独有）。
-    CatalogPage("phrase", R.string.phrase_title, null, MainSettingGroup.TOOLS, Icons.Outlined.TextFields),
-    CatalogPage("clipboard", R.string.clipboard_manager, null, MainSettingGroup.TOOLS, Icons.Outlined.ContentPaste),
-    CatalogPage("ai", R.string.ai_title, null, MainSettingGroup.TOOLS, Icons.Outlined.AutoAwesome),
-    CatalogPage("voice", R.string.voice_settings, null, MainSettingGroup.TOOLS, Icons.Outlined.VolumeUp),
-    CatalogPage("voice_ai", R.string.voice_ai_title, null, MainSettingGroup.TOOLS, Icons.Outlined.RecordVoiceOver),
-    CatalogPage("stats", R.string.input_stats_title, null, MainSettingGroup.TOOLS, Icons.Outlined.BarChart),
-    CatalogPage("kb_screenshot", R.string.kb_screenshot_title, null, MainSettingGroup.TOOLS, Icons.Outlined.PhotoCamera),
+    CatalogPage("phrase", R.string.phrase_title, R.string.entry_phrase_desc, MainSettingGroup.TOOLS, Icons.Outlined.TextFields),
+    CatalogPage("clipboard", R.string.clipboard_manager, R.string.entry_clipboard_desc, MainSettingGroup.TOOLS, Icons.Outlined.ContentPaste),
+    CatalogPage("ai", R.string.ai_title, R.string.entry_ai_desc, MainSettingGroup.TOOLS, Icons.Outlined.AutoAwesome),
+    CatalogPage("voice", R.string.voice_settings, R.string.entry_voice_desc, MainSettingGroup.TOOLS, Icons.Outlined.VolumeUp),
+    CatalogPage("voice_ai", R.string.voice_ai_title, R.string.entry_voice_ai_desc, MainSettingGroup.TOOLS, Icons.Outlined.RecordVoiceOver),
+    CatalogPage("stats", R.string.input_stats_title, R.string.entry_stats_desc, MainSettingGroup.TOOLS, Icons.Outlined.BarChart),
+    CatalogPage("kb_screenshot", R.string.kb_screenshot_title, R.string.entry_kb_screenshot_desc, MainSettingGroup.TOOLS, Icons.Outlined.PhotoCamera),
     // 关于：关于我们（页签本身整页渲染）。
-    CatalogPage("about", R.string.about_us, null, MainSettingGroup.ABOUT, Icons.Outlined.Info),
+    CatalogPage("about", R.string.about_us, R.string.entry_about_desc, MainSettingGroup.ABOUT, Icons.Outlined.Info),
 )
 
 /**
@@ -128,52 +132,47 @@ fun parentPageKey(key: String): String = when (key) {
  * 不定位（MainScreen 只给 FOCUS_CONSUMING_PAGE_KEYS 里的页写定位标题）。 */
 fun catalogRows(): List<CatalogRow> = listOf(
     // 键盘：按分类；定位目标＝分类行。
-    CatalogRow(R.string.key_sound, "keyboard", R.string.kb_cat_sound, R.string.kb_cat_sound),
-    CatalogRow(R.string.key_sound_volume, "keyboard", R.string.kb_cat_sound, R.string.kb_cat_sound),
-    CatalogRow(R.string.key_custom_sound, "keyboard", R.string.kb_cat_sound, R.string.kb_cat_sound),
-    CatalogRow(R.string.key_custom_sound_pick, "keyboard", R.string.kb_cat_sound, R.string.kb_cat_sound),
-    CatalogRow(R.string.key_custom_sound_clear, "keyboard", R.string.kb_cat_sound, R.string.kb_cat_sound),
-    CatalogRow(R.string.key_sound_preview, "keyboard", R.string.kb_cat_sound, R.string.kb_cat_sound),
-    CatalogRow(R.string.key_vibration, "keyboard", R.string.kb_cat_haptics, R.string.kb_cat_haptics),
-    CatalogRow(R.string.key_vibration_follow_system, "keyboard", R.string.kb_cat_haptics, R.string.kb_cat_haptics),
-    CatalogRow(R.string.key_vibration_amplitude, "keyboard", R.string.kb_cat_haptics, R.string.kb_cat_haptics),
-    CatalogRow(R.string.key_vibration_duration, "keyboard", R.string.kb_cat_haptics, R.string.kb_cat_haptics),
-    CatalogRow(R.string.key_release_vibration, "keyboard", R.string.kb_cat_haptics, R.string.kb_cat_haptics),
-    CatalogRow(R.string.swipe_trigger_distance, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
-    CatalogRow(R.string.gesture_swipe_velocity, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
-    CatalogRow(R.string.gesture_long_press_timeout, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
-    CatalogRow(R.string.gesture_repeat_interval, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
-    CatalogRow(R.string.gesture_double_tap_timeout, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
-    CatalogRow(R.string.gesture_slide_step, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
-    // 空格滑行移光标（C20，G10）：手势分类下滑杆之下的一行开关。
-    CatalogRow(R.string.space_cursor_drag, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
-    // 上屏回退（E01，G09）：手势分类下独立一组，总开关＋单次最多回退。
-    CatalogRow(R.string.commit_rollback_enable, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
-    CatalogRow(R.string.commit_rollback_max, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
-    // 悬浮与分体（F07，G05）：布局分类下独立一组，三行都进索引。
-    CatalogRow(R.string.split_activation, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
-    CatalogRow(R.string.one_hand_mode, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
-    CatalogRow(R.string.landscape_center, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
-    CatalogRow(R.string.mnemonic_hints, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
-    CatalogRow(R.string.decoration_effects, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
-    CatalogRow(R.string.key_ripple_effect, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
-    CatalogRow(R.string.key_border_show, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
-    CatalogRow(R.string.expand_border, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
-    CatalogRow(R.string.display_hide_symbol, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
-    CatalogRow(R.string.display_hide_hint, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
-    // 双拼提示（C19，G01）：显示分类下的独立页入口行。
-    CatalogRow(R.string.shuangpin_hints_title, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
-    CatalogRow(R.string.key_corner_radius, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
-    CatalogRow(R.string.key_x_gap, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
-    CatalogRow(R.string.key_y_gap, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
-    CatalogRow(R.string.keyboard_height, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
-    CatalogRow(R.string.keyboard_height_landscape, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
-    CatalogRow(R.string.horizontal_padding, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
-    CatalogRow(R.string.bottom_padding, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
-    CatalogRow(R.string.ignore_system_insets, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
-    CatalogRow(R.string.symbol_pairing, "keyboard", R.string.kb_cat_behavior, R.string.kb_cat_behavior),
-    CatalogRow(R.string.symbol_bar_number_title, "keyboard", R.string.kb_cat_behavior, R.string.kb_cat_behavior),
-    CatalogRow(R.string.symbol_bar_t9_title, "keyboard", R.string.kb_cat_behavior, R.string.kb_cat_behavior),
+    CatalogRow(R.string.key_sound, "sound_haptics", R.string.settings_sound_haptics),
+    CatalogRow(R.string.key_sound_volume, "sound_haptics", R.string.settings_sound_haptics),
+    CatalogRow(R.string.key_custom_sound, "sound_haptics", R.string.settings_sound_haptics),
+    CatalogRow(R.string.key_custom_sound_pick, "sound_haptics", R.string.settings_sound_haptics),
+    CatalogRow(R.string.key_custom_sound_clear, "sound_haptics", R.string.settings_sound_haptics),
+    CatalogRow(R.string.key_sound_preview, "sound_haptics", R.string.settings_sound_haptics),
+    CatalogRow(R.string.key_vibration, "sound_haptics", R.string.settings_sound_haptics),
+    CatalogRow(R.string.key_vibration_follow_system, "sound_haptics", R.string.settings_sound_haptics),
+    CatalogRow(R.string.key_vibration_amplitude, "sound_haptics", R.string.settings_sound_haptics),
+    CatalogRow(R.string.key_vibration_duration, "sound_haptics", R.string.settings_sound_haptics),
+    CatalogRow(R.string.key_release_vibration, "sound_haptics", R.string.settings_sound_haptics),
+    CatalogRow(R.string.kb_page_swipe_min_distance, "keyboard", R.string.kb_page_swipe_card_title, R.string.kb_page_swipe_min_distance),
+    CatalogRow(R.string.kb_page_swipe_min_velocity, "keyboard", R.string.kb_page_swipe_card_title, R.string.kb_page_swipe_min_velocity),
+    CatalogRow(R.string.gesture_long_press_timeout, "keyboard_extra", R.string.kb_extra_gesture, R.string.gesture_long_press_timeout),
+    CatalogRow(R.string.gesture_repeat_interval, "keyboard_extra", R.string.kb_extra_gesture, R.string.gesture_repeat_interval),
+    CatalogRow(R.string.gesture_double_tap_timeout, "keyboard_extra", R.string.kb_extra_gesture, R.string.gesture_double_tap_timeout),
+    CatalogRow(R.string.gesture_slide_step, "keyboard_extra", R.string.kb_extra_gesture, R.string.gesture_slide_step),
+    CatalogRow(R.string.space_cursor_drag, "keyboard_extra", R.string.kb_extra_gesture, R.string.space_cursor_drag),
+    CatalogRow(R.string.commit_rollback_enable, "keyboard_extra", R.string.kb_extra_gesture, R.string.commit_rollback_enable),
+    CatalogRow(R.string.commit_rollback_max, "keyboard_extra", R.string.kb_extra_gesture, R.string.commit_rollback_max),
+    CatalogRow(R.string.split_activation, "keyboard_extra", R.string.kb_extra_layout, R.string.split_activation),
+    CatalogRow(R.string.one_hand_mode, "keyboard_extra", R.string.kb_extra_layout, R.string.one_hand_mode),
+    CatalogRow(R.string.landscape_center, "keyboard_extra", R.string.kb_extra_layout, R.string.landscape_center),
+    CatalogRow(R.string.mnemonic_hints, "keyboard_extra", R.string.kb_extra_display, R.string.mnemonic_hints),
+    CatalogRow(R.string.decoration_effects, "keyboard_extra", R.string.kb_extra_display, R.string.decoration_effects),
+    CatalogRow(R.string.key_ripple_effect, "keyboard_extra", R.string.kb_extra_display, R.string.key_ripple_effect),
+    CatalogRow(R.string.key_border_show, "keyboard_extra", R.string.kb_extra_display, R.string.key_border_show),
+    CatalogRow(R.string.expand_border, "keyboard_extra", R.string.kb_extra_display, R.string.expand_border),
+    CatalogRow(R.string.display_hide_symbol, "keyboard_extra", R.string.kb_extra_display, R.string.display_hide_symbol),
+    CatalogRow(R.string.display_hide_hint, "keyboard_extra", R.string.kb_extra_display, R.string.display_hide_hint),
+    CatalogRow(R.string.shuangpin_hints_title, "keyboard_extra", R.string.kb_extra_display, R.string.shuangpin_hints_title),
+    CatalogRow(R.string.key_corner_radius, "keyboard_extra", R.string.kb_extra_display, R.string.key_corner_radius),
+    CatalogRow(R.string.key_x_gap, "keyboard_extra", R.string.kb_extra_layout, R.string.key_x_gap),
+    CatalogRow(R.string.key_y_gap, "keyboard_extra", R.string.kb_extra_layout, R.string.key_y_gap),
+    CatalogRow(R.string.keyboard_height_landscape, "keyboard_extra", R.string.kb_extra_layout, R.string.keyboard_height_landscape),
+    CatalogRow(R.string.horizontal_padding, "keyboard_extra", R.string.kb_extra_layout, R.string.horizontal_padding),
+    CatalogRow(R.string.bottom_padding, "keyboard_extra", R.string.kb_extra_layout, R.string.bottom_padding),
+    CatalogRow(R.string.ignore_system_insets, "keyboard_extra", R.string.kb_extra_layout, R.string.ignore_system_insets),
+    CatalogRow(R.string.input_behavior_symbol_pairing, "input_behavior", R.string.kb_cat_behavior, R.string.input_behavior_symbol_pairing),
+    CatalogRow(R.string.symbol_bar_number_title, "symbol_bar_number"),
+    CatalogRow(R.string.symbol_bar_t9_title, "symbol_bar_t9"),
     // 风景背景（G07）：皮肤页风景分组标题行，搜得到、定得到位。
     CatalogRow(R.string.scenery_theme_section, "skin"),
     // 候选：内容组／窗口组。
@@ -341,7 +340,7 @@ fun catalogRows(): List<CatalogRow> = listOf(
 val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "about", "ai", "appearance", "backup", "candidates", "clipboard",
     "clipboard_sync",
-    "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "rime_assistant", "scheme_update", "smart_prediction", "smart_learning",
+    "keyboard", "keyboard_extra", "keyboardMenu", "language_learning", "phrase", "rime", "rime_assistant", "scheme_update", "smart_prediction", "smart_learning",
     "poetry", "kb_screenshot", "contacts",
     "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "external_dir",

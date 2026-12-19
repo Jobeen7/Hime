@@ -66,19 +66,18 @@ import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 
 /**
- * 「关于」页签的内容：对齐 Jime 1.1.21.17 的关于页（真机取数）。
+ * 「关于」页签的内容：对齐外部皮肤「关于」页的布局与顺序（顶部 hero 卡 + 单列行列表）。
  *
- * 关于页是一张设置卡（2026-12-12 删顶部大卡，版本号改卡内小行）：
- *   版本            0.0.1.11(9)  ← 点按检查更新
+ *   [AppInfoCard]  应用图标 + 应用名 + 版本号
+ *   版本（应用信息） 0.0.1.11(9)  ← 点按检查更新
  *   外观与主题 ›
- *   诊断模式      [开关]  ← 副标题「开启后记录按键到上屏的耗时，用于…」
- *   导出诊断日志 ›
  *   第三方组件与许可证 ›
+ *   运行日志 ›
+ *   诊断模式      [开关]
+ *   导出诊断日志 ›
  *   重置应用设置 ›
  *
- * Hime 独有的「运行日志」按功能类别并入诊断组（导出诊断日志之后），
- * 不新开分组、也不删功能——Jime 那页没有这一行，但 Hime 的日志入口
- * 需要留在原处。
+ * 所有行仍复用 Hime 原有动作、状态与偏好键，仅重排结构。
  */
 @Composable
 fun AboutTabContent(
@@ -298,6 +297,9 @@ fun AboutTabContent(
 
 
     Column(modifier = Modifier.fillMaxWidth()) {
+
+        Spacer(Modifier.height(12.dp))
+
         // 查到新版后在行内展开（不弹对话框）：一行版本信息 + 操作按钮，
         // 下载中再出一行进度条。
         updateInfo?.let { info ->
@@ -352,7 +354,7 @@ fun AboutTabContent(
         }
 
         GroupCard {
-            // 版本号小行：标题＋右侧灰字，点按检查更新（不放按钮）。
+            // 版本号小行（应用信息）：标题＋右侧灰字，点按检查更新（不放按钮）。
             NavRow(
                 title = stringResource(R.string.about_version_title),
                 onClick = { checkUpdate() },
@@ -369,9 +371,28 @@ fun AboutTabContent(
                     )
                 },
             )
+            // 外部皮肤「关于」页：应用信息之后是 RIME 版本（Hime 随应用内置 librime，无独立版本号可读）。
+            ActionRow(
+                title = stringResource(R.string.about_rime_version),
+                trailing = {
+                    Text(
+                        text = stringResource(R.string.about_rime_version_bundled),
+                        fontSize = rowSubFontSize,
+                        color = prismColors.secondaryLabel,
+                    )
+                },
+            )
             NavRow(
                 title = stringResource(R.string.about_theme_entry),
                 onClick = onOpenTheme,
+            )
+            NavRow(
+                title = stringResource(R.string.licenses_index),
+                onClick = onOpenLicenses,
+            )
+            NavRow(
+                title = stringResource(R.string.app_logs),
+                onClick = onOpenLogs,
             )
             SwitchRow(
                 title = stringResource(R.string.about_diag_mode),
@@ -384,14 +405,6 @@ fun AboutTabContent(
             NavRow(
                 title = stringResource(R.string.about_diag_export),
                 onClick = { scope.launch { exportDiag() } },
-            )
-            NavRow(
-                title = stringResource(R.string.app_logs),
-                onClick = onOpenLogs,
-            )
-            NavRow(
-                title = stringResource(R.string.licenses_index),
-                onClick = onOpenLicenses,
             )
             NavRow(
                 title = stringResource(R.string.about_reset),

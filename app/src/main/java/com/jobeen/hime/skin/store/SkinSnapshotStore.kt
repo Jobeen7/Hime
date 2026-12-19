@@ -20,6 +20,7 @@ import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinSource
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.parseSkinHexColor
 import com.jobeen.hime.skin.runtime.SkinColorMode
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -254,14 +255,17 @@ object SkinSnapshotStore {
         // m1：背景图与背景色同理进方案——深色取 darkBackgroundImage，
         // 无则回落 backgroundImage，再无则保基线值（与 applySnapshotColors
         // 同口径；此前草稿分支丢 backgroundImage，补丁导入的背景图渲染时丢）。
-        val backgroundImage = if (isDark) {
-            snapshot.style.darkBackgroundImage ?: snapshot.style.backgroundImage
-        } else {
-            snapshot.style.backgroundImage
-        }
+        val backgroundImage = snapshot.style.backgroundImageFor(isDark)
+        val backgroundAlign = snapshot.style.backgroundImageAlignFor(isDark)
+        val backgroundGradient = snapshot.style.backgroundGradientFor(isDark)
         val drafted = SkinColorRoles.roleMapToScheme(base, roles)
         return drafted.copy(
-            backgroundImageAsset = backgroundImage ?: base.backgroundImageAsset,
+            backgroundImageAsset = backgroundImage ?: base.backgroundImageAsset.takeUnless { snapshot.style.hasBackgroundFor(isDark) },
+            backgroundImageAlign = backgroundAlign ?: base.backgroundImageAlign.takeUnless { snapshot.style.hasBackgroundFor(isDark) },
+            backgroundGradient = backgroundGradient ?: base.backgroundGradient.takeUnless { snapshot.style.hasBackgroundFor(isDark) },
+            background = snapshot.style.backgroundColorFor(isDark)
+                ?.let(::parseSkinHexColor)
+                ?: drafted.background,
             cornerRadius = snapshot.style.keycap.cornerRadius?.toFloat() ?: 5f,
             keyBorderWidthDp = snapshot.style.keycap.borderWidth?.toFloat() ?: 1f,
             keyHMargin = snapshot.style.spacing.visualInsetX?.toFloat() ?: 3f,

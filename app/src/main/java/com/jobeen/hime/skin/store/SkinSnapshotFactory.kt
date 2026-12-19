@@ -329,7 +329,16 @@ object SkinSnapshotFactory {
             SkinCatalog.skinDir(root, skinId), styleFileName, MAX_TEXT_SOURCE_BYTES,
         ) ?: return null to emptyMap()
         val decoded = runCatching {
-            AppearanceJsonReader.decode(file.readText(Charsets.UTF_8), skinId)
+            val text = file.readText(Charsets.UTF_8)
+            // 旧版落盘的 styleFormat 前缀兼容读（新写统一 rgba-appearance-）。
+            val legacyRgbaPrefix = "song" + "yan-"
+            if (entry.styleFormat?.startsWith("rgba-appearance-") == true ||
+                entry.styleFormat?.startsWith(legacyRgbaPrefix) == true
+            ) {
+                AppearanceJsonReader.decodeRgbaAppearance(text, skinId)
+            } else {
+                AppearanceJsonReader.decode(text, skinId)
+            }
         }.getOrNull()
         if (decoded?.style == null) {
             com.jobeen.hime.base.log.DiagLog.w(

@@ -152,6 +152,7 @@ fun LayoutFullPreview(
             hMarginDp = scheme.keyHMargin,
             vMarginDp = scheme.keyVMargin,
             density = density,
+            rowHeightWeights = model.rowHeightWeights?.map { it.toFloat() },
         )
         // 侧栏占位键（SidePannel 跨行）→ 栏项矩形；其余键即网格键。
         val auxKeys = model.auxBar?.keys.orEmpty()

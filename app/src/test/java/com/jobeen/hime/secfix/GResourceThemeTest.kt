@@ -12,6 +12,7 @@ import com.jobeen.hime.data.keyboard.theme.KeyboardThemePresets
 import com.jobeen.hime.data.keyboard.theme.ThemeImport
 import com.jobeen.hime.error.DeepErrorMapper
 import com.jobeen.hime.testsupport.runWithTempDir
+import com.jobeen.hime.testsupport.createSymlinkOrAssumeOnWindows
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -142,7 +143,7 @@ class GResourceThemeTest {
             val outside = File(root, "outside").apply { mkdirs() }
             val victim = File(outside, "keep.txt").apply { writeText("keep") }
             File(dest, "shared").mkdirs()
-            Files.createSymbolicLink(
+            createSymlinkOrAssumeOnWindows(
                 File(dest, "shared/link").toPath(),
                 outside.toPath(),
             )
@@ -165,7 +166,7 @@ class GResourceThemeTest {
         runWithTempDir { root ->
             val dest = File(root, "dest").apply { mkdirs() }
             val victim = File(root, "victim.txt").apply { writeText("keep") }
-            Files.createSymbolicLink(
+            createSymlinkOrAssumeOnWindows(
                 File(dest, "a.txt.tmp").toPath(),
                 victim.toPath(),
             )

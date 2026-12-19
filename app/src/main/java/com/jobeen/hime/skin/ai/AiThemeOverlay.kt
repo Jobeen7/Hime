@@ -11,7 +11,7 @@ import java.io.File
  * §3.2-2 AI 覆盖层存储：独立文件，与手动覆盖层分层叠加。
  *
  * 位置：`skins/<themeId>/overrides/<themeId>.ai.json`
- * （与手动 `<themeId>.json` 同目录、不同文件，id 命名空间不冲突——
+ * （与手动 `<themeId>.json` 同目录、不外部件，id 命名空间不冲突——
  * 手动路只写 `<themeId>.json`，见 SkinOverrides 头注 N2 分工）。
  * 读侧叠加顺序：手动层 → AI 层，AI 赢（合并逻辑见
  * [SkinOverrides.merge]，调用点在 SkinSnapshotStore.rebuild 的内联合并）。

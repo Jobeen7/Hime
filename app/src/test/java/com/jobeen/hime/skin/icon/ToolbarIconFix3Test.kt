@@ -257,9 +257,9 @@ class ToolbarIconFix3Test {
         assertNull(BoundThemeOverrides.iconThemeId(context))
     }
 
-    @Test fun boundThemeWinsOverUserSelectionUntilUnbind() {
-        // 主题优先（来源仓口径）：绑定期内用户自选只存待恢复值，
-        // 生效仍是绑定套；解绑（清覆盖层）后自选生效。
+    @Test fun explicitSelectionWinsThenFollowSkinRestoresBinding() {
+        // 默认跟随皮肤绑定；用户显式选择后立刻应用自选；重新选择
+        // “跟随皮肤”恢复绑定；解绑后保留的自选继续生效。
         saveUserTheme("bound-theme")
         saveUserTheme("user-theme")
         IconThemeStore.setActiveName(context, "user-theme")
@@ -272,7 +272,7 @@ class ToolbarIconFix3Test {
             ),
         )
         assertEquals("bound-theme", IconThemeManager.activeTheme(context).name)
-        // 绑定期内换选另一套（设置页 applyTheme 路径）：不解除绑定。
+        // 设置页显式选另一套：立即生效，但不删除绑定以供恢复。
         IconThemeManager.applyTheme(
             context,
             HimeIconTheme(
@@ -282,11 +282,14 @@ class ToolbarIconFix3Test {
                 ),
             ),
         )
-        assertEquals("bound-theme", IconThemeManager.activeTheme(context).name)
+        assertEquals("user-theme-2", IconThemeManager.activeTheme(context).name)
         assertEquals(
             "icon:bound-theme", BoundThemeOverrides.iconThemeId(context),
         )
-        // 切无绑定主题（清覆盖层）：绑定期内的自选生效。
+        // “跟随皮肤”关闭手动优先，立刻回到绑定主题。
+        IconThemeManager.followSkinBinding(context)
+        assertEquals("bound-theme", IconThemeManager.activeTheme(context).name)
+        // 解绑后，保留的显式自选再次生效。
         BoundThemeOverrides.clear(context)
         IconThemeManager.invalidate()
         assertEquals("user-theme-2", IconThemeManager.activeTheme(context).name)

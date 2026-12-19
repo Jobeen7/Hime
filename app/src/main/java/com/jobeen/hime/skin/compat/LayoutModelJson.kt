@@ -192,6 +192,7 @@ object LayoutModelJson {
             if (rawKeys.isNotEmpty()) rawRows += rawKeys
         }
         if (rawRows.isEmpty()) return null
+        val rowHeightWeights = decodeRowHeightWeights(tree["rowHeightWeights"], rawRows.size)
         // 宽度口径：行和 > 1.0 说明是旧文件的任意权重，按行归一成占比；
         // 行和 ≤ 1.0 已是占比，原样保留——编辑器自有文件往返不改宽。
         // 非法宽度在 decodeKey 里记 issue 并置哨兵 -1.0，此处先按
@@ -219,6 +220,7 @@ object LayoutModelJson {
                 heightPercentTabletLandscape = heightPercentTabletLandscape,
                 patchOf = patchOf,
                 auxBar = auxBar,
+                rowHeightWeights = rowHeightWeights,
             ),
             sourceTree = tree,
             issues = issues,
@@ -226,6 +228,19 @@ object LayoutModelJson {
     }
 
     private data class RawKey(val model: LayoutKeyModel, val widthWeight: Double)
+
+    /** Invalid/misaligned row heights are ignored so legacy layouts remain equal-height. */
+    private fun decodeRowHeightWeights(node: JsonElement?, rowCount: Int): List<Double>? {
+        val array = node as? JsonArray ?: return null
+        if (array.size != rowCount) return null
+        val weights = array.map { item ->
+            (item as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() && it > 0.0 }
+                ?: return null
+        }
+        val total = weights.sum()
+        if (!total.isFinite() || total <= 0.0) return null
+        return weights.map { it / total }
+    }
 
     private fun decodeKey(
         keyObj: JsonObject,
@@ -333,6 +348,14 @@ object LayoutModelJson {
                 listOf(rowIdx + 1, label, spanRaw),
             )
         }
+        val spanStartRaw = keyObj["spanStart"]?.asSafePrimitive()?.doubleOrNull
+        val spanStart = spanStartRaw?.takeIf { it.isFinite() && it in 0.0..1.0 }
+        if (keyObj["spanStart"] != null && spanStart == null) {
+            issues += LayoutDecodeIssue(
+                R.string.layout_issue_span_invalid,
+                listOf(rowIdx + 1, label, "spanStart=$spanStartRaw"),
+            )
+        }
         val model = LayoutKeyModel(
             stableId = stableId,
             label = label,
@@ -341,6 +364,7 @@ object LayoutModelJson {
             alignSpanEnd = keyObj["alignSpanEnd"]?.asSafePrimitive()?.booleanOrNull ?: false,
             spanCol = spanColRaw.takeIf { spanValid },
             spanColEnd = spanColEndRaw.takeIf { spanValid },
+            spanStart = spanStart,
             tap = tap,
             swipeUp = action("swipeUp"),
             swipeDown = action("swipeDown"),
@@ -434,6 +458,16 @@ object LayoutModelJson {
         else root.remove("heightPercentTabletLandscape")
         if (model.patchOf != null) root["patchOf"] = JsonPrimitive(model.patchOf)
         else root.remove("patchOf")
+        val rowHeights = model.rowHeightWeights?.takeIf { weights ->
+            weights.size == model.rows.size && weights.all { it.isFinite() && it > 0.0 } &&
+                weights.sum().isFinite() && weights.sum() > 0.0
+        }
+        if (rowHeights != null) {
+            val total = rowHeights.sum()
+            root["rowHeightWeights"] = JsonArray(rowHeights.map { JsonPrimitive(it / total) })
+        } else {
+            root.remove("rowHeightWeights")
+        }
         // aux_bar：模型有栏时写回 __meta__.aux_bar（与原树 __meta__ 其余字段合并，
         // 不剥除）；模型无栏时原树 __meta__ 原样保留（未知节点不剥除口径）。
         if (model.auxBar != null) {
@@ -474,7 +508,7 @@ object LayoutModelJson {
             "swipeLeft", "swipeRight", "longPress", "preeditTap", "preeditSwipeUp",
             "preeditSwipeDown", "preeditSwipeLeft", "preeditSwipeRight",
             "uppercasedTap", "repeat", "rowSpan", "alignSpanEnd", "spanCol",
-            "spanColEnd", "landscapeWidthWeight", "styleRef", "styleOverrides", "iconSlot", "variants",
+            "spanColEnd", "spanStart", "landscapeWidthWeight", "styleRef", "styleOverrides", "iconSlot", "variants",
             "secondaryLabel",
         )
         val out = (base?.filterKeys { it !in known } ?: emptyMap()).toMutableMap()
@@ -509,6 +543,8 @@ object LayoutModelJson {
         out["alignSpanEnd"] = JsonPrimitive(key.alignSpanEnd)
         key.spanCol?.let { out["spanCol"] = JsonPrimitive(it) } ?: out.remove("spanCol")
         key.spanColEnd?.let { out["spanColEnd"] = JsonPrimitive(it) } ?: out.remove("spanColEnd")
+        key.spanStart?.takeIf { it.isFinite() && it in 0.0..1.0 }
+            ?.let { out["spanStart"] = JsonPrimitive(it) } ?: out.remove("spanStart")
         key.landscapeWidthWeight?.let { out["landscapeWidthWeight"] = JsonPrimitive(it) }
             ?: out.remove("landscapeWidthWeight")
         key.styleRef?.let { out["styleRef"] = JsonPrimitive(it) } ?: out.remove("styleRef")

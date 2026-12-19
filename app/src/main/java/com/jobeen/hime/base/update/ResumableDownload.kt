@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.base.update
 
+import com.jobeen.hime.base.util.AtomicFiles
 import com.jobeen.hime.base.util.DigestUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -114,13 +115,11 @@ object ResumableDownload {
 
         fun write(state: ResumeCheckpoint) {
             prepare()
-            val tmp = File(directory, "checkpoint.json.tmp")
-            java.io.FileOutputStream(tmp).use { out ->
-                out.write(Json.encodeToString(state).toByteArray(Charsets.UTF_8))
-                out.flush()
-                out.fd.sync()
+            try {
+                AtomicFiles.write(checkpoint, Json.encodeToString(state))
+            } catch (e: Exception) {
+                throw IOException("Cannot persist download checkpoint", e)
             }
-            if (!tmp.renameTo(checkpoint)) throw IOException("Cannot persist download checkpoint")
         }
 
         /** 最近一次检查点写入时间（0＝无检查点），供 pruneStaleStaging 判活跃度。 */

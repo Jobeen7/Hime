@@ -43,6 +43,12 @@ data class LayoutKeyModel(
     val spanCol: Int? = null,
     val spanColEnd: Int? = null,
     /**
+     * Absolute normalized horizontal start for a source column span (0..1).
+     * Unlike spanCol, this also orders columns when every key in a row spans
+     * multiple rows and there are no ordinary-key columns to count.
+     */
+    val spanStart: Double? = null,
+    /**
      * 点按动作；null = 文件未写 tap：构建器按 label 文字上屏
      * （[LayoutKeyDefBuilder.buildKey]：`tap?.let { toRuntimeOrNull(it) }
      * ?: KeySequenceAction(label)`；tap 不可映射时同此回落）。
@@ -211,6 +217,12 @@ data class LayoutModel(
      * null = 该布局无侧栏（既有布局全是 null，行为不变）。
      */
     val auxBar: AuxBar? = null,
+    /**
+     * 行高比例（外部皮肤列式布局）：与 [rows] 等长且总和为 1；null
+     * 表示均分行高。外部九键列的 cell 可跨不等高区间（例如 1/3 与
+     * 1/4），保留这些分段才能在通用键盘的纵向链中正确对齐。
+     */
+    val rowHeightWeights: List<Double>? = null,
 ) {
     val keyCount: Int get() = rows.sumOf { it.size }
 

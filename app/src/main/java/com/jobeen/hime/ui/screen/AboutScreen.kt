@@ -60,6 +60,9 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -353,126 +356,163 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
         title = stringResource(R.string.about_us),
         onBack = onBack,
     ) {
-
-            GroupCard {
-                // 版本号小行：标题＋右侧灰字，点按检查更新（不放按钮）；
-                // debug 包点按无动作，副标题说明原因。
-                NavRow(
-                    title = stringResource(R.string.about_version_title),
-                    subtitle = if (BuildConfig.DEBUG) msgDebugUnsupported else null,
-                    onClick = { checkUpdate() },
-                    enabled = !checkingUpdate && !BuildConfig.DEBUG,
-                    trailing = {
-                        Text(
-                            text = stringResource(
-                                R.string.about_version_value,
-                                versionName,
-                                versionCode,
-                            ),
-                            fontSize = rowSubFontSize,
-                            color = prismColors.secondaryLabel,
-                        )
-                    },
+        // 外部皮肤风格：应用信息卡片
+        GroupCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // 应用图标和名称
+                Icon(
+                    painter = painterResource(R.mipmap.ic_launcher),
+                    contentDescription = "Hime Input Method",
+                    modifier = Modifier.size(64.dp),
+                    tint = MaterialTheme.colorScheme.primary
                 )
-                NavRow(
-                    title = stringResource(R.string.about_theme_entry),
-                    onClick = { showTheme = true },
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = "Hime 输入法",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.about_version_value, versionName, versionCode),
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
 
-            // 查到新版后在行内内联展开（随版本号点按触发，逻辑不变）：
-            // 一行版本信息 + 操作按钮，下载中时下方再出一行进度条。
-            // 只有点「检查更新」才会走到这里。
-            updateInfo?.let { info ->
-                Spacer(Modifier.height(16.dp))
-                GroupCard {
-                    ActionRow(
-                        title = stringResource(R.string.update_found_version, info.version),
-                        subtitle = stringResource(
-                            R.string.update_package_size,
-                            android.text.format.Formatter.formatFileSize(context, info.apkSize),
-                        ),
-                        trailing = {
-                            when {
-                                downloading -> Text(
-                                    stringResource(R.string.update_downloading, downloadPercent),
-                                    fontSize = rowSubFontSize,
-                                    color = prismColors.secondaryLabel,
-                                )
-                                downloadedFile != null -> PrismSmallButton(
-                                    text = stringResource(R.string.update_install_now),
-                                    onClick = { tryInstall() },
-                                    selected = true,
-                                )
-                                else -> PrismSmallButton(
-                                    text = stringResource(R.string.update_download_install),
-                                    onClick = { startDownload() },
-                                    selected = true,
-                                )
+        Spacer(Modifier.height(16.dp))
+
+        // 功能入口卡片组 - 外部皮肤风格
+        GroupCard {
+            ActionRow(
+                title = stringResource(R.string.about_rime_version),
+                trailing = {
+                    Text(
+                        text = stringResource(R.string.about_rime_version_bundled),
+                        fontSize = rowSubFontSize,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+            )
+            GroupDivider()
+            NavRow(
+                title = stringResource(R.string.about_theme_entry),
+                subtitle = "自定义应用外观与主题设置",
+                onClick = { showTheme = true },
+            )
+            GroupDivider()
+            NavRow(
+                title = stringResource(R.string.app_logs),
+                subtitle = stringResource(R.string.app_logs_desc),
+                onClick = onOpenLogs,
+            )
+            GroupDivider()
+            ActionRow(
+                title = stringResource(R.string.about_diag_export),
+                subtitle = stringResource(R.string.about_diag_export_desc),
+                trailing = {
+                    PrismSmallButton(
+                        text = stringResource(R.string.about_diag_export_action),
+                        onClick = { 
+                            scope.launch {
+                                exportDiag()
                             }
                         },
+                        selected = true,
                     )
-                    if (downloading) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            androidx.compose.material3.LinearProgressIndicator(
-                                progress = { downloadPercent / 100f },
-                                modifier = Modifier.fillMaxWidth(),
+                },
+            )
+            GroupDivider()
+            ActionRow(
+                title = stringResource(R.string.about_reset),
+                subtitle = stringResource(R.string.about_reset_desc),
+                trailing = {
+                    PrismSmallButton(
+                        text = stringResource(R.string.about_reset_action),
+                        onClick = { if (!resetting) resetStep = 1 },
+                        selected = false,
+                    )
+                },
+            )
+        }
+
+        // 更新信息卡片 - 外部皮肤风格
+        updateInfo?.let { info ->
+            Spacer(Modifier.height(16.dp))
+            GroupCard {
+                ActionRow(
+                    title = stringResource(R.string.update_found_version, info.version),
+                    subtitle = stringResource(
+                        R.string.update_package_size,
+                        android.text.format.Formatter.formatFileSize(context, info.apkSize),
+                    ),
+                    trailing = {
+                        when {
+                            downloading -> Text(
+                                stringResource(R.string.update_downloading, downloadPercent),
+                                fontSize = rowSubFontSize,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                PrismTextButton(
-                                    text = stringResource(R.string.update_cancel_download),
-                                    onClick = { cancelDownload() },
-                                )
-                            }
+                            downloadedFile != null -> PrismSmallButton(
+                                text = stringResource(R.string.update_install_now),
+                                onClick = { tryInstall() },
+                                selected = true,
+                            )
+                            else -> PrismSmallButton(
+                                text = stringResource(R.string.update_download_install),
+                                onClick = { startDownload() },
+                                selected = true,
+                            )
+                        }
+                    },
+                )
+                if (downloading) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { downloadPercent / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            PrismTextButton(
+                                text = stringResource(R.string.update_cancel_download),
+                                onClick = { cancelDownload() },
+                            )
                         }
                     }
                 }
             }
+        }
 
+        // 诊断模式开关 - 外部皮肤风格
+        Spacer(Modifier.height(16.dp))
+        GroupCard {
+            SwitchRow(
+                title = stringResource(R.string.about_diag_mode),
+                subtitle = stringResource(R.string.about_diag_mode_desc),
+                checked = diagMode,
+                onCheckedChange = { diagMode = it; DiagPrefs.setDiagnosticMode(context, it) },
+            )
+        }
+
+        if (resetting) {
             Spacer(Modifier.height(8.dp))
-
-            // 平铺列表（不分组）：一张卡内依次为运行日志、导出诊断日志、
-            // 重置应用设置、开源许可。重置行无副文、页底无脚注；
-            // 点击后弹出的二次确认警告保留（ResetConfirmDialogs）。
-            // 运行日志入口（分类迁移）与导出诊断日志并列。
-            GroupCard {
-                NavRow(
-                    title = stringResource(R.string.app_logs),
-                    onClick = onOpenLogs,
-                )
-                // 诊断模式开关（与既有实现同位置）：
-                // 在导出诊断日志行之上，副文沿用既有文案。
-                SwitchRow(
-                    title = stringResource(R.string.about_diag_mode),
-                    checked = diagMode,
-                    onCheckedChange = { diagMode = it; DiagPrefs.setDiagnosticMode(context, it) },
-                )
-                NavRow(
-                    title = stringResource(R.string.about_diag_export),
-                    onClick = { scope.launch { exportDiag() } },
-                )
-                NavRow(
-                    title = stringResource(R.string.about_reset),
-                    onClick = { if (!resetting) resetStep = 1 },
-                    titleColor = MaterialTheme.colorScheme.error,
-                )
-                NavRow(
-                    title = stringResource(R.string.licenses_index),
-                    onClick = { showLicenses = true },
-                )
-            }
-            if (resetting) {
-                Text(
-                    text = stringResource(R.string.about_reset_busy),
-                    fontSize = rowSubFontSize,
-                    color = prismColors.secondaryLabel,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-
+            Text(
+                text = stringResource(R.string.about_reset_busy),
+                fontSize = rowSubFontSize,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
     }
 
     // 重置二次确认：两次都只有取消 / 继续，绝不加“不再询问”。

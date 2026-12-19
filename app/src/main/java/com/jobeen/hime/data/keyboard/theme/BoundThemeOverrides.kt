@@ -13,7 +13,7 @@ import androidx.core.content.edit
  * 语义对照来源仓 D 源码：IconThemeManager 的 boundThemeOverrideName
  * 只覆盖生效主题、用户所选另存（syncThemeBinding）；FontSets 的
  * 生效优先级「预览＞主题绑定字体集＞用户全局」（snapshot）。
- * 本层落盘在 `theme_binding` 偏好文件（与旧快照同文件、键名前缀
+ * 本层落盘在 `theme_binding` 偏好文件（与旧快照外部件、键名前缀
  * `override.` 区分），进程重启后生效值仍由本层决定，不需重同步。
  */
 object BoundThemeOverrides {
@@ -76,7 +76,7 @@ object BoundThemeOverrides {
         }
     }
 
-    /** 清覆盖层（只清 override.*，不动同文件旧快照键）。 */
+    /** 清覆盖层（只清 override.*，不动外部件旧快照键）。 */
     fun clear(context: Context) {
         prefs(context).edit {
             remove(KEY_FAMILY); remove(KEY_FONT); remove(KEY_FONT_SET)

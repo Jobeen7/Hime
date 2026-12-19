@@ -57,6 +57,7 @@ class InputFeedbacks private constructor() {
          * 安装表内的档）。DOWN 路按档位经 [themeKeySoundEffect] 取用。
          */
         @Volatile private var themeKeySoundAssetIds: Map<KeySoundKind, String> = emptyMap()
+        @Volatile private var themeActionSoundAssetIds: Map<String, String> = emptyMap()
 
         /**
          * 指数音量曲线（补缺批，纯函数）：按解包核查坐实的指数
@@ -71,6 +72,7 @@ class InputFeedbacks private constructor() {
 
         /** 测试缝：当前已安装的主题按键音档位表（不碰 SoundPool）。 */
         fun themeKeySoundAssetIdsForTest(): Map<KeySoundKind, String> = themeKeySoundAssetIds
+        fun themeActionSoundAssetIdsForTest(): Map<String, String> = themeActionSoundAssetIds
 
         /**
          * M-Y1：主题按键音注册表更新（纯 bookkeeping，可 JVM 单测，
@@ -80,9 +82,11 @@ class InputFeedbacks private constructor() {
         fun installThemeKeySoundRegistry(
             assetIds: Map<KeySoundKind, String>,
             files: Map<String, File>,
+            actionAssetIds: Map<String, String> = emptyMap(),
         ) {
             synchronized(lock) {
                 themeKeySoundAssetIds = assetIds.filterValues { it in files }
+                themeActionSoundAssetIds = actionAssetIds.filterValues { it in files }
             }
         }
         /** soundId → 资产 id（load 完成回调反查用，只在 lock 内读写）。 */
@@ -339,9 +343,10 @@ class InputFeedbacks private constructor() {
             context: Context,
             files: Map<String, File>,
             themeAssetIds: Map<KeySoundKind, String> = emptyMap(),
+            actionAssetIds: Map<String, String> = emptyMap(),
         ) {
             if (soundPool == null) initSoundPool(context)
-            installThemeKeySoundRegistry(themeAssetIds, files)
+            installThemeKeySoundRegistry(themeAssetIds, files, actionAssetIds)
             synchronized(lock) {
                 val pool = soundPool
                 for ((_, soundId) in skinSounds) {
@@ -368,6 +373,7 @@ class InputFeedbacks private constructor() {
         fun clearSkinSounds() {
             synchronized(lock) {
                 themeKeySoundAssetIds = emptyMap()
+                themeActionSoundAssetIds = emptyMap()
                 for ((_, soundId) in skinSounds) {
                     runCatching { soundPool?.unload(soundId) }
                 }
@@ -411,6 +417,20 @@ class InputFeedbacks private constructor() {
             assetIds: Map<KeySoundKind, String>,
         ): String? = assetIds[kind]
 
+        /** Resolve an exact action sound first, then the ordinary three-tier fallback. */
+        fun resolveThemeKeySoundAssetId(
+            kind: KeySoundKind,
+            action: com.jobeen.hime.input.keyboard.key.KeyboardAction?,
+            actionAssetIds: Map<String, String>,
+            tierAssetIds: Map<KeySoundKind, String>,
+        ): String? {
+            if (actionAssetIds.isEmpty()) return tierAssetIds[kind]
+            for (selector in ThemeSoundActions.selectors(action)) {
+                actionAssetIds[selector]?.let { return it }
+            }
+            return tierAssetIds[kind]
+        }
+
         /**
          * 每皮按键音播放（按键 DOWN 触发）：有该档资产 id 时走已有的
          * 皮肤音注册表（[skinSoundEffect]，未就绪回退出厂音）；该档
@@ -433,6 +453,18 @@ class InputFeedbacks private constructor() {
             }
         }
 
+        fun themeKeySoundEffect(
+            context: Context,
+            kind: KeySoundKind,
+            action: com.jobeen.hime.input.keyboard.key.KeyboardAction?,
+        ) {
+            val assetId = resolveThemeKeySoundAssetId(
+                kind, action, themeActionSoundAssetIds, themeKeySoundAssetIds,
+            )
+            if (assetId != null) skinSoundEffect(context, assetId)
+            else soundEffect(context, SoundEffect.Standard)
+        }
+
         /**
          * M-Y1：每皮按键音播放（按键 DOWN 触发，档位表取已安装表）：
          * 切主题时由激活链装表；未装表／该档未定义时走标准音。
@@ -449,6 +481,7 @@ class InputFeedbacks private constructor() {
                 isPopLoaded = false
                 skinSounds = emptyMap()
                 themeKeySoundAssetIds = emptyMap()
+                themeActionSoundAssetIds = emptyMap()
                 skinSoundsLoaded = emptySet()
                 pendingSkinLoads.clear()
                 customSoundId = 0

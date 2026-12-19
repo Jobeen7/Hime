@@ -51,6 +51,8 @@ class NestedScrollGuardTest {
             // E 组轮换池/Monet 映射对话框：滚动列均在 SettingsDialog
             // 内且 heightIn(max) 有界，非脚手架嵌套。
             "SkinRandomRotationSections.kt",
+            // 词包选择在 scrollable=false 的 SettingsDialog 内，自有 480dp 上限。
+            "PoetryScreen.kt",
         )
         val found = main.walkTopDown()
             .filter { it.extension == "kt" }
@@ -83,6 +85,24 @@ class NestedScrollGuardTest {
             "AssistantConversationPanel 消息滚动列缺 heightIn 上限",
             "heightIn(max" in text,
         )
+    }
+
+    @Test
+    fun poetryPackDialog_scrollColumnIsHeightBounded() {
+        val allSource = File(
+            repoRoot(),
+            "app/src/main/java/com/jobeen/hime/ui/screen/PoetryScreen.kt",
+        ).readText()
+        val source = allSource.substringAfter("if (showPackDialog)")
+        assertTrue("词包对话框不能再由宿主增加滚动", "scrollable = false" in source)
+        assertTrue(
+            "词包滚动列必须先限定高度再接 verticalScroll",
+            Regex("heightIn\\(max = \\d+\\.dp\\)\\.verticalScroll\\(").containsMatchIn(source),
+        )
+        assertTrue("所有词包对话框关闭路径都必须刷新预览和启用数量", allSource.contains("val dismissPackDialog = {") &&
+            allSource.contains("refresh++") &&
+            Regex("onDismissRequest\\s*=\\s*dismissPackDialog").containsMatchIn(source) &&
+            Regex("onClick\\s*=\\s*dismissPackDialog").containsMatchIn(source))
     }
 
     @Test

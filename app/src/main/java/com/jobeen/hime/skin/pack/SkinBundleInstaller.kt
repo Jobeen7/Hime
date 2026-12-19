@@ -3,6 +3,7 @@ package com.jobeen.hime.skin.pack
 
 import android.content.Context
 import com.jobeen.hime.base.util.JsonUtil
+import com.jobeen.hime.base.util.AtomicFiles
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.keyboard.theme.FontChoice
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
@@ -13,7 +14,12 @@ import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.store.SkinCatalog
+import com.jobeen.hime.skin.image.SkinImageStoreLogic
+import com.jobeen.hime.skin.image.UserBackgroundStore
+import com.jobeen.hime.skin.image.UserBackgroundStoreLogic
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.UUID
 import kotlinx.serialization.encodeToString
 
@@ -47,6 +53,7 @@ object SkinBundleInstaller {
         data class Failed(val reason: String) : ExportResult()
     }
 
+    @Synchronized
     fun install(context: Context, bundle: SkinBundleArchive.Bundle): InstallResult? {
         val root = App.skinLibraryDir
         var createdIconName: String? = null
@@ -54,7 +61,13 @@ object SkinBundleInstaller {
         var createdFontFileId: String? = null
         val savedPacks = ArrayList<ThemePack>()
         val writtenSoundFiles = ArrayList<File>()
+        var surfaces: SurfaceInstall? = null
         return runCatching {
+            val packs = listOfNotNull(bundle.lightTheme, bundle.darkTheme)
+            require(SkinBundleArchive.validSurfaceAssets(SkinBundleArchive.surfaceAssetRefs(packs), bundle.surfaceAssets)) {
+                "surface_assets_invalid"
+            }
+            surfaces = installSurfaceAssets(root, bundle.surfaceAssets)
             // 字体先装：导入文件经 GlobalFonts 校验落盘，绑定改指新 fileId。
             var fontChoice: FontChoice? = null
             bundle.font?.let { font ->
@@ -115,22 +128,7 @@ object SkinBundleInstaller {
             // 主题包：家族名冲突加后缀，绑定改指随包组件后落盘。
             val existingNames = ThemePackStore.packs().map { it.name }.toSet()
             val existingFamilies = ThemePackStore.families().map { it.familyId }.toSet()
-            val packs = listOfNotNull(bundle.lightTheme, bundle.darkTheme)
-            val needsRename = packs.any { pack ->
-                pack.name in existingNames ||
-                    familyIdFor(pack.name) in existingFamilies
-            }
-            val suffix = if (needsRename) {
-                var index = 1
-                var candidate = "（导入）"
-                while (packs.any { it.name + candidate in existingNames }) {
-                    index++
-                    candidate = "（导入 $index）"
-                }
-                candidate
-            } else {
-                ""
-            }
+            val namePrefix = allocateThemeNamePrefix(packs.map { it.name }, existingNames, existingFamilies)
             for (pack in packs) {
                 var skinId = UserThemePack.ID_PREFIX + "bundle-" +
                     UUID.randomUUID().toString().take(8)
@@ -152,16 +150,21 @@ object SkinBundleInstaller {
                     iconThemeId = iconName ?: pack.binding.iconThemeId,
                     layoutId = layoutId ?: pack.binding.layoutId,
                 )
-                val installed = pack.copy(
+                val installed = rebaseSurfaceAssetIds(pack, surfaces!!.assetIds).copy(
                     skinId = skinId,
                     assetPath = "skins/$skinId/${UserThemePack.PACK_FILE_NAME}",
-                    name = pack.name + suffix,
+                    name = namePrefix + pack.name,
                     binding = binding,
                 )
                 if (!UserThemePack.savePack(root, installed)) {
                     error("theme_save_failed")
                 }
                 savedPacks.add(installed)
+                bundle.keyboardSkin?.let { document ->
+                    if (!KeyboardSkinStore.save(root, skinId, document, bundle.keyboardSkinAssets)) {
+                        error("keyboard_skin_save_failed")
+                    }
+                }
                 // keySounds 音频落进包目录（引用相对路径不变，
                 // installFiles 按新 skinId 解析）；失败整包回滚。
                 if (bundle.sounds.isNotEmpty()) {
@@ -198,6 +201,7 @@ object SkinBundleInstaller {
             createdFontFileId?.let {
                 runCatching { GlobalFonts.deleteImported(context, it) }
             }
+            surfaces?.rollback()
             DiagLog.w(
                 "skin-bundle", "install_failed",
                 mapOf("error" to error.javaClass.simpleName),
@@ -324,13 +328,7 @@ object SkinBundleInstaller {
         }
         // keySounds 音频文件随包：引用缺文件整包失败，不静默丢音效。
         val soundRefs = listOfNotNull(family.light, family.dark)
-            .flatMap { pack ->
-                listOfNotNull(
-                    pack.keySounds.click,
-                    pack.keySounds.delete,
-                    pack.keySounds.modifier,
-                )
-            }.toSet()
+            .flatMap { pack -> pack.keySounds.referencedFiles() }.toSet()
         val sounds = LinkedHashMap<String, ByteArray>()
         for (ref in soundRefs) {
             var data: ByteArray? = null
@@ -382,6 +380,18 @@ object SkinBundleInstaller {
                 else -> return ExportResult.Failed("background_missing")
             }
         }
+        val keyboardOwner = listOfNotNull(family.light, family.dark)
+            .firstOrNull { KeyboardSkinStore.load(root, it.skinId) != null }
+        val keyboardDocument = keyboardOwner?.let { KeyboardSkinStore.load(root, it.skinId) }
+        val keyboardAssets = if (keyboardOwner != null && keyboardDocument != null) {
+            KeyboardSkinStore.assets(root, keyboardOwner.skinId, keyboardDocument)
+                ?: return ExportResult.Failed("keyboard_skin_assets_missing")
+        } else emptyMap()
+        val surfaceAssets = collectSurfaceAssets(
+            root, SkinBundleArchive.surfaceAssetRefs(listOfNotNull(family.light, family.dark)),
+        ) { id ->
+            runCatching { context.assets.open("skin/$id").use { it.readSurfaceBytes() } }.getOrNull()
+        } ?: return ExportResult.Failed("surface_asset_missing_or_invalid")
         val bytes = SkinBundleArchive.export(
             SkinBundleArchive.Components(
                 name = family.displayName,
@@ -392,6 +402,9 @@ object SkinBundleInstaller {
                 font = font,
                 background = background,
                 sounds = sounds,
+                keyboardSkinJson = keyboardDocument?.encode(),
+                keyboardSkinAssets = keyboardAssets,
+                surfaceAssets = surfaceAssets,
             ),
         ) ?: return ExportResult.Failed("bundle_invalid")
         val safeName = family.familyId.ifBlank { "skin" }
@@ -430,5 +443,105 @@ object SkinBundleInstaller {
             if (candidate !in taken) return candidate
             index++
         }
+    }
+
+    /** Keep trailing Light/Dark markers trailing, so collision renaming cannot split a pair. */
+    internal fun allocateThemeNamePrefix(names: List<String>, takenNames: Set<String>, takenFamilies: Set<String>): String {
+        fun occupied(prefix: String) = names.any { prefix + it in takenNames || familyIdFor(prefix + it) in takenFamilies }
+        if (!occupied("")) return ""
+        var index = 1
+        while (true) {
+            val prefix = if (index == 1) "（导入）" else "（导入 $index）"
+            if (!occupied(prefix)) return prefix
+            index++
+        }
+    }
+
+    /** Content-addressed surface install. Reused files are never included in rollback. */
+    internal data class SurfaceInstall(val assetIds: Map<String, String>, val createdFiles: List<File>) {
+        fun rollback() { createdFiles.asReversed().forEach { runCatching { it.delete() } } }
+    }
+
+    /** Rewrite portable surface references to the installed content-addressed IDs. */
+    internal fun rebaseSurfaceAssetIds(pack: ThemePack, assetIds: Map<String, String>): ThemePack =
+        pack.copy(
+            candidateSurfaceImage = pack.candidateSurfaceImage?.let { assetIds.getValue(it) },
+            floatingSurfaceImage = pack.floatingSurfaceImage?.let { assetIds.getValue(it) },
+            keySurfaces = pack.keySurfaces.mapValues { (_, surface) ->
+                surface.copy(
+                    normal = surface.normal?.let { assetIds.getValue(it) },
+                    pressed = surface.pressed?.let { assetIds.getValue(it) },
+                )
+            },
+        )
+
+    @Synchronized
+    internal fun installSurfaceAssets(
+        libraryDir: File,
+        assets: Map<String, ByteArray>,
+        write: (File, ByteArray) -> Unit = { file, data -> AtomicFiles.write(file, data) },
+    ): SurfaceInstall {
+        require(SkinBundleArchive.validSurfaceAssets(assets.keys, assets)) { "surface_assets_invalid" }
+        val created = ArrayList<File>()
+        val ids = LinkedHashMap<String, String>()
+        try {
+            for ((sourceId, data) in assets) {
+                val extension = UserBackgroundStoreLogic.detectExtension(data) ?: error("surface_format_invalid")
+                val id = "${UserBackgroundStoreLogic.ASSET_DIR}/bundle_surface_${UserBackgroundStoreLogic.sha256Hex(data)}.$extension"
+                val file = surfaceFile(libraryDir, id) ?: error("surface_path_invalid")
+                if (file.exists()) {
+                    val existing = file.takeIf { it.isFile }?.inputStream()?.use { it.readSurfaceBytes() }
+                    require(existing?.contentEquals(data) == true) { "surface_content_conflict" }
+                } else {
+                    // Register before writing so an injected/real failure after a
+                    // successful rename still removes only this newly created file.
+                    created += file
+                    write(file, data)
+                }
+                ids[sourceId] = id
+            }
+            return SurfaceInstall(ids.toMap(), created.toList())
+        } catch (error: Exception) {
+            SurfaceInstall(emptyMap(), created).rollback()
+            throw error
+        }
+    }
+
+    /** Collect both variants' actual surface refs; absent/damaged images fail the export. */
+    internal fun collectSurfaceAssets(
+        libraryDir: File,
+        refs: Set<String>,
+        builtin: (String) -> ByteArray? = { null },
+    ): Map<String, ByteArray>? = runCatching {
+        if (refs.size > SkinBundleArchive.MAX_SURFACE_ASSETS) return null
+        val result = LinkedHashMap<String, ByteArray>()
+        for (id in refs) {
+            val file = surfaceFile(libraryDir, id) ?: return null
+            result[id] = if (file.isFile) {
+                file.inputStream().use { it.readSurfaceBytes() } ?: return null
+            } else {
+                builtin(id) ?: return null
+            }
+        }
+        result.takeIf { SkinBundleArchive.validSurfaceAssets(refs, it) }
+    }.getOrNull()
+
+    private fun surfaceFile(libraryDir: File, assetId: String): File? {
+        if (!SkinBundleArchive.isSafeSurfaceAssetId(assetId)) return null
+        val base = File(libraryDir, "assets").canonicalFile
+        val file = UserBackgroundStore.resolveFile(libraryDir, assetId).canonicalFile
+        return file.takeIf { it.path.startsWith(base.path + File.separator) }
+    }
+
+    private fun InputStream.readSurfaceBytes(): ByteArray? {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val read = read(buffer)
+            if (read < 0) break
+            if (output.size().toLong() + read > SkinImageStoreLogic.MAX_IMPORT_IMAGE_BYTES) return null
+            output.write(buffer, 0, read)
+        }
+        return output.toByteArray()
     }
 }

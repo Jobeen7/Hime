@@ -52,6 +52,24 @@ internal enum class ToolbarHitRegion { MENU, CLOSE, CENTER }
 internal fun menuSlotAction(menuAction: MenuAction): PanelAction =
     if (menuAction == MenuAction.PANEL) PanelAction.ShortcutPanel else PanelAction.SwitchKeyboard
 
+internal data class ToolbarPresentation(val slots: List<ToolbarSlot>, val menuAction: MenuAction)
+
+/** Geometry and actions must agree when a temporary Hime bar replaces the source bar. */
+internal fun toolbarPresentation(
+    externalSlots: List<ToolbarSlot>?,
+    externalMenuAction: MenuAction,
+    userCenterActive: Boolean = false,
+    showArrow: Boolean = false,
+    textEditingMode: Boolean = false,
+    clipMode: Boolean = false,
+    copyPrompt: Boolean = false,
+): ToolbarPresentation {
+    val fixed = userCenterActive || showArrow || textEditingMode || clipMode || copyPrompt
+    val defaultSlots = listOf(ToolbarSlot.MENU, ToolbarSlot.CENTER, ToolbarSlot.CLOSE)
+    return ToolbarPresentation(if (fixed) defaultSlots else externalSlots ?: defaultSlots,
+        if (fixed) MenuAction.MENU else externalMenuAction)
+}
+
 /** 隐藏时中间区命中被压制；首尾固定槽不受影响。纯函数，供 JVM 测试。 */
 internal fun toolbarCenterHitSuppressed(
     toolbarHidden: Boolean,
@@ -335,9 +353,20 @@ class ToolbarRenderer(
         return geo.centerLeft to geo.centerWidth
     }
 
-    /** 生效槽位排列：出厂排列（M-R3：皮肤布局定制已删）。 */
-    private fun effectiveSlots(): List<ToolbarSlot> =
-        listOf(ToolbarSlot.MENU, ToolbarSlot.CENTER, ToolbarSlot.CLOSE)
+    private var externalSlots: List<ToolbarSlot>? = null
+    private var externalMenuAction: MenuAction = MenuAction.MENU
+
+    fun applyExternalPanel(panel: com.jobeen.hime.skin.model.ExternalPanelStyle?) {
+        externalSlots = panel?.toolbarSlots
+        externalMenuAction = panel?.toolbarMenuAction ?: MenuAction.MENU
+    }
+
+    /** User toolbars and temporary editing panels retain their own fixed controls. */
+    private fun effectivePresentation(): ToolbarPresentation = toolbarPresentation(
+        externalSlots, externalMenuAction, userCenter != null, showArrow, textEditingMode, clipMode, copyText != null,
+    )
+
+    private fun effectiveSlots(): List<ToolbarSlot> = effectivePresentation().slots
 
     /** 用户中央区槽位：项＋左右界（池钮槽宽为 0 时命中跳过）。 */
     private data class UserCenterSlot(val item: UserCenterItem, val left: Float, val right: Float)
@@ -1512,7 +1541,7 @@ class ToolbarRenderer(
             pressRadiusMax = height * 0.55f
             pressRadius = 0f
             return KawaiiPanel.TouchResult.ToolbarAction(
-                menuSlotAction(MenuAction.MENU),
+                menuSlotAction(effectivePresentation().menuAction),
                 tapX = x,
                 tapY = y,
             )

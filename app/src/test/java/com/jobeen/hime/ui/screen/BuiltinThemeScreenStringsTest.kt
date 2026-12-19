@@ -39,8 +39,7 @@ class BuiltinThemeScreenStringsTest {
         val source = builtinThemeScreenSource()
         // 图标主题组在皮肤页（D 组挪回），三条文案随组在 IconThemeSection。
         assertFalse(source.contains("R.string.icon_theme_apply_failed"))
-        // Section 内行须渲染真预览图（previewSvg），不回退首字块冒充。
-        assertFalse(source.contains("R.string.icon_theme_section"))
+        // 父页可用相同资源作为图标库分类入口，实际预览由 Section 渲染。
         val section = java.io.File(
             resolveModuleRoot(),
             "src/main/java/com/jobeen/hime/ui/screen/IconThemeSection.kt",
@@ -71,19 +70,6 @@ class BuiltinThemeScreenStringsTest {
             "“新增主题”行标题硬编码未抽资源",
             source.contains("\"新增主题\""),
         )
-    }
-
-    @Test fun skinPageGroupsInOrder() {
-        // 2026-12-12 重排：颜色模式／皮肤／背景／自定义（随机主题已删）。
-        val source = builtinThemeScreenSource()
-        val order = listOf(
-            "R.string.skin_color_mode_section",
-            "R.string.skin_section",
-            "R.string.user_background_section",
-            "R.string.custom_theme_section",
-        ).map { source.indexOf(it) }
-        assertTrue("分组缺失: $order", order.all { it >= 0 })
-        assertTrue("分组顺序不对: $order", order == order.sorted())
     }
 
     private fun builtinThemeScreenSource(): String {

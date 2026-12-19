@@ -12,6 +12,7 @@ import androidx.core.graphics.withSave
 import com.jobeen.hime.data.manager.CandidateSpacingPolicy
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.skin.model.CandidateAreaStyleSpec
+import com.jobeen.hime.skin.model.ExternalCandidateGeometry
 
 class ComposingRenderer(
     var candidates: List<EngineMessage.Candidate>,
@@ -82,6 +83,8 @@ class ComposingRenderer(
     var capsuleText: String? = null,
     /** 剪贴板胶囊图标（剪贴板图）：null = 只画文字。 */
     var capsuleIcon: Drawable? = null,
+    var showsExpand: Boolean = true,
+    var fillsAvailableWidth: Boolean = false,
 ) : IRenderer {
 
     /** 边缘钮图标种：预测态为取消（×），组字态为展开（chevron）。 */
@@ -190,6 +193,9 @@ class ComposingRenderer(
     private var cachedAreaStyle: CandidateAreaStyleSpec? = null
     private var cachedMaxColumns: Int? = null
     private var cachedWordSpacingDp: Float? = null
+    private var cachedEdgeVisible: Boolean = true
+    private var cachedExpandLeft: Boolean = false
+    private var cachedFillsAvailableWidth: Boolean = false
 
     // 渐变缓存：只在尺寸/颜色变化时重建
     private var fadeKey: FadeKey? = null
@@ -216,17 +222,17 @@ class ComposingRenderer(
     private var cachedCapsuleIcon: Drawable? = null
 
     /** 候选药丸区起点（与 draw() 内同名几何同口径，供胶囊布局与命中复用）。 */
-    private fun pillsStartX(width: Int, density: Float): Float {
-        val leftPad = effLeftPadPx(density)
-        return if (expandLeft) leftPad + 32f * density + 16f * density else leftPad
-    }
+    private fun stripGeometry(width: Int, density: Float) = ExternalCandidateGeometry.strip(
+        width, density, effLeftPadPx(density), effRightPadPx(density), edgeVisible, expandLeft,
+    )
+
+    /** showsExpand does not remove the prediction-specific cancel control. */
+    private val edgeVisible: Boolean get() = showsExpand || edgeTapClosesPredictions
+
+    private fun pillsStartX(width: Int, density: Float): Float = stripGeometry(width, density).start
 
     /** 候选药丸区终点（与 draw() 内同名几何同口径，供胶囊布局与命中复用）。 */
-    private fun pillsEndX(width: Int, density: Float): Float {
-        val rightPad = effRightPadPx(density)
-        return if (expandLeft) width.toFloat() - rightPad
-        else width.toFloat() - rightPad - 32f * density - 16f * density
-    }
+    private fun pillsEndX(width: Int, density: Float): Float = stripGeometry(width, density).end
 
     /**
      * 胶囊布局：占首个药丸槽，宽 = 图标＋间距＋文本＋两侧内边距；
@@ -325,25 +331,14 @@ class ComposingRenderer(
         ) * density
 
         val expandBtnW = 32f * density
-        val expandBtnGap = 16f * density
         // 横条布局镜像（审计 I 项）：左钮时钮区在左、药丸区在右，
         // 其余几何（药丸起点、右边界、滚动公式）同形平移。
-        val expandBtnLeft: Float
-        val expandBtnRight: Float
-        val pillsStart: Float
-        val pillsEnd: Float
-        if (expandLeft) {
-            expandBtnLeft = leftPad
-            expandBtnRight = leftPad + expandBtnW
-            pillsStart = expandBtnRight + expandBtnGap
-            pillsEnd = width.toFloat() - rightPad
-        } else {
-            expandBtnRight = width.toFloat() - rightPad
-            expandBtnLeft = expandBtnRight - expandBtnW
-            pillsEnd = expandBtnLeft - expandBtnGap
-            pillsStart = leftPad
-        }
-        val maxPillW = pillsEnd - pillsStart
+        val strip = stripGeometry(width, density)
+        val expandBtnLeft = strip.buttonLeft ?: strip.end
+        val expandBtnRight = strip.buttonRight ?: strip.end
+        val pillsStart = strip.start
+        val pillsEnd = strip.end
+        val maxPillW = (pillsEnd - pillsStart).coerceAtLeast(1f)
 
         val minTextSize = 12f * density
         val minScale = minTextSize / minOf(textBaseSize, indexBaseSize)
@@ -369,6 +364,9 @@ class ComposingRenderer(
             && wordSpacingDp == cachedWordSpacingDp
             && capsuleText == cachedCapsuleText
             && capsuleIcon === cachedCapsuleIcon
+            && edgeVisible == cachedEdgeVisible
+            && expandLeft == cachedExpandLeft
+            && fillsAvailableWidth == cachedFillsAvailableWidth
         // 横条上限（审计 I 项）：布局与绘制共用截断列表；截断后
         // 位置编号（1. 2. …）与引擎下标皆与原列表前 N 项一致。
         val layoutCandidates = maxColumns?.let { candidates.take(it) } ?: candidates
@@ -426,7 +424,10 @@ class ComposingRenderer(
                     indexPaint.textSize = indexBaseSize
                     textPaint.textSize = textBaseSize
                 }
-                val pillW = sIndexW + sTextW + sCommentW + pillPad * 2
+                val pillW = ExternalCandidateGeometry.filledCellWidth(
+                    (pillsEnd - layoutStartX).coerceAtLeast(0f), layoutCandidates.size, gap,
+                    sIndexW + sTextW + sCommentW + pillPad * 2, fillsAvailableWidth,
+                )
                 val rect = PillRect(x, x + pillW, c.index)
                 newPills.add(rect)
                 newLayouts.add(PillLayout(rect, scale, sIndexW, sTextW, commentStr))
@@ -434,7 +435,7 @@ class ComposingRenderer(
             }
             layouts = newLayouts
             lastPills = newPills
-            maxScrollX = maxOf(0f, x - pillsStart - pillsEnd)
+            maxScrollX = maxOf(0f, x - gap - pillsEnd)
             // 写缓存
             cachedLayouts = newLayouts
             cachedPills = newPills
@@ -452,6 +453,9 @@ class ComposingRenderer(
             cachedWordSpacingDp = wordSpacingDp
             cachedCapsuleText = capsuleText
             cachedCapsuleIcon = capsuleIcon
+            cachedEdgeVisible = edgeVisible
+            cachedExpandLeft = expandLeft
+            cachedFillsAvailableWidth = fillsAvailableWidth
         }
 
         // 分隔线与渐隐镜像（审计 I 项）：左钮时分隔线在钮区与
@@ -461,8 +465,8 @@ class ComposingRenderer(
         val fadeW = 24f * density
         val fadeStart = (dividerX - fadeW).coerceAtLeast(0f)
         val fadeEnd = dividerX + fadeW
-        val clipLeft = if (expandLeft) pillsStart else 0f
-        val clipRight = if (expandLeft) width.toFloat() else pillsEnd
+        val clipLeft = pillsStart
+        val clipRight = pillsEnd
 
         canvas.withClip(clipLeft, 0f, clipRight, height.toFloat()) {
             withSave {
@@ -577,6 +581,7 @@ class ComposingRenderer(
                 }
             }
 
+            if (edgeVisible) {
             val bgColor = paints.candidateStripBg ?: paints.bgPaint.color
             val fk = FadeKey(width, fadeStart, dividerX, bgColor, expandLeft)
             if (fk != fadeKey) {
@@ -600,8 +605,10 @@ class ComposingRenderer(
             } else {
                 drawRect(fadeStart, 0f, dividerX, height.toFloat(), fadePaint)
             }
+            }
         }
 
+        if (!edgeVisible) return
         val bgColor = paints.candidateStripBg ?: paints.bgPaint.color
         val bgk = BgGradKey(height, bgColor, paints.keyboardBackground)
         if (bgk != bgGradKey) {
@@ -675,22 +682,14 @@ class ComposingRenderer(
         val pillY = (height - pillH) / 2f
         if (y < pillY || y > pillY + pillH) return null
 
-        val expandBtnW = 32f * density
-        val expandBtnLeft: Float
-        val expandBtnRight: Float
-        if (expandLeft) {
-            expandBtnLeft = effLeftPadPx(density)
-            expandBtnRight = expandBtnLeft + expandBtnW
-        } else {
-            expandBtnRight = width - effRightPadPx(density)
-            expandBtnLeft = expandBtnRight - expandBtnW
-        }
-        if (x in expandBtnLeft..expandBtnRight) {
+        val strip = stripGeometry(width, density)
+        if (strip.hitsButton(x)) {
             // K-predict：预测态边缘钮点按即关闭联想（不再展开／收起）。
             if (edgeTapClosesPredictions) return KawaiiPanel.TouchResult.ClosePredictions
             return if (isExpanded) KawaiiPanel.TouchResult.CollapseCandidates
             else KawaiiPanel.TouchResult.ExpandCandidates
         }
+        if (!strip.contains(x)) return null
 
         // 剪贴板胶囊（§3.1-17）：先于候选药丸命中；未绘制过时按当前
         // 几何现算（与 draw() 同一 layoutCapsule 口径）。

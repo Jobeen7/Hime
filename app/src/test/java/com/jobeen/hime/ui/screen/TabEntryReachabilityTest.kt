@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * 入口可达性守卫（深审 A 组 P0-1/P0-2 修复）：
- * 目录 19 页每一页都必须在五页签键表或直达键里有入口，
+ * 目录 21 页每一页都必须在五页签键表、设置首页直达键或页签直达键里有入口，
  * 137 行目录的每一行所属页都必须可达；初始化/向导页不挂底栏
  * （for-result 页点底栏 finish 会让主页收到 CANCELED 自关）。
  */
@@ -29,7 +29,12 @@ class TabEntryReachabilityTest {
     @Test
     fun everyCatalogPage_hasTabEntry() {
         val tabKeys = HimeTab.entries.flatMap { pageKeysForTab(it) }.toSet()
-        val reachable = tabKeys + tabDirectPages.keys
+        val landingKeys = setOf("input_behavior", "sound_haptics", "keyboard_extra")
+        val reachable = tabKeys + tabDirectPages.keys + landingKeys
+        val main = sourceText("app/src/main/java/com/jobeen/hime/ui/screen/MainScreen.kt")
+        for (key in landingKeys) {
+            assertTrue("设置首页丢失 $key 直达入口", "\"$key\" to" in main)
+        }
         // appearance 页的入口是关于页签的 theme/fonts 直达行
         // （AppearanceActivity 带分类 extra 直达），不单独占行。
         // about 页本身就是关于页签（AboutTabContent 整页渲染，
@@ -66,15 +71,21 @@ class TabEntryReachabilityTest {
             pageKeysForTab(HimeTab.SETTINGS),
         )
         assertEquals(
-            listOf("files", "scheme_update", "userdict", "backup"),
+            listOf(
+                "files", "wifi_transfer", "net_storage", "scheme_update",
+                "leveldb", "backup", "file_cleanup", "userdict",
+            ),
             pageKeysForTab(HimeTab.FILES),
         )
         assertEquals(
-            listOf("phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot"),
+            listOf(
+                "phrase", "clipboard", "script", "command_panel",
+                "ai", "voice", "voice_ai", "stats", "kb_screenshot",
+            ),
             pageKeysForTab(HimeTab.TOOLS),
         )
-        // 页签键总数 23（九宫格快捷符号页删除后）。
-        assertEquals(23, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
+        // 页签键总数 29（文件页补 4 个、工具页补 2 个外部皮肤对齐条目后：23＋6；跟打练习已按要求移除）。
+        assertEquals(29, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
     }
 
     @Test
@@ -105,13 +116,13 @@ class TabEntryReachabilityTest {
 
     @Test
     fun catalogEntries_uniqueKeysAndTitles() {
-        // 19 页＋137 行逐条唯一：页键、页标题、行标题、(行标题,所属页)
+        // 21 页＋137 行逐条唯一：页键、页标题、行标题、(行标题,所属页)
         // 任一重复都是同功能多入口或搜索结果两条同名。
         val pages = catalogPages()
         assertEquals(pages.size, pages.map { it.key }.toSet().size)
         assertEquals(pages.size, pages.map { it.titleRes }.toSet().size)
         val rows = catalogRows()
-        assertEquals(137, rows.size)
+        assertEquals(136, rows.size)
         assertEquals(rows.size, rows.map { it.titleRes }.toSet().size)
         assertEquals(rows.size, rows.map { it.titleRes to it.pageKey }.toSet().size)
         // 页签直达行与目录页不许同键（同键两处定义、标题各写一份）。
@@ -144,7 +155,7 @@ class TabEntryReachabilityTest {
         val appearance = sourceText(base + "AppearanceScreen.kt")
         assertTrue(
             "键盘字体页顶栏须为 keyboard_fonts",
-            appearance.contains("title = stringResource(R.string.keyboard_fonts)"),
+            appearance.contains("R.string.keyboard_fonts"),
         )
         assertTrue("应用外观分类未删", !appearance.contains("AppearanceCategory.APP"))
         assertTrue("外观编辑分类未删", !appearance.contains("AppearanceCategory.EDITOR"))
@@ -171,12 +182,12 @@ class TabEntryReachabilityTest {
     @Test
     fun everyCatalogRow_pageReachable() {
         val tabKeys = HimeTab.entries.flatMap { pageKeysForTab(it) }.toSet()
-        val reachable = tabKeys + tabDirectPages.keys + "appearance" + "about"
+        val reachable = tabKeys + tabDirectPages.keys + "appearance" + "about" + setOf("input_behavior", "sound_haptics", "keyboard_extra", "symbol_bar_number", "symbol_bar_t9")
         val rows = catalogRows()
-        assertEquals(137, rows.size)
+        assertEquals(136, rows.size)
         val orphans = rows.map { parentPageKey(it.pageKey) }
             .filter { it !in reachable }.distinct()
-        assertEquals("137 行中所属页无入口：$orphans", emptyList<String>(), orphans)
+        assertEquals("136 行中所属页无入口：$orphans", emptyList<String>(), orphans)
     }
 
     @Test

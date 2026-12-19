@@ -10,7 +10,7 @@ import org.junit.Test
 
 /**
  * 主页搜索恢复守卫：搜索入口只在主页页签、搜索页走目录搜索函数，
- * 目录口径仍为 21 页＋159 行（不重不漏）；补转的裸行不再留
+ * 目录口径为 21 页＋137 行（不重不漏）；补转的裸行不再留
  * Material 单选／复选控件。主机无 Robolectric，守卫读源码，
  * 搜索行为本身由 MainSettingsCatalogTest 覆盖。
  */
@@ -42,13 +42,13 @@ class SearchRestoreGuardTest {
         assertTrue(main.contains("FOCUS_CONSUMING_PAGE_KEYS"))
         assertTrue(main.contains("onOpenSection(result.pageKey, section)"))
         // 返回链：系统返回先关搜索页。
-        assertTrue(main.contains("BackHandler(enabled = searchOpen"))
+        assertTrue(main.contains("BackHandler(enabled = settingsMenuOpen || searchOpen"))
     }
 
     @Test
-    fun catalogCounts_unchanged() {
-        assertEquals(19, catalogPages().size)
-        assertEquals(137, catalogRows().size)
+    fun catalogCounts_includeKeyboardLandingShortcuts() {
+        assertEquals(22, catalogPages().size)
+        assertEquals(136, catalogRows().size)
     }
 
     @Test

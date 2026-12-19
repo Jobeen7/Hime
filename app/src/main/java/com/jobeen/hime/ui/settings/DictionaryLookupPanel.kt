@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +31,7 @@ import com.jobeen.hime.R
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismRowDivider
 import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,11 +82,12 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
                     keyboardActions = KeyboardActions(onSearch = { search() }),
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                PrismSmallButton(
+                    text = stringResource(R.string.dict_manage_lookup_action),
                     onClick = ::search,
                     enabled = word.isNotBlank() && !searching,
                     modifier = Modifier.padding(start = 8.dp),
-                ) { Text(stringResource(R.string.dict_manage_lookup_action)) }
+                )
             }
         }
         item {

@@ -1,5 +1,6 @@
 package com.jobeen.hime.engine.rime.data.userdict
 
+import com.jobeen.hime.base.util.AtomicFiles
 import com.jobeen.hime.base.net.CleartextPrefs
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.WebDavHttpException
@@ -1387,7 +1388,9 @@ object WebDavSync {
     internal fun atomicReplace(
         tmp: File,
         target: File,
-        rename: (File, File) -> Boolean = { a, b -> a.renameTo(b) },
+        rename: (File, File) -> Boolean = { a, b ->
+            runCatching { AtomicFiles.replace(a, b); true }.getOrDefault(false)
+        },
     ): Boolean {
         if (!rename(tmp, target)) {
             tmp.delete()
@@ -1650,7 +1653,7 @@ object WebDavSync {
         return remoteLastModifiedMs > localFile.lastModified()
     }
 
-    /** 暂存目录名前缀（位于方案根的父目录下，与根同文件系统，换位 rename 可直达）。 */
+    /** 暂存目录名前缀（位于方案根的父目录下，与根外部件系统，换位 rename 可直达）。 */
     internal const val SCHEME_STAGING_PREFIX = ".schemes-download-staging-"
 
     /** 换位中途失败时已换位清单的落盘名（位于暂存父目录下，供下次同步读回）。 */
@@ -1716,7 +1719,7 @@ object WebDavSync {
     }
 
     /**
-     * 把暂存树换位到活目录：逐文件 rename（同文件系统时原子替换，
+     * 把暂存树换位到活目录：逐文件 rename（外部件系统时原子替换，
      * rename 失败时退回“拷到同目录 tmp 再 rename”）；换位不删除活目录
      * 里任何文件——暂存树没有的文件（受保护条目、本地独有文件、
      * 远端已删而本地仍保留的文件）原样不动。
@@ -1737,6 +1740,7 @@ object WebDavSync {
         remoteLastModifiedMsByRel: Map<String, Long?>,
     ): List<String> {
         val committed = mutableListOf<String>()
+        val canonicalRoot = root.canonicalFile
         val stagingFiles = staging.walkTopDown().filter { it.isFile }
             .map { it.relativeTo(staging).path.replace(File.separatorChar, '/') }
             .sorted()
@@ -1747,7 +1751,9 @@ object WebDavSync {
             val staged = File(staging, rel)
             val live = File(root, rel)
             val canonical = live.canonicalFile
-            if (canonical != root && !canonical.path.startsWith(root.path + File.separator)) {
+            if (canonical != canonicalRoot &&
+                !canonical.path.startsWith(canonicalRoot.path + File.separator)
+            ) {
                 throw IllegalStateException("方案下载换位越界：$rel")
             }
             live.parentFile?.mkdirs()
@@ -1807,6 +1813,7 @@ object WebDavSync {
                 checkConfigured()
                 ensureSchemesDir()
                 val root = DataManager.schemeDirsRoot.canonicalFile
+                val canonicalRoot = root.canonicalFile
                 val targets = mutableListOf<SchemeDownloadTarget>()
                 val seen = mutableSetOf<String>()
                 suspend fun collect(dirRel: String, depth: Int) {
@@ -1845,7 +1852,7 @@ object WebDavSync {
                     }
                 }
                 collect("", 0)
-                // 暂存树与根同文件系统（根的父目录下）；上轮崩溃残留的
+                // 暂存树与根外部件系统（根的父目录下）；上轮崩溃残留的
                 // 同名前缀暂存目录尽力清掉（换位未完成的部分下次重下即可）。
                 val stagingParent = root.parentFile ?: appContext.cacheDir
                 runCatching {
@@ -1874,7 +1881,9 @@ object WebDavSync {
                         val rel = target.rel
                         val live = File(root, rel)
                         val canonical = live.canonicalFile
-                        if (canonical != root && !canonical.path.startsWith(root.path + File.separator)) {
+                        if (canonical != canonicalRoot &&
+                            !canonical.path.startsWith(canonicalRoot.path + File.separator)
+                        ) {
                             Timber.w("skip schemes download outside root: $rel")
                             failed += rel
                             continue

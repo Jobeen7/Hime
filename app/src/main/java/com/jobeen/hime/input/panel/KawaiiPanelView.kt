@@ -416,7 +416,7 @@ class KawaiiPanelView(context: Context) : View(context) {
             randomTheme = context.getDrawable(R.drawable.ic_keyboard_palette),
             ),
             hPad,
-            centerActions = ToolbarConfig.DEFAULT_ACTIONS,
+            centerActions = ToolbarConfig.actionsFor(panelSkinSnapshot(context, null)?.style?.externalPanel?.toolbarIds),
             // C25 图标主题：活动主题的工具栏覆盖（内存缓存，无 IO）。
             centerIconOverrides = IconThemeManager.toolbarOverrides(context),
             fixedIconOverrides = IconThemeManager.fixedOverrides(context),
@@ -437,6 +437,7 @@ class KawaiiPanelView(context: Context) : View(context) {
             // 语音入口可见判定（H2-13）：总开关关时工具栏语音键隐藏。
             voiceEnabled = { voiceInputEnabled(context) },
         ).also { renderer ->
+            renderer.applyExternalPanel(panelSkinSnapshot(context, null)?.style?.externalPanel)
             // 其后用户覆盖层再压一层（有用户配置则胜出，无则不动既有路）。
             // P4：锁定通知样式解析用当前配色方案（与 refreshTheme 同步）。
             renderer.scheme = KeyboardColors.resolve(context)
@@ -446,6 +447,13 @@ class KawaiiPanelView(context: Context) : View(context) {
 
     fun refreshTheme(type: String? = null) {
         paints.updateColors(context, type)
+        (currentRenderer as? ComposingRenderer)?.let { renderer ->
+            val panel = panelSkinSnapshot(context, type)?.style?.externalPanel
+            renderer.areaStyle = panel?.horizontal
+            renderer.expandLeft = panel?.expandLeft ?: false
+            renderer.showsExpand = panel?.showsExpand ?: true
+            renderer.fillsAvailableWidth = panel?.horizontalFillsAvailableWidth ?: false
+        }
         // 字号随皮肤切换即时生效（updateColors 只同步字号变量，
         // 实际 Paint 字号由 applyDensity 写；此前 refreshTheme 不刷
         // 密度，皮肤字号字段须追加这一行）。
@@ -458,8 +466,10 @@ class KawaiiPanelView(context: Context) : View(context) {
         // 渲染器在此重抉择（有皮肤构成用皮肤，否则回落出厂默认）。
         // 其后用户覆盖层再压一层（工具栏编辑轮，分层：用户＞皮肤＞默认）。
         (currentRenderer as? ToolbarRenderer)?.let { renderer ->
+            val panel = panelSkinSnapshot(context, type)?.style?.externalPanel
+            renderer.applyExternalPanel(panel)
             renderer.updateCenterActions(
-                ToolbarConfig.DEFAULT_ACTIONS,
+                ToolbarConfig.actionsFor(panel?.toolbarIds),
                 IconThemeManager.toolbarOverrides(context),
                 IconThemeManager.fixedOverrides(context),
             )

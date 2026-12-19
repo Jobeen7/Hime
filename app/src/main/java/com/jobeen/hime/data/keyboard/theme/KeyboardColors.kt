@@ -10,6 +10,7 @@ import com.jobeen.hime.skin.library.SkinColorMode as LibraryColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.SkinBackgroundGradient
 import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.parseSkinHexColor
 import com.jobeen.hime.skin.pack.ThemePackStore
@@ -56,6 +57,10 @@ object KeyboardColors {
         val backgroundImageAsset: String? = null,
         /** 背景图内容模式：fill / center / fit，默认 fill。 */
         val backgroundImageMode: String = "fill",
+        /** Imported linear fill painted by the existing window background layer. */
+        val backgroundGradient: SkinBackgroundGradient? = null,
+        /** Theme image vertical alignment, when present. */
+        val backgroundImageAlign: String? = null,
         /**
          * 背景图模糊半径（C1+C2，dp）：0 = 不模糊，钳制 0–25；
          * 缺失 = 0（旧包外观不变）。只在有背景图时生效
@@ -395,17 +400,14 @@ object KeyboardColors {
         val colors = if (isDark && style.darkColors.isNotEmpty()) style.darkColors else style.colors
         fun color(vararg roles: String): Int? =
             roles.firstNotNullOfOrNull { role -> colors[role]?.let { parseSkinHexColor(it) } }
-        val backgroundImage = if (isDark) {
-            style.darkBackgroundImage ?: style.backgroundImage
-        } else {
-            style.backgroundImage
-        }
+        val backgroundImage = style.backgroundImageFor(isDark)
         // M-R7：裸文件名补成皮肤内资产 id（与旧快照背景旁路的
         // scoped 重试同口径），主背景管线才能直接解码；已含 `/`
         // 的 id 原样不动。
         val backgroundImageAsset = backgroundImage?.let { raw ->
             if ('/' in raw) raw else "${snapshot.skinId}/assets/$raw"
         }
+        val backgroundGradient = style.backgroundGradientFor(isDark)
         val panel = base.panel.copy(
             background = color("panel") ?: base.panel.background,
             toolbarText = color("text") ?: base.panel.toolbarText,
@@ -463,8 +465,8 @@ object KeyboardColors {
                 ?: base.enterKeyNeutralText,
             enterKeyAccentText = color("enterKeyAccentTextColor")
                 ?: base.enterKeyAccentText,
-            background = color("panel")
-                ?: style.backgroundColor?.let { parseSkinHexColor(it) }
+            background = style.backgroundColorFor(isDark)?.let { parseSkinHexColor(it) }
+                ?: color("panel")
                 ?: base.background,
             // M-U7：模糊／亮度——样式指定值优先，未指定回落基线
             //（包主题的基线值由 ThemePack.toColorScheme 投影）。
@@ -472,10 +474,12 @@ object KeyboardColors {
                 ?: base.backgroundBlurRadiusDp,
             backgroundBrightness = style.backgroundBrightness?.toFloat()?.coerceIn(0f, 2f)
                 ?: base.backgroundBrightness,
-            candidateTextSizeSp = style.typography.candidateSize?.toFloat()?.coerceIn(8f, 28f)
+            candidateTextSizeSp = style.typography.candidateSize?.toFloat()?.coerceIn(8f, 30f)
                 ?: base.candidateTextSizeSp,
             panel = panel,
-            backgroundImageAsset = backgroundImageAsset ?: base.backgroundImageAsset,
+            backgroundImageAsset = backgroundImageAsset ?: base.backgroundImageAsset.takeUnless { style.hasBackgroundFor(isDark) },
+            backgroundGradient = backgroundGradient ?: base.backgroundGradient.takeUnless { style.hasBackgroundFor(isDark) },
+            backgroundImageAlign = style.backgroundImageAlignFor(isDark) ?: base.backgroundImageAlign.takeUnless { style.hasBackgroundFor(isDark) },
         )
         return result.copy(pinner = ColorScheme.PinnerColors.from(result))
     }

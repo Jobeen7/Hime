@@ -168,6 +168,7 @@ object UserThemePack {
             candidateTextSize = scheme.candidateTextSizeSp,
             backgroundBlurRadius = scheme.backgroundBlurRadiusDp,
             backgroundBrightness = scheme.backgroundBrightness,
+            backgroundGradient = scheme.backgroundGradient,
             cornerRadiusDp = scheme.cornerRadiusOverride,
             keyBorderWidthDp = scheme.cornerRadiusOverride?.let {
                 scheme.keyBorderWidthDp
@@ -189,6 +190,19 @@ object UserThemePack {
             // 否则新建包继承的值在下次加载时丢回默认值。
             put("backgroundBlurRadius", pack.backgroundBlurRadius.toDouble())
             put("backgroundBrightness", pack.backgroundBrightness.toDouble())
+            for ((field, gradient) in listOf(
+                "backgroundGradient" to pack.backgroundGradient,
+                "keyBackgroundGradient" to pack.keyBackgroundGradient,
+            )) {
+                gradient?.let {
+                    put(field, buildJsonObject {
+                        put("colors", kotlinx.serialization.json.JsonArray(it.colors.map { color ->
+                            kotlinx.serialization.json.JsonPrimitive(color)
+                        }))
+                        put("direction", it.direction)
+                    })
+                }
+            }
             for ((role, value) in pack.colors) {
                 put(role, value)
             }
@@ -223,6 +237,22 @@ object UserThemePack {
             if (pack.floatingCandidatesUseNinePatch) {
                 put("floatingCandidatesUseNinePatch", true)
             }
+            if (pack.candidateSurfaceImage != null || pack.floatingSurfaceImage != null) {
+                put("surfaceImages", buildJsonObject {
+                    pack.candidateSurfaceImage?.let { put("candidate", it) }
+                    pack.floatingSurfaceImage?.let { put("floating", it) }
+                })
+            }
+            if (pack.keySurfaces.isNotEmpty()) {
+                put("keySurfaceImages", buildJsonObject {
+                    pack.keySurfaces.forEach { (selector, surface) ->
+                        put(selector, buildJsonObject {
+                            surface.normal?.let { put("normal", it) }
+                            surface.pressed?.let { put("pressed", it) }
+                        })
+                    }
+                })
+            }
             if (!pack.keySounds.isEmpty) {
                 put(
                     "keySounds",
@@ -230,6 +260,11 @@ object UserThemePack {
                         pack.keySounds.click?.let { put("click", it) }
                         pack.keySounds.delete?.let { put("delete", it) }
                         pack.keySounds.modifier?.let { put("modifier", it) }
+                        if (pack.keySounds.actions.isNotEmpty()) {
+                            put("actions", buildJsonObject {
+                                pack.keySounds.actions.forEach { (action, ref) -> put(action, ref) }
+                            })
+                        }
                     },
                 )
             }

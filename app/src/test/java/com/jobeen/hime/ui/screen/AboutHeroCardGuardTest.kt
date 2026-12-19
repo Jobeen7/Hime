@@ -23,12 +23,16 @@ class AboutHeroCardGuardTest {
     }
 
     @Test fun versionRowRetainedInSettingsCard() {
-        for (file in listOf("AboutTabContent.kt", "AboutScreen.kt")) {
-            val source = read("src/main/java/com/jobeen/hime/ui/screen/$file")
-            assertTrue("$file 缺版本行标题", source.contains("R.string.about_version_title"))
-            assertTrue("$file 缺版本号灰字", source.contains("R.string.about_version_value"))
-            assertTrue("$file 版本行点按检查更新须保留", source.contains("checkUpdate()"))
-        }
+        // 关于页签（AboutTabContent）＝版本行标题＋版本号灰字＋点按检查更新；
+        // 深链关于页（AboutScreen）为外部皮肤式应用信息卡（图标＋名称＋版本号），
+        // 只要求保留版本号与检查更新入口。
+        val tab = read("src/main/java/com/jobeen/hime/ui/screen/AboutTabContent.kt")
+        assertTrue("AboutTabContent.kt 缺版本行标题", tab.contains("R.string.about_version_title"))
+        assertTrue("AboutTabContent.kt 缺版本号灰字", tab.contains("R.string.about_version_value"))
+        assertTrue("AboutTabContent.kt 版本行点按检查更新须保留", tab.contains("checkUpdate()"))
+        val deep = read("src/main/java/com/jobeen/hime/ui/screen/AboutScreen.kt")
+        assertTrue("AboutScreen.kt 缺版本号灰字", deep.contains("R.string.about_version_value"))
+        assertTrue("AboutScreen.kt 版本行点按检查更新须保留", deep.contains("checkUpdate()"))
     }
 
     private fun read(relative: String): String {

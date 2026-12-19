@@ -3,6 +3,7 @@ package com.jobeen.hime.ui.screen
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,6 +58,7 @@ import com.jobeen.hime.base.speech.cloud.SharedPrefsStore
 import com.jobeen.hime.base.speech.external.ExternalVoiceSwitchStore
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.prismColors
@@ -183,6 +185,7 @@ fun VoiceSettingsScreen(
     var catalogDownloadFailedId by remember { mutableStateOf<String?>(null) }
     var correctionSettings by remember { mutableStateOf(VoiceCorrectionPrefs.load(context)) }
     var correctionRulesText by remember { mutableStateOf(correctionSettings.rules) }
+    var correctionEditorOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(catalogRefresh) {
         val store = AsrModelStore.forApp(context)
@@ -345,6 +348,39 @@ fun VoiceSettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    if (correctionEditorOpen) {
+        BackHandler { correctionEditorOpen = false }
+        SettingsPageScaffold(
+            title = stringResource(R.string.voice_correction_rules),
+            onBack = { correctionEditorOpen = false },
+        ) {
+            GroupCard {
+                Text(
+                    text = stringResource(R.string.voice_correction_desc),
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                )
+                PrismTextField(
+                    value = correctionRulesText,
+                    onValueChange = {
+                        correctionRulesText = it
+                        VoiceCorrectionPrefs.setRules(context, it)
+                        correctionSettings = correctionSettings.copy(rules = it)
+                    },
+                    placeholder = { Text(stringResource(R.string.voice_correction_example)) },
+                    supportingText = {
+                        Text(stringResource(R.string.voice_correction_count, VoiceCorrections.of(correctionRulesText).size))
+                    },
+                    minLines = 10,
+                    maxLines = 18,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                )
+            }
+        }
+        return
+    }
+
     SettingsPageScaffold(
         title = stringResource(R.string.voice_settings),
         onBack = onBack,
@@ -399,6 +435,7 @@ fun VoiceSettingsScreen(
             // 不翻内存，重读回滚本地态，不无条件跟随拨动值。
             voiceEnabled = voiceSwitchStore.enabled
         }
+        SettingsGroup(title = stringResource(R.string.voice_settings)) {
         PrismRow(
             horizontalPadding = 0.dp,
             title = stringResource(R.string.voice_input_enable),
@@ -431,8 +468,8 @@ fun VoiceSettingsScreen(
                 PrismSwitch(checked = externalVoiceEnabled, onCheckedChange = externalVoiceSwitchChange)
             },
         )
-        Spacer(Modifier.height(12.dp))
-        GroupCard {
+        }
+        SettingsGroup(title = stringResource(R.string.voice_provider)) {
             // 麦克风权限行（2026-10-29 23:37 推导）：无副标题，状态进标题
             // 文字；未授权点行进权限页，已授权不点按；回来刷新不变
             // （ON_RESUME 的 refreshProviderState 已覆盖）。
@@ -495,6 +532,14 @@ fun VoiceSettingsScreen(
                 },
             )
         }
+        PrismRow(
+            horizontalPadding = 0.dp,
+            title = stringResource(R.string.voice_js_plugins),
+            modifier = Modifier.rowAnchor(stringResource(R.string.voice_js_plugins)),
+            onClick = { onOpenCloudVoicePlugins(null) },
+        )
+        }
+        SettingsGroup(title = stringResource(R.string.voice_local_model)) {
         // 本地语音模型行：点按即原模型卡动作（未下载／有新版→下载，
         // 未设值／检查失败／未验证→检查更新，下载中／检查中／已是最新
         // →无动作）；状态放副标题。
@@ -633,12 +678,6 @@ fun VoiceSettingsScreen(
                 onClick = { punctDeleteConfirm = true },
             )
         }
-        PrismRow(
-            horizontalPadding = 0.dp,
-            title = stringResource(R.string.voice_js_plugins),
-            modifier = Modifier.rowAnchor(stringResource(R.string.voice_js_plugins)),
-            onClick = { onOpenCloudVoicePlugins(null) },
-        )
         }
         Spacer(Modifier.height(12.dp))
         // F11 离线模型清单：8 编目模型逐行显示真实状态（已选／点按切换／
@@ -648,14 +687,7 @@ fun VoiceSettingsScreen(
         // lint LocalContextGetResourceValueCall）。
         val switchedText = stringResource(R.string.voice_model_switched)
         val uninstalledText = stringResource(R.string.voice_model_uninstalled)
-        Text(
-            text = stringResource(R.string.voice_offline_catalog),
-            style = prismType.subheadline,
-            fontWeight = FontWeight.SemiBold,
-            color = prismColors.label,
-            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
-        )
-        GroupCard {
+        SettingsGroup(title = stringResource(R.string.voice_offline_catalog)) {
             OfflineAsrModelCatalog.MODELS.forEach { entry ->
                 val ready = entry.id in catalogReadyIds
                 val runnable = catalogManager.isRunnable(entry.id)
@@ -767,7 +799,7 @@ fun VoiceSettingsScreen(
         }
         Spacer(Modifier.height(12.dp))
         // F11 语音纠错：开关默认关；开后出词表（每行一条：错词 空格 正词）。
-        GroupCard {
+        SettingsGroup(title = stringResource(R.string.voice_correction)) {
             val voiceCorrectionSwitchChange: (Boolean) -> Unit = {
                 VoiceCorrectionPrefs.setEnabled(context, it)
                 correctionSettings = VoiceCorrectionPrefs.load(context)
@@ -783,32 +815,12 @@ fun VoiceSettingsScreen(
                 },
             )
             if (correctionSettings.enabled) {
-                Text(
-                    text = stringResource(R.string.voice_correction_desc),
-                    fontSize = rowSubFontSize,
-                    color = prismColors.secondaryLabel,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                PrismTextField(
-                    value = correctionRulesText,
-                    onValueChange = {
-                        correctionRulesText = it
-                        VoiceCorrectionPrefs.setRules(context, it)
-                        correctionSettings = correctionSettings.copy(rules = it)
-                    },
-                    label = { Text(stringResource(R.string.voice_correction_rules)) },
-                    placeholder = { Text(stringResource(R.string.voice_correction_example)) },
-                    supportingText = {
-                        Text(
-                            stringResource(
-                                R.string.voice_correction_count,
-                                VoiceCorrections.of(correctionRulesText).size,
-                            ),
-                        )
-                    },
-                    minLines = 3,
-                    maxLines = 10,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+                PrismRow(
+                    horizontalPadding = 0.dp,
+                    title = stringResource(R.string.voice_correction_rules),
+                    subtitle = stringResource(R.string.voice_correction_count, VoiceCorrections.of(correctionRulesText).size),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.voice_correction_rules)),
+                    onClick = { correctionEditorOpen = true },
                 )
             }
         }

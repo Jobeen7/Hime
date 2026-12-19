@@ -68,7 +68,7 @@ class PerfPanelSupportTest {
             maps,
             listOf("/data/user/0/com.jobeen.hime/files/rime/wanxiang_lite"),
         )
-        // 4 个不同文件：table.bin（两段 0x1000＋0x2000）、123.ldb、124.sst、prism.bin；
+        // 4 个不外部件：table.bin（两段 0x1000＋0x2000）、123.ldb、124.sst、prism.bin；
         // 已删除映射不计、系统库不计、同名前缀目录（wanxiang_lite2）不计。
         assertEquals(4, stats.count)
         assertEquals(0x1000L + 0x2000L + 0x1000L + 0x1000L + 0x1000L, stats.bytes)

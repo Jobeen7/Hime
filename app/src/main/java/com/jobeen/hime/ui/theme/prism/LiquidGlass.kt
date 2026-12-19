@@ -3,6 +3,7 @@
 package com.jobeen.hime.ui.theme.prism
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,25 +54,31 @@ data class GlassStyle(
 ) {
     companion object {
         /**
-         * 分组卡／列表卡：上游 regular 档的色相，卡面近实色。
-         * 原 tint alpha 深 0.63／浅 0.54＋饱和 2.84／2.08，卡面颜色
-         * 随背后极光光斑位置漂移，同页卡片深浅不一（2026-12-12
-         * RIME 部署页装机截图）；提 alpha 到 0.92、饱和归 1，
-         * 同页卡面统一，折射带（lens）保留玻璃感。
+         * 分组卡／列表卡：上游 regular 档（液态玻璃本体）。
+         *
+         * 2026-12-18 UI 重做：此前为让同页卡面统一，把 tint 提 alpha 到
+         * 0.92、饱和归 1——实测装机截图整页退化成不透明深色实板，
+         * 背后极光完全透不上来，与参考的玻璃卡片观感差距明显（等于
+         * 用实色卡取代液态玻璃）。现恢复上游 regular 档：
+         * 深色 tint #2E3841 @0.62 / 饱和 2.84 / 模糊 2.5 / 折射 26；
+         * 浅色 tint #FDFDFD @0.54 / 饱和 2.08。文字对比由卡片底 tint
+         * 与内容色保证，极光光斑经折射/饱和后形成卡面色带。
          */
         fun regular(dark: Boolean) = if (dark) {
+            // 2026-12-18 二改：参考卡面实测 #365876（板岩蓝灰），此前
+            // #2E3841 + 饱和 2.84 把卡面推成高饱和宝蓝；改板岩蓝灰 tint。
             GlassStyle(
-                tint = Color(0xEB2E3841),
+                tint = Color(0x9E34465C),
                 blur = 2.5f,
                 lens = 26f,
-                saturation = 1f,
+                saturation = 2.2f,
             )
         } else {
             GlassStyle(
-                tint = Color(0xEBFDFDFD),
+                tint = Color(0x8AFDFDFD),
                 blur = 2.5f,
                 lens = 26f,
-                saturation = 1f,
+                saturation = 2.08f,
             )
         }
 
@@ -138,14 +145,20 @@ val LocalPrismAmbient = staticCompositionLocalOf<PrismAmbient?> { null }
  * 浅色底的明度仍压在 0.7 以上，深色文字压在 54% 白玻璃上依旧 ≥ 7:1。
  */
 fun defaultAmbient(colors: PrismColors, accent: Color): PrismAmbient = if (colors.isDark) {
+    // 深色极光场（2026-12-18 二改，按参考截图逐点取色）：
+    // 参考设置页实测：顶部 #233952/#1F3146（深板岩蓝）→ 中部 #414F7B
+    // （靛蓝）→ 底部 #47407A/#4C4982（靛紫），右侧偏青蓝 #39546B。
+    // 此前用主题青绿 + 高亮蓝导致整页发青发亮，与参考的暗靛紫底差距明显。
     PrismAmbient(
-        base = Color(0xFF0B1016),
-        topWash = Color(0xFF14212E),
+        base = Color(0xFF1E2E45),
+        topWash = Color(0xFF24374F),
         blobs = listOf(
-            AmbientBlob(0.10f, 0.02f, 1.10f, accent.copy(alpha = 0.38f)),
-            AmbientBlob(0.98f, 0.16f, 1.00f, Color(0xFF2E7BB8).copy(alpha = 0.34f)),
-            AmbientBlob(0.45f, 0.62f, 1.05f, Color(0xFF2A6E63).copy(alpha = 0.26f)),
-            AmbientBlob(0.72f, 1.06f, 1.15f, Color(0xFF5A3E8C).copy(alpha = 0.30f)),
+            AmbientBlob(0.08f, 0.10f, 0.95f, Color(0xFF3C5A8A).copy(alpha = 0.50f)),
+            AmbientBlob(0.95f, 0.10f, 0.90f, Color(0xFF2C4763).copy(alpha = 0.45f)),
+            AmbientBlob(0.10f, 0.46f, 1.00f, Color(0xFF4B5CA8).copy(alpha = 0.58f)),
+            AmbientBlob(0.96f, 0.44f, 0.95f, Color(0xFF3E6B84).copy(alpha = 0.48f)),
+            AmbientBlob(0.16f, 0.99f, 1.05f, Color(0xFF5B4CA8).copy(alpha = 0.62f)),
+            AmbientBlob(0.84f, 0.97f, 1.10f, Color(0xFF4E5CA8).copy(alpha = 0.55f)),
         ),
     )
 } else {
@@ -278,6 +291,15 @@ fun GlassSurface(
         style
     }
     val solid = androidx.compose.ui.graphics.lerp(prismColors.page, style.tint, style.tint.alpha)
+    // 玻璃边缘高光：左上亮、右下淡的 1dp 渐变描边。参考 UI 的每张玻璃卡
+    // 都有一圈很细的亮边，没有它卡面在极光上会显得发平、边界发虚。
+    val rimBrush = Brush.linearGradient(
+        colors = if (prismColors.isDark) {
+            listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.05f))
+        } else {
+            listOf(Color.White.copy(alpha = 0.72f), Color.White.copy(alpha = 0.16f))
+        },
+    )
     Box(
         modifier = modifier.then(
             if (backdrop == null || mode == LiquidGlassMode.NONE) {
@@ -292,7 +314,7 @@ fun GlassSurface(
                     saturation = effective.saturation,
                 )
             },
-        ),
+        ).border(1.dp, rimBrush, shape),
     ) {
         content()
     }

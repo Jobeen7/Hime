@@ -96,9 +96,9 @@ class TopBarButtonGuardTest {
 
     @Test
     fun glassMenu_panelSizePrecomputed() {
-        // 板高公式：项数×46+12；板宽：最长项文字宽+36，夹 112..280。
-        assertEquals(58.dp, menuPanelHeight(1))
-        assertEquals(196.dp, menuPanelHeight(4))
+        // 板高公式：项数×51+12（行高 51dp）；板宽：最长项文字宽+36，夹 112..280。
+        assertEquals(63.dp, menuPanelHeight(1))
+        assertEquals(216.dp, menuPanelHeight(4))
         assertEquals(112.dp, menuPanelWidth(10.dp))
         assertEquals(136.dp, menuPanelWidth(100.dp))
         assertEquals(280.dp, menuPanelWidth(400.dp))

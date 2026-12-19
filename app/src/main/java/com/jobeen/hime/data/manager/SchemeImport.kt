@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.manager
 
+import com.jobeen.hime.base.util.AtomicFiles
 import com.jobeen.hime.skin.compat.CompatLayout
 import com.jobeen.hime.skin.compat.CustomLayoutJson
 import com.jobeen.hime.skin.compat.CustomLayoutStore
@@ -157,25 +158,17 @@ data class InjectResult(
 )
 
 /**
- * 原子写盘（换位后注入用）：同目录写 `<文件名>.tmp` 再 rename 覆盖，
- * 与 [SchemeEnabled.writeEnabledCustomFile] 同口径。写盘中途失败时
+ * 原子写盘（换位后注入用）：经 [AtomicFiles] 写入同目录唯一临时文件，
+ * 再原子替换目标。写盘中途失败时
  * 原文件保持旧内容（不截断、不半写），tmp 删掉；返回 false 表示
  * 写盘未完成（调用方记 skipped）。同一线程同步执行，不换线程/队列；
  * tmp 名与启用表的 tmp 名（default.custom.yaml.tmp）不冲突。
  */
 internal fun writeInjectFileAtomically(file: File, text: String): Boolean {
-    val parent = file.parentFile ?: return false
-    val tmpFile = File(parent, file.name + ".tmp")
     return try {
-        tmpFile.writeText(text)
-        if (!tmpFile.renameTo(file)) {
-            tmpFile.delete()
-            false
-        } else {
-            true
-        }
+        AtomicFiles.write(file, text)
+        true
     } catch (_: Exception) {
-        tmpFile.delete()
         false
     }
 }

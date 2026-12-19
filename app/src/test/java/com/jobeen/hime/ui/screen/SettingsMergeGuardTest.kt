@@ -47,7 +47,7 @@ class SettingsMergeGuardTest {
         val about = readMain("ui/screen/AboutScreen.kt")
         assertTrue(
             "更新卡须有组间间距",
-            about.contains("Spacer(Modifier.height(16.dp))\n                GroupCard {"),
+            Regex("Spacer\\(Modifier\\.height\\(16\\.dp\\)\\)\\s*\\n\\s*GroupCard \\{").containsMatchIn(about),
         )
     }
 

@@ -437,7 +437,7 @@ object InputStats {
     const val STATS_FILE = "stats.json"
     const val FLUSH_DEBOUNCE_MS = 5000L
 
-    /** 输入统计总开关偏好键（与键盘设置同文件，键名自带 input_stats 前缀隔离）。 */
+    /** 输入统计总开关偏好键（与键盘设置外部件，键名自带 input_stats 前缀隔离）。 */
     internal const val KEY_STATS_ENABLED = "input_stats.enabled"
 
     /**
@@ -796,6 +796,22 @@ object InputStats {
                 "stats", "stats_save_failed",
                 mapOf("error" to it.javaClass.simpleName),
             )
+        }
+    }
+
+    /** 主页徽标用：当前连续活跃天数（含今天；今天未输入则为 0）。 */
+    fun homeStreakDays(): Int {
+        synchronized(lock) {
+            val now = wallMs()
+            var streak = 0
+            var dayMs = now
+            while (streak < 3650) {
+                val c = days[dayKeyOf(dayMs)]?.total ?: break
+                if (c.chars <= 0L) break
+                streak++
+                dayMs -= 86_400_000L
+            }
+            return streak
         }
     }
 

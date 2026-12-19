@@ -9,6 +9,7 @@ import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
 import com.jobeen.hime.input.keyboard.impl.QwertyKeyboard
 import com.jobeen.hime.input.keyboard.impl.SymbolKeyboard
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.input.keyboard.key.KeyIds
 import com.jobeen.hime.skin.model.KeyboardTypes
 
 /**
@@ -19,9 +20,9 @@ import com.jobeen.hime.skin.model.KeyboardTypes
  * 现有文字／icon 逻辑（keyOverrides.icon／MaterialSymbols／
  * symbolView／textLabel），不改变任何键行为。
  *
- * 纯函数、可单测：输入为键动作（[KeyboardAction]）＋状态
- * （回车 [EditorInfo] 动作码、大写状态 [CapsIconState]），
- * 输出为槽位名（[HimeIconTheme.KEY_SLOTS] 之一）或 null。
+ * 纯函数、可单测：动作映射输入为键动作（[KeyboardAction]）＋状态
+ * （回车 [EditorInfo] 动作码、大写状态 [CapsIconState]）；普通键
+ * 使用登记的稳定 ID 与实际上屏动作校验。输出槽位名或 null。
  * 不读主题、不碰 Android 运行时，只比较编译期整型常量与字符串。
  *
  * 槽位来源：26 个 keys.* 槽位以 [HimeIconTheme.KEY_SLOTS] 为准，
@@ -47,6 +48,60 @@ import com.jobeen.hime.skin.model.KeyboardTypes
  *   不进 [HimeIconTheme.KEY_SLOTS]，不进本表。
  */
 object KeyIconSlotMap {
+
+    /**
+     * 出厂普通键的稳定语义槽位。不能把九键的 ABC/DEF 分组当数字键，
+     * 也不能仅按显示文字推断，以免符号面板或自定义标签误用字母图。
+     * 功能键仍走 [slotFor]，保留大小写、回车动作等状态切换。
+     */
+    fun slotForKeyId(keyId: String?): String? {
+        if (keyId == null) return null
+        if (keyId.length == 5 && keyId.startsWith("KEY_") &&
+            keyId.last() in 'A'..'Z' && keyId in KeyIds.Qwerty.ALL
+        ) return "keys.letter.${keyId.last().lowercaseChar()}"
+        if (keyId.length == 9 && keyId.startsWith("NUM_KEY_") &&
+            keyId.last() in '0'..'9' && keyId in KeyIds.Number.ALL
+        ) return "keys.numpad.${keyId.last()}"
+        return when (keyId) {
+            KeyIds.Qwerty.KEY_PERIOD, KeyIds.T9.T9_PERIOD,
+            KeyIds.T14.T14_PERIOD, KeyIds.T15.T15_PERIOD,
+            KeyIds.T17.T17_PERIOD, KeyIds.T18.T18_PERIOD -> "keys.period"
+            KeyIds.Number.NUM_COMMA -> "keys.comma"
+            KeyIds.Number.NUM_DOT -> "keys.numpad.decimal"
+            KeyIds.Number.NUM_AT -> "keys.numpad.at"
+            KeyIds.Number.NUM_SPACE -> "keys.numpad.space"
+            KeyIds.Number.NUM_RESUME -> "keys.numpad.layout"
+            else -> null
+        }
+    }
+
+    /** 逐键动作被皮肤改写后，原 ID 的字母/数字图不能覆盖新动作含义。 */
+    fun slotForKey(keyId: String?, action: KeyboardAction?): String? {
+        val slot = slotForKeyId(keyId) ?: return null
+        if (slot == "keys.numpad.space") {
+            return slot.takeIf { action is KeyboardAction.SpaceAction }
+        }
+        if (slot == "keys.numpad.layout") {
+            return slot.takeIf { action is KeyboardAction.ResumeAction }
+        }
+        val text = when (action) {
+            is KeyboardAction.KeySequenceAction -> action.sequence
+            is KeyboardAction.CommitAction -> action.text
+            is KeyboardAction.LiteralCommitAction -> action.text
+            else -> return null
+        }
+        val matches = when {
+            slot.startsWith("keys.letter.") -> text.equals(slot.takeLast(1), ignoreCase = true)
+            slot.startsWith("keys.numpad.") && slot.last() in '0'..'9' ->
+                text == slot.takeLast(1)
+            slot == "keys.period" -> text == "." || text == "。"
+            slot == "keys.comma" -> text == "," || text == "，"
+            slot == "keys.numpad.decimal" -> text == "."
+            slot == "keys.numpad.at" -> text == "@"
+            else -> false
+        }
+        return slot.takeIf { matches }
+    }
 
     /**
      * 大写图标状态（3 态，对应 keys.capslock.none／once／lock）。
@@ -96,7 +151,7 @@ object KeyIconSlotMap {
         is KeyboardAction.SpaceAction -> "keys.space"
 
         // 中英切换（LangSwitchAction）→ 语言键图标。
-        is KeyboardAction.LangSwitchAction -> "keys.language"
+        is KeyboardAction.LangSwitchAction, is KeyboardAction.RotateSchema -> "keys.language"
 
         // FMT-m26：ascii 模式切换（ToggleAsciiModeAction）不再与语言切换
         // 共用 keys.language——随包图标主题（pulan/shuicai）有专用的

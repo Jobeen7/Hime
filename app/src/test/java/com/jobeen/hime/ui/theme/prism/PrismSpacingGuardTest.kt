@@ -110,15 +110,18 @@ class PrismSpacingGuardTest {
     }
 
     @Test
-    fun regularCard_nearOpaqueNoSaturationBoost() {
-        // 卡面近实色＋饱和归 1：同页卡色不随极光光斑漂移。
+    fun regularCard_usesTranslucentLiquidGlass() {
+        // 2026-12-18 UI 重做：分组卡恢复上游 regular 档液态玻璃
+        // （深 0.62 / 浅 0.54），深色卡面按参考改板岩蓝灰 tint + 饱和 2.2。
         val text = sourceText(
             "app/src/main/java/com/jobeen/hime/ui/theme/prism/LiquidGlass.kt",
         )
-        assertTrue(text.contains("Color(0xEB2E3841)"))
-        assertTrue(text.contains("Color(0xEBFDFDFD)"))
-        assertFalse(text.contains("saturation = 2.84f"))
-        assertFalse(text.contains("saturation = 2.08f"))
+        assertTrue(text.contains("Color(0x9E34465C)"))
+        assertTrue(text.contains("Color(0x8AFDFDFD)"))
+        assertTrue(text.contains("saturation = 2.2f"))
+        assertTrue(text.contains("saturation = 2.08f"))
+        assertFalse(text.contains("Color(0xEB2E3841)"))
+        assertFalse(text.contains("Color(0xEBFDFDFD)"))
     }
 
     @Test

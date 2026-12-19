@@ -7,6 +7,7 @@ import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.input.keyboard.key.AltTextKeyView
+import com.jobeen.hime.input.keyboard.key.ImageTextKeyView
 import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyView
@@ -58,7 +59,12 @@ class GenericLayoutKeyboard(
      * 不吃拼音候选）。
      */
     auxBarDefs: List<KeyDef>? = null,
-) : BaseKeyboard(context, colors, keyLayout, layoutName), ISidePanelKeyboard {
+    /** Optional per-row proportions from source column layouts; null keeps equal rows. */
+    rowHeightWeights: List<Float>? = null,
+) : BaseKeyboard(
+    context, colors, keyLayout, layoutName,
+    rowHeightWeights = rowHeightWeights,
+), ISidePanelKeyboard {
 
     override fun name(): String = layoutName
 
@@ -243,17 +249,22 @@ class GenericLayoutKeyboard(
         capsView: KeyView,
         state: QwertyKeyboard.CapsState,
     ) {
-        val themeDrawable = keyIconResolver.drawableInfoFor(
-            action = KeyboardAction.CapsAction,
-            capsState = QwertyKeyboard.capsIconStateOf(state),
-            tintColor = capsView.themeIconTintColor,
-            baseWidthPx = capsView.themeIconBasePx,
-            baseHeightPx = capsView.themeIconBasePx,
-        )
+        if (capsView.def.skinHidePrimaryText) return
+        val themeDrawable = keyDefsByView[capsView]?.let { def ->
+            keyIconResolver.drawableInfoForKey(
+                def = def,
+                capsState = QwertyKeyboard.capsIconStateOf(state),
+                tintColor = capsView.themeIconTintColor,
+                baseWidthPx = capsView.themeIconBasePx,
+                baseHeightPx = capsView.themeIconBasePx,
+            )
+        }
         if (themeDrawable != null) {
             when (capsView) {
                 is ImageKeyView -> capsView.applyThemeIcon(themeDrawable, capsView.themeIconTintColor)
                 is TextKeyView -> capsView.applyThemeIcon(themeDrawable, capsView.themeIconTintColor)
+                is AltTextKeyView -> capsView.applyThemeIcon(themeDrawable, capsView.themeIconTintColor)
+                is ImageTextKeyView -> capsView.applyThemeIcon(themeDrawable, capsView.themeIconTintColor)
                 else -> return
             }
         } else {
@@ -271,6 +282,8 @@ class GenericLayoutKeyboard(
                     )
                 }
                 is TextKeyView -> capsView.clearThemeIcon()
+                is AltTextKeyView -> capsView.clearThemeIcon()
+                is ImageTextKeyView -> capsView.clearThemeIcon()
                 else -> Unit
             }
         }

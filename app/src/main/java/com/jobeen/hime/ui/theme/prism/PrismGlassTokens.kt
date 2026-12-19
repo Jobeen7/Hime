@@ -22,6 +22,7 @@ package com.jobeen.hime.ui.theme.prism
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import kotlin.math.pow
 
 object PrismGlassTokens {
@@ -147,7 +148,9 @@ object PrismGlassTokens {
      */
     fun dockBarTint(scheme: ColorScheme, dark: Boolean): Color =
         if (dark) {
-            shiftTone(scheme.surfaceContainer, 7f).copy(alpha = 0.48f)
+            // 参考底栏实测为浅靛紫玻璃（约 #635DA2），此前 surfaceContainer 深蓝
+            // 显得发黑；改用半透明靛紫，白图标与选中态对比度不变。
+            Color(0xFF5E5AA6).copy(alpha = 0.62f)
         } else {
             Color(0.9568f, 0.9568f, 0.9568f, 0.5765f)
         }
@@ -173,7 +176,9 @@ object PrismGlassTokens {
      * PrimaryDark(#9CC3E6) 的彩度是 22.0，同一支蓝色相，正好对上。
      */
     fun dockLensPlatter(scheme: ColorScheme, dark: Boolean): Color {
-        val plate = tone(scheme.primary, if (dark) 4f else 90f)
+        // 参考底栏选中胶囊实测 #453B92（深靛紫），此前 tone(primary,4) 接近纯黑。
+        if (dark) return Color(0xFF453B92).copy(alpha = 0.88f)
+        val plate = tone(scheme.primary, 90f)
         return plate.copy(alpha = 0.85f)
     }
 
@@ -181,11 +186,13 @@ object PrismGlassTokens {
     fun dockIdle(scheme: ColorScheme): Color = scheme.onSurfaceVariant
 
     /**
-     * 选中页签内容（镜头内）：`colorScheme.primary`。
+     * 选中页签内容（镜头内）。
      *
-     * navigation_dock.dart 在 standard 画质下会把它乘上 lensContent 的
-     * brightness(1.33)——那是补偿镜头本身提亮；我们的内容画在井之上、
-     * 不受镜头提亮，所以直接用 primary。
+     * 深色：参考底栏选中胶囊是深靛紫（#453B92），其上的图标/文字为白色。
+     * 此前取 scheme.primary（深色为 #5FD3C4 青绿），选中页签会残留一圈
+     * 青色光晕（验证记录 uiRedesignKnownGaps 里的已知缺口），改为白色。
+     * 浅色：选中胶囊是浅色板，仍用 primary。
      */
-    fun dockSelected(scheme: ColorScheme): Color = scheme.primary
+    fun dockSelected(scheme: ColorScheme): Color =
+        if (scheme.background.luminance() < 0.5f) Color.White else scheme.primary
 }

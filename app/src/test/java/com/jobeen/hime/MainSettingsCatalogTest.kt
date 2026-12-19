@@ -159,11 +159,11 @@ class MainSettingsCatalogTest {
         // 空转开关行 −1，复核关口
         // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(137, catalogRows().size)
+        assertEquals(136, catalogRows().size)
     }
 
     @Test
-    fun catalogPages_nineteenKeysInOrder() {
+    fun catalogPages_twentyOneKeysInOrder() {
         // 分类迁移（2026-12-04）：37 页 → 22 父页；2026-12-12 分类合并：7 组 → 与五页签一致的 5 组，页序按页签归属重排。
         // 并掉的子页键不在此列，只作分段别名（见 parentPageKey）：
         // 输入方案页 ← scheme_update／rime／language_learning／
@@ -178,7 +178,7 @@ class MainSettingsCatalogTest {
         assertEquals(
             listOf(
                 "schema", "skin",
-                "keyboard", "candidates", "toolbar", "keyboardMenu",
+                "keyboard", "keyboard_extra", "input_behavior", "sound_haptics", "candidates", "toolbar", "keyboardMenu",
                 "layout_editor", "appearance",
                 "files", "userdict", "backup",
                 "phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot",
@@ -238,6 +238,11 @@ class MainSettingsCatalogTest {
             "external_dir" to "files",
             "fonts" to "appearance",
         )
+        // 独立 Activity 落地页：目录行直接指向自身（parentPageKey 原样返回）。
+        val landingPages = setOf(
+            "input_behavior", "sound_haptics", "keyboard_extra",
+            "symbol_bar_number", "symbol_bar_t9",
+        )
         for ((alias, parent) in aliases) {
             assertEquals(alias, parent, parentPageKey(alias))
             assertTrue(parent, parents.contains(parent))
@@ -246,7 +251,7 @@ class MainSettingsCatalogTest {
         assertEquals("noSuchPage", parentPageKey("noSuchPage"))
         // 全部目录行都能解析到父页（行页键是父页键或别名键）。
         val unresolved = catalogRows().map { it.pageKey }.toSet()
-            .filter { !parents.contains(it) && !aliases.containsKey(it) }
+            .filter { !parents.contains(it) && !aliases.containsKey(it) && it !in landingPages }
         assertTrue(unresolved.isEmpty())
         // merged 键已删除：目录与行里都不再出现。
         assertFalse(catalogPages().any { it.key == "merged" })
@@ -323,7 +328,8 @@ class MainSettingsCatalogTest {
         val page = catalogPages().single { it.key == "candidates" }
         assertEquals(MainSettingGroup.SETTINGS, page.group)
         assertEquals(R.string.catalog_candidates_title, page.titleRes)
-        assertEquals(null, page.subtitleRes)
+        // 2026-12-18 UI 重做：分类/页签入口统一补副标题（信息密度对齐参考）。
+        assertEquals(R.string.entry_candidates_desc, page.subtitleRes)
         assertEquals(
             listOf(
                 R.string.contacts_enable,
@@ -560,7 +566,7 @@ class MainSettingsCatalogTest {
         // 无脚手架（schema／files）或 Lazy 脚手架不消费（stats），
         // 其行只出页结果，点按只开页；见 focusConsumingPages_excludeNonScaffoldPages。
         val uncovered = catalogRows().map { it.pageKey }.toSet() - FOCUS_CONSUMING_PAGE_KEYS
-        assertEquals(setOf("schema", "files", "stats"), uncovered)
+        assertEquals(setOf("schema", "files", "stats", "input_behavior", "sound_haptics", "symbol_bar_number", "symbol_bar_t9"), uncovered)
     }
 
     @Test

@@ -94,6 +94,7 @@ data class SkinImageRef(
 )
 
 /** 内容模式（对端同名）与对应的 Android ScaleType 名。 */
+@Serializable
 enum class ImageContentMode(val jsonName: String, val scaleTypeName: String) {
     SCALE_TO_FILL("scaleToFill", "FIT_XY"),
     SCALE_ASPECT_FIT("scaleAspectFit", "FIT_CENTER"),

@@ -484,9 +484,7 @@ object AndroidIconBitmapDecoder : IconBitmapDecoder {
     override fun decode(bytes: ByteArray): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth !in 1..2048 || bounds.outHeight !in 1..2048 ||
-            bounds.outWidth.toLong() * bounds.outHeight > 4_194_304L
-        ) {
+        if (!dimensionsWithinBudget(bounds.outWidth, bounds.outHeight)) {
             return@runCatching null
         }
         val options = BitmapFactory.Options().apply {
@@ -494,6 +492,11 @@ object AndroidIconBitmapDecoder : IconBitmapDecoder {
         }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }.getOrNull()
+
+    /** Reject invalid or decompression-bomb dimensions before allocating pixels. */
+    internal fun dimensionsWithinBudget(width: Int, height: Int): Boolean =
+        width in 1..2048 && height in 1..2048 &&
+            width.toLong() * height <= 4_194_304L
 
     /** 降采样倍率（2 的幂）：使长边不超过 [maxSide]。 */
     internal fun sampleSizeFor(width: Int, height: Int, maxSide: Int): Int {

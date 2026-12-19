@@ -2,6 +2,7 @@
 package com.jobeen.hime.skin.pack
 
 import com.jobeen.hime.base.util.JsonUtil
+import com.jobeen.hime.base.feedback.ThemeSoundActions
 import com.jobeen.hime.data.keyboard.theme.FontChoice
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.keyboard.theme.ThemeArchive
@@ -9,6 +10,7 @@ import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.skin.image.SkinImageStoreLogic
+import com.jobeen.hime.skin.image.UserBackgroundStoreLogic
 import com.jobeen.hime.ui.theme.LauncherIcon
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -56,9 +58,14 @@ object SkinBundleArchive {
     const val ICON_THEME_ENTRY = "icon-theme.json"
     const val LAYOUT_ENTRY = "layout.json"
     const val FONT_ENTRY = "font.json"
+    const val KEYBOARD_SKIN_ENTRY = "keyboard-skin.json"
     const val FONT_DIR_PREFIX = "fonts/"
     const val ASSET_DIR_PREFIX = "assets/"
+    const val SKIN_ASSET_DIR_PREFIX = "skin-assets/"
     const val SOUND_DIR_PREFIX = "sounds/"
+    const val SURFACE_ASSET_DIR_PREFIX = "surface-assets/"
+    /** Candidate, floating, and key face assets shared by both theme variants. */
+    const val MAX_SURFACE_ASSETS = 128
 
     /** 整包上限 64 MiB（导入字体单文件上限 32 MiB，其余组件合计远小于此）。 */
     const val MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
@@ -66,11 +73,18 @@ object SkinBundleArchive {
     /** 解压总量上限与整包同口径（高压缩比炸弹在此截断）。 */
     const val MAX_TOTAL_BYTES = 64L * 1024 * 1024
 
-    private const val MAX_ENTRIES = 24
+    /**
+     * One manifest, up to eight fixed component files, keyboard assets, and
+     * sound refs from both light/dark themes (each can declare 256 actions
+     * and three tiers).
+     */
+    private const val MAX_ENTRIES = 9 + MAX_SURFACE_ASSETS + KeyboardSkinDocument.MAX_ASSETS +
+        ThemeSoundActions.MAX_ACTIONS * 2 + 6
     private const val MAX_MANIFEST_BYTES = 64 * 1024
     private const val MAX_ICON_BYTES = 2 * 1024 * 1024
     private const val MAX_LAYOUT_BYTES = 1024 * 1024
     private const val MAX_FONT_JSON_BYTES = 16 * 1024
+    private const val MAX_KEYBOARD_SKIN_BYTES = KeyboardSkinDocument.MAX_DOCUMENT_BYTES
     const val MAX_SOUND_BYTES = 4 * 1024 * 1024
 
     private val json = JsonUtil.lenient
@@ -117,6 +131,11 @@ object SkinBundleArchive {
         val background: ThemeArchive.BackgroundAsset? = null,
         /** keySounds 音频文件：包内相对路径 → 字节（与主题引用严丝合缝）。 */
         val sounds: Map<String, ByteArray> = emptyMap(),
+        val keyboardSkinJson: ByteArray? = null,
+        /** `resources/...` → image bytes. */
+        val keyboardSkinAssets: Map<String, ByteArray> = emptyMap(),
+        /** Theme surface asset id (candidate, floating, or key face) → portable image bytes. */
+        val surfaceAssets: Map<String, ByteArray> = emptyMap(),
     )
 
     /** 导入结果：各组件已解析校验，安装方直接落盘，不再二次解析。 */
@@ -129,6 +148,9 @@ object SkinBundleArchive {
         val font: FontComponent?,
         val background: ThemeArchive.BackgroundAsset?,
         val sounds: Map<String, ByteArray> = emptyMap(),
+        val keyboardSkin: KeyboardSkinDocument? = null,
+        val keyboardSkinAssets: Map<String, ByteArray> = emptyMap(),
+        val surfaceAssets: Map<String, ByteArray> = emptyMap(),
     )
 
     /**
@@ -175,14 +197,31 @@ object SkinBundleArchive {
             }
             componentNames.add("sounds")
         }
+        components.keyboardSkinJson?.let { bytes ->
+            entries[KEYBOARD_SKIN_ENTRY] = bytes
+            componentNames.add("keyboardSkin")
+            for ((path, data) in components.keyboardSkinAssets) {
+                entries[SKIN_ASSET_DIR_PREFIX + path] = data
+            }
+        }
+        if (components.surfaceAssets.isNotEmpty()) {
+            for ((assetId, data) in components.surfaceAssets) {
+                entries[SURFACE_ASSET_DIR_PREFIX + assetId] = data
+            }
+            componentNames.add("surfaceAssets")
+        }
         val manifest = Manifest(
             FORMAT, VERSION, components.name.trim(), componentNames,
             components.background?.assetId,
         )
+        val manifestBytes = json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
+        if (entries.size + 1 > MAX_ENTRIES ||
+            entries.values.sumOf { it.size.toLong() } + manifestBytes.size > MAX_TOTAL_BYTES
+        ) return null
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zos ->
             zos.putNextEntry(ZipEntry(MANIFEST_ENTRY))
-            zos.write(json.encodeToString(manifest).toByteArray(Charsets.UTF_8))
+            zos.write(manifestBytes)
             zos.closeEntry()
             for ((name, data) in entries) {
                 zos.putNextEntry(ZipEntry(name))
@@ -271,6 +310,12 @@ object SkinBundleArchive {
             val sounds = raw.entries
                 .filter { it.key.startsWith(SOUND_DIR_PREFIX) }
                 .associate { it.key.removePrefix(SOUND_DIR_PREFIX) to it.value }
+            val keyboardSkinAssets = raw.entries
+                .filter { it.key.startsWith(SKIN_ASSET_DIR_PREFIX) }
+                .associate { it.key.removePrefix(SKIN_ASSET_DIR_PREFIX) to it.value }
+            val surfaceAssets = raw.entries
+                .filter { it.key.startsWith(SURFACE_ASSET_DIR_PREFIX) }
+                .associate { it.key.removePrefix(SURFACE_ASSET_DIR_PREFIX) to it.value }
             val background = manifest.backgroundAssetId?.let { assetId ->
                 val data = raw[ASSET_DIR_PREFIX + assetId] ?: return null
                 ThemeArchive.BackgroundAsset(assetId, data)
@@ -286,6 +331,8 @@ object SkinBundleArchive {
                 if (raw.containsKey(FONT_ENTRY)) add("font")
                 if (background != null) add("background")
                 if (sounds.isNotEmpty()) add("sounds")
+                if (raw.containsKey(KEYBOARD_SKIN_ENTRY)) add("keyboardSkin")
+                if (surfaceAssets.isNotEmpty()) add("surfaceAssets")
             }
             if (declared != actual) return null
             // 白名单内但未被认领的条目（孤儿字体文件／背景图）拒收。
@@ -300,6 +347,9 @@ object SkinBundleArchive {
                 font?.fileName?.let { add(FONT_DIR_PREFIX + it) }
                 background?.let { add(ASSET_DIR_PREFIX + it.assetId) }
                 sounds.keys.forEach { add(SOUND_DIR_PREFIX + it) }
+                if (raw.containsKey(KEYBOARD_SKIN_ENTRY)) add(KEYBOARD_SKIN_ENTRY)
+                keyboardSkinAssets.keys.forEach { add(SKIN_ASSET_DIR_PREFIX + it) }
+                surfaceAssets.keys.forEach { add(SURFACE_ASSET_DIR_PREFIX + it) }
             }
             if (raw.keys != claimed) return null
             validateComponents(
@@ -312,6 +362,9 @@ object SkinBundleArchive {
                     font = font,
                     background = background,
                     sounds = sounds,
+                    keyboardSkinJson = raw[KEYBOARD_SKIN_ENTRY],
+                    keyboardSkinAssets = keyboardSkinAssets,
+                    surfaceAssets = surfaceAssets,
                 ),
             )
         }.getOrNull()
@@ -324,7 +377,9 @@ object SkinBundleArchive {
      */
     private fun validateComponents(components: Components): Bundle? {
         if (components.name.isBlank() || components.name.length > 128) return null
-        if (components.lightThemeJson == null && components.darkThemeJson == null) {
+        if (components.lightThemeJson == null && components.darkThemeJson == null &&
+            components.keyboardSkinJson == null
+        ) {
             return null
         }
         val light = components.lightThemeJson?.let { bytes ->
@@ -387,13 +442,7 @@ object SkinBundleArchive {
             bg
         }
         val referencedSounds = listOfNotNull(light, dark)
-            .flatMap { pack ->
-                listOfNotNull(
-                    pack.keySounds.click,
-                    pack.keySounds.delete,
-                    pack.keySounds.modifier,
-                )
-            }.toSet()
+            .flatMap { pack -> pack.keySounds.referencedFiles() }.toSet()
         if (components.sounds.keys != referencedSounds) return null
         for ((ref, data) in components.sounds) {
             if (!ThemeKeySoundsParser.isSafeRelativeSoundRef(ref) ||
@@ -403,6 +452,23 @@ object SkinBundleArchive {
             }
             if (data.isEmpty() || data.size > MAX_SOUND_BYTES) return null
         }
+        val keyboardSkin = components.keyboardSkinJson?.let { bytes ->
+            if (bytes.size > MAX_KEYBOARD_SKIN_BYTES) return null
+            val document = KeyboardSkinDocument.decode(bytes) ?: return null
+            if (!document.validateAssets(components.keyboardSkinAssets)) return null
+            document
+        }
+        if (keyboardSkin == null && components.keyboardSkinAssets.isNotEmpty()) return null
+        if (!validSurfaceAssets(surfaceAssetRefs(listOfNotNull(light, dark)), components.surfaceAssets)) return null
+        // Reject the same aggregate that import's bounded reader rejects, before allocating a ZIP.
+        val totalBytes = listOfNotNull(
+            components.lightThemeJson, components.darkThemeJson, components.iconThemeJson,
+            components.layoutJson, components.keyboardSkinJson, components.font?.fileBytes,
+            components.background?.bytes,
+        ).sumOf { it.size.toLong() } + components.sounds.values.sumOf { it.size.toLong() } +
+            components.keyboardSkinAssets.values.sumOf { it.size.toLong() } +
+            components.surfaceAssets.values.sumOf { it.size.toLong() }
+        if (totalBytes > MAX_TOTAL_BYTES) return null
         return Bundle(
             name = components.name.trim(),
             lightTheme = light,
@@ -412,6 +478,9 @@ object SkinBundleArchive {
             font = font,
             background = background,
             sounds = components.sounds,
+            keyboardSkin = keyboardSkin,
+            keyboardSkinAssets = components.keyboardSkinAssets.mapValues { it.value.copyOf() },
+            surfaceAssets = components.surfaceAssets.mapValues { it.value.copyOf() },
         )
     }
 
@@ -419,6 +488,28 @@ object SkinBundleArchive {
         if (bytes.size > ThemePackParser.MAX_THEME_BYTES) return null
         val result = ThemePackParser.parse(bytes, skinId, "bundle/theme.json")
         return (result as? ThemePackResult.Ok)?.pack
+    }
+
+    internal fun surfaceAssetRefs(packs: List<ThemePack>): Set<String> = packs.flatMap {
+        listOfNotNull(it.candidateSurfaceImage, it.floatingSurfaceImage) +
+            it.keySurfaces.values.flatMap { surface -> listOfNotNull(surface.normal, surface.pressed) }
+    }.toSet()
+
+    internal fun isSafeSurfaceAssetId(assetId: String): Boolean =
+        SkinImageStoreLogic.isSafeAssetId(assetId) && SkinImageStoreLogic.hasImageExtension(assetId) &&
+            assetId.split('/').none { it.isEmpty() || it == "." || it == ".." }
+
+    /** Exact references prevent missing images and orphan archive payloads alike. */
+    internal fun validSurfaceAssets(refs: Set<String>, assets: Map<String, ByteArray>): Boolean {
+        if (refs.size > MAX_SURFACE_ASSETS || assets.keys != refs) return false
+        return assets.all { (id, data) ->
+            if (!isSafeSurfaceAssetId(id) || !UserBackgroundStoreLogic.isValidImage(data)) return@all false
+            val extension = UserBackgroundStoreLogic.detectExtension(data) ?: return@all false
+            val declared = id.substringAfterLast('.').lowercase()
+            if (declared != extension && !(declared == "jpeg" && extension == "jpg")) return@all false
+            val (width, height) = UserBackgroundStoreLogic.decodeBounds(data) ?: return@all false
+            width <= SkinImageStoreLogic.MAX_IMPORT_IMAGE_SIDE_PX && height <= SkinImageStoreLogic.MAX_IMPORT_IMAGE_SIDE_PX
+        }
     }
 
     /** 条目名白名单：固定名 + fonts/<安全文件名> + assets/<安全资产 id>。 */
@@ -437,10 +528,19 @@ object SkinBundleArchive {
             val assetId = name.removePrefix(ASSET_DIR_PREFIX)
             return SkinImageStoreLogic.isSafeAssetId(assetId)
         }
+        if (name == KEYBOARD_SKIN_ENTRY) return true
+        if (name.startsWith(SKIN_ASSET_DIR_PREFIX)) {
+            val path = name.removePrefix(SKIN_ASSET_DIR_PREFIX)
+            return KeyboardSkinDocument.isSafeAssetPath(path) ||
+                KeyboardSkinDocument.isSafeFontAssetPath(path)
+        }
         if (name.startsWith(SOUND_DIR_PREFIX)) {
             val ref = name.removePrefix(SOUND_DIR_PREFIX)
             return ThemeKeySoundsParser.isSafeRelativeSoundRef(ref) &&
                 ThemeKeySoundsParser.isSupportedSoundExtension(ref)
+        }
+        if (name.startsWith(SURFACE_ASSET_DIR_PREFIX)) {
+            return isSafeSurfaceAssetId(name.removePrefix(SURFACE_ASSET_DIR_PREFIX))
         }
         return false
     }
@@ -452,15 +552,18 @@ object SkinBundleArchive {
         name == ICON_THEME_ENTRY -> MAX_ICON_BYTES
         name == LAYOUT_ENTRY -> MAX_LAYOUT_BYTES
         name == FONT_ENTRY -> MAX_FONT_JSON_BYTES
+        name == KEYBOARD_SKIN_ENTRY -> MAX_KEYBOARD_SKIN_BYTES
         name.startsWith(FONT_DIR_PREFIX) -> GlobalFonts.MAX_IMPORT_BYTES.toInt()
         name.startsWith(SOUND_DIR_PREFIX) -> MAX_SOUND_BYTES
         name.startsWith(ASSET_DIR_PREFIX) -> ThemeArchive.MAX_ENTRY_BYTES
+        name.startsWith(SKIN_ASSET_DIR_PREFIX) -> KeyboardSkinDocument.MAX_ASSET_BYTES
+        name.startsWith(SURFACE_ASSET_DIR_PREFIX) -> SkinImageStoreLogic.MAX_IMPORT_IMAGE_BYTES.toInt()
         else -> 0
     }
 
     private val FIXED_ENTRIES = setOf(
         MANIFEST_ENTRY, LIGHT_THEME_ENTRY, DARK_THEME_ENTRY,
-        ICON_THEME_ENTRY, LAYOUT_ENTRY, FONT_ENTRY,
+        ICON_THEME_ENTRY, LAYOUT_ENTRY, FONT_ENTRY, KEYBOARD_SKIN_ENTRY,
     )
 
     /** 限长读一条目：超限返回 null（ZipInputStream 本身不设上限）。 */

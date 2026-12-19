@@ -113,9 +113,17 @@ class WanxiangUpdateManagerTest {
 
     @Test
     fun builtinVersion_matchesBundledResource() {
-        // resource.zip 内 shared/version.txt 为 18.3.0
-        // （D-L3：内置已升 .14，常量曾滞后一版停在 v18.1.12）
-        assertEquals("v18.3.0", WanxiangUpdateManager.BUILTIN_SCHEMA_VERSION)
+        // The bundled package may intentionally be older than upstream. The
+        // displayed fallback must match these exact bytes, never a hand stamp.
+        val resource = File("src/main/assets/resource.zip")
+        assertTrue("The bundled package is required for version verification", resource.isFile)
+        val version = java.util.zip.ZipFile(resource).use { zip ->
+            val entry = zip.getEntry("shared/version.txt")
+            assertTrue("The bundled package must declare its version", entry != null)
+            zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+        }
+        assertTrue("Invalid bundled version: $version", Regex("\\d+\\.\\d+\\.\\d+([.-][0-9A-Za-z.-]+)?").matches(version))
+        assertEquals("v$version", WanxiangUpdateManager.BUILTIN_SCHEMA_VERSION)
     }
 
     // ---- B-M6 ----

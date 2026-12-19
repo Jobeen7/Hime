@@ -47,7 +47,7 @@ object DeepLinkRouter {
         "inputSchema" to "schema",
         "finder" to "files",
         "keyboardSettings" to "keyboard",
-        "inputBehavior" to "keyboard",
+        "inputBehavior" to "input_behavior",
         // fonts 直达键盘字体分类（rowClicks fonts）；旧映射落 appearance
         // 页的 app 分类，进的是应用外观不是字体（复查组 C）。
         "fonts" to "fonts",
@@ -72,7 +72,7 @@ object DeepLinkRouter {
      * 已删，不再路由）。 */
     private val catalogPageKeys: Set<String> = setOf(
         "schema", "scheme_update", "rime", "candidates", "skin",
-        "keyboard", "keyboardMenu", "toolbar",
+        "keyboard", "input_behavior", "sound_haptics", "keyboardMenu", "toolbar",
         "appearance", "clipboard", "phrase",
         "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
         "about", "assistant", "ai_theme_assistant",

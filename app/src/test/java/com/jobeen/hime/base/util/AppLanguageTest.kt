@@ -94,22 +94,10 @@ class AppLanguageTest {
         }.toSet()
         assertTrue("设置面未引用任何文案键", referenced.isNotEmpty())
 
-        val defaultKeys = mutableMapOf<String, String>()
-        for (name in listOf("strings.xml", "strings_settings.xml", "strings_clipboard.xml",
-            "strings_layout.xml", "strings_theme_pack.xml", "strings_userdict.xml",
-            "layout_assistant_strings.xml")) {
-            val file = File(root, "src/main/res/values/$name")
-            assertTrue("找不到 values/$name", file.isFile)
-            defaultKeys += parseStrings(file.readText())
-        }
-        val enKeys = mutableMapOf<String, String>()
-        for (name in listOf("strings.xml", "strings_settings.xml", "strings_clipboard.xml",
-            "strings_layout.xml", "strings_theme_pack.xml", "strings_userdict.xml",
-            "layout_assistant_strings.xml")) {
-            val file = File(root, "src/main/res/values-en/$name")
-            if (!file.isFile) continue
-            enKeys += parseStrings(file.readText())
-        }
+        // 资源逐步拆入独立 XML（例如 skin_compat_strings.xml）：枚举基础
+        // 与英文 values 目录的全部 XML，避免测试漏读新文件后误报缺翻译。
+        val defaultKeys = readStringResources(File(root, "src/main/res/values"))
+        val enKeys = readStringResources(File(root, "src/main/res/values-en"))
         assertTrue("values-en 下没有读到任何文案", enKeys.isNotEmpty())
 
         val missing = referenced.filter { it !in enKeys }.sorted()
@@ -125,9 +113,23 @@ class AppLanguageTest {
         assertTrue("英文翻译格式参数与默认不一致：$badFormat", badFormat.isEmpty())
     }
 
-    private fun parseStrings(xml: String): Map<String, String> =
-        Regex("""<string name="([^"]+)">(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
-            .findAll(xml).associate { it.groupValues[1] to it.groupValues[2] }
+    private fun readStringResources(directory: File): Map<String, String> {
+        assertTrue("找不到资源目录：$directory", directory.isDirectory)
+        val files = directory.listFiles { file -> file.isFile && file.extension == "xml" }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue("$directory 下没有 XML 文案文件", files.isNotEmpty())
+        return files.flatMap { file -> parseStrings(file.readText()).entries }
+            .associate { it.key to it.value }
+    }
+
+    private fun parseStrings(xml: String): Map<String, String> {
+        // Remove self-closing elements first so the body matcher cannot absorb
+        // the next declaration while searching for a closing </string> tag.
+        val withoutEmpty = Regex("""<string\b[^>]*/>""").replace(xml, "")
+        return Regex("""<string\b[^>]*\bname="([^"]+)"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(withoutEmpty).associate { it.groupValues[1] to it.groupValues[2] }
+    }
 
     private fun formatSpecs(text: String): List<String> =
         Regex("""%(\d+\$)?[sdf]""").findAll(text).map { it.value }.toList()

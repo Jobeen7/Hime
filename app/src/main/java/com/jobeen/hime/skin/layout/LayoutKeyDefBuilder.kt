@@ -14,10 +14,10 @@ import com.jobeen.hime.skin.runtime.KeyActionMapping
  * 但 [KeyActionMapping.toRuntime] 内的动作映射亦为纯逻辑）。
  *
  * 口径：
- * - 宽度：行内按原始 widthWeight 归一（比例只在构建期算，永不回写）；
- *   FMT-m23①核实：单键宽钳制 0.05–0.95 不会留缺口——BaseKeyboard
- *   按行缩放（rowSpanScales = (1 - spanSum) / inRowSum）恒把行总和
- *   补到 1.0，独占一行的键同样铺满，故钳制保留不改。
+ * - 宽度：分数宽度原样传递，旧的相对权重（行和 > 1）才归一；
+ *   BaseKeyboard 为跨行键预留绝对宽度，再缩放其余行内键。
+ *   不能把每行剩余的分数再次归一，也不能把窄于 10% 的键抬到
+ *   10%，否则后续行的跨行键和窄占位格会改变来源布局的比例。
  * - 侧栏项：FMT-m23②核实：toSidePanelDefs 的 percentWidth 0.5f 在侧栏
  *   渲染路径不被消费（SidePanelRender.toItem 只读 label/textSize/
  *   textStyle/textColor/action，竖向列表无单项宽度概念），模型
@@ -51,10 +51,12 @@ object LayoutKeyDefBuilder {
             if (remaining <= 0) return@mapNotNull null
             val row = rawRow.take(minOf(MAX_KEYS_PER_ROW, remaining))
             remaining -= row.size
-            val sum = row.sumOf { it.widthWeight.coerceAtLeast(0.1) }.takeIf { it > 0 } ?: 1.0
-            row.map { key ->
-                val width = (key.widthWeight.coerceAtLeast(0.1) / sum).toFloat()
-                    .coerceIn(0.05f, 0.95f)
+            val weights = row.map { key ->
+                key.widthWeight.takeIf { it.isFinite() && it > 0.0 } ?: 0.1
+            }
+            val divisor = weights.sum().coerceAtLeast(1.0)
+            row.mapIndexed { index, key ->
+                val width = (weights[index] / divisor).toFloat().coerceIn(0.001f, 1f)
                 buildKey(model.layoutId, key, width, state)
             }
         }.filter { it.isNotEmpty() }
@@ -161,6 +163,7 @@ object LayoutKeyDefBuilder {
                 alignSpanEnd = key.alignSpanEnd,
                 spanCol = key.spanCol,
                 spanColEnd = key.spanColEnd,
+                spanStart = key.spanStart?.toFloat(),
             )
         } else {
             KeyDef.Appearance.Text(
@@ -172,6 +175,7 @@ object LayoutKeyDefBuilder {
                 alignSpanEnd = key.alignSpanEnd,
                 spanCol = key.spanCol,
                 spanColEnd = key.spanColEnd,
+                spanStart = key.spanStart?.toFloat(),
             )
         }
         val behaviors = mutableSetOf<KeyDef.Behavior>()

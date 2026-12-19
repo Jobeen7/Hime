@@ -543,7 +543,7 @@ patch:
 
 `table_translator`、`script_translator` 都支持；自定义实例如 `script_translator@foo` 改用 `foo/dictionary_exclude`。填入词典原文，精确比对发生在简繁转换之前，涵盖系统词典及 `packs` 的查词、补全和造句用词。
 
-不影响用户词典、不禁止学习，也不过滤其他翻译器；未排除的短词仍可能组成相同文字。`disable_user_dict_for_patterns` 则按**输入码正则**停用用户词典查询，两者不可互代。
+不影响用户词典、不禁止学习，也不过滤其他翻译器；未排除的短词仍可能组成相外部字。`disable_user_dict_for_patterns` 则按**输入码正则**停用用户词典查询，两者不可互代。
 
 本地码表翻译器的造句分支直接使用已载入的用户词典与编码器，没有再次套用 `disable_user_dict_for_patterns`；因此此选项不保证停用码表造句分支的用户词典查询。要完全不建立用户词典，使用 `enable_user_dict: false`。
 

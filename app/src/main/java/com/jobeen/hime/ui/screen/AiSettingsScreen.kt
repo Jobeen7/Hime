@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.PersistableBundle
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,8 @@ import com.jobeen.hime.data.ai.edit.AiEditPrefs
 import com.jobeen.hime.data.ai.isAllowedBaseUrl
 import com.jobeen.hime.data.database.AIProvider
 import com.jobeen.hime.data.database.AIProviderModel
+import com.jobeen.hime.data.database.AISystemPrompt
+import com.jobeen.hime.data.database.AIUserPrompt
 import com.jobeen.hime.data.database.AiSeeds
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
@@ -84,10 +87,22 @@ fun AiSettingsScreen(
     var providers by remember { mutableStateOf<List<AIProvider>>(emptyList()) }
     var models by remember { mutableStateOf<Map<String, AIProviderModel?>>(emptyMap()) }
     var instructions by remember { mutableStateOf(AiSeeds.instructions) }
+    var systemPrompts by remember { mutableStateOf<List<AISystemPrompt>>(emptyList()) }
+    var userPrompts by remember { mutableStateOf<List<AIUserPrompt>>(emptyList()) }
     var refreshTick by remember { mutableStateOf(0) }
     // UI-2：自定义类型只存 saveable id，再由列表派生（旋转不丢正在编的条目）。
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     val editing = providers.firstOrNull { it.id == editingId }
+    var editingInstructionId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingInstruction = instructions.firstOrNull { it.id == editingInstructionId }
+    var instructionName by rememberSaveable { mutableStateOf("") }
+    var instructionDetail by rememberSaveable { mutableStateOf("") }
+    var instructionProviderId by rememberSaveable { mutableStateOf("") }
+    var instructionSystemPromptId by rememberSaveable { mutableStateOf("") }
+    var instructionUserPromptId by rememberSaveable { mutableStateOf("") }
+    var instructionNameError by rememberSaveable { mutableStateOf(false) }
+    var instructionSaveError by rememberSaveable { mutableStateOf(false) }
+    var selectingInstructionField by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     val confirmDelete = providers.firstOrNull { it.id == confirmDeleteId }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
@@ -134,6 +149,8 @@ fun AiSettingsScreen(
             }
             providers = loadedProviders
             instructions = repository.getInstructions()
+            systemPrompts = repository.getSystemPrompts()
+            userPrompts = repository.getUserPrompts()
         }
     }
 
@@ -144,10 +161,161 @@ fun AiSettingsScreen(
         return cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
     }
 
+    BackHandler(enabled = editingId != null) { editingId = null }
+    BackHandler(enabled = editingInstructionId != null) { editingInstructionId = null }
+
     SettingsPageScaffold(
-        title = stringResource(R.string.ai_title),
-        onBack = onBack,
+        title = stringResource(
+            when {
+                editingId != null -> R.string.ai_provider_edit
+                editingInstructionId != null -> R.string.ai_instruction_edit
+                else -> R.string.ai_title
+            },
+        ),
+        onBack = {
+            when {
+                editingInstructionId != null -> editingInstructionId = null
+                editingId != null -> editingId = null
+                else -> onBack()
+            }
+        },
     ) {
+        if (editingId != null && editing == null) {
+            ScreenComponent.GroupCard {
+                Text(stringResource(R.string.layout_editor_loading), modifier = Modifier.padding(vertical = 16.dp))
+            }
+            return@SettingsPageScaffold
+        }
+        if (editingInstructionId != null) {
+            val current = editingInstruction
+            if (current == null) {
+                ScreenComponent.GroupCard {
+                    Text(stringResource(R.string.layout_editor_loading), modifier = Modifier.padding(vertical = 16.dp))
+                }
+                return@SettingsPageScaffold
+            }
+            ScreenComponent.SettingsGroup(title = stringResource(R.string.ai_instruction_content)) {
+                PrismTextField(
+                    value = instructionName,
+                    onValueChange = {
+                        instructionName = it
+                        instructionNameError = false
+                        instructionSaveError = false
+                    },
+                    label = { Text(stringResource(R.string.ai_instruction_name)) },
+                    isError = instructionNameError,
+                    supportingText = if (instructionNameError) {
+                        { Text(stringResource(R.string.ai_instruction_name_error), color = MaterialTheme.colorScheme.error) }
+                    } else if (instructionSaveError) {
+                        { Text(stringResource(R.string.ai_instruction_save_failed), color = MaterialTheme.colorScheme.error) }
+                    } else null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                )
+                PrismTextField(
+                    value = instructionDetail,
+                    onValueChange = { instructionDetail = it },
+                    label = { Text(stringResource(R.string.ai_instruction_description)) },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                )
+            }
+            ScreenComponent.SettingsGroup(title = stringResource(R.string.ai_instruction_binding)) {
+                ScreenComponent.NavRow(
+                    title = stringResource(R.string.ai_instruction_provider),
+                    subtitle = providers.firstOrNull { it.id == instructionProviderId }?.name
+                        ?: stringResource(R.string.ai_instruction_no_provider),
+                    onClick = { selectingInstructionField = "provider" },
+                )
+                ScreenComponent.NavRow(
+                    title = stringResource(R.string.ai_instruction_system_prompt),
+                    subtitle = systemPrompts.firstOrNull { it.id == instructionSystemPromptId }?.name
+                        ?: stringResource(R.string.ai_instruction_no_system_prompt),
+                    onClick = { selectingInstructionField = "system" },
+                )
+                ScreenComponent.NavRow(
+                    title = stringResource(R.string.ai_instruction_user_prompt),
+                    subtitle = userPrompts.firstOrNull { it.id == instructionUserPromptId }?.name
+                        ?: stringResource(R.string.ai_instruction_no_user_prompt),
+                    onClick = { selectingInstructionField = "user" },
+                )
+                Spacer(Modifier.height(8.dp))
+                com.jobeen.hime.ui.theme.prism.PrismWideButton(
+                    text = stringResource(R.string.save),
+                    onClick = {
+                        val trimmedName = instructionName.trim()
+                        if (trimmedName.isEmpty() || instructions.any { it.id != current.id && it.name == trimmedName }) {
+                            instructionNameError = true
+                            return@PrismWideButton
+                        }
+                        instructionNameError = false
+                        instructionSaveError = false
+                        scope.launch {
+                            val saved = current.copy(
+                                name = trimmedName,
+                                detail = instructionDetail.trim(),
+                                providerID = instructionProviderId.ifBlank { null },
+                                systemPromptID = instructionSystemPromptId.ifBlank { null },
+                                userPromptID = instructionUserPromptId.ifBlank { null },
+                            )
+                            val updated = runCatching {
+                                withContext(Dispatchers.IO) { repository.updateInstruction(saved) }
+                            }.getOrDefault(0)
+                            if (updated == 1) {
+                                    editingInstructionId = null
+                                    refreshTick++
+                            } else {
+                                instructionSaveError = true
+                            }
+                        }
+                    },
+                    enabled = !running,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                )
+            }
+            val selectorField = selectingInstructionField
+            if (selectorField != null) {
+                val options = when (selectorField) {
+                    "provider" -> listOf(stringResource(R.string.ai_instruction_no_provider)) + providers.map { it.name }
+                    "system" -> listOf(stringResource(R.string.ai_instruction_no_system_prompt)) + systemPrompts.map { it.name }
+                    else -> listOf(stringResource(R.string.ai_instruction_no_user_prompt)) + userPrompts.map { it.name }
+                }
+                val selectedId = when (selectorField) {
+                    "provider" -> instructionProviderId
+                    "system" -> instructionSystemPromptId
+                    else -> instructionUserPromptId
+                }
+                val selectedIndex = when (selectorField) {
+                    "provider" -> providers.indexOfFirst { it.id == selectedId } + 1
+                    "system" -> systemPrompts.indexOfFirst { it.id == selectedId } + 1
+                    else -> userPrompts.indexOfFirst { it.id == selectedId } + 1
+                }.coerceAtLeast(0)
+                ScreenComponent.SingleChoiceDialog(
+                    title = stringResource(
+                        when (selectorField) {
+                            "provider" -> R.string.ai_instruction_provider
+                            "system" -> R.string.ai_instruction_system_prompt
+                            else -> R.string.ai_instruction_user_prompt
+                        },
+                    ),
+                    options = options,
+                    selectedIndex = selectedIndex,
+                    onSelect = { index ->
+                        val selected = index - 1
+                        when (selectorField) {
+                            "provider" -> instructionProviderId = providers.getOrNull(selected)?.id.orEmpty()
+                            "system" -> instructionSystemPromptId = systemPrompts.getOrNull(selected)?.id.orEmpty()
+                            else -> instructionUserPromptId = userPrompts.getOrNull(selected)?.id.orEmpty()
+                        }
+                        selectingInstructionField = null
+                    },
+                    onDismiss = { selectingInstructionField = null },
+                )
+            }
+            return@SettingsPageScaffold
+        }
+        if (editingId == null && editingInstructionId == null) {
         // 智能助手门控与服务商配置同一页（原智能助手分段已合并至此，
         // 连接只认下方服务商一份，不再有单独的端点填写处）。
         ScreenComponent.GroupCard {
@@ -232,6 +400,7 @@ fun AiSettingsScreen(
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
+        }
         editing?.let { provider ->
             ScreenComponent.GroupCard {
                 Text(
@@ -313,20 +482,15 @@ fun AiSettingsScreen(
                     checked = enabled,
                     onCheckedChange = { enabled = it },
                 )
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    PrismTextButton(
-                        text = stringResource(R.string.cancel),
-                        onClick = { editingId = null },
-                    )
-                    PrismTextButton(
+                com.jobeen.hime.ui.theme.prism.PrismWideButton(
+                        modifier = Modifier.fillMaxWidth(),
                         text = stringResource(R.string.save),
                         onClick = {
                         // C-L-15：保存时校验 scheme——https 放行，http
                         // 只放行局域网；不合规则拒存并在地址框下标红提示。
                         if (!isAllowedBaseUrl(baseUrl.trim())) {
                             baseUrlError = true
-                            return@PrismTextButton
+                            return@PrismWideButton
                         }
                         scope.launch {
                             val saved = provider.copy(
@@ -360,9 +524,9 @@ fun AiSettingsScreen(
                         }
                     },
                     )
-                }
             }
             Spacer(modifier = Modifier.height(12.dp))
+            return@SettingsPageScaffold
         }
         ScreenComponent.GroupCard {
             Text(
@@ -390,6 +554,19 @@ fun AiSettingsScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    PrismTextButton(
+                        text = stringResource(R.string.edit),
+                        onClick = {
+                            instructionName = instruction.name
+                            instructionDetail = instruction.detail
+                            instructionProviderId = instruction.providerID.orEmpty()
+                            instructionSystemPromptId = instruction.systemPromptID.orEmpty()
+                            instructionUserPromptId = instruction.userPromptID.orEmpty()
+                            instructionNameError = false
+                            instructionSaveError = false
+                            editingInstructionId = instruction.id
+                        },
+                    )
                     PrismTextButton(
                         text = stringResource(R.string.ai_run),
                         onClick = {

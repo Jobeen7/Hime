@@ -1,5 +1,6 @@
 package com.jobeen.hime.ui.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,14 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +38,8 @@ import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
 
 /** 用户词典设置界面的 UI 状态，由 UserDictActivity 持有并更新 */
 class UserDictUiState {
@@ -105,6 +105,8 @@ fun UserDictScreen(
 ) {
     // G3-P2-1：WebDAV 对话框开关与输入态改 rememberSaveable——旋转后
     // 对话框不关、已填服务端／账号／路径不丢（口令例外，见下）。
+    var showWebDavPage by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = showWebDavPage) { if (!state.busy) showWebDavPage = false }
     var showDictDialog by rememberSaveable { mutableStateOf(false) }
     var showHttpRiskConfirm by rememberSaveable { mutableStateOf(false) }
     var showRestoreConfirm by rememberSaveable { mutableStateOf(false) }
@@ -119,8 +121,8 @@ fun UserDictScreen(
     val enabled = !state.busy && state.selectedDict != null
 
     SettingsPageScaffold(
-        title = stringResource(R.string.user_dict),
-        onBack = onBack,
+        title = stringResource(if (showWebDavPage) R.string.user_dict_webdav_sync else R.string.user_dict),
+        onBack = { if (showWebDavPage) { if (!state.busy) showWebDavPage = false } else onBack() },
     ) {
         if (state.busy) {
                 Text(
@@ -132,74 +134,7 @@ fun UserDictScreen(
                 Spacer(Modifier.height(8.dp))
             }
 
-            when {
-                dicts == null && state.dictsLoadFailed -> {
-                    // 加载失败态：不冒充“暂无词典”，给重试入口。
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.user_dict_load_failed),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = prismColors.secondaryLabel,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        androidx.compose.material3.Button(onClick = onRetryDictList) {
-                            Text(stringResource(R.string.user_dict_retry))
-                        }
-                    }
-                }
-                dicts == null -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .padding(32.dp)
-                            .align(Alignment.CenterHorizontally),
-                    )
-                }
-                dicts.isEmpty() -> {
-                    Text(
-                        text = stringResource(R.string.user_dict_no_dict),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = prismColors.secondaryLabel,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
-                else -> {
-                    SettingsGroup(title = stringResource(R.string.word_creation_title)) {
-                        if (dicts.size > 1) {
-                            PrismRow(
-                                horizontalPadding = 0.dp,
-                                title = state.selectedDict.orEmpty(),
-                                modifier = Modifier.rowAnchor(state.selectedDict.orEmpty()),
-                                onClick = { if (!state.busy) showDictDialog = true },
-                            )
-                        }
-                        PrismRow(
-                            horizontalPadding = 0.dp,
-                            title = stringResource(R.string.word_creation_title),
-                            modifier = Modifier.rowAnchor(stringResource(R.string.word_creation_title)),
-                            onClick = { if (!state.busy) onOpenWordCreation() },
-                        )
-                    }
-
-                    SettingsGroup(title = stringResource(R.string.user_dict_manual_backup)) {
-                        PrismRow(
-                            horizontalPadding = 0.dp,
-                            title = stringResource(R.string.user_dict_export),
-                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_export)),
-                            onClick = { if (enabled) onExport() },
-                        )
-                        PrismRow(
-                            horizontalPadding = 0.dp,
-                            title = stringResource(R.string.user_dict_import),
-                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_import)),
-                            onClick = { if (enabled) onImport() },
-                        )
-                    }
-
+            if (showWebDavPage) {
                     SettingsGroup(title = stringResource(R.string.user_dict_webdav_sync)) {
                         // WebDAV 表单：字段与保存逻辑不动，只收进分组卡片。
                         Column(Modifier.padding(vertical = 12.dp)) {
@@ -253,7 +188,10 @@ fun UserDictScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                             ) {
-                                OutlinedButton(
+                                PrismWideButton(
+                                    text = stringResource(R.string.user_dict_test_connection),
+                                    modifier = Modifier.weight(1f),
+                                    primary = false,
                                     onClick = onTestConnection,
                                     // 安全：表单未保存时禁用测试，避免测的是旧
                                     // 服务器却误以为新地址已验证（先保存再测）。
@@ -262,19 +200,95 @@ fun UserDictScreen(
                                         usernameText == state.webdavUsername &&
                                         passwordText == state.webdavPassword &&
                                         syncPathText == state.webdavSyncPath,
-                                ) {
-                                    Text(stringResource(R.string.user_dict_test_connection))
-                                }
-                                Button(
+                                )
+                                PrismWideButton(
+                                    text = stringResource(R.string.user_dict_save),
+                                    modifier = Modifier.weight(1f),
                                     onClick = { onSaveWebDav(serverText, usernameText, passwordText, syncPathText) },
                                     enabled = !state.busy,
-                                ) {
-                                    Text(stringResource(R.string.user_dict_save))
-                                }
+                                )
                             }
                         }
                     }
+            } else when {
+                dicts == null && state.dictsLoadFailed -> {
+                    // 加载失败态：不冒充“暂无词典”，给重试入口。
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.user_dict_load_failed),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = prismColors.secondaryLabel,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        PrismWideButton(
+                            text = stringResource(R.string.user_dict_retry),
+                            onClick = onRetryDictList,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                dicts == null -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .padding(32.dp)
+                            .align(Alignment.CenterHorizontally),
+                    )
+                }
+                dicts.isEmpty() -> {
+                    Text(
+                        text = stringResource(R.string.user_dict_no_dict),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = prismColors.secondaryLabel,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+                else -> {
+                    SettingsGroup(title = stringResource(R.string.word_creation_title)) {
+                        if (dicts.size > 1) {
+                            PrismRow(
+                                horizontalPadding = 0.dp,
+                                title = state.selectedDict.orEmpty(),
+                                modifier = Modifier.rowAnchor(state.selectedDict.orEmpty()),
+                                onClick = { if (!state.busy) showDictDialog = true },
+                            )
+                        }
+                        PrismRow(
+                            horizontalPadding = 0.dp,
+                            title = stringResource(R.string.word_creation_title),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.word_creation_title)),
+                            onClick = { if (!state.busy) onOpenWordCreation() },
+                        )
+                    }
 
+                    SettingsGroup(title = stringResource(R.string.user_dict_manual_backup)) {
+                        PrismRow(
+                            horizontalPadding = 0.dp,
+                            title = stringResource(R.string.user_dict_export),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_export)),
+                            onClick = { if (enabled) onExport() },
+                        )
+                        PrismRow(
+                            horizontalPadding = 0.dp,
+                            title = stringResource(R.string.user_dict_import),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_import)),
+                            onClick = { if (enabled) onImport() },
+                        )
+                    }
+
+                    SettingsGroup(title = stringResource(R.string.user_dict_webdav_sync)) {
+                        PrismRow(
+                            title = stringResource(R.string.user_dict_server),
+                            subtitle = state.webdavServer.ifBlank { stringResource(R.string.user_dict_server_hint) },
+                            horizontalPadding = 0.dp,
+                            enabled = !state.busy,
+                            onClick = { showWebDavPage = true },
+                        )
+                    }
 
                     SettingsGroup(title = stringResource(R.string.user_dict_periodic_sync)) {
                         val periodicSyncSwitchChange: (Boolean) -> Unit = onPeriodicSyncEnabledChange
@@ -447,9 +461,10 @@ fun UserDictScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(word, Modifier.weight(1f))
-                                TextButton(onClick = { onRestoreDeletedWord(word) }) {
-                                    Text(stringResource(R.string.user_dict_restore))
-                                }
+                                PrismTextButton(
+                                    text = stringResource(R.string.user_dict_restore),
+                                    onClick = { onRestoreDeletedWord(word) },
+                                )
                             }
                         }
                     }

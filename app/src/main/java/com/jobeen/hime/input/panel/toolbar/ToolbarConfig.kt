@@ -66,5 +66,9 @@ object ToolbarConfig {
 
     val DEFAULT_ACTIONS: List<PanelAction> = DEFAULT_IDS.map { BY_ID.getValue(it).action }
 
+    /** Imported empty lists intentionally hide the middle buttons. */
+    fun actionsFor(ids: List<String>?): List<PanelAction> =
+        ids?.take(MAX_ITEMS)?.mapNotNull { BY_ID[it]?.action } ?: DEFAULT_ACTIONS
+
     fun item(id: String): Item? = BY_ID[id]
 }

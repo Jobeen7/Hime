@@ -58,4 +58,13 @@ class CandidateGridBottomRowTest {
         assertTrue(bottomRowButtons(null).isEmpty())
         assertTrue(bottomRowButtons(VerticalBottomRowSpec()).isEmpty())
     }
+
+    @Test fun importedOrderKeepsBackspaceBeforeCollapse() {
+        val buttons = bottomRowButtons(VerticalBottomRowSpec(
+            returnOrCollapse = true, backspace = true,
+            order = listOf(com.jobeen.hime.skin.model.VerticalBottomRowAction.BACKSPACE,
+                com.jobeen.hime.skin.model.VerticalBottomRowAction.RETURN_OR_COLLAPSE),
+        ))
+        assertEquals(listOf(BottomRowButtonKind.BACKSPACE, BottomRowButtonKind.RETURN_OR_COLLAPSE), buttons.map { it.kind })
+    }
 }

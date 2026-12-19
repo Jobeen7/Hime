@@ -94,7 +94,7 @@ class ESecFixUiTest {
         val outside = Files.createTempDirectory("e-outside").toFile()
         File(outside, "secret-match.txt").writeText("x")
         File(root, "match.txt").writeText("x")
-        Files.createSymbolicLink(File(root, "link").toPath(), outside.toPath())
+        com.jobeen.hime.testsupport.createSymlinkOrAssumeOnWindows(File(root, "link").toPath(), outside.toPath())
         val names = collectSearchMatches(root, "match").map { it.name }
         assertEquals(listOf("match.txt"), names)
         assertFalse(isUnderRoot(root, File(root, "link/secret-match.txt")))

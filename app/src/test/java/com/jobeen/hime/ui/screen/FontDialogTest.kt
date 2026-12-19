@@ -34,11 +34,16 @@ class FontDialogTest {
         )
         assertTrue("找不到 AppearanceScreen.kt（root=$root）", file.isFile)
         val text = file.readText()
-        assertTrue(text.contains("is FontChoice.Bundled -> 5"))
-        assertTrue(text.contains("R.string.font_bundled"))
+        assertTrue(text.contains("is FontChoice.Bundled -> -1"))
+        assertTrue(text.contains("if (choice is FontChoice.Bundled)"))
+        assertTrue(text.contains("BundledThemeFonts.displayName(choice.fontId)"))
         assertTrue(text.contains("fontPicker.launch(arrayOf(\"font/ttf\", \"font/otf\""))
         assertTrue(!text.contains("fontPicker.launch(arrayOf(\"*/*\"))"))
-        assertTrue(text.contains("var fontImportError by remember { mutableStateOf<String?>(null) }"))
+        assertTrue(text.contains("var fontImportError by rememberSaveable { mutableStateOf<String?>(null) }"))
+        assertTrue(text.contains("var pendingFontRole by rememberSaveable { mutableStateOf<FontRole?>(null) }"))
+        assertTrue("字体选择器回调必须先清除待处理角色", text.contains("pendingFontRole = null"))
+        assertTrue("导入失败原因必须在角色编辑页展示", text.contains("fontImportError?.let { reason ->"))
+        assertTrue(text.contains("fontPicker.launch(arrayOf(\"font/ttf\", \"font/otf\", \"application/x-font-ttf\", \"application/x-font-opentype\"))"))
     }
 
     private fun resolveRepoRoot(): File {

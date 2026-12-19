@@ -27,6 +27,7 @@ class StateRenderContext(
     /** 预测态边缘取消钮图标（×，H2-2）；null = 回落展开图。 */
     val cancelDrawable: Drawable? = null,
 ) {
+    var externalPanel: com.jobeen.hime.skin.model.ExternalPanelStyle? = null
     /** 候选条显示设置五项（构造渲染器时此前每次都同步读一遍 prefs 背书值） */
     data class CandidateDisplaySettings(
         val showIndex: Boolean,

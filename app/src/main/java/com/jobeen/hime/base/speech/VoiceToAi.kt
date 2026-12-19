@@ -105,7 +105,7 @@ object VoiceToAi {
     fun commitRecognized(ic: InputConnection, text: String): Boolean {
         return runCatching {
             // 两步的布尔结果都要认：编辑器拒绝时返回 false，
-            // 不记幽灵账（否则日后撤销会删掉用户原有的同文）。
+            // 不记幽灵账（否则日后撤销会删掉用户原有的外部）。
             val composed = ic.setComposingText(text, 1)
             val finished = ic.finishComposingText()
             composed && finished

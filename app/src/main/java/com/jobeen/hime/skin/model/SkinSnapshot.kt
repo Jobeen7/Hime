@@ -36,6 +36,8 @@ data class SkinSnapshot(
     val generation: Int,
     val layout: LayoutModel,
     val style: SkinStyle,
+    /** Fonts embedded in an imported keyboard-skin archive (face name -> asset id). */
+    val skinFontFaces: List<SkinFontFace> = emptyList(),
     /** 精灵图表（M-R2）：sheet 资产逻辑 id → 子图名 → 帧；由皮肤 JSON
      * 顶层 `sprites` 节点解析（见 parseSpriteMaps），空 = 本皮肤无
      * 精灵图子图（KeyView 裁剪时按整图计，旧口径不变）。 */
@@ -43,6 +45,24 @@ data class SkinSnapshot(
     /** 解包/提取后的资产目录（`skins/<id>/assets`）。 */
     val assetDir: File,
 )
+
+/** Conditions preserved from external key skin branches (ASCII mode / return-key type). */
+@Serializable
+data class SkinFaceCondition(
+    val option: String? = null,
+    val optionValue: Boolean? = null,
+    val returnKeyTypes: Set<String> = emptySet(),
+) {
+    fun matches(state: com.jobeen.hime.skin.runtime.InputStateSnapshot): Boolean {
+        if (option != null) {
+            val actual = if (option.equals("ascii_mode", ignoreCase = true)) state.asciiMode
+                else option in state.options
+            if (actual != (optionValue ?: true)) return false
+        }
+        if (returnKeyTypes.isNotEmpty() && state.returnKeyType?.uppercase() !in returnKeyTypes) return false
+        return option != null || returnKeyTypes.isNotEmpty()
+    }
+}
 
 /** 皮肤来源格式。 */
 enum class SkinSource {
@@ -55,6 +75,18 @@ enum class SkinSource {
     /** Hime 自有布局 JSON（`rows[].keys[]`）。 */
     LAYOUT_JSON,
 }
+
+/** A font file owned by this skin; it never modifies the user's global font preferences. */
+@Serializable
+data class SkinFontFace(
+    /** Stable family alias used by imported labels; matching is case-insensitive. */
+    val name: String,
+    /** Relative path under the owning keyboard skin asset directory. */
+    val assetId: String,
+    val weight: Int? = null,
+    /** Empty retains legacy unrestricted coverage; nonempty restricts the whole rendered label. */
+    val ranges: List<SkinFontRange> = emptyList(),
+)
 
 /**
  * 直读器 issue 构造：复用既有 [SkinIssue]，code 串作机器可读码（测试/界面按
@@ -98,6 +130,13 @@ internal fun skinReadIssue(
     return SkinIssue(path = path, kind = kind, detail = detail, code = code, args = args, template = template)
 }
 
+/** Parsed colour ramp for an imported linear keyboard-background gradient. */
+@Serializable
+data class SkinBackgroundGradient(
+    val colors: List<String>,
+    val direction: String = "vertical",
+)
+
 /** 外观半边：颜色、深浅变体、字体、圆角、间距、候选栏、资产、具名键面样式。 */
 @Serializable
 data class SkinStyle(
@@ -109,8 +148,19 @@ data class SkinStyle(
     val backgroundImage: String? = null,
     /** 深色背景图资产逻辑 id；null = 跟随浅色背景。 */
     val darkBackgroundImage: String? = null,
+    /** Vertical alignment of 外观 v2 background images (`top`, `center`, `bottom`). */
+    val backgroundImageAlign: String? = null,
+    val darkBackgroundImageAlign: String? = null,
     /** 背景纯色 `#RRGGBB`；null = 无指定（走主题默认背景）。 */
     val backgroundColor: String? = null,
+    /** Dark-variant solid background; null follows [backgroundColor]. */
+    val darkBackgroundColor: String? = null,
+    /** Full linear gradient background, retained as ordered stops and direction. */
+    val backgroundGradient: SkinBackgroundGradient? = null,
+    /** Dark-variant gradient; null follows [backgroundGradient]. */
+    val darkBackgroundGradient: SkinBackgroundGradient? = null,
+    /** Source variants own their complete background; null means no image/gradient in that mode. */
+    val explicitBackgroundVariants: Boolean = false,
     /**
      * M-U7：背景模糊半径（dp，0–25；null = 未指定、走回退链）与
      * 背景亮度乘子（0–2；null = 未指定、走回退链）。包 JSON 定的是
@@ -131,6 +181,8 @@ data class SkinStyle(
     /** 悬浮候选表面图资产逻辑 id；null = 无表面图。 */
     val floatingSurfaceImage: String? = null,
     val typography: Typography = Typography(),
+    /** External page's candidate and preedit configuration. */
+    val externalPanel: ExternalPanelStyle? = null,
     val keycap: Keycap = Keycap(),
     val spacing: Spacing = Spacing(),
     /** 具名键面样式（键样式名 -> 面色等角色取值）；空 = 本皮肤无单键样式。 */
@@ -160,6 +212,7 @@ data class SkinStyle(
         val secondarySize: Double? = null,
         val candidateSize: Double? = null,
         val family: String? = null,
+        val weight: String? = null,
     )
 
     @Serializable
@@ -202,12 +255,20 @@ data class SkinStyle(
         val leftConnectedImage: SkinImageRef? = null,
         /** 右连点九贴图：本键与右邻键贴图相接时用（右缘无缝）。 */
         val rightConnectedImage: SkinImageRef? = null,
+        /** Ordered geometry and image layers from imported keyboard skins. */
+        val layers: List<CskinSkinLayer> = emptyList(),
         /**
          * SK-N2：本键样式的动效名（经皮肤级 `animations` 表解析为
          * 定义列表；查无名丢弃）。BDS/外观直读目前不填（来源格式无
          * 动效声明），由后续直读器或编辑器填。
          */
         val animations: List<String> = emptyList(),
+        /** Image fit is part of the face, including when the same image is reused. */
+        val normalImageContentMode: ImageContentMode? = null,
+        /** null follows the normal face mode. */
+        val pressedImageContentMode: ImageContentMode? = null,
+        /** Full conditional visual face overrides, ordered as declared by the source. */
+        val conditionalVariants: List<KeyFaceVariant> = emptyList(),
     ) {
         /** 四态任一贴图已配（连通判定用：邻键有图才有缝可接）。 */
         fun hasAnyImage(): Boolean =
@@ -229,7 +290,24 @@ data class SkinStyle(
             if (rightConnected) rightConnectedImage?.let { return it }
             return normalImage
         }
+
+        fun imageContentModeFor(pressed: Boolean): ImageContentMode? =
+            if (pressed && pressedImage != null) pressedImageContentMode ?: normalImageContentMode
+            else normalImageContentMode
     }
+
+    @Serializable
+    data class KeyFaceVariant(
+        val condition: SkinFaceCondition,
+        val values: Map<String, String> = emptyMap(),
+        val normalImage: SkinImageRef? = null,
+        val pressedImage: SkinImageRef? = null,
+        val layers: List<CskinSkinLayer> = emptyList(),
+        val normalImageContentMode: ImageContentMode? = null,
+        val pressedImageContentMode: ImageContentMode? = null,
+        val overridesBackground: Boolean = false,
+        val overridesForeground: Boolean = false,
+    )
 
     /**
      * 取对应深浅的颜色表（缺失角色调用方用基线值回落，不在此抛错）。
@@ -237,6 +315,25 @@ data class SkinStyle(
      */
     fun colorsFor(dark: Boolean): Map<String, String> =
         if (dark && darkColors.isNotEmpty()) darkColors else colors
+
+    private fun hasDarkBackground(): Boolean =
+        darkBackgroundColor != null || darkBackgroundImage != null || darkBackgroundGradient != null
+
+    /** A declared background replaces every background kind inherited from the base scheme. */
+    fun hasBackgroundFor(dark: Boolean): Boolean = explicitBackgroundVariants ||
+        dark && hasDarkBackground() || backgroundColor != null || backgroundImage != null || backgroundGradient != null
+
+    fun backgroundColorFor(dark: Boolean): String? =
+        if (dark) darkBackgroundColor ?: backgroundColor.takeUnless { explicitBackgroundVariants || hasDarkBackground() } else backgroundColor
+
+    fun backgroundImageFor(dark: Boolean): String? =
+        if (dark) darkBackgroundImage ?: backgroundImage.takeUnless { explicitBackgroundVariants || hasDarkBackground() } else backgroundImage
+
+    fun backgroundGradientFor(dark: Boolean): SkinBackgroundGradient? =
+        if (dark) darkBackgroundGradient ?: backgroundGradient.takeUnless { explicitBackgroundVariants || hasDarkBackground() } else backgroundGradient
+
+    fun backgroundImageAlignFor(dark: Boolean): String? =
+        if (dark) darkBackgroundImageAlign ?: backgroundImageAlign.takeUnless { explicitBackgroundVariants || hasDarkBackground() } else backgroundImageAlign
 
     /**
      * 角色级合并：[patch] 非空的角色/字段覆盖 [base]，空 = 不覆盖。
@@ -246,9 +343,15 @@ data class SkinStyle(
     fun mergedOver(base: SkinStyle): SkinStyle = SkinStyle(
         colors = base.colors + colors,
         darkColors = base.darkColors + darkColors,
-        backgroundImage = backgroundImage ?: base.backgroundImage,
-        darkBackgroundImage = darkBackgroundImage ?: base.darkBackgroundImage,
-        backgroundColor = backgroundColor ?: base.backgroundColor,
+        backgroundImage = backgroundImage ?: base.backgroundImage.takeUnless { explicitBackgroundVariants },
+        darkBackgroundImage = darkBackgroundImage ?: base.darkBackgroundImage.takeUnless { explicitBackgroundVariants },
+        backgroundImageAlign = backgroundImageAlign ?: base.backgroundImageAlign.takeUnless { explicitBackgroundVariants },
+        darkBackgroundImageAlign = darkBackgroundImageAlign ?: base.darkBackgroundImageAlign.takeUnless { explicitBackgroundVariants },
+        backgroundColor = backgroundColor ?: base.backgroundColor.takeUnless { explicitBackgroundVariants },
+        darkBackgroundColor = darkBackgroundColor ?: base.darkBackgroundColor.takeUnless { explicitBackgroundVariants },
+        backgroundGradient = backgroundGradient ?: base.backgroundGradient.takeUnless { explicitBackgroundVariants },
+        darkBackgroundGradient = darkBackgroundGradient ?: base.darkBackgroundGradient.takeUnless { explicitBackgroundVariants },
+        explicitBackgroundVariants = explicitBackgroundVariants || base.explicitBackgroundVariants,
         backgroundBlurRadius = backgroundBlurRadius ?: base.backgroundBlurRadius,
         backgroundBrightness = backgroundBrightness ?: base.backgroundBrightness,
         candidateBarUsesNinePatch = candidateBarUsesNinePatch ?: base.candidateBarUsesNinePatch,
@@ -261,7 +364,9 @@ data class SkinStyle(
             secondarySize = typography.secondarySize ?: base.typography.secondarySize,
             candidateSize = typography.candidateSize ?: base.typography.candidateSize,
             family = typography.family ?: base.typography.family,
+            weight = typography.weight ?: base.typography.weight,
         ),
+        externalPanel = externalPanel ?: base.externalPanel,
         keycap = Keycap(
             cornerRadius = keycap.cornerRadius ?: base.keycap.cornerRadius,
             borderWidth = keycap.borderWidth ?: base.keycap.borderWidth,
@@ -283,6 +388,7 @@ data class SkinStyle(
     /** 校验：返回全部问题（空 = 合法）。非法色值只记问题，不静默丢弃；null 字段 = 未指定，不校验。 */
     fun validate(): List<String> {
         val issues = mutableListOf<String>()
+        externalPanel?.let { panel -> issues += panel.validate().map { "externalPanel.$it" } }
         for ((mode, table) in listOf("light" to colors, "dark" to darkColors)) {
             for ((role, value) in table) {
                 if (role !in COLOR_ROLES) issues += "variants.$mode.colors.$role: 未知角色"
@@ -293,6 +399,25 @@ data class SkinStyle(
         //（AppearanceJsonReader 的 solid 背景色原样入库，未在此校验）。
         if (backgroundColor != null && !isValidHex(backgroundColor)) {
             issues += "backgroundColor: 非法色值 $backgroundColor"
+        }
+        if (darkBackgroundColor != null && !isValidHex(darkBackgroundColor)) {
+            issues += "darkBackgroundColor: 非法色值 $darkBackgroundColor"
+        }
+        for ((field, value) in listOf(
+            "backgroundImageAlign" to backgroundImageAlign,
+            "darkBackgroundImageAlign" to darkBackgroundImageAlign,
+        )) {
+            if (value != null && value !in setOf("top", "center", "bottom")) issues += "$field: 非法对齐"
+        }
+        for ((field, gradient) in listOf(
+            "backgroundGradient" to backgroundGradient,
+            "darkBackgroundGradient" to darkBackgroundGradient,
+        )) {
+            if (gradient != null && (
+                    gradient.colors.size !in 2..4 ||
+                        gradient.direction !in setOf("vertical", "horizontal", "diagonal") ||
+                        gradient.colors.any { !isValidHex(it) }
+                    )) issues += "$field: 非法渐变"
         }
         fun range(name: String, value: Double?, range: ClosedFloatingPointRange<Double>) {
             if (value != null && value !in range) issues += "$name 越界"
@@ -309,6 +434,9 @@ data class SkinStyle(
         }
         range("spacing.visualInsetX", spacing.visualInsetX, 0.0..6.0)
         range("spacing.visualInsetY", spacing.visualInsetY, 0.0..6.0)
+        if (typography.weight != null && typography.weight !in setOf("regular", "medium", "semibold")) {
+            issues += "typography.weight: 非法"
+        }
         // 逐键贴图引用：空 file/image 只记问题（选型时按 null 计，不拒整包）。
         for ((name, faceStyle) in keyStyles) {
             fun checkRef(field: String, ref: SkinImageRef?) {
@@ -320,6 +448,31 @@ data class SkinStyle(
             checkRef("pressedImage", faceStyle.pressedImage)
             checkRef("leftConnectedImage", faceStyle.leftConnectedImage)
             checkRef("rightConnectedImage", faceStyle.rightConnectedImage)
+            if (faceStyle.layers.size > 32) issues += "keyStyles.$name.layers: 图层过多"
+            faceStyle.layers.forEachIndexed { index, layer ->
+                if (layer.phase !in setOf("background", "foreground", "overlay")) {
+                    issues += "keyStyles.$name.layers[$index].phase: 非法"
+                }
+                if (layer.type !in setOf("image", "geometry", "text")) {
+                    issues += "keyStyles.$name.layers[$index].type: 非法"
+                }
+                checkRef("layers[$index].normalImage", layer.normalImage)
+                checkRef("layers[$index].highlightImage", layer.highlightImage)
+            }
+            if (faceStyle.conditionalVariants.size > 32) issues += "keyStyles.$name.conditionalVariants: 状态分支过多"
+            faceStyle.conditionalVariants.forEachIndexed { variantIndex, variant ->
+                checkRef("conditionalVariants[$variantIndex].normalImage", variant.normalImage)
+                checkRef("conditionalVariants[$variantIndex].pressedImage", variant.pressedImage)
+                if (variant.layers.size > 32) issues += "keyStyles.$name.conditionalVariants[$variantIndex].layers: 图层过多"
+                variant.layers.forEachIndexed { layerIndex, layer ->
+                    if (layer.phase !in setOf("background", "foreground", "overlay") ||
+                        layer.type !in setOf("image", "geometry", "text")) {
+                        issues += "keyStyles.$name.conditionalVariants[$variantIndex].layers[$layerIndex]: 非法图层"
+                    }
+                    checkRef("conditionalVariants[$variantIndex].layers[$layerIndex].normalImage", layer.normalImage)
+                    checkRef("conditionalVariants[$variantIndex].layers[$layerIndex].highlightImage", layer.highlightImage)
+                }
+            }
         }
         return issues
     }

@@ -116,7 +116,7 @@ class SpeechRecognitionService : Service() {
         // partial 去重/节流状态（随会话对象走）：此前是服务实例
         // 字段、靠 START 时在锁内手动复位——旧会话协程与新会话
         // 协程并存期间（连按排空）共用一对字段，旧协程的迟到
-        // 判定会污染新会话的去重（同文本被误判已发而吞掉、节流
+        // 判定会污染新会话的去重（外部本被误判已发而吞掉、节流
         // 窗互相干扰）。挪进会话对象后每个协程只读写自己这份，
         // 新会话天然初值、无需复位。读写点只在 feedAudioBlock
         // 的 audioLock 段内，与此前同锁纪律
@@ -893,11 +893,11 @@ class SpeechRecognitionService : Service() {
                         session.lastRawText = rawText
                     }
                     // 发射判定与变化检测解耦：此前被节流压住的版本因
-                    // lastRawText 已先行更新、后续同文本不再触发判定
+                    // lastRawText 已先行更新、后续外部本不再触发判定
                     // 而永不补发，停顿期间字幕缺尾字。现在只要规整后
                     // 的文本与上次已发不同且节流窗已过就发射——说话
                     // 间隙持续喂入的静音块会在节流窗过后的第一个块
-                    // 把待发文本补出去；同文本仍只发一次（已发去重）
+                    // 把待发文本补出去；外部本仍只发一次（已发去重）
                     if (rawText.isNotEmpty()) {
                         val partial = FinalTextNormalizer.normalizeSpacing(rawText)
                         if (partial.isNotEmpty() && partial != session.lastEmittedText) {

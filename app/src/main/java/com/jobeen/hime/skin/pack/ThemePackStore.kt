@@ -343,21 +343,33 @@ object ThemePackStore {
      * 同名目录）；内置包声音在 assets 内、无磁盘文件，安装表为空。
      * 返回 null = 无音可装（调用方卸载旧音，不留 stale 注册表）。
      */
+    data class KeySoundInstall(
+        val tiers: Map<KeySoundKind, String>,
+        val actions: Map<String, String>,
+        val files: Map<String, File>,
+    )
+
     fun keySoundInstallForFamily(
         context: Context,
         familyId: String,
         isDark: Boolean,
-    ): Pair<Map<KeySoundKind, String>, Map<String, File>>? {
+    ): KeySoundInstall? {
         val report = if (isLoaded()) loadedReport!! else load(context)
         val family = report.families.firstOrNull { it.familyId == familyId } ?: return null
         val pack = family.packFor(isDark)
         if (pack.keySounds.isEmpty) return null
         if (!pack.assetPath.startsWith("skins/")) return null
         if (!com.jobeen.hime.skin.store.SkinCatalog.isSafeSkinId(pack.skinId)) return null
-        val packDir = File(App.skinLibraryDir, "skins/${pack.skinId}")
+        val packDir = com.jobeen.hime.skin.store.SkinCatalog.skinDir(
+            App.skinLibraryDir, pack.skinId,
+        )
         val files = pack.keySounds.installFiles(pack.skinId, packDir)
         if (files.isEmpty()) return null
-        return pack.keySounds.assetIds(pack.skinId) to files
+        return KeySoundInstall(
+            pack.keySounds.assetIds(pack.skinId),
+            pack.keySounds.actionAssetIds(pack.skinId),
+            files,
+        )
     }
 
     /**

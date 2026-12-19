@@ -10,6 +10,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
@@ -132,7 +133,9 @@ class CrossProcessUserDataLockTest {
             )
             assertFalse(CrossProcessUserDataLock.isHeld)
             // 修后只剩他路持有的 1 个描述符；漏关时为 2 个。
-            assertEquals(1, openFdCountFor(lockFile))
+            val fdCount = openFdCountFor(lockFile)
+            assumeTrue("/proc/self/fd is unavailable on this host", fdCount >= 0)
+            assertEquals(1, fdCount)
         } finally {
             externalLock?.release()
             external.close()
@@ -153,13 +156,17 @@ class CrossProcessUserDataLockTest {
         val dir = tempDir("xlock")
         val lockAsDir = File(dir, CrossProcessUserDataLock.LOCK_FILE_NAME)
         assertTrue(lockAsDir.mkdir())
-        assertEquals(0, openFdCountFor(lockAsDir))
+        var fdCount = openFdCountFor(lockAsDir)
+        assumeTrue("/proc/self/fd is unavailable on this host", fdCount >= 0)
+        assertEquals(0, fdCount)
         assertEquals(
             CrossProcessUserDataLock.AcquireResult.FAILED,
             CrossProcessUserDataLock.tryAcquire(dir),
         )
         assertFalse(CrossProcessUserDataLock.isHeld)
-        assertEquals(0, openFdCountFor(lockAsDir))
+        fdCount = openFdCountFor(lockAsDir)
+        assumeTrue("/proc/self/fd is unavailable on this host", fdCount >= 0)
+        assertEquals(0, fdCount)
         assertEquals(
             CrossProcessUserDataLock.AcquireResult.FAILED,
             CrossProcessUserDataLock.tryAcquire(dir),

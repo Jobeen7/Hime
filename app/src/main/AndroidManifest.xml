@@ -656,6 +656,27 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.InputBehaviorActivity"
+            android:exported="false"
+            android:label="@string/kb_cat_behavior"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
+            android:name=".ui.ExtraKeyboardSettingsActivity"
+            android:exported="false"
+            android:label="@string/kb_extra_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
+            android:name=".ui.SoundHapticsActivity"
+            android:exported="false"
+            android:label="@string/settings_sound_haptics"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name=".ui.ToolbarActivity"
             android:exported="false"
             android:label="@string/toolbar_title"
@@ -759,6 +780,20 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
+
+        <activity
+            android:name=".ui.UtilityFilesActivity"
+            android:exported="false"
+            android:label="@string/file_cleanup_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
+            android:name=".ui.UtilityToolsActivity"
+            android:exported="false"
+            android:label="@string/command_panel_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name=".ui.ClipboardActivity"

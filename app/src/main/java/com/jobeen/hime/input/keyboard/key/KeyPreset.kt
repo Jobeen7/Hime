@@ -19,7 +19,7 @@ fun alphabetKey(
     altTextTranslationY: Int = 2,
     mainTextTranslationY: Int = -2,
     id: String? = null,
-    /** 行宽占比（缺省 0.1f；26 键 A 行首尾键取 0.15f，见行和不变量）。 */
+    /** 行宽占比；原生 26 键字母统一 0.1f，A 行两侧另留半键宽。 */
     percentWidth: Float = 0.1f,
 ) = KeyDef(
     id = id,
@@ -35,6 +35,15 @@ fun alphabetKey(
         KeyDef.Behavior.Press(KeyboardAction.KeySequenceAction(character)),
         KeyDef.Behavior.LongPress(KeyboardAction.CommitAction(punctuation))
     )
+)
+
+/** Native QWERTY row inset: occupies space without a visible or actionable key. */
+fun qwertyRowInset() = KeyDef(
+    appearance = KeyDef.Appearance.Text(
+        displayText = "", textSize = 0f, percentWidth = 0.05f,
+        border = Border.Off, margin = false, visibility = android.view.View.INVISIBLE,
+    ),
+    behaviors = emptySet(),
 )
 
 /**

@@ -106,7 +106,7 @@ class BackupMergeRestoreTest {
         assertEquals(current, BackupManager.mergeClipboardForRestore(current, emptyList()))
     }
 
-    // —— 常用语：合并键（text, label），同文不同 label 是两条 ——
+    // —— 常用语：合并键（text, label），外部不同 label 是两条 ——
 
     @Test
     fun phrases_sameTextDifferentLabelBothKept() {
