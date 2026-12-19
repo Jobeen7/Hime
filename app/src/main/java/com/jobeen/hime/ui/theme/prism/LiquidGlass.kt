@@ -291,15 +291,7 @@ fun GlassSurface(
         style
     }
     val solid = androidx.compose.ui.graphics.lerp(prismColors.page, style.tint, style.tint.alpha)
-    // 玻璃边缘高光：左上亮、右下淡的 1dp 渐变描边。参考 UI 的每张玻璃卡
-    // 都有一圈很细的亮边，没有它卡面在极光上会显得发平、边界发虚。
-    val rimBrush = Brush.linearGradient(
-        colors = if (prismColors.isDark) {
-            listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.05f))
-        } else {
-            listOf(Color.White.copy(alpha = 0.72f), Color.White.copy(alpha = 0.16f))
-        },
-    )
+    // 玻璃卡不加白描边（2026-12-12 去白边定版，守门 GlassWhiteRingGuardTest）。
     Box(
         modifier = modifier.then(
             if (backdrop == null || mode == LiquidGlassMode.NONE) {
@@ -314,7 +306,7 @@ fun GlassSurface(
                     saturation = effective.saturation,
                 )
             },
-        ).border(1.dp, rimBrush, shape),
+        ),
     ) {
         content()
     }

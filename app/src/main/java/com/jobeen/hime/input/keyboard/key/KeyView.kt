@@ -943,9 +943,19 @@ abstract class KeyView(
         // 真机灰诊断行（只记元数据，不改渲染）：见 logKeyFaceOnce。
         // m-08：先决议 face 再记诊断（诊断取 resolveFace 的已决议三态值）。
         val density = resources.displayMetrics.density
-        val face = KeyFacePainter.resolveFace(
+        val resolvedFace = KeyFacePainter.resolveFace(
             colors, def, backgroundOverride, bordered, borderStroke,
         )
+        // 装饰效果开关消费（全仓核查 A3）：关 = 阴影/内阴影/全局阴影不渲染。
+        val face = if (KeyboardManager.Keyboard.Decoration.isEnabled(context)) {
+            resolvedFace
+        } else {
+            resolvedFace.copy(
+                shadowNormal = null, shadowPressed = null,
+                innerShadowNormal = null, innerShadowPressed = null,
+                globalShadowColor = null, globalShadowDp = 0f,
+            )
+        }
         logKeyFaceOnce(variantFace, face)
         val normalBg = KeyFacePainter.stateDrawable(
             face, pressed = false, density,
@@ -963,7 +973,7 @@ abstract class KeyView(
         // 无阴影键不碰图层类型，保持既有渲染路径）。内阴影同样
         // 用 BlurMaskFilter，也须软件层，否则硬件画布上直接
         // 忽略模糊、只剩硬边描边。
-        if (face.hasShadow || def.skinShadow != null || def.skinInnerShadow != null) {
+        if (face.hasShadow) {
             appearanceView.setLayerType(
                 android.view.View.LAYER_TYPE_SOFTWARE, null,
             )
@@ -1880,6 +1890,16 @@ class AltTextKeyView(
         // （INVISIBLE，不扰动主文字布局；GONE 会让约束布局重排）
         if (KeyboardManager.Keyboard.Display.isHideHint(ctx)) {
             altText.visibility = android.view.View.INVISIBLE
+        }
+        // 助记提示开关消费（全仓核查 A4）：关 = 皮肤顶部小字不渲染，
+        // 皮肤副标（带皮肤副标样式者）隐藏；出厂副显不受影响。
+        if (!KeyboardManager.Keyboard.Mnemonic.isEnabled(ctx)) {
+            topText.visibility = android.view.View.GONE
+            if (def.skinAltTextColor != null || def.skinAltTextSize != null ||
+                def.skinAltFontFamily != null || def.skinTopText != null
+            ) {
+                altText.visibility = android.view.View.INVISIBLE
+            }
         }
         appearanceView.apply {
             add(mainText, lParams(wrapContent, wrapContent))

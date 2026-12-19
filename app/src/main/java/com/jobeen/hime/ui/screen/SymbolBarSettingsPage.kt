@@ -58,7 +58,6 @@ fun SymbolBarSettingsPage(
     var padBottom by remember { mutableIntStateOf(SymbolBarStylePrefs.padBottomDp(context)) }
     var bgDark by remember { mutableStateOf(SymbolBarStylePrefs.isBgDark(context)) }
     var hintDark by remember { mutableStateOf(SymbolBarStylePrefs.isHintDark(context)) }
-    var closeLeft by remember { mutableStateOf(SymbolBarStylePrefs.isCloseKeyLeft(context)) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         GroupLabel(stringResource(R.string.symbol_bar_type_title))
@@ -76,15 +75,6 @@ fun SymbolBarSettingsPage(
 
         GroupLabel(stringResource(R.string.symbol_bar_layout_pref))
         HcCard {
-            HcSwitchRow(
-                title = stringResource(R.string.symbol_bar_close_key_left),
-                checked = closeLeft,
-                onCheckedChange = {
-                    closeLeft = it
-                    SymbolBarStylePrefs.setCloseKeyLeft(context, it)
-                },
-            )
-            PrismHairline()
             ColorPrefRow(
                 title = stringResource(R.string.symbol_bar_bg_color),
                 dark = bgDark,
@@ -173,7 +163,7 @@ private fun GroupLabel(text: String) {
     )
 }
 
-/** 符号类型行：标题＋›＋拖拽手柄（外部皮肤行尾顺序）。 */
+/** 符号类型行：标题＋›。 */
 @Composable
 private fun SymbolTypeRow(title: String, onClick: () -> Unit) {
     Row(
@@ -191,22 +181,6 @@ private fun SymbolTypeRow(title: String, onClick: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         PrismChevron()
-        Spacer(Modifier.width(12.dp))
-        SymbolDragHandle()
-    }
-}
-
-/** 拖拽手柄（≡ 三横线，次级文字色）。 */
-@Composable
-private fun SymbolDragHandle() {
-    val color = prismColors.secondaryLabel
-    Canvas(Modifier.size(width = 20.dp, height = 18.dp)) {
-        val w = size.width
-        val stroke = 1.6.dp.toPx()
-        val ys = listOf(size.height * 0.2f, size.height * 0.5f, size.height * 0.8f)
-        ys.forEach { y ->
-            drawLine(color, Offset(w * 0.1f, y), Offset(w * 0.9f, y), strokeWidth = stroke)
-        }
     }
 }
 

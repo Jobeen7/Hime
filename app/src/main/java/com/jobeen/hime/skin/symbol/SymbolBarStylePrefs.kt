@@ -19,7 +19,6 @@ object SymbolBarStylePrefs {
     private const val KEY_PAD_BOTTOM = "style.pad_bottom_dp"
     private const val KEY_BG_DARK = "style.bg_dark"
     private const val KEY_HINT_DARK = "style.hint_dark"
-    private const val KEY_CLOSE_LEFT = "style.close_key_left"
 
     const val DEFAULT_HEIGHT = 44
     const val DEFAULT_PAD = 4
@@ -66,8 +65,4 @@ object SymbolBarStylePrefs {
         prefs(context).edit { putBoolean(KEY_HINT_DARK, dark) }
     }
 
-    fun isCloseKeyLeft(context: Context): Boolean = prefs(context).getBoolean(KEY_CLOSE_LEFT, true)
-    fun setCloseKeyLeft(context: Context, left: Boolean) {
-        prefs(context).edit { putBoolean(KEY_CLOSE_LEFT, left) }
-    }
 }

@@ -432,6 +432,8 @@ fun HcTwoPanels(
     rightLabel: String,
     selectedLeft: Boolean,
     modifier: Modifier = Modifier,
+    onSelectLeft: (() -> Unit)? = null,
+    onSelectRight: (() -> Unit)? = null,
     left: @Composable ColumnScope.() -> Unit,
     right: @Composable ColumnScope.() -> Unit,
 ) {
@@ -445,6 +447,7 @@ fun HcTwoPanels(
             selected = selectedLeft,
             accent = accent,
             modifier = Modifier.weight(1f),
+            onClick = onSelectLeft,
             content = left,
         )
         HcPreviewPanel(
@@ -452,6 +455,7 @@ fun HcTwoPanels(
             selected = !selectedLeft,
             accent = accent,
             modifier = Modifier.weight(1f),
+            onClick = onSelectRight,
             content = right,
         )
     }
@@ -463,9 +467,15 @@ private fun HcPreviewPanel(
     selected: Boolean,
     accent: Color,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        modifier = modifier.then(
+            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

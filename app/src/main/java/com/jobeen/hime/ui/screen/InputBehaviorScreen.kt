@@ -188,83 +188,15 @@ fun InputBehaviorScreen(onBack: () -> Unit) {
     }
 }
 
-/** 外部皮肤「纠错」页：动态按键区 / 热区强度 / 调试模式 / 邻键纠错。 */
+/** 纠错页：邻键纠错（动态按键区/热区强度/调试模式无消费链，2026-12-20 全仓核查删除假设置）。 */
 @Composable
 private fun CorrectionScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    var dynamicArea by remember { mutableStateOf(InputBehaviorPrefs.isCorrectionDynamicAreaEnabled(context)) }
-    var hotStrength by remember { mutableStateOf(InputBehaviorPrefs.correctionHotStrength(context)) }
-    var debugMode by remember { mutableStateOf(InputBehaviorPrefs.isCorrectionDebugEnabled(context)) }
-    var neighborCorrect by remember { mutableStateOf(MergeWiring.isNeighborCorrectEnabled(context)) }
-    val strengthLabels = listOf(
-        stringResource(R.string.input_behavior_hot_light),
-        stringResource(R.string.input_behavior_hot_standard),
-        stringResource(R.string.input_behavior_hot_strong),
-    )
 
     SettingsPageScaffold(
         title = stringResource(R.string.input_behavior_correction),
         onBack = onBack,
     ) {
-        HcCard {
-            HcSwitchRow(
-                title = stringResource(R.string.input_behavior_correction_dynamic_area),
-                checked = dynamicArea,
-                onCheckedChange = {
-                    dynamicArea = it
-                    InputBehaviorPrefs.setCorrectionDynamicAreaEnabled(context, it)
-                },
-            )
-            var strengthMenuOpen by remember { mutableStateOf(false) }
-            Box {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.input_behavior_hot_strength),
-                        style = prismType.callout,
-                        color = prismColors.label,
-                        modifier = Modifier.weight(1f),
-                    )
-                    HcDropdownText(
-                        text = strengthLabels.getOrElse(hotStrength) { strengthLabels[1] },
-                        onClick = { strengthMenuOpen = true },
-                    )
-                }
-                PrismGlassMenu(
-                    expanded = strengthMenuOpen,
-                    onDismiss = { strengthMenuOpen = false },
-                    items = strengthLabels.mapIndexed { index, label ->
-                        PrismGlassMenuItem(
-                            label = (if (index == hotStrength) "✓ " else "") + label,
-                            onClick = {
-                                strengthMenuOpen = false
-                                hotStrength = index
-                                InputBehaviorPrefs.setCorrectionHotStrength(context, index)
-                            },
-                        )
-                    },
-                    alignment = Alignment.TopEnd,
-                    offset = androidx.compose.ui.unit.DpOffset(0.dp, 44.dp),
-                )
-            }
-            PrismHairline()
-            HcSwitchRow(
-                title = stringResource(R.string.input_behavior_correction_debug),
-                checked = debugMode,
-                onCheckedChange = {
-                    debugMode = it
-                    InputBehaviorPrefs.setCorrectionDebugEnabled(context, it)
-                },
-            )
-            Text(
-                text = stringResource(R.string.input_behavior_correction_debug_note),
-                style = prismType.footnote,
-                color = prismColors.secondaryLabel,
-                modifier = Modifier.padding(bottom = 12.dp),
-            )
-        }
         Spacer(Modifier.height(14.dp))
         HcCard {
             HcSwitchRow(

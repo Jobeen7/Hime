@@ -247,6 +247,14 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
                 leftLabel = onLabel,
                 rightLabel = offLabel,
                 selectedLeft = inlineInputMode,
+                onSelectLeft = {
+                    inlineInputMode = true
+                    CandidateManager.setInlineInputModeEnabled(context, true)
+                },
+                onSelectRight = {
+                    inlineInputMode = false
+                    CandidateManager.setInlineInputModeEnabled(context, false)
+                },
                 left = {
                     HcPreviewBox {
                         Text(
@@ -289,6 +297,14 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
                 leftLabel = horizontalLabel,
                 rightLabel = verticalLabel,
                 selectedLeft = !displayVertical,
+                onSelectLeft = {
+                    displayVertical = false
+                    KeyboardPagePrefs.setDisplayVertical(context, false)
+                },
+                onSelectRight = {
+                    displayVertical = true
+                    KeyboardPagePrefs.setDisplayVertical(context, true)
+                },
                 left = {
                     HcPreviewBox {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -385,6 +401,14 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
                 leftLabel = onLabel,
                 rightLabel = offLabel,
                 selectedLeft = caretEnabled,
+                onSelectLeft = {
+                    caretEnabled = true
+                    KeyboardPagePrefs.setCaretEnabled(context, true)
+                },
+                onSelectRight = {
+                    caretEnabled = false
+                    KeyboardPagePrefs.setCaretEnabled(context, false)
+                },
                 left = {
                     HcPreviewBox {
                         Text(
