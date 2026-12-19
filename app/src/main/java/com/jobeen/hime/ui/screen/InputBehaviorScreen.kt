@@ -192,6 +192,9 @@ fun InputBehaviorScreen(onBack: () -> Unit) {
 @Composable
 private fun CorrectionScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    var neighborCorrect by remember {
+        mutableStateOf(MergeWiring.isNeighborCorrectEnabled(context))
+    }
 
     SettingsPageScaffold(
         title = stringResource(R.string.input_behavior_correction),
