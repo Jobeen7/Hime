@@ -50,8 +50,6 @@ import com.jobeen.hime.skin.diag.DiagExporter
 import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.ui.theme.LauncherIcon
 import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
-import com.jobeen.hime.ui.theme.LauncherIcon
-import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
 import timber.log.Timber
