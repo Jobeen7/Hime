@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.base.net.CleartextPrefs
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.speech.cloud.BridgeFunction
 import com.jobeen.hime.base.speech.cloud.RhinoSession
@@ -59,6 +60,7 @@ class JsToolbarRuntime(
     private val sessionFactory: () -> RhinoSession = { RhinoSession.create() },
     private val fetcher: HostFetcher = UrlConnectionFetcher.Default,
     private val secretLookup: (pluginId: String, field: String) -> String? = { _, _ -> null },
+    private val cleartextAllowed: () -> Boolean = { CleartextPrefs.allowCleartext },
 ) {
 
     sealed interface ImportResult {
@@ -113,7 +115,10 @@ class JsToolbarRuntime(
     fun inspect(
         script: String,
         locale: String = "zh-CN",
-        builtInIds: Set<String> = emptySet(),
+        // 默认带内置预设 id：导入不得冒名内置插件继承其设置与密钥；
+        // 调用方不传也不能漏掉这道门。
+        builtInIds: Set<String> = BundledJsApps.BUNDLED_PRESETS
+            .mapTo(HashSet()) { JsPluginMeta.PROVIDER_ID_PREFIX + it.pluginId },
         importedIds: Set<String> = emptySet(),
     ): ImportResult {
         val size = script.toByteArray(Charsets.UTF_8).size
@@ -209,6 +214,9 @@ class JsToolbarRuntime(
             }
             val output = resultToText(result)
                 ?: return RunOutcome.Failed("bad-result", -1)
+            if (output.length > MAX_OUTPUT_CHARS) {
+                return RunOutcome.Failed("output-too-large", -1)
+            }
             if (commit != null && output != input) {
                 commit(output)
                 undoStack.apply(input, output)
@@ -252,14 +260,20 @@ class JsToolbarRuntime(
             "log",
             hime,
             BridgeFunction { args ->
-                console += args.firstOrNull()?.toString().orEmpty()
+                if (console.size < MAX_CONSOLE_LINES) {
+                    console += args.firstOrNull()?.toString().orEmpty().take(MAX_CONSOLE_LINE_CHARS)
+                }
                 null
             },
         )
+        var fetchCount = 0
         hime.put(
             "fetch",
             hime,
             BridgeFunction { args ->
+                if (++fetchCount > MAX_FETCHES_PER_RUN) {
+                    throw JsFetchDenied("too many fetches in one run")
+                }
                 val url = args.getOrNull(0)?.toString().orEmpty()
                 val authField = args.getOrNull(1)?.toString()?.takeIf { it.isNotBlank() }
                 fetchChecked(manifest, pluginId, url, authField)
@@ -285,13 +299,20 @@ class JsToolbarRuntime(
         // 哪怕 host 已声明——凭据不得进 URL。
         if (hasUserInfo(url)) throw JsFetchDenied("userinfo in URL is not allowed")
         val https = url.startsWith("https://", ignoreCase = true)
-        if (!https && !JsStagePolicy.isIntranetHost(host)) {
+        // 明文只到本地地址（公网 IP 字面量不算内网），且与 WebDAV 共用
+        // CleartextPrefs 总开关（默认关、开启须二次确认）：插件不能绕过
+        // 用户从未开启的明文许可。
+        if (!https && !JsStagePolicy.isPrivateOrLocalHost(host)) {
             throw JsFetchDenied("plain http is only allowed to a local address")
+        }
+        if (!https && !cleartextAllowed()) {
+            throw JsFetchDenied("plain http is disabled; enable it in advanced settings")
         }
         if (!JsRuntimeHost.canRequest(manifest, host)) {
             throw JsFetchDenied("the host $host is not declared")
         }
-        val authHeader = authField?.let { field ->
+        // 密钥永不走明文：http 请求不附 Authorization，哪怕开关已开。
+        val authHeader = if (!https) null else authField?.let { field ->
             secretLookup(pluginId, field)?.let { "Bearer $it" }
         }
         return fetcher.get(url, authHeader)
@@ -351,6 +372,11 @@ class JsToolbarRuntime(
         /** 单次运行的输入文本上限 64 KiB 字符。 */
         const val MAX_INPUT_CHARS = 65_536
 
+        const val MAX_OUTPUT_CHARS = 65_536
+        const val MAX_CONSOLE_LINES = 200
+        const val MAX_CONSOLE_LINE_CHARS = 1000
+        const val MAX_FETCHES_PER_RUN = 8
+
         fun manifestOf(meta: JsPluginMeta): JsRuntimeHost.Manifest = JsRuntimeHost.Manifest(
             name = meta.displayName,
             version = meta.version,
@@ -379,6 +405,8 @@ class UrlConnectionFetcher(
     private val client: OkHttpClient = HttpClientFactory.noRedirects()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
+        // 总时限：慢速滴答响应也不能无限拖住一次运行。
+        .callTimeout(10, TimeUnit.SECONDS)
         .build(),
 ) : HostFetcher {
     override fun get(url: String, authHeader: String?): String {

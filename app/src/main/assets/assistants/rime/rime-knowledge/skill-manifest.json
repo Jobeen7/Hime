@@ -16,7 +16,7 @@
     "schema-test/fixtures/default.yaml": "5a0a44f9cd232490e33fcb0f6f123e31fbeba361d2e7446ddbf4fcfd7376f43d",
     "schema-test/fixtures/rimeapi_qjs_test.dict.yaml": "b34fc69343f06fa39c4a7ea29d6dfa12096dfc68a5decb100285178b0ab79b16",
     "schema-test/fixtures/rimeapi_qjs_test.schema.yaml": "f402adbd021ad7d26786983312c3e1e83b8e8f57ddd973cf068460839fd1992c",
-    "schema-test/v1/schema-test.schema.json": "5fbb807b6355325d497ce019e4e1f999dff964f2c5e12c9e91166e73c2fa7e0b",
+    "schema-test/v1/schema-test.schema.json": "fe101985e2fc8a6e791b96c9eb3227a5b391ecab23a3775f218f6fa26968b1a7",
     "skills/rime-schema-edit/SKILL.md": "1fb99f53ab270530708d8cae4c093728567ceb1963906dec851230ec0e128553",
     "skills/rime-schema-edit/examples/invalid-path.json": "90ad4b081449ecb022cdb03f726fea59d7b560f05653c2074a589bbbec48b8a9",
     "skills/rime-schema-edit/examples/patch.json": "8e40027300329e511a7bc52b3c3e45f672257746cd97a13cc4feae2c5b9a0f16",

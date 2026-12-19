@@ -2,7 +2,7 @@
 package com.jobeen.hime.engine.rime.data
 
 import com.jobeen.hime.data.UserFiles
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import java.io.File
 
 /**

@@ -182,9 +182,9 @@ class KeyIdReconciliationTest {
             "NUM_KEY_1", "NUM_KEY_2", "NUM_KEY_3", "NUM_KEY_4", "NUM_KEY_5",
             "NUM_KEY_6", "NUM_KEY_7", "NUM_KEY_8", "NUM_KEY_9", "NUM_KEY_0",
             "NUM_DELETE", "NUM_CLEAR", "NUM_SPACE", "NUM_RESUME", "NUM_SYMBOL",
-            "NUM_COMMA", "NUM_DOT", "NUM_AT", "NUM_PERCENT", "NUM_ENTER",
+            "NUM_COMMA", "NUM_DOT", "NUM_AT", "NUM_ENTER",
         )
-        assertEquals(20, expected.size)
+        assertEquals(19, expected.size)
         assertReconciled("Number", NumberKeyboard.buildLayout(Variant.Accent), expected, KeyIds.Number.ALL)
         assertNull(NumberKeyboard.buildLayout(Variant.Accent)[0][0].id)
     }
@@ -192,7 +192,7 @@ class KeyIdReconciliationTest {
     @Test
     fun registryGovernance() {
         // 33（26 键）＋16（九宫格）＋21（14 键）＋23（15 键）＋24（17 键）＋25（18 键）＋20（数字）＝162。
-        assertEquals(162, KeyIds.OVERRIDABLE.size)
+        assertEquals(161, KeyIds.OVERRIDABLE.size)
         assertEquals(18, KeyIds.ANCHORS.size)
         assertTrue(KeyIds.OVERRIDABLE.intersect(KeyIds.ANCHORS).isEmpty())
         assertTrue(KeyIds.DEPRECATED.intersect(KeyIds.OVERRIDABLE + KeyIds.ANCHORS).isEmpty())
@@ -208,7 +208,7 @@ class KeyIdReconciliationTest {
         // 面板为 View 类、JVM 单测无法实例化：以源码守卫钉住标注点
         val symbol = sourceText("app/src/main/java/com/jobeen/hime/input/keyboard/impl/SymbolKeyboard.kt")
         assertTrue(symbol.contains("id = KeyIds.Symbol.SYM_RETURN"))
-        // 2026-11-12 符号栏重做：竖栏改显示用户自定义符号列，不再注
+        // 竖栏显示固定符号列，不再注
         // 册分类锚点（分类切换只走顶部栏类型切换钮）；CATS 常量与
         // registryGovernance 的 7 分类计数仍保留，Emoji 侧不变。
         assertFalse(symbol.contains("id = KeyIds.Symbol.CATS.getOrNull(index)"))

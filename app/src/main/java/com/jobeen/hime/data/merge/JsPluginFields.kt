@@ -50,29 +50,43 @@ object JsPluginFields {
      * 容错优先：插件是第三方代码，出现不认识的 kind、缺字段、非数组时宁可跳过该项，
      * 也不让整页设置崩掉——设置页打不开的插件等于不可用。
      */
+    const val MAX_FIELDS = 64
+    private const val MAX_OPTIONS = 64
+    private const val MAX_JSON_CHARS = 256 * 1024
+    private const val MAX_KEY_CHARS = 64
+    private const val MAX_TEXT_CHARS = 1000
+    private const val MAX_VISIBLE_DEPTH = 8
+    private val KEY_PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
     fun parse(json: String): List<JsPluginField> {
+        if (json.length > MAX_JSON_CHARS) return emptyList()
         val array = runCatching { Json.parseToJsonElement(json).jsonArray }.getOrNull() ?: return emptyList()
-        return array.mapNotNull { element ->
-            (element as? JsonObject)?.let(::parseField)
+        val seen = HashSet<String>()
+        return array.take(MAX_FIELDS).mapNotNull { element ->
+            (element as? JsonObject)?.let(::parseField)?.takeIf { seen.add(it.key) }
         }
     }
 
     private fun parseField(obj: JsonObject): JsPluginField? {
-        val key = obj["key"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+        // key 字符集受限：它进存储键与运行入参，冒号等分隔符会串键。
+        val key = obj["key"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.length <= MAX_KEY_CHARS && KEY_PATTERN.matches(it) } ?: return null
         val kind = obj["kind"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
-        val options = (obj["options"] as? JsonArray)?.mapNotNull { element ->
+        val options = (obj["options"] as? JsonArray)?.take(MAX_OPTIONS)?.mapNotNull { element ->
             (element as? JsonObject)?.let { option ->
-                val value = option["value"]?.jsonPrimitive?.contentOrNull ?: return@let null
-                val label = option["label"]?.jsonPrimitive?.contentOrNull ?: value
+                val value = option["value"]?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.length <= MAX_TEXT_CHARS } ?: return@let null
+                val label = (option["label"]?.jsonPrimitive?.contentOrNull ?: value).take(MAX_TEXT_CHARS)
                 JsPluginFieldOption(label, value)
             }
         }.orEmpty()
         return JsPluginField(
             kind = kind,
             key = key,
-            label = obj["label"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: key,
-            description = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-            defaultValue = obj["default"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            label = (obj["label"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: key)
+                .take(MAX_TEXT_CHARS),
+            description = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty().take(MAX_TEXT_CHARS),
+            defaultValue = obj["default"]?.jsonPrimitive?.contentOrNull.orEmpty().take(MAX_TEXT_CHARS),
             options = options,
             allowCustom = obj["allowCustom"]?.jsonPrimitive?.booleanOrNull == true,
             visibleWhen = obj["visibleWhen"] as? JsonObject,
@@ -89,11 +103,12 @@ object JsPluginFields {
     fun isVisible(field: JsPluginField, values: Map<String, String>): Boolean =
         matches(field.visibleWhen, values)
 
-    private fun matches(condition: JsonObject?, values: Map<String, String>): Boolean {
+    private fun matches(condition: JsonObject?, values: Map<String, String>, depth: Int = 0): Boolean {
         if (condition == null) return true
+        if (depth > MAX_VISIBLE_DEPTH) return true
         val all = condition["all"]
         if (all is JsonArray) {
-            return all.all { element -> matches(element as? JsonObject, values) }
+            return all.take(MAX_FIELDS).all { element -> matches(element as? JsonObject, values, depth + 1) }
         }
         val key = condition["key"]?.jsonPrimitive?.contentOrNull ?: return true
         val expected = condition["value"]?.jsonPrimitive?.contentOrNull ?: return true

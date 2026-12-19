@@ -4,34 +4,33 @@ package com.jobeen.hime.skin.pack
 import android.content.Context
 import androidx.core.content.edit
 import com.jobeen.hime.base.feedback.InputFeedbacks
+import com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
 import com.jobeen.hime.data.keyboard.theme.FontChoice
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.manager.KeyboardManager
-import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.icon.HimeIconTheme
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.runtime.SkinColorMode
 
 /**
- * 主题绑定应用器（§3.2-9）：切主题时应用绑定，换回时恢复用户全局选择。
+ * 主题绑定应用器（§3.2-9，皮肤第一批 A 改覆盖不改写）：
  *
- * 语义（与“皮肤值＞用户全局＞系统默认”分层衔接）：
- * - 绑定不碰解析分层本身（[GlobalFonts.typefaceFor] 等的皮肤＞全局＞
- *   默认链原样不动）；绑定只在切主题这一刻写用户全局选择，之后各
- *   渲染入口照常按分层读全局值；
- * - 切到带绑定的主题：先把当前用户全局选择存进快照（偏好文件
- *   `theme_binding`），再按绑定覆盖四项（只覆盖绑定写明的字段）；
- * - 换回（切到无绑定主题／切到未知家族／清掉包家族）：先把快照
- *   恢复回用户全局，再清快照；绑 A 切绑 B 时同样先恢复再对 B
- *   重新快照＋应用，A 的绑定不残留；
- * - 无快照时切无绑定主题：什么都不做。
+ * - 切到带绑定主题：绑定五项只写覆盖层 [BoundThemeOverrides]，
+ *   用户全局选择（字体 8 角色／图标主题／自创布局／音效）原样
+ *   不动；各渲染入口读生效值＝绑定覆盖＞用户选择。
+ * - 换回（切无绑定／未知家族／清家族）：清覆盖层，用户选择
+ *   （含绑定期内用户改的）即刻生效，无需快照恢复。
+ * - 绑 A 切绑 B：覆盖层整层替换，A 不残留。
+ * - 旧快照（覆盖语义前版本写入）首次切换时一次性恢复并清除，
+ *   之后不再写快照。
  *
- * 已知口径（快照语义固有）：绑定生效期间用户手动改的全局选择，
- * 换回时会被快照里的切前值覆盖——改动发生在绑定期内，恢复以切前
- * 保存的为准。
+ * 对照来源仓 D 源码：ThemeManager.syncBoundResources 只同步
+ * 覆盖（图标 boundThemeOverrideName、字体集 boundFontSetName），
+ * 用户所选另存不改写；布局／音效 D 只有字段未应用，Hime 五项
+ * 全覆盖。
  */
 object ThemeBindingApplier {
 
@@ -112,65 +111,96 @@ object ThemeBindingApplier {
     }
 
     fun clearSnapshot(context: Context) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
+        // 只清 snapshot.*（三修）：旧口径整文件 clear() 会连
+        // override.* 绑定覆盖层一起抹掉且不自愈。
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            remove(KEY_FAMILY); remove(KEY_ICON_THEME_ID)
+            remove(KEY_ICON_THEME_NAME); remove(KEY_LAYOUT_ID)
+            remove(KEY_SOUND_ENABLED); remove(KEY_SOUND_VOLUME)
+            remove(KEY_CUSTOM_SOUND_ENABLED); remove(KEY_CUSTOM_SOUND_PATH)
+            FontRole.entries.forEach { remove(fontKey(it)) }
+        }
     }
 
     /**
-     * 应用绑定（只覆盖绑定写明的字段）：
-     * - 字体：全 8 角色写同一选择；
-     * - 图标：包找得到时按主题页同款口径应用（建编辑器侧主题＋记包
-     *   链接 id）；包找不到时只记包链接 id，不动渲染侧活动名（未知包
-     *   不把工具栏图标打回默认）；空串＝清掉图标主题；
-     * - 布局：自创布局 id，空串＝不用自创布局；
-     * - 音效：只覆盖 enabled／volume／customSoundPath 写明的项。
+     * 应用绑定到覆盖层（只覆盖绑定写明的字段，用户全局不动）：
+     * - 字体／字体集：覆盖串落层，生效解析见 GlobalFonts；
+     * - 图标：包找得到时全文存入图标主题库（只存文件、不记用户
+     *   活动名），覆盖层记包 id＋主题名；包找不到时覆盖层记原
+     *   值（名字按名加载、找不到回默认图标，不打回用户主题）；
+     *   空串＝无图标绑定（不写覆盖，用户选择生效）；
+     * - 布局：覆盖 id，空串＝绑「不用自创布局」；
+     * - 音效：只覆盖 enabled／volume／customSoundPath／音效集名
+     *   写明的项。
      */
     fun applyBinding(
         context: Context,
+        familyId: String,
         binding: ThemeBinding,
         iconPackOf: (String) -> IconThemePack?,
+        iconThemeBytesOf: (IconThemePack) -> ByteArray? = { pack ->
+            runCatching {
+                context.assets.open(pack.assetPath).use { it.readBytes() }
+            }.getOrNull()
+        },
     ) {
-        binding.font?.let { GlobalFonts.setAllChoices(context, it) }
+        var iconId: String? = null
+        var iconName: String? = null
         binding.iconThemeId?.let { id ->
             if (id.isBlank()) {
-                SkinLibraryPrefs.setActiveIconTheme(context, null)
-                IconThemeStore.setActiveName(context, null)
-                IconThemeManager.invalidate()
+                // 空串绑定＝无图标绑定（三修）：不写空串覆盖，
+                // 用户显式选择照常生效。
+                iconId = null
+                iconName = null
             } else {
                 val pack = iconPackOf(id)
-                if (pack != null) {
-                    IconThemeManager.applyTheme(
-                        context,
-                        HimeIconTheme(
-                            name = pack.name,
-                            author = pack.author,
-                            version = pack.version,
-                        ),
-                    )
-                    SkinLibraryPrefs.setActiveIconTheme(context, id)
+                val full = pack?.let { p ->
+                    iconThemeBytesOf(p)?.let { IconThemeParser.parseFullTheme(it) }
+                }
+                if (pack != null && full != null) {
+                    // 全文只存库不记活动名：用户活动名不被绑定改写，
+                    // 渲染侧按覆盖名加载全文（工具栏覆盖不为空）。
+                    IconThemeStore.save(context, full)
+                    IconThemeStore.recordBundledHash(context, full)
+                    iconId = pack.iconThemeId
+                    iconName = full.name
                 } else {
-                    SkinLibraryPrefs.setActiveIconTheme(context, id)
-                    DiagLog.w(
-                        "theme-binding", "icon_pack_not_found",
-                        mapOf("id" to id),
-                    )
+                    if (pack != null) {
+                        DiagLog.w(
+                            "theme-binding", "icon_pack_full_theme_unreadable",
+                            mapOf("id" to id),
+                        )
+                    } else {
+                        DiagLog.w(
+                            "theme-binding", "icon_pack_not_found",
+                            mapOf("id" to id),
+                        )
+                    }
+                    iconId = id
+                    iconName = id.removePrefix("icon:")
                 }
             }
         }
-        binding.layoutId?.let {
-            KeyboardManager.Keyboard.setActiveCustomLayoutId(context, it.ifBlank { null })
-        }
-        binding.sound?.let { sound ->
-            sound.enabled?.let {
-                KeyboardManager.Keyboard.Feedback.setSoundEnabled(context, it)
-            }
-            sound.volume?.let {
-                KeyboardManager.Keyboard.Feedback.setSoundVolume(context, it)
-            }
-            sound.customSoundPath?.let {
-                KeyboardManager.Keyboard.Feedback.setCustomSoundEnabled(context, true)
-                KeyboardManager.Keyboard.Feedback.setCustomSoundPath(context, it)
-            }
-        }
+        BoundThemeOverrides.set(
+            context,
+            BoundThemeOverrides.Overrides(
+                familyId = familyId,
+                font = binding.font?.let { FontChoice.store(it) },
+                fontSet = binding.fontSet,
+                iconThemeId = iconId,
+                iconThemeName = iconName,
+                layoutId = binding.layoutId,
+                soundSet = binding.sound?.setName,
+                soundEnabled = binding.sound?.enabled,
+                soundVolume = binding.sound?.volume,
+                customSoundEnabled =
+                    if (binding.sound?.customSoundPath != null) true else null,
+                customSoundPath = binding.sound?.customSoundPath,
+            ),
+        )
+        IconThemeManager.invalidate()
+        SkinLibraryPrefs.bumpIconThemeRevision(context)
+        GlobalFonts.clearCaches()
     }
 
     /** 把快照恢复回用户全局选择（四项全量写回）。 */
@@ -179,6 +209,7 @@ object ThemeBindingApplier {
         SkinLibraryPrefs.setActiveIconTheme(context, snapshot.iconThemeId)
         IconThemeStore.setActiveName(context, snapshot.iconThemeName)
         IconThemeManager.invalidate()
+        SkinLibraryPrefs.bumpIconThemeRevision(context)
         KeyboardManager.Keyboard.setActiveCustomLayoutId(
             context, snapshot.layoutId.ifBlank { null },
         )
@@ -195,7 +226,7 @@ object ThemeBindingApplier {
      * 在绑定切换后调、由启动流程在包加载后对已生效家族调）：
      * 有音的家族按深浅装变体音；无家族／家族无音／文件缺失时卸载旧音
      * （不留 stale 注册表——切走有音主题后旧音不再响）。
-     * `actions[]` 逐动作音（space/enter 专属音）随后补，不与主链路同 PR。
+     * 逐动作音与三档音共用一张已加载文件表；切走主题时一并清除。
      */
     fun installThemeKeySounds(context: Context, familyId: String?) {
         // M-Y1：按键音安装是切主题的附带动作，失败（无深浅信息／包未加载／
@@ -213,7 +244,7 @@ object ThemeBindingApplier {
                 InputFeedbacks.clearSkinSounds()
                 return
             }
-            InputFeedbacks.installSkinSounds(context, install.second, install.first)
+            InputFeedbacks.installSkinSounds(context, install.files, install.tiers, install.actions)
         }.onFailure { e ->
             runCatching { InputFeedbacks.clearSkinSounds() }
             DiagLog.w(
@@ -225,23 +256,107 @@ object ThemeBindingApplier {
     }
 
     /**
-     * 主题切换入口（由 [SkinLibraryPrefs.setActivePackFamily] 在值
-     * 真正变化后调）：有快照先恢复再清；新家族无绑定／未知时到此为止；
-     * 有绑定时重新快照当前（已恢复的）用户全局再应用。
+     * 绑定重同步（三修，对照来源仓 D 启动扫描后 syncThemeBinding）：
+     * 启动与同家族重选时按当前生效家族核对覆盖层——覆盖层丢失
+     * （family 键不在）或与生效家族脱节时按绑定重应用；无家族而
+     * 覆盖残留时清除；覆盖层与家族一致时核对绑定内容。主题
+     * 优先：用户自选不清绑定覆盖（只存待恢复值），本函数不
+     * 因自选改动覆盖层；旧版显式清图标留下的空图标键状态
+     * 本体逻辑不变，切主题整层重应用时恢复绑定。
+     * 查找失败保留现状。返回是否改动了覆盖层。
      */
+    fun resyncCurrentBinding(
+        context: Context,
+        bindingOf: (String) -> ThemeBinding?,
+        iconPackOf: (String) -> IconThemePack?,
+        iconThemeBytesOf: ((IconThemePack) -> ByteArray?)? = null,
+    ): Boolean {
+        val familyId = SkinLibraryPrefs.getActivePackFamily(context)
+        val overrideFamily = BoundThemeOverrides.familyId(context)
+        if (familyId == null) {
+            if (overrideFamily == null) return false
+            BoundThemeOverrides.clear(context)
+            IconThemeManager.invalidate()
+            SkinLibraryPrefs.bumpIconThemeRevision(context)
+            GlobalFonts.clearCaches()
+            return true
+        }
+        if (overrideFamily == familyId) {
+            // 层在且同家族：自愈空串图标覆盖；再核图标覆盖内容
+            // 与当前绑定一致且文件可加载（四修，来源仓每次现算
+            // 的等价自愈）：绑定目标已删/损坏/升级变更时重应用。
+            // 图标两键为 null（无图标绑定或旧版显式清的残留）
+            // 不在此压回，切主题整层重应用时恢复。
+            if (BoundThemeOverrides.healBlankIconOverride(context)) return true
+            val boundId = BoundThemeOverrides.iconThemeId(context)
+                ?: return false
+            val binding = runCatching { bindingOf(familyId) }.getOrNull()
+                ?: return false
+            val expectedId = binding.iconThemeId?.takeIf { it.isNotBlank() }
+                ?: return false
+            val boundName = BoundThemeOverrides.iconThemeName(context)
+            val loadable = boundName != null && runCatching {
+                com.jobeen.hime.skin.icon.IconThemeStore.load(context, boundName)
+            }.getOrNull() != null
+            if (boundId == expectedId && loadable) return false
+            return runCatching {
+                if (iconThemeBytesOf != null) {
+                    applyBinding(context, familyId, binding, iconPackOf, iconThemeBytesOf)
+                } else {
+                    applyBinding(context, familyId, binding, iconPackOf)
+                }
+                true
+            }.onFailure {
+                DiagLog.w(
+                    "theme-binding", "binding_resync_failed",
+                    mapOf("error" to (it.message ?: "?")),
+                )
+            }.getOrDefault(false)
+        }
+        val binding = runCatching { bindingOf(familyId) }.onFailure {
+            DiagLog.w(
+                "theme-binding", "binding_resync_lookup_failed",
+                mapOf("error" to (it.message ?: "?")),
+            )
+        }.getOrElse { return false }
+        if (binding == null || binding.isEmpty) {
+            if (overrideFamily == null) return false
+            BoundThemeOverrides.clear(context)
+            IconThemeManager.invalidate()
+            SkinLibraryPrefs.bumpIconThemeRevision(context)
+            GlobalFonts.clearCaches()
+            return true
+        }
+        return runCatching {
+            if (iconThemeBytesOf != null) {
+                applyBinding(context, familyId, binding, iconPackOf, iconThemeBytesOf)
+            } else {
+                applyBinding(context, familyId, binding, iconPackOf)
+            }
+            true
+        }.onFailure {
+            DiagLog.w(
+                "theme-binding", "binding_resync_failed",
+                mapOf("error" to (it.message ?: "?")),
+            )
+        }.getOrDefault(false)
+    }
+
     /**
-     * m18：三段各包一层失败隔离——此前恢复→存快照→应用全程无 try/catch，
-     * 中途抛错即留半应用态。恢复失败时中止（不把新绑定盖在未恢复的
-     * 全局选择上）；存快照失败时中止（无快照就应用，日后无法恢复）；
-     * 应用失败时记日志（已应用部分无法回滚，但快照在，下次切换可恢复）。
+     * 主题切换入口（由 [SkinLibraryPrefs.setActivePackFamily] 在值
+     * 真正变化后调）：旧快照一次性恢复清除；新家族无绑定／未知时
+     * 清覆盖层回用户选择；有绑定时整层替换覆盖。失败隔离：旧快照
+     * 恢复失败中止（不把新覆盖盖在未恢复的全局上）；应用失败记
+     * 日志并清覆盖（回用户选择的安全态）。
      */
     fun onThemeSwitch(
         context: Context,
         newFamilyId: String?,
         bindingOf: (String) -> ThemeBinding?,
         iconPackOf: (String) -> IconThemePack?,
+        iconThemeBytesOf: ((IconThemePack) -> ByteArray?)? = null,
     ) {
-        val restored = runCatching {
+        val migrated = runCatching {
             loadSnapshot(context)?.let { (_, snapshot) ->
                 restoreSnapshot(context, snapshot)
                 clearSnapshot(context)
@@ -249,22 +364,38 @@ object ThemeBindingApplier {
         }.onFailure {
             DiagLog.w("theme-binding", "restore_snapshot_failed", mapOf("error" to (it.message ?: "?")))
         }
-        if (restored.isFailure) return
-        if (newFamilyId == null) return
-        val binding = runCatching { bindingOf(newFamilyId) }.onFailure {
-            DiagLog.w("theme-binding", "binding_lookup_failed", mapOf("error" to (it.message ?: "?")))
-        }.getOrNull() ?: return
-        if (binding.isEmpty) return
-        val saved = runCatching {
-            saveSnapshot(context, newFamilyId, snapshotOf(context))
-        }.onFailure {
-            DiagLog.w("theme-binding", "save_snapshot_failed", mapOf("error" to (it.message ?: "?")))
+        if (migrated.isFailure) return
+        // 查找失败（包未加载等）不是「无绑定」（三修）：保留已有
+        // 覆盖层，不清；下次启动/重选重同步自愈。
+        var lookupFailed = false
+        val binding = if (newFamilyId == null) {
+            null
+        } else {
+            runCatching { bindingOf(newFamilyId) }.onFailure {
+                lookupFailed = true
+                DiagLog.w("theme-binding", "binding_lookup_failed", mapOf("error" to (it.message ?: "?")))
+            }.getOrNull()
         }
-        if (saved.isFailure) return
+        if (lookupFailed) return
+        if (newFamilyId == null || binding == null || binding.isEmpty) {
+            // 无覆盖时不写盘不刷新（同值切换去重口径不被绑定层打破）。
+            if (BoundThemeOverrides.hasAny(context)) {
+                BoundThemeOverrides.clear(context)
+                IconThemeManager.invalidate()
+                SkinLibraryPrefs.bumpIconThemeRevision(context)
+                GlobalFonts.clearCaches()
+            }
+            return
+        }
         runCatching {
-            applyBinding(context, binding, iconPackOf)
+            if (iconThemeBytesOf != null) {
+                applyBinding(context, newFamilyId, binding, iconPackOf, iconThemeBytesOf)
+            } else {
+                applyBinding(context, newFamilyId, binding, iconPackOf)
+            }
         }.onFailure {
             DiagLog.w("theme-binding", "apply_binding_failed", mapOf("error" to (it.message ?: "?")))
+            runCatching { BoundThemeOverrides.clear(context) }
         }
     }
 }

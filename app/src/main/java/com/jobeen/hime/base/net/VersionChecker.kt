@@ -1,6 +1,7 @@
 package com.jobeen.hime.base.net
 
 import com.jobeen.hime.base.util.JsonUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -52,12 +53,36 @@ object VersionChecker {
     /**
      * 查询 GitHub 上的最新正式发行版（prerelease=false）。
      * 有新版时返回新版号与 APK 直链，供 App 内下载安装，不再跳浏览器。
+     *
+     * 无已发布正式版时（只有草稿预览，草稿对未登录请求不可见）
+     * /releases/latest 返回 404：这不是网络失败，没有可下载的
+     * 正式版即报已是最新；真网络/接口失败（其它状态码、超时、
+     * 响应损坏）才报失败。
      */
-    suspend fun check(currentVersion: String): UpdateCheckResult {
-        val latest = runCatching {
-            json.decodeFromString<GithubRelease>(HttpUtil.getRawText(LATEST_URL))
-        }.getOrNull() ?: return UpdateCheckResult.Failed
-        if (latest.prerelease) return UpdateCheckResult.Failed
+    suspend fun check(currentVersion: String): UpdateCheckResult =
+        check(currentVersion) { HttpUtil.getRawText(LATEST_URL) }
+
+    /** [fetch] 可注入的检查入口（供单测喂状态码/响应体，不联网）。 */
+    internal suspend fun check(
+        currentVersion: String,
+        fetch: suspend () -> String,
+    ): UpdateCheckResult {
+        val latest = try {
+            json.decodeFromString<GithubRelease>(fetch())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpUtil.ApiException) {
+            // 404 = 尚无已发布正式版（草稿不可见），不是检查失败。
+            return if (e.code == 404) {
+                UpdateCheckResult.Latest
+            } else {
+                UpdateCheckResult.Failed
+            }
+        } catch (e: Exception) {
+            return UpdateCheckResult.Failed
+        }
+        // latest 接口本不返回预发布；真返回了也只说明无正式版可下。
+        if (latest.prerelease) return UpdateCheckResult.Latest
         val version = normalizeVersion(latest.tag_name)
         if (version.isBlank()) return UpdateCheckResult.Failed
         if (compareVersions(version, currentVersion) <= 0) return UpdateCheckResult.Latest
@@ -87,7 +112,7 @@ object VersionChecker {
             apkName = apk?.name.orEmpty(),
             apkUrl = apkUrl,
             apkSize = apkSize,
-            pageUrl = latest.html_url.trim(),
+            pageUrl = trustedPageUrl(latest.html_url),
             apkSha256 = apkSha256,
         )
     }
@@ -98,6 +123,17 @@ object VersionChecker {
      */
     internal fun hasDownloadAnchors(sha256: String, size: Long): Boolean =
         sha256.isNotEmpty() && size > 0L
+
+    /**
+     * Release 页地址只认本仓库的 https 页面：远端元数据被篡改时，
+     * html_url 原样交给 ACTION_VIEW 会跳到任意 URI／其他应用深链。
+     * 不合规返回空串，调用方按打开失败处理。
+     */
+    internal fun trustedPageUrl(raw: String): String {
+        val url = raw.trim()
+        val prefix = "https://github.com/Jobeen7/Hime/"
+        return if (url.startsWith(prefix)) url else ""
+    }
 
     /** "v1.0.11-Hime" -> "1.0.11" */
     private fun normalizeVersion(tag: String): String {

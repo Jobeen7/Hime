@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.ui.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,10 +31,14 @@ import com.jobeen.hime.R
 import com.jobeen.hime.base.speech.VoiceToAiPrefs
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismType
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * 「语音发 AI」设置页（E10）：按住空格说话 → 识别完 → 如果已经
@@ -68,151 +72,213 @@ fun VoiceAiSettingsScreen(
     )
     val fixPromptEmptyMessage = stringResource(R.string.voice_ai_fix_prompt_empty)
 
+    if (promptDialog) {
+        BackHandler { promptDialog = false }
+        SettingsPageScaffold(
+            title = stringResource(R.string.voice_ai_fix_prompt),
+            onBack = { promptDialog = false },
+            actions = {
+                PrismTextButton(
+                    text = stringResource(R.string.save),
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    onClick = {
+                        val text = promptDraft.trim()
+                        if (text.isEmpty()) {
+                            ToastUtil.showToast(context, fixPromptEmptyMessage)
+                        } else {
+                            VoiceToAiPrefs.setFixPrompt(context, text)
+                            refresh()
+                            promptDialog = false
+                        }
+                    },
+                )
+            },
+        ) {
+            GroupCard {
+                Text(
+                    text = stringResource(R.string.voice_ai_fix_prompt_desc),
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            GroupCard {
+                PrismTextField(
+                    value = promptDraft,
+                    onValueChange = { promptDraft = it },
+                    minLines = 10,
+                    maxLines = 18,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            GroupCard {
+                PrismRow(
+                    horizontalPadding = 0.dp,
+                    title = stringResource(R.string.voice_ai_fix_prompt_restore),
+                    onClick = {
+                        VoiceToAiPrefs.setFixPrompt(context, VoiceToAiPrefs.DEFAULT_FIX_PROMPT)
+                        refresh()
+                        promptDialog = false
+                    },
+                )
+            }
+        }
+        return
+    }
+
     SettingsPageScaffold(
         title = stringResource(R.string.voice_ai_title),
         onBack = onBack,
     ) {
-        Spacer(Modifier.height(8.dp))
+        SettingsGroup(title = stringResource(R.string.voice_ai_group_send)) {
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = stringResource(R.string.voice_ai_send_mode),
+                subtitle = stringResource(R.string.voice_ai_send_current, sendLabels[settings.sendMode.coerceIn(0, 2)]),
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_send_mode)),
+                onClick = { sendModeDialog = true },
+            )
+            val commitSourceTitle = stringResource(R.string.voice_ai_commit_source)
+            val onCommitSourceChange: (Boolean) -> Unit = {
+                VoiceToAiPrefs.setCommitSource(context, it)
+                refresh()
+            }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = commitSourceTitle,
+                modifier = Modifier.rowAnchor(commitSourceTitle),
+                onClick = { onCommitSourceChange(!settings.commitSource) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = settings.commitSource,
+                        onCheckedChange = onCommitSourceChange,
+                    )
+                },
+            )
+        }
+        SettingsGroup(title = stringResource(R.string.voice_ai_group_prompt)) {
+            val stackFixTitle = stringResource(R.string.voice_ai_stack_fix)
+            val onStackFixChange: (Boolean) -> Unit = {
+                VoiceToAiPrefs.setStackFixPrompt(context, it)
+                refresh()
+            }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = stackFixTitle,
+                modifier = Modifier.rowAnchor(stackFixTitle),
+                onClick = { onStackFixChange(!settings.stackFixPrompt) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = settings.stackFixPrompt,
+                        onCheckedChange = onStackFixChange,
+                    )
+                },
+            )
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = stringResource(R.string.voice_ai_fix_prompt),
+                subtitle = stringResource(
+                    R.string.voice_ai_fix_prompt_edit,
+                    settings.fixPrompt.length,
+                ),
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_fix_prompt)),
+                onClick = {
+                    promptDraft = settings.fixPrompt
+                    promptDialog = true
+                },
+            )
+        }
+        SettingsGroup(title = stringResource(R.string.voice_ai_group_limits)) {
+            val commitOnFailTitle = stringResource(R.string.voice_ai_commit_on_fail)
+            val onCommitOnFailChange: (Boolean) -> Unit = {
+                VoiceToAiPrefs.setCommitOnFail(context, it)
+                refresh()
+            }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = commitOnFailTitle,
+                modifier = Modifier.rowAnchor(commitOnFailTitle),
+                onClick = { onCommitOnFailChange(!settings.commitOnFail) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = settings.commitOnFail,
+                        onCheckedChange = onCommitOnFailChange,
+                    )
+                },
+            )
+            SliderRow(
+                title = stringResource(R.string.voice_ai_timeout),
+                value = settings.timeoutSec.toFloat(),
+                valueLabel = stringResource(R.string.voice_ai_timeout_value, settings.timeoutSec),
+                range = 5f..60f,
+                steps = 54,
+                defaultValue = 20f,
+                onValueChange = { settings = settings.copy(timeoutSec = it.toInt()) },
+                onValueChangeFinished = {
+                    VoiceToAiPrefs.setTimeoutSec(context, settings.timeoutSec)
+                    refresh()
+                },
+            )
+            SliderRow(
+                title = stringResource(R.string.voice_ai_min_chars),
+                value = settings.minChars.toFloat(),
+                valueLabel = stringResource(R.string.voice_ai_min_chars_value, settings.minChars),
+                range = 0f..20f,
+                steps = 19,
+                defaultValue = 2f,
+                onValueChange = { settings = settings.copy(minChars = it.toInt()) },
+                onValueChangeFinished = {
+                    VoiceToAiPrefs.setMinChars(context, settings.minChars)
+                    refresh()
+                },
+            )
+            SliderRow(
+                title = stringResource(R.string.voice_ai_max_chars),
+                value = settings.maxChars.toFloat(),
+                valueLabel = stringResource(R.string.voice_ai_max_chars_value, settings.maxChars),
+                range = 50f..2000f,
+                steps = 38,
+                defaultValue = 500f,
+                onValueChange = { settings = settings.copy(maxChars = it.toInt()) },
+                onValueChangeFinished = {
+                    VoiceToAiPrefs.setMaxChars(context, settings.maxChars)
+                    refresh()
+                },
+            )
+            val showStatusTitle = stringResource(R.string.voice_ai_show_status)
+            val onShowStatusChange: (Boolean) -> Unit = {
+                VoiceToAiPrefs.setShowStatus(context, it)
+                refresh()
+            }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = showStatusTitle,
+                modifier = Modifier.rowAnchor(showStatusTitle),
+                onClick = { onShowStatusChange(!settings.showStatus) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = settings.showStatus,
+                        onCheckedChange = onShowStatusChange,
+                    )
+                },
+            )
+        }
+        Spacer(Modifier.height(16.dp))
         GroupCard {
-            NavRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.voice_ai_restore_all),
                 subtitle = stringResource(R.string.voice_ai_restore_all_desc),
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_restore_all)),
                 onClick = { restoreDialog = true },
             )
         }
-        SettingsGroup(title = stringResource(R.string.voice_ai_group_send)) {
-            GroupCard {
-                Spacer(Modifier.height(4.dp))
-                NavRow(
-                    title = stringResource(R.string.voice_ai_send_mode),
-                    subtitle = stringResource(R.string.voice_ai_send_mode_desc) +
-                        stringResource(R.string.voice_ai_send_current, sendLabels[settings.sendMode.coerceIn(0, 2)]),
-                    onClick = { sendModeDialog = true },
-                )
-                SwitchRow(
-                    title = stringResource(R.string.voice_ai_commit_source),
-                    subtitle = stringResource(R.string.voice_ai_commit_source_desc),
-                    checked = settings.commitSource,
-                    onCheckedChange = {
-                        VoiceToAiPrefs.setCommitSource(context, it)
-                        refresh()
-                    },
-                )
-                Spacer(Modifier.height(4.dp))
-            }
-        }
-        SettingsGroup(title = stringResource(R.string.voice_ai_group_prompt)) {
-            GroupCard {
-                Spacer(Modifier.height(4.dp))
-                SwitchRow(
-                    title = stringResource(R.string.voice_ai_stack_fix),
-                    subtitle = stringResource(R.string.voice_ai_stack_fix_desc),
-                    checked = settings.stackFixPrompt,
-                    onCheckedChange = {
-                        VoiceToAiPrefs.setStackFixPrompt(context, it)
-                        refresh()
-                    },
-                )
-                NavRow(
-                    title = stringResource(R.string.voice_ai_fix_prompt),
-                    subtitle = stringResource(
-                        R.string.voice_ai_fix_prompt_edit,
-                        settings.fixPrompt.length,
-                    ),
-                    onClick = {
-                        promptDraft = settings.fixPrompt
-                        promptDialog = true
-                    },
-                )
-                Spacer(Modifier.height(4.dp))
-            }
-        }
-        SettingsGroup(title = stringResource(R.string.voice_ai_group_limits)) {
-            GroupCard {
-                Spacer(Modifier.height(4.dp))
-                SwitchRow(
-                    title = stringResource(R.string.voice_ai_commit_on_fail),
-                    subtitle = stringResource(R.string.voice_ai_commit_on_fail_desc),
-                    checked = settings.commitOnFail,
-                    onCheckedChange = {
-                        VoiceToAiPrefs.setCommitOnFail(context, it)
-                        refresh()
-                    },
-                )
-                SliderRow(
-                    title = stringResource(R.string.voice_ai_timeout),
-                    value = settings.timeoutSec.toFloat(),
-                    valueLabel = stringResource(R.string.voice_ai_timeout_value, settings.timeoutSec),
-                    range = 5f..60f,
-                    steps = 54,
-                    defaultValue = 20f,
-                    onValueChange = { settings = settings.copy(timeoutSec = it.toInt()) },
-                    onValueChangeFinished = {
-                        VoiceToAiPrefs.setTimeoutSec(context, settings.timeoutSec)
-                        refresh()
-                    },
-                )
-                SliderRow(
-                    title = stringResource(R.string.voice_ai_min_chars),
-                    value = settings.minChars.toFloat(),
-                    valueLabel = stringResource(R.string.voice_ai_min_chars_value, settings.minChars),
-                    range = 0f..20f,
-                    steps = 19,
-                    defaultValue = 2f,
-                    onValueChange = { settings = settings.copy(minChars = it.toInt()) },
-                    onValueChangeFinished = {
-                        VoiceToAiPrefs.setMinChars(context, settings.minChars)
-                        refresh()
-                    },
-                )
-                SliderRow(
-                    title = stringResource(R.string.voice_ai_max_chars),
-                    value = settings.maxChars.toFloat(),
-                    valueLabel = stringResource(R.string.voice_ai_max_chars_value, settings.maxChars),
-                    range = 50f..2000f,
-                    steps = 38,
-                    defaultValue = 500f,
-                    onValueChange = { settings = settings.copy(maxChars = it.toInt()) },
-                    onValueChangeFinished = {
-                        VoiceToAiPrefs.setMaxChars(context, settings.maxChars)
-                        refresh()
-                    },
-                )
-                Spacer(Modifier.height(4.dp))
-            }
-        }
-        SettingsGroup(title = stringResource(R.string.voice_ai_group_notes)) {
-            GroupCard {
-                Spacer(Modifier.height(4.dp))
-                SwitchRow(
-                    title = stringResource(R.string.voice_ai_show_status),
-                    subtitle = stringResource(R.string.voice_ai_show_status_desc),
-                    checked = settings.showStatus,
-                    onCheckedChange = {
-                        VoiceToAiPrefs.setShowStatus(context, it)
-                        refresh()
-                    },
-                )
-                NoteRow(
-                    title = stringResource(R.string.voice_ai_note_hold),
-                    subtitle = stringResource(R.string.voice_ai_note_hold_desc),
-                )
-                NoteRow(
-                    title = stringResource(R.string.voice_ai_note_no_mode),
-                    subtitle = stringResource(R.string.voice_ai_note_no_mode_desc),
-                )
-                NoteRow(
-                    title = stringResource(R.string.voice_ai_note_cloud),
-                    subtitle = stringResource(R.string.voice_ai_note_cloud_desc),
-                )
-                NoteRow(
-                    title = stringResource(R.string.voice_ai_note_no_endpoint),
-                    subtitle = stringResource(R.string.voice_ai_note_no_endpoint_desc),
-                )
-                Spacer(Modifier.height(4.dp))
-            }
-        }
-        Spacer(Modifier.height(16.dp))
     }
 
     if (sendModeDialog) {
@@ -236,7 +302,7 @@ fun VoiceAiSettingsScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = label,
-                                    fontSize = 16.sp,
+                                    style = prismType.callout,
                                     lineHeight = 21.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -261,50 +327,6 @@ fun VoiceAiSettingsScreen(
         )
     }
 
-    if (promptDialog) {
-        SettingsDialog(
-            onDismissRequest = { promptDialog = false },
-            title = stringResource(R.string.voice_ai_fix_prompt),
-            description = stringResource(R.string.voice_ai_fix_prompt_desc),
-            body = {
-                OutlinedTextField(
-                    value = promptDraft,
-                    onValueChange = { promptDraft = it },
-                    minLines = 6,
-                    maxLines = 10,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            actions = listOf(
-                SettingsDialogAction(
-                    text = stringResource(R.string.voice_ai_fix_prompt_restore),
-                    onClick = {
-                        VoiceToAiPrefs.setFixPrompt(context, VoiceToAiPrefs.DEFAULT_FIX_PROMPT)
-                        refresh()
-                        promptDialog = false
-                    },
-                ),
-                SettingsDialogAction(
-                    text = stringResource(R.string.cancel),
-                    onClick = { promptDialog = false },
-                ),
-                SettingsDialogAction(
-                    text = stringResource(R.string.save),
-                    onClick = {
-                        val text = promptDraft.trim()
-                        if (text.isEmpty()) {
-                            ToastUtil.showToast(context, fixPromptEmptyMessage)
-                        } else {
-                            VoiceToAiPrefs.setFixPrompt(context, text)
-                            refresh()
-                            promptDialog = false
-                        }
-                    },
-                ),
-            ),
-        )
-    }
-
     if (restoreDialog) {
         SettingsConfirmDialog(
             onDismissRequest = { restoreDialog = false },
@@ -321,24 +343,3 @@ fun VoiceAiSettingsScreen(
     }
 }
 
-/** 纯文字说明行：标题＋副标题，不可点（与 NavRow 同款纵向留白）。 */
-@Composable
-private fun NoteRow(title: String, subtitle: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .rowAnchor(title)
-            .padding(vertical = 12.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}

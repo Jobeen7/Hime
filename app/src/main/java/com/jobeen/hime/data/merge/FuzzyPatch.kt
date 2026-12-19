@@ -151,7 +151,12 @@ object FuzzyPatch {
     }
 
     private fun stripBlock(text: String): String {
-        if (!text.contains(BEGIN)) return text
+        // 无配对 END 的 BEGIN 不删：未闭合标记后可能是用户自己的配置，
+        // 整段删掉会静默销毁 patch 设置；当普通文本保留。
+        val lines0 = text.lines()
+        val beginIdx = lines0.indexOfFirst { it.trim() == BEGIN }
+        if (beginIdx < 0) return text
+        if (lines0.drop(beginIdx + 1).none { it.trim() == END }) return text
         val out = mutableListOf<String>()
         var inside = false
         for (line in text.lines()) {

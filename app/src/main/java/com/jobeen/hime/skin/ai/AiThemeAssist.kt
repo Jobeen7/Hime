@@ -207,7 +207,10 @@ object AiThemeAssist {
         val summary = (obj["summary"] as? JsonPrimitive)?.contentOrNull
             ?.trim()?.take(200).orEmpty()
         fun addChange(text: String) {
-            if (changes.size < MAX_CHANGES) changes += text
+            if (changes.size < MAX_CHANGES) changes += text.take(200)
+        }
+        fun warn(text: String) {
+            if (warnings.size < MAX_WARNINGS) warnings += text.take(200)
         }
 
         // 先逐项校验、收进局部表，再一次性拼补丁（缺键不警告）。
@@ -216,18 +219,18 @@ object AiThemeAssist {
             if (!obj.containsKey(slot)) continue
             val table = obj[slot] as? JsonObject
             if (table == null) {
-                warnings += "$slot：不是对象，已忽略"
+                warn("$slot：不是对象，已忽略")
                 continue
             }
             val kept = linkedMapOf<String, String>()
             for ((role, value) in table) {
                 if (role !in SkinStyle.COLOR_ROLES) {
-                    warnings += "$slot.$role：未知角色，已忽略"
+                    warn("$slot.$role：未知角色，已忽略")
                     continue
                 }
                 val hex = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
                 if (hex == null || !SkinStyle.isValidHex(hex)) {
-                    warnings += "$slot.$role：非法色值，已忽略"
+                    warn("$slot.$role：非法色值，已忽略")
                     continue
                 }
                 val normalized = hex.uppercase()
@@ -250,16 +253,16 @@ object AiThemeAssist {
             val value = obj[field] ?: continue
             val prim = value as? JsonPrimitive
             if (prim == null || prim.isString) {
-                warnings += "$field：非数字，已忽略"
+                warn("$field：非数字，已忽略")
                 continue
             }
             val num = prim.doubleOrNull
             if (num == null) {
-                warnings += "$field：非数字，已忽略"
+                warn("$field：非数字，已忽略")
                 continue
             }
             if (num !in range) {
-                warnings += "$field：越界（$num 不在 $range），已忽略"
+                warn("$field：越界（$num 不在 $range），已忽略")
                 continue
             }
             keptNumbers[field] = num
@@ -280,30 +283,42 @@ object AiThemeAssist {
                     if (field == "backgroundImage" &&
                         !SkinImageStoreLogic.isSafeAssetId(value.content)
                     ) {
-                        warnings += "$field：非法资产 id，已忽略"
+                        warn("$field：非法资产 id，已忽略")
+                    } else if (field == "backgroundColor" &&
+                        !SkinStyle.isValidHex(value.content)
+                    ) {
+                        warn("$field：非法色值，已忽略")
                     } else {
                         keptBackground[field] = JsonPrimitive(value.content)
                         addChange("$field → ${value.content}")
                     }
                 } else {
-                    warnings += "$field：不是字符串，已忽略"
+                    warn("$field：不是字符串，已忽略")
                 }
-                else -> warnings += "$field：不是字符串，已忽略"
+                else -> warn("$field：不是字符串，已忽略")
             }
         }
         var keptKeyPatches: JsonObject? = null
         if (obj.containsKey("keyPatches")) {
             val keyPatches = obj["keyPatches"] as? JsonObject
             if (keyPatches == null) {
-                warnings += "keyPatches：不是对象，已忽略"
+                warn("keyPatches：不是对象，已忽略")
             } else {
                 var keyCount = 0
                 var overCapWarned = false
                 val keptLayouts = linkedMapOf<String, JsonObject>()
                 for ((layoutId, byKey) in keyPatches) {
+                    if (layoutId.length > 64) {
+                        warn("keyPatches：布局名过长，已忽略")
+                        continue
+                    }
+                    if (keptLayouts.size >= 16 && layoutId !in keptLayouts) {
+                        warn("keyPatches：布局过多，超出部分已忽略")
+                        continue
+                    }
                     val byKeyObj = byKey as? JsonObject
                     if (byKeyObj == null) {
-                        warnings += "keyPatches.$layoutId：不是对象，已忽略"
+                        warn("keyPatches.$layoutId：不是对象，已忽略")
                         continue
                     }
                     val keptKeys = linkedMapOf<String, JsonObject>()
@@ -311,32 +326,37 @@ object AiThemeAssist {
                         val parts = rc.split(":")
                         val r = parts.getOrNull(0)?.toIntOrNull()
                         val c = parts.getOrNull(1)?.toIntOrNull()
-                        if (parts.size != 2 || r == null || c == null || r < 0 || c < 0) {
-                            warnings += "keyPatches.$layoutId.$rc：定位非法，已忽略"
+                        if (parts.size != 2 || r == null || c == null ||
+                            r !in 0..63 || c !in 0..63
+                        ) {
+                            warn("keyPatches.$layoutId.$rc：定位非法，已忽略")
                             continue
                         }
                         val fieldsObj = fields as? JsonObject
                         if (fieldsObj == null) {
-                            warnings += "keyPatches.$layoutId.$rc：不是对象，已忽略"
+                            warn("keyPatches.$layoutId.$rc：不是对象，已忽略")
                             continue
                         }
                         val keptFields = linkedMapOf<String, String?>()
                         for ((field, v) in fieldsObj) {
                             if (KeyStyleRole.byJsonName(field) == null) {
-                                warnings += "keyPatches.$layoutId.$rc.$field：未知单键字段，已忽略"
+                                warn("keyPatches.$layoutId.$rc.$field：未知单键字段，已忽略")
                                 continue
                             }
+                            val prim = (v as? JsonPrimitive)?.takeIf { it.isString }
                             when {
                                 v is JsonNull -> keptFields[field] = null
-                                (v as? JsonPrimitive)?.takeIf { it.isString } != null ->
-                                    keptFields[field] = (v as JsonPrimitive).content
-                                else -> warnings += "keyPatches.$layoutId.$rc.$field：不是字符串，已忽略"
+                                prim == null ->
+                                    warn("keyPatches.$layoutId.$rc.$field：不是字符串，已忽略")
+                                !SkinStyle.isValidHex(prim.content) ->
+                                    warn("keyPatches.$layoutId.$rc.$field：非法色值，已忽略")
+                                else -> keptFields[field] = prim.content.uppercase()
                             }
                         }
                         if (keptFields.isEmpty()) continue
                         if (keyCount >= MAX_KEYS) {
                             if (!overCapWarned) {
-                                warnings += "keyPatches：单键补丁超过 $MAX_KEYS 个，超出部分已忽略"
+                                warn("keyPatches：单键补丁超过 $MAX_KEYS 个，超出部分已忽略")
                                 overCapWarned = true
                             }
                             continue
@@ -363,7 +383,7 @@ object AiThemeAssist {
             "keyHMarginDp", "keyVMarginDp", "keyPatches",
         )
         for (key in obj.keys) {
-            if (key !in known) warnings += "$key：未知字段，已忽略"
+            if (key !in known) warn("$key：未知字段，已忽略")
         }
         val patch = buildJsonObject {
             for ((slot, kept) in keptSlots) {

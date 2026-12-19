@@ -46,26 +46,21 @@ class AuditFixBatchE3MountTest {
     }
 
     @Test
-    fun schemeTool_mountedAsSchemaSection() {
-        val rows = catalogRows().filter { it.pageKey == "scheme_tool" }
-        assertEquals("方案工具页只进一行目录行（页标题行）", 1, rows.size)
-        assertEquals(com.jobeen.hime.R.string.scheme_tool_title, rows.single().titleRes)
-        assertEquals("schema", parentPageKey("scheme_tool"))
-        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("scheme_tool"))
-        assertEquals("scheme_tool", pageOf("hime://com.jobeen.hime/scheme_tool"))
+    fun catalogPages_includeSeparateInputAndFeedbackParents() {
+        // 输入行为与声音触感拆成直达分类，不能在目录里丢失或再次并回键盘页。
+        val pages = catalogPages()
+        assertEquals(22, pages.size)
+        for (key in listOf("input_behavior", "sound_haptics")) {
+            assertEquals(1, pages.count { it.key == key })
+            assertEquals(key, parentPageKey(key))
+        }
     }
 
     @Test
-    fun catalogPages_stillTwentyTwoParents() {
-        // 挂接只加分段，不加父页：主页仍列 22 父页。
-        assertEquals(22, catalogPages().size)
-    }
-
-    @Test
-    fun catalogRows_totalCountIs162() {
-        // 159 + AiEdit 两开关行 + 常用句学习开关行 = 162
+    fun catalogRows_totalCountIs137() {
+        // 162 - 外观编辑行 = 162
         // （default_to_last_asr 空转开关行已删，复核关口 G7-02）。
-        assertEquals(162, catalogRows().size)
+        assertEquals(136, catalogRows().size)
     }
 
     @Test

@@ -15,11 +15,15 @@ object SentenceLearnStore {
 
     const val MAX_SENTENCES = 512
     const val MAX_TIMESTAMPS_PER_SENTENCE = 10
+    /** 单句长度上限：整句上屏的合理量级，超长不学、不存。 */
+    const val MAX_SENTENCE_CHARS = 512
+    /** 编码文本总长上限（512 句 × 单句上限 + 时间戳余量）。 */
+    const val MAX_ENCODED_CHARS = 512 * 1024
 
     fun encode(entries: Map<String, List<Long>>): String {
         if (entries.isEmpty()) return ""
         return entries.entries
-            .filter { (k, v) -> k.isNotEmpty() && v.isNotEmpty() }
+            .filter { (k, v) -> k.isNotEmpty() && k.length <= MAX_SENTENCE_CHARS && v.isNotEmpty() }
             .sortedWith(compareByDescending<Map.Entry<String, List<Long>>> { it.value.size }.thenBy { it.key })
             .take(MAX_SENTENCES)
             .joinToString(",") { (k, v) ->
@@ -28,7 +32,7 @@ object SentenceLearnStore {
     }
 
     fun decode(text: String?): Map<String, List<Long>> {
-        if (text.isNullOrBlank()) return emptyMap()
+        if (text.isNullOrBlank() || text.length > MAX_ENCODED_CHARS) return emptyMap()
         val out = LinkedHashMap<String, List<Long>>()
         for (item in splitEscaped(text)) {
             val eq = lastUnescapedEq(item) ?: continue
@@ -37,7 +41,7 @@ object SentenceLearnStore {
                 .mapNotNull { it.toLongOrNull() }
                 .filter { it > 0 }
                 .take(MAX_TIMESTAMPS_PER_SENTENCE)
-            if (key.isEmpty() || stamps.isEmpty()) continue
+            if (key.isEmpty() || key.length > MAX_SENTENCE_CHARS || stamps.isEmpty()) continue
             out[key] = stamps
             if (out.size >= MAX_SENTENCES) break
         }

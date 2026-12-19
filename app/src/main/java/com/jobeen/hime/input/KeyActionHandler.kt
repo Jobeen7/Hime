@@ -24,7 +24,7 @@ import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.R
 import com.jobeen.hime.base.speech.SherpaSpeechClient
 import com.jobeen.hime.base.util.appScope
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.model.SnippetExpander
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -123,7 +123,6 @@ class KeyActionHandler(
     private val pairing = KeyActionPairing(service)
     private val restore = KeyActionRestore(service)
     private val assistant = KeyActionAssistant(service, inputKeyGate, pairing::commitOrPair)
-    private val external = KeyActionExternal(service, inputKeyGate, pairing::commitOrPair)
 
     // §3.1-12 按键推测：按下只排队、不算；多指空闲在按下时点由调用方
     // 随 boardIdle 传入（见 KeyPressOrder.pressDown），不在此处重判；
@@ -153,18 +152,16 @@ class KeyActionHandler(
             action !is KeyboardAction.ReturnPrimaryAction &&
             action !is KeyboardAction.ReturnLastAction &&
             action !is KeyboardAction.ShowInputMethodPickerAction &&
-            action !is KeyboardAction.OpenSystemImePickerAction &&
-            action !is KeyboardAction.OpenSymbolBarSettingsAction
+            action !is KeyboardAction.OpenSystemImePickerAction
         ) {
             noteEngineNullKey()
             return
         }
         // F02：先做删后重打学习观测（用原始键序，纠错归一化之前）。
         noteTypingForCorrection(action)
-        // 非句号键的任何按键都让快捷符号循环失效：纪元推进＋忘掉
-        // 布防态。句号键本身由 KeySequenceAction 分支内的循环接管。
-        if (action !is KeyboardAction.KeySequenceAction || action.sequence != ".") {
-            pairing.noteNonDotKey()
+        // 外部皮肤「键盘设置 · 键盘日志」：开启时记按键动作类型（不记文本内容）。
+        if (KeyboardPagePrefs.isKeyboardLogEnabled(service)) {
+            DiagLog.d("keylog", "key_action", mapOf("type" to action.javaClass.simpleName))
         }
         // P4 分段探针（分发段）：起点标记；门控关时 stageStart 返回 -1，
         // 末尾 noteStage 即 no-op。早返回路径（MultiReturnAction 取不到
@@ -172,43 +169,10 @@ class KeyActionHandler(
         val dispatchStart = com.jobeen.hime.skin.perf.PerfMonitor.stageStart()
         when (action) {
             is KeyboardAction.KeySequenceAction -> {
-                // 九宫格快捷符号（C18）：句号键空闲点按由循环接管，
-                // 成功即不再进引擎键序；门控不满足时走原键序。
-                if (action.sequence == "." && pairing.handleT9QuickSymbolTap()) {
-                    // 已接管。
-                } else {
-                    // 合并接线：键序先经邻近纠错+模糊音归一化再进引擎（纯函数，异常回原串）。
-                    val normalized = MergeKeyBridge.normalizeSequence(service, action.sequence)
-                    // 多语言路由（门控）：粤语方案激活且已安装时键序标记粤语
-                    // 引擎（不再恒透传），其余键序只作字符类别路由预览；
-                    // 分发仍把原键序交给引擎，由已部署方案解释，异常不影响分发。
-                    // 命中时决策携带 MultilangSchemes 布局提示，仅打点记录。
-                    val langDecision = runCatching {
-                        MergeWiring.inputSequenceDecision(
-                            normalized,
-                            MergeFeatureGate.isEnabled(
-                                MergeFeatureGate.Feature.MULTILANG_ENGINE,
-                            ),
-                            MergeWiring.currentScheme(service),
-                            MergeWiring.isJyutpingActive(service),
-                        )
-                    }.getOrNull()
-                    langDecision?.let { d ->
-                        if (d.action == InputPathRouter.RouteAction.MULTILANG_FLAG) {
-                            val hint = d.layoutHint
-                            if (hint != null) {
-                                DiagLog.w(
-                                    "keymap", "multilang_hint",
-                                    mapOf(
-                                        "engine" to d.engineId,
-                                        "hint" to hint,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                    engine?.processKey(service, KeyEvent.SequenceEvent(normalized))
-                }
+                // 合并接线：键序先经邻近纠错+模糊音归一化再进引擎（纯函数，异常回原串）。
+                // 句号键同此路：点按进引擎键序，长按进符号板（键定义侧）。
+                val normalized = MergeKeyBridge.normalizeSequence(service, action.sequence)
+                engine?.processKey(service, KeyEvent.SequenceEvent(normalized))
             }
 
             is KeyboardAction.KeyCodeAction -> {
@@ -291,7 +255,9 @@ class KeyActionHandler(
                             ic.getTextBeforeCursor(ClearedTextLedger.ANCHOR_CHARS, 0)?.toString()
                         }.getOrNull().orEmpty()
                         if (ic.commitText("", 1)) {
-                            ClearedTextLedger.record(selected?.toString().orEmpty(), anchor, ic)
+                            if (!pairing.isPasswordField() && !pairing.isNumberPasswordField()) {
+                                ClearedTextLedger.record(selected?.toString().orEmpty(), anchor, ic)
+                            }
                             // E01：选区删掉了已上屏文字时按实删量扣回退账，
                             // 否则账本会把已删的文字再算作可回退。
                             val deleted = selected?.toString().orEmpty()
@@ -599,11 +565,11 @@ class KeyActionHandler(
                             .create()
                         imeService.showDialog(dialog)
                     } else {
+                        // 无确认面即丢弃（fail-closed），不直开皮肤绑定的链接。
                         DiagLog.w(
                             "keymap", "open_url_no_confirm_surface",
                             mapOf("scheme" to action.url.substringBefore(":", "")),
                         )
-                        openUrl(action.url)
                     }
                 }
             }
@@ -661,37 +627,20 @@ class KeyActionHandler(
             // 剪贴板（审计 E：#cut/copy/paste/clearSystemPasteboard）：
             // 经输入连接（cut/copy/paste）或系统剪贴板（clear）。
             is KeyboardAction.ClipboardAction -> {
-                when (action.kind) {
-                    KeyboardAction.ClipboardAction.Kind.CUT ->
-                        service.currentInputConnection?.performContextMenuAction(
-                            android.R.id.cut,
-                        )
-                    KeyboardAction.ClipboardAction.Kind.COPY ->
-                        service.currentInputConnection?.performContextMenuAction(
-                            android.R.id.copy,
-                        )
-                    KeyboardAction.ClipboardAction.Kind.PASTE ->
-                        service.currentInputConnection?.performContextMenuAction(
-                            android.R.id.paste,
-                        )
-                    KeyboardAction.ClipboardAction.Kind.CLEAR -> {
-                        val clipboard = service.getSystemService(
-                            android.content.Context.CLIPBOARD_SERVICE,
-                        ) as? android.content.ClipboardManager
-                        if (clipboard != null) {
-                            if (android.os.Build.VERSION.SDK_INT >=
-                                android.os.Build.VERSION_CODES.P
-                            ) {
-                                clipboard.clearPrimaryClip()
-                            } else {
-                                clipboard.setPrimaryClip(
-                                    android.content.ClipData.newPlainText("", ""),
-                                )
-                            }
-                        }
+                if (action.kind == KeyboardAction.ClipboardAction.Kind.PASTE ||
+                    action.kind == KeyboardAction.ClipboardAction.Kind.CLEAR
+                ) {
+                    val label = if (action.kind == KeyboardAction.ClipboardAction.Kind.PASTE) {
+                        "将剪贴板内容粘贴到当前输入框？"
+                    } else {
+                        "清空系统剪贴板？"
                     }
+                    confirmSkinAction(label) { performClipboardAction(action.kind) }
+                } else {
+                    performClipboardAction(action.kind)
                 }
             }
+
 
             // 简繁切换（审计 E：#简繁切换）：翻转繁体偏好。
             is KeyboardAction.ToggleTraditionalAction -> {
@@ -715,10 +664,14 @@ class KeyActionHandler(
             // syncUserData（FabActions.syncUserData）；WebDAV 同步
             // 仍在 FAB 同步按钮上（FabActions.sync），不动。
             is KeyboardAction.RimeDeployAction -> {
-                com.jobeen.hime.ui.FabActions.deploy(service, appScope)
+                confirmSkinAction("开始部署？") {
+                    com.jobeen.hime.ui.FabActions.deploy(service, appScope)
+                }
             }
             is KeyboardAction.RimeSyncAction -> {
-                com.jobeen.hime.ui.FabActions.syncUserData(service, appScope)
+                confirmSkinAction("开始同步用户数据？") {
+                    com.jobeen.hime.ui.FabActions.syncUserData(service, appScope)
+                }
             }
 
             // 候选序号选择（审计 E：#次选/#三选）：窗口路径凭上一帧
@@ -784,6 +737,7 @@ class KeyActionHandler(
                 )
             }
             KeyboardAction.PanelShortcutTarget.SYNC_DICTS -> {
+                confirmSkinAction("开始同步词典？") {
                 com.jobeen.hime.ui.FabActions.sync(
                     service,
                     appScope,
@@ -799,6 +753,7 @@ class KeyActionHandler(
                         )
                     },
                 )
+                }
             }
             KeyboardAction.PanelShortcutTarget.CHECK_UPDATE -> {
                 // 与 AboutScreen 检查更新同口径：DEBUG 包不查（非 GitHub 渠道）。
@@ -820,7 +775,7 @@ class KeyActionHandler(
                             // 发行版无 APK 资产时才退回打开 Release 页。
                             runCatching {
                                 service.startActivity(
-                                    if (result.apkUrl.isNotBlank()) {
+                                    if (result.apkUrl.isNotBlank() || result.pageUrl.isBlank()) { // pageUrl 为空不交给 ACTION_VIEW，落关于页
                                         android.content.Intent(
                                             service,
                                             com.jobeen.hime.ui.AboutActivity::class.java,
@@ -854,6 +809,46 @@ class KeyActionHandler(
      * 起浏览器意图打开链接（open_url 确认后的唯一出口与无确认
      * 面时的回退出口共用）：失败只记异常类名，不记链接。
      */
+    /** 皮肤绑定的敏感动作确认：无确认面即丢弃（fail-closed）。 */
+    private fun confirmSkinAction(message: String, action: () -> Unit) {
+        val imeService = service as? ImeInputMethodService
+        if (imeService == null || imeService.keyboardWindow?.view?.windowToken == null) {
+            DiagLog.w("keymap", "skin_action_no_confirm_surface", emptyMap())
+            return
+        }
+        val dialog = android.app.AlertDialog.Builder(imeService)
+            .setMessage(message)
+            .setPositiveButton(R.string.open_url_confirm_open) { _, _ -> action() }
+            .setNegativeButton(R.string.open_url_confirm_cancel, null)
+            .create()
+        imeService.showDialog(dialog)
+    }
+
+    private fun performClipboardAction(kind: KeyboardAction.ClipboardAction.Kind) {
+        when (kind) {
+            KeyboardAction.ClipboardAction.Kind.CUT ->
+                service.currentInputConnection?.performContextMenuAction(android.R.id.cut)
+            KeyboardAction.ClipboardAction.Kind.COPY ->
+                service.currentInputConnection?.performContextMenuAction(android.R.id.copy)
+            KeyboardAction.ClipboardAction.Kind.PASTE ->
+                service.currentInputConnection?.performContextMenuAction(android.R.id.paste)
+            KeyboardAction.ClipboardAction.Kind.CLEAR -> {
+                val clipboard = service.getSystemService(
+                    android.content.Context.CLIPBOARD_SERVICE,
+                ) as? android.content.ClipboardManager
+                if (clipboard != null) {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                        clipboard.clearPrimaryClip()
+                    } else {
+                        clipboard.setPrimaryClip(
+                            android.content.ClipData.newPlainText("", ""),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private fun openUrl(url: String) {
         try {
             service.startActivity(
@@ -875,13 +870,11 @@ class KeyActionHandler(
      * 门控关闭／密码字段／未命中触发一律回 commitOrPair 原样透传；
      * 助手命中才走异步网络（IO 线程）再经 commitOrPair 回填，
      * 网络失败或未配置回退原样提交，不吞输入、不编造结果。
-     * 外部命中走编解码回显，命中且回显被截断时回退原样并记日志；
-     * 多语言提交不再拦截，一律透传（仅键序处作检测预览，命中附方案布局提示仅打点）。
-     * 全程异常隔离，绝不拖垮输入进程。
+         * 全程异常隔离，绝不拖垮输入进程。
      */
     private fun handleMergedCommit(text: String) {
         try {
-            if (pairing.isPasswordField()) {
+            if (pairing.isPasswordField() || pairing.isNumberPasswordField()) {
                 pairing.commitOrPair(text)
                 return
             }
@@ -892,12 +885,6 @@ class KeyActionHandler(
                 aiEnabled = MergeFeatureGate.isEnabled(
                     MergeFeatureGate.Feature.AI_ASSISTANT,
                 ),
-                externalEnabled = MergeFeatureGate.isEnabled(
-                    MergeFeatureGate.Feature.EXTERNAL_ENGINE,
-                ),
-                multilangEnabled = MergeFeatureGate.isEnabled(
-                    MergeFeatureGate.Feature.MULTILANG_ENGINE,
-                ),
                 scriptEnabled = MergeFeatureGate.isEnabled(
                     MergeFeatureGate.Feature.SCRIPT_EXT,
                 ),
@@ -905,15 +892,6 @@ class KeyActionHandler(
             when (decision.action) {
                 InputPathRouter.RouteAction.ASSISTANT ->
                     assistant.runAssistantAsync(decision, text)
-                InputPathRouter.RouteAction.EXTERNAL_CODEC -> {
-                    // 已配置端点走真实 Socket IPC（异步）；未配置回编解码回显（同步）。
-                    val target = runCatching { MergeWiring.externalTarget(service) }.getOrNull()
-                    if (target != null) {
-                        external.runExternalAsync(target, decision, text)
-                    } else {
-                        external.runExternalEcho(decision, text)
-                    }
-                }
                 InputPathRouter.RouteAction.SCRIPT -> {
                     val cmds = decision.payloadText.trim().split(SCRIPT_SPLIT_REGEX).map { it.trim() }.filter { it.isNotEmpty() }
                     val arg = cmds.getOrNull(1).orEmpty()
@@ -921,8 +899,6 @@ class KeyActionHandler(
                     val out = outcome?.let { it.value?.takeIf { v -> it.code == com.jobeen.hime.data.merge.ScriptSandbox.Code.OK && v.isNotBlank() } }
                     pairing.commitOrPair(out ?: text)
                 }
-                // 多语言提交已不再产生拦截；保留分支以兜底历史决策形态。
-                InputPathRouter.RouteAction.MULTILANG_FLAG,
                 InputPathRouter.RouteAction.PASS_THROUGH -> pairing.commitOrPair(text)
             }
         } catch (ex: Exception) {

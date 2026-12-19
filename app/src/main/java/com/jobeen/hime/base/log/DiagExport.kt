@@ -98,6 +98,15 @@ object DiagExport {
                 zos.closeEntry()
             }
         }
+        // 诊断包含日志与崩溃记录：只留最新一份，旧包不长期滞留
+        // 在 FileProvider 共享的 cache/shared 里。
+        zipFile.parentFile?.listFiles()?.forEach { old ->
+            if (old.isFile && old.name != zipFile.name &&
+                old.name.startsWith("hime-diag-") && old.name.endsWith(".zip")
+            ) {
+                old.delete()
+            }
+        }
         return zipFile
     }
 }

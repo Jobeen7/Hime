@@ -2,7 +2,7 @@ package com.jobeen.hime.skin.model
 
 /**
  * 皮肤动作白名单与强类型动作（自 SkinKeyModel.kt 迁出的活声明；
- * 工具栏／符号栏／动作编辑等活代码共用）。
+ * 工具栏／符号键盘／动作编辑等活代码共用）。
  */
 
 /** 命令动作白名单（封闭集；定稿四.1–四.3 + delete_forward +
@@ -143,11 +143,10 @@ enum class WhitelistAction(
     /**
      * 新增 # 快捷指令（多主类型补充）：
      * - #keyboardMenu：键盘菜单开关（真实目标：面板菜单态切换）。
-     * - #toggleSymbolBar / #toggleCommandView：解析＋映射＋分发
-     *   均已接通，但目标 UI 不在本轮（完整符号条／命令面板均
-     *   已排除）：分发为显式记日志的空操作，不伪造界面。
+     * - #toggleCommandView：解析＋映射＋分发均已接通，但目标 UI
+     *   不在本轮（命令面板已排除）：分发为显式记日志的空操作，
+     *   不伪造界面。
      */
-    HASH_TOGGLE_SYMBOL_BAR("#toggleSymbolBar", ValueRule.FORBIDDEN),
     HASH_KEYBOARD_MENU("#keyboardMenu", ValueRule.FORBIDDEN),
     HASH_TOGGLE_COMMAND_VIEW("#toggleCommandView", ValueRule.FORBIDDEN),
     /**
@@ -283,4 +282,40 @@ sealed interface SkinAction {
      * 模型流入。
      */
     data object SequencePlaceholder : SkinAction
+}
+
+/**
+ * 敏感动作分级：导入皮肤可绑定，但导入报告必须披露（键面标签由
+ * 皮肤控制，未必说明真实动作）。普通打字/切布局类不在此列。
+ */
+val SENSITIVE_WHITELIST_ACTIONS: Set<WhitelistAction> = setOf(
+    WhitelistAction.VOICE_INPUT,
+    WhitelistAction.VOICE_TO_AI,
+    WhitelistAction.OPEN_URL,
+    WhitelistAction.HASH_CUT,
+    WhitelistAction.HASH_COPY,
+    WhitelistAction.HASH_PASTE,
+    WhitelistAction.HASH_CLEAR_CLIPBOARD,
+    WhitelistAction.HASH_RIME_DEPLOY,
+    WhitelistAction.HASH_RIME_SYNC,
+    WhitelistAction.SEND_KEYS,
+    WhitelistAction.SEND_KEY_EVENT,
+)
+
+/** 递归收集动作树中的敏感动作格式名（去重、保序；深度有界）。 */
+fun sensitiveActionNames(action: SkinAction?, depth: Int = 0): List<String> {
+    if (action == null || depth > 32) return emptyList()
+    return when (action) {
+        is SkinAction.Command ->
+            if (action.action in SENSITIVE_WHITELIST_ACTIONS) {
+                listOf(action.action.formatName)
+            } else {
+                emptyList()
+            }
+        is SkinAction.Combine ->
+            action.actions.flatMap { sensitiveActionNames(it, depth + 1) }.distinct()
+        is SkinAction.SendKeys -> listOf(WhitelistAction.SEND_KEYS.formatName)
+        is SkinAction.SendKeyEvent -> listOf(WhitelistAction.SEND_KEY_EVENT.formatName)
+        else -> emptyList()
+    }
 }

@@ -256,6 +256,8 @@ class RichMediaCommitter(
             )
         ) return false
         val expectedPackage = info.packageName
+        val expectedField = InputFieldKey.of(info)
+        val expectedEpoch = com.jobeen.hime.base.speech.SherpaSpeechClient.currentEditorEpoch()
         scope.launch {
             val concreteMime = withContext(Dispatchers.IO) {
                 ClipMediaMime.resolveConcreteMime(
@@ -276,8 +278,16 @@ class RichMediaCommitter(
                 val freshConnection = currentConnection()
                 val freshInfo = currentEditorInfo()
                 // 编辑器切换中途丢弃：删暂存文件，不提交、不回落、不留授权。
+                val freshDeclared = freshInfo?.let { EditorInfoCompat.getContentMimeTypes(it) }
                 if (freshConnection == null || freshInfo == null ||
-                    freshInfo.packageName != expectedPackage || isBridgeActive()
+                    freshInfo.packageName != expectedPackage || isBridgeActive() ||
+                    InputFieldKey.of(freshInfo) != expectedField ||
+                    com.jobeen.hime.base.speech.SherpaSpeechClient.currentEditorEpoch() != expectedEpoch ||
+                    freshDeclared == null ||
+                    !RichMediaGate.allowsRichCommit(
+                        freshInfo.inputType, freshInfo.imeOptions, false,
+                        entry.kind, freshDeclared, entryMime,
+                    )
                 ) {
                     runCatching { staged.file.delete() }
                     onFinished(false)

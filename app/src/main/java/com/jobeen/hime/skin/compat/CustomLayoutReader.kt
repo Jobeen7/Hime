@@ -13,6 +13,10 @@ import kotlinx.serialization.json.contentOrNull
  */
 object CustomLayoutReader {
 
+    const val MAX_ROWS = 64
+    const val MAX_KEYS_TOTAL = 1024
+    const val MAX_KEYS_PER_ROW = 128
+
     /**
      * FMT-m36：坏宽度不再静默回落 1.0、无 label/text 的键不再静默跳过——
      * 两者都经 [issuesOut] 记一条 issue（与 [LayoutModelJson] 同口径）。
@@ -27,17 +31,22 @@ object CustomLayoutReader {
         val bg = (tree["background"] as? JsonPrimitive)?.contentOrNull
         val accent = (tree["accent"] as? JsonPrimitive)?.contentOrNull
         val rowsNode = tree["rows"] as? JsonArray ?: return null
+        if (rowsNode.size > MAX_ROWS) return null
         val rows = mutableListOf<List<CompatKey>>()
+        var totalKeys = 0
         for ((rowIdx, rowNode) in rowsNode.withIndex()) {
             val rowObj = rowNode as? JsonObject ?: continue
             val keysNode = rowObj["keys"] as? JsonArray ?: continue
+            if (keysNode.size > MAX_KEYS_PER_ROW) return null
+            totalKeys += keysNode.size
+            if (totalKeys > MAX_KEYS_TOTAL) return null
             val row = mutableListOf<CompatKey>()
             for (keyNode in keysNode) {
                 val keyObj = keyNode as? JsonObject ?: continue
                 val label = (keyObj["label"] as? JsonPrimitive)?.contentOrNull
                     ?: (keyObj["text"] as? JsonPrimitive)?.contentOrNull
                 if (label == null) {
-                    issuesOut?.add(
+                    if ((issuesOut?.size ?: 0) < 100) issuesOut?.add(
                         LayoutModelJson.LayoutDecodeIssue(
                             R.string.layout_issue_key_label_missing, listOf(rowIdx + 1),
                         ),
@@ -48,7 +57,7 @@ object CustomLayoutReader {
                 val widthRaw = (keyObj["width"] as? JsonPrimitive)?.contentOrNull
                 val widthParsed = widthRaw?.toDoubleOrNull()
                 if (widthRaw != null && (widthParsed == null || widthParsed <= 0.0)) {
-                    issuesOut?.add(
+                    if ((issuesOut?.size ?: 0) < 100) issuesOut?.add(
                         LayoutModelJson.LayoutDecodeIssue(
                             R.string.layout_issue_key_width_invalid, listOf(rowIdx + 1, label),
                         ),

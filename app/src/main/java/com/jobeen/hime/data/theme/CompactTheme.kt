@@ -18,8 +18,8 @@ data class CompactTheme(
     @SerialName("bd") val binding: CompactBinding? = null,
 ) {
     fun toKeyboardTheme(): KeyboardTheme = KeyboardTheme(
-        id = id,
-        name = name,
+        id = sanitizeId(id),
+        name = name.trim().take(64).ifBlank { sanitizeId(id) },
         colors = colors.toColorScheme(),
     )
 
@@ -27,7 +27,11 @@ data class CompactTheme(
     fun toThemeKeySounds(): com.jobeen.hime.skin.pack.ThemeKeySounds =
         keySounds?.let {
             com.jobeen.hime.skin.pack.ThemeKeySounds(
-                click = it.click, delete = it.delete, modifier = it.modifier,
+                click = it.click?.take(256), delete = it.delete?.take(256),
+                modifier = it.modifier?.take(256),
+                actions = it.actions.entries.take(com.jobeen.hime.base.feedback.ThemeSoundActions.MAX_ACTIONS)
+                    .filter { entry -> com.jobeen.hime.base.feedback.ThemeSoundActions.isValid(entry.key) }
+                    .associate { entry -> entry.key to entry.value.take(256) },
             )
         } ?: com.jobeen.hime.skin.pack.ThemeKeySounds()
 
@@ -36,23 +40,40 @@ data class CompactTheme(
         binding?.let {
             com.jobeen.hime.skin.pack.ThemeBinding(
                 font = it.font?.let { raw -> FontChoice.parse(raw) },
-                iconThemeId = it.iconThemeId,
-                layoutId = it.layoutId,
+                fontSet = it.fontSet?.trim()?.take(128)?.takeIf { v -> v.isNotEmpty() },
+                iconThemeId = it.iconThemeId?.take(128),
+                layoutId = it.layoutId?.take(128),
                 sound = if (it.soundEnabled == null && it.soundVolume == null &&
-                    it.soundCustomPath == null
+                    it.soundCustomPath == null && it.soundSet == null
                 ) {
                     null
                 } else {
                     com.jobeen.hime.skin.pack.ThemeSoundBinding(
                         enabled = it.soundEnabled,
                         volume = it.soundVolume,
-                        customSoundPath = it.soundCustomPath,
+                        customSoundPath = it.soundCustomPath
+                            ?.takeIf { p -> com.jobeen.hime.skin.pack.isSafeRelativeSoundPath(p) },
+                        setName = it.soundSet?.trim()?.take(128)
+                            ?.takeIf { v -> v.isNotEmpty() },
                     )
                 },
             )
         } ?: com.jobeen.hime.skin.pack.ThemeBinding()
 
     companion object {
+        /** 外部主题 id 只留安全字符并限长，防超长/路径形 id 进入存储。 */
+        fun sanitizeId(raw: String): String =
+            raw.filter { it.isLetterOrDigit() || it == '-' || it == '_' || it == ':' }
+                .take(64).trim('-', '_', ':').ifBlank { "imported-theme" }
+
+        /** 背景资产 id 只认安全相对名，非法一律丢弃（回落无背景图）。 */
+        fun sanitizeAssetId(raw: String?): String? =
+            raw?.trim()?.takeIf {
+                it.length in 1..128 && !it.contains("..") &&
+                    it.all { c -> c.isLetterOrDigit() || c in "._/-" } &&
+                    !it.startsWith("/") && !it.startsWith(".")
+            }
+
         fun from(theme: KeyboardTheme): CompactTheme {
             val colors = theme.colors
             return CompactTheme(
@@ -92,6 +113,13 @@ data class CompactTheme(
                         candidateDivider = colors.panel.candidateDivider,
                         toolbarPressed = colors.panel.toolbarPressed,
                         selectedCandidateText = colors.panel.selectedCandidateText,
+                        candidateComment = colors.panel.candidateComment,
+                        candidatePressed = colors.panel.candidatePressed,
+                        preferredBackground = colors.panel.preferredBackground,
+                        preferredText = colors.panel.preferredText,
+                        preferredComment = colors.panel.preferredComment,
+                        preferredIndex = colors.panel.preferredIndex,
+                        verticalSeparator = colors.panel.verticalSeparator,
                         candidateBarUsesNinePatch = colors.panel.candidateBarUsesNinePatch,
                         floatingCandidatesUseNinePatch = colors.panel.floatingCandidatesUseNinePatch,
                     ),
@@ -115,6 +143,9 @@ data class CompactTheme(
                     backspaceKeyIcon = colors.backspaceKeyIcon,
                     enterKeyNeutralBackground = colors.enterKeyNeutralBackground,
                     enterKeyAccentBackground = colors.enterKeyAccentBackground,
+                    enterKeyNeutralText = colors.enterKeyNeutralText,
+                    enterKeyAccentText = colors.enterKeyAccentText,
+                    candidateTextSizeSp = colors.candidateTextSizeSp,
                     backgroundBlurRadiusDp = colors.backgroundBlurRadiusDp,
                     backgroundBrightness = colors.backgroundBrightness,
                 )
@@ -130,16 +161,21 @@ data class CompactTheme(
             val base = from(pack.toKeyboardTheme())
             return base.copy(
                 keySounds = pack.keySounds.takeIf { !it.isEmpty }?.let {
-                    CompactKeySounds(click = it.click, delete = it.delete, modifier = it.modifier)
+                    CompactKeySounds(
+                        click = it.click, delete = it.delete, modifier = it.modifier,
+                        actions = it.actions,
+                    )
                 },
                 binding = pack.binding.takeIf { !it.isEmpty }?.let {
                     CompactBinding(
                         font = it.font?.let { choice -> FontChoice.store(choice) },
+                        fontSet = it.fontSet,
                         iconThemeId = it.iconThemeId,
                         layoutId = it.layoutId,
                         soundEnabled = it.sound?.enabled,
                         soundVolume = it.sound?.volume,
                         soundCustomPath = it.sound?.customSoundPath,
+                        soundSet = it.sound?.setName,
                     )
                 },
             )
@@ -153,17 +189,20 @@ data class CompactKeySounds(
     @SerialName("c") val click: String? = null,
     @SerialName("d") val delete: String? = null,
     @SerialName("m") val modifier: String? = null,
+    @SerialName("a") val actions: Map<String, String> = emptyMap(),
 )
 
 /** 主题绑定（字体以 [FontChoice.store] 单串编码；全空 = 无绑定）。 */
 @Serializable
 data class CompactBinding(
     @SerialName("f") val font: String? = null,
+    @SerialName("fs") val fontSet: String? = null,
     @SerialName("i") val iconThemeId: String? = null,
     @SerialName("l") val layoutId: String? = null,
     @SerialName("se") val soundEnabled: Boolean? = null,
     @SerialName("sv") val soundVolume: Int? = null,
     @SerialName("sp") val soundCustomPath: String? = null,
+    @SerialName("ss") val soundSet: String? = null,
 )
 
 @Serializable
@@ -205,7 +244,11 @@ data class CompactColors(
     @SerialName("bsi") val backspaceKeyIcon: Int? = null,
     @SerialName("enb") val enterKeyNeutralBackground: Int? = null,
     @SerialName("eab") val enterKeyAccentBackground: Int? = null,
+    @SerialName("ent") val enterKeyNeutralText: Int? = null,
+    @SerialName("eat") val enterKeyAccentText: Int? = null,
     @SerialName("bb") val backgroundBlurRadiusDp: Float = 0f,
+    /** 候选主文字字号 sp（可选；旧码缺失回基线）。 */
+    @SerialName("cts") val candidateTextSizeSp: Float? = null,
     @SerialName("br") val backgroundBrightness: Float = 1f,
 ) {
     fun toColorScheme(): KeyboardColors.ColorScheme = KeyboardColors.ColorScheme(
@@ -243,6 +286,13 @@ data class CompactColors(
             candidateDivider = panel.candidateDivider,
             toolbarPressed = panel.toolbarPressed,
             selectedCandidateText = panel.selectedCandidateText,
+            candidateComment = panel.candidateComment,
+            candidatePressed = panel.candidatePressed,
+            preferredBackground = panel.preferredBackground,
+            preferredText = panel.preferredText,
+            preferredComment = panel.preferredComment,
+            preferredIndex = panel.preferredIndex,
+            verticalSeparator = panel.verticalSeparator,
             candidateBarUsesNinePatch = panel.candidateBarUsesNinePatch,
             floatingCandidatesUseNinePatch = panel.floatingCandidatesUseNinePatch,
         ),
@@ -253,8 +303,9 @@ data class CompactColors(
         ),
         toastBackground = toastBackground ?: specialKeyBackground,
         toastText = toastText ?: keyText,
-        backgroundImageAsset = backgroundImageAsset,
-        backgroundImageMode = backgroundImageMode.ifBlank { "fill" },
+        backgroundImageAsset = CompactTheme.sanitizeAssetId(backgroundImageAsset),
+        backgroundImageMode = backgroundImageMode.trim().lowercase()
+            .takeIf { it in setOf("fill", "fit", "crop", "stretch", "center", "tile") } ?: "fill",
         glassEnabled = glassEnabled,
         keyAltText = keyAltText,
         keyIcon = keyIcon,
@@ -266,6 +317,9 @@ data class CompactColors(
         backspaceKeyIcon = backspaceKeyIcon,
         enterKeyNeutralBackground = enterKeyNeutralBackground,
         enterKeyAccentBackground = enterKeyAccentBackground,
+        enterKeyNeutralText = enterKeyNeutralText,
+        enterKeyAccentText = enterKeyAccentText,
+        candidateTextSizeSp = candidateTextSizeSp?.coerceIn(8f, 28f),
         backgroundBlurRadiusDp = backgroundBlurRadiusDp.coerceIn(0f, 25f),
         backgroundBrightness = backgroundBrightness.coerceIn(0f, 2f),
     )
@@ -289,6 +343,14 @@ data class CompactPanel(
     @SerialName("cd") val candidateDivider: Int,
     @SerialName("tp") val toolbarPressed: Int,
     @SerialName("sct") val selectedCandidateText: Int = candidateText,
+    // 候选细色（旧码缺失回落 null，兼容旧版二维码）。
+    @SerialName("cc") val candidateComment: Int? = null,
+    @SerialName("cp") val candidatePressed: Int? = null,
+    @SerialName("pb") val preferredBackground: Int? = null,
+    @SerialName("pt") val preferredText: Int? = null,
+    @SerialName("pc") val preferredComment: Int? = null,
+    @SerialName("pi") val preferredIndex: Int? = null,
+    @SerialName("vs") val verticalSeparator: Int? = null,
     /** §3.2-12 候选栏用点九贴图（缺失 = 关，兼容旧码）。 */
     @SerialName("cb9") val candidateBarUsesNinePatch: Boolean = false,
     /** §3.2-12 悬浮候选窗用点九贴图（缺失 = 关，兼容旧码）。 */

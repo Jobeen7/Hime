@@ -22,7 +22,7 @@ class DesktopIconWiringTest {
 
     @Test fun applyTheme_doesNotOverwriteExplicitChoice() {
         val source = mainSource("skin/icon/IconThemeManager.kt")
-        val body = source.substringAfter("fun applyTheme(context: Context, theme: HimeIconTheme) {")
+        val body = source.substringAfter("fun applyTheme(context: Context, theme: HimeIconTheme, bundled: Boolean = false) {")
         assertTrue(body.substringBefore("\n    }\n").contains("isExplicit(context)"))
     }
 
@@ -36,8 +36,13 @@ class DesktopIconWiringTest {
     }
 
     @Test fun appearancePage_marksExplicitChoice() {
-        val source = mainSource("ui/AppearanceActivity.kt")
-        assertTrue(source.contains("setSelected(this, slug, explicit = true)"))
+        // 桌面图标并入外观与主题页后，显式选择在该页标记。
+        val source = mainSource("ui/screen/HimeThemeScreen.kt")
+        assertTrue(
+            source.contains(
+                "LauncherIcon.setSelected(context, LauncherIcon.SLUGS[index], explicit = true)",
+            ),
+        )
     }
 
     private fun mainSource(relative: String): String {

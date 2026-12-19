@@ -34,4 +34,7 @@ data class ToolbarRendererResources(
     val assistantPanel: Drawable? = null,
     val voicePlugin: Drawable? = null,
     val kbScreenshot: Drawable? = null,
+    // 随机主题默认图：图标主题缺 toolbar.random_theme 槽时回落此图
+    // （随包三套缺该槽，不编造素材）；有槽图时覆盖链优先。
+    val randomTheme: Drawable? = null,
 )

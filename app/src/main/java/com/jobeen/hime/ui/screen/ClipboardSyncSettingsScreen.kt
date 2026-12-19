@@ -1,26 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.ui.screen
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -33,15 +29,17 @@ import com.jobeen.hime.data.clipboard.sync.ClipSyncCoordinator
 import com.jobeen.hime.data.clipboard.sync.ClipSyncFilterRules
 import com.jobeen.hime.data.clipboard.sync.ClipSyncPrefs
 import com.jobeen.hime.data.clipboard.sync.ClipSyncServerConfig
-import com.jobeen.hime.data.database.ClipboardDatabase
-import com.jobeen.hime.data.database.ClipboardGroup
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
-import kotlinx.coroutines.Dispatchers
+import com.jobeen.hime.ui.theme.prism.PrismRadio
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * F13 剪贴板跨设备同步设置页（本文件自有，不动其他设置页）：
@@ -86,20 +84,22 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
         is ClipSyncCoordinator.SyncResult.Failed ->
             stringResource(R.string.clipboard_sync_failed, r.reason)
     }
-    // 分组表只读一次（IO 线程）：不同步的分组按开关写回过滤规则。
-    var groups by remember { mutableStateOf<List<ClipboardGroup>>(emptyList()) }
-    LaunchedEffect(Unit) {
-        groups = runCatching {
-            withContext(Dispatchers.IO) {
-                ClipboardDatabase.getInstance(context).clipboardDao().getAllGroups()
-            }
-        }.getOrDefault(emptyList())
-    }
-
+    // 安全：地址/账号/口令/后端/明文开关只进草稿态，逐键落盘会把
+    // 半编辑地址与旧口令配对，自动同步随即把剪贴板与旧口令发往未确认
+    // 的主机。草稿在离页、测试、立即同步前整份提交（与原逐键保存的
+    // 用户口径一致：改完离开即生效），编辑期间自动同步只用旧配置。
+    var savedConfig by remember { mutableStateOf(config) }
     fun saveConfig(next: ClipSyncServerConfig) {
         config = next
-        ClipSyncPrefs.saveConfig(context, next)
     }
+    fun commitConfig() {
+        if (config != savedConfig) {
+            ClipSyncPrefs.saveConfig(context, config)
+            savedConfig = config
+        }
+    }
+    val latestCommit by rememberUpdatedState(::commitConfig)
+    DisposableEffect(Unit) { onDispose { latestCommit() } }
 
     // S22：后端切走 OneClip 时停常驻 SSE 监听（下次 OneClip 同步成功再挂）。
     fun selectBackend(backend: ClipSyncBackend) {
@@ -119,30 +119,27 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
         SettingsGroup(title = stringResource(R.string.clipboard_sync_server)) {
             // 剪贴板同步门控（原合并页分流）。
             MergedGateRow(MergeFeatureGate.Feature.CLIPBOARD_SYNC)
-            Spacer(Modifier.height(4.dp))
             for (backend in ClipSyncBackend.entries) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { selectBackend(backend) }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = config.backend == backend,
-                        onClick = { selectBackend(backend) },
-                    )
-                    Text(
-                        text = stringResource(
-                            when (backend) {
-                                ClipSyncBackend.SYNC_CLIPBOARD -> R.string.clipboard_sync_backend_syncclipboard
-                                ClipSyncBackend.ONE_CLIP -> R.string.clipboard_sync_backend_oneclip
-                                ClipSyncBackend.CLIP_CASCADE -> R.string.clipboard_sync_backend_clipcascade
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
+                // 单选行走 PrismRow：卡内横向留白只算 GroupCard 的一次，
+                // 行自身 horizontalPadding = 0；副标题不限行（组件默认）。
+                PrismRow(
+                    title = stringResource(
+                        when (backend) {
+                            ClipSyncBackend.SYNC_CLIPBOARD -> R.string.clipboard_sync_backend_syncclipboard
+                            ClipSyncBackend.ONE_CLIP -> R.string.clipboard_sync_backend_oneclip
+                            ClipSyncBackend.CLIP_CASCADE -> R.string.clipboard_sync_backend_clipcascade
+                        },
+                    ),
+                    onClick = { selectBackend(backend) },
+                    showChevron = false,
+                    horizontalPadding = 0.dp,
+                    leading = {
+                        PrismRadio(
+                            selected = config.backend == backend,
+                            onClick = { selectBackend(backend) },
+                        )
+                    },
+                )
             }
             Spacer(Modifier.height(8.dp))
             // B4(b)：按后端明示拉取范围（SyncClipboard 全量历史分页、
@@ -155,11 +152,11 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                         ClipSyncBackend.CLIP_CASCADE -> R.string.clipboard_sync_scope_clipcascade
                     },
                 ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = prismType.subheadline,
+                color = prismColors.secondaryLabel,
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            PrismTextField(
                 value = config.serverAddress,
                 onValueChange = { saveConfig(config.copy(serverAddress = it)) },
                 label = { Text(stringResource(R.string.clipboard_sync_address)) },
@@ -173,8 +170,8 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.clipboard_sync_http_warning),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
                 )
             }
             // 明文同步开关（与 WebDAV 的允许明文 HTTP 同款）：默认关闭，
@@ -187,15 +184,10 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     else saveConfig(config.copy(allowPlaintext = false))
                 },
             )
-            Text(
-                text = stringResource(R.string.clipboard_sync_allow_plaintext_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             if (config.allowPlaintext) {
                 Text(
                     text = stringResource(R.string.clipboard_sync_allow_plaintext_enabled_warning),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = prismType.subheadline,
                     color = MaterialTheme.colorScheme.error,
                 )
             }
@@ -205,11 +197,11 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             if (config.backend == ClipSyncBackend.ONE_CLIP) {
                 Text(
                     text = stringResource(R.string.clipboard_sync_oneclip_no_auth),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
                 )
             } else {
-                OutlinedTextField(
+                PrismTextField(
                     value = config.username,
                     onValueChange = { saveConfig(config.copy(username = it)) },
                     label = { Text(stringResource(R.string.clipboard_sync_username)) },
@@ -217,7 +209,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
+                PrismTextField(
                     value = config.password,
                     onValueChange = { saveConfig(config.copy(password = it)) },
                     label = { Text(stringResource(R.string.clipboard_sync_password)) },
@@ -231,8 +223,8 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.clipboard_sync_not_configured),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -240,30 +232,34 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 title = stringResource(R.string.clipboard_sync_test),
                 subtitle = testResultText,
                 trailing = {
-                    Button(
-                        enabled = config.isConfigured,
+                    PrismSmallButton(
+                        text = stringResource(R.string.clipboard_sync_test_button),
                         onClick = {
                             testPassed = null
+                            commitConfig()
                             scope.launch {
                                 testPassed = ClipSyncCoordinator.testConnection(context)
                             }
                         },
-                    ) { Text(stringResource(R.string.clipboard_sync_test_button)) }
+                        enabled = config.isConfigured,
+                    )
                 },
             )
             ActionRow(
                 title = stringResource(R.string.clipboard_sync_now),
                 subtitle = syncResultText,
                 trailing = {
-                    Button(
-                        enabled = config.isConfigured,
+                    PrismSmallButton(
+                        text = stringResource(R.string.clipboard_sync_now_button),
                         onClick = {
                             lastSync = null
+                            commitConfig()
                             scope.launch {
                                 lastSync = ClipSyncCoordinator.syncNow(context)
                             }
                         },
-                    ) { Text(stringResource(R.string.clipboard_sync_now_button)) }
+                        enabled = config.isConfigured,
+                    )
                 },
             )
             SwitchRow(
@@ -274,11 +270,6 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     ClipSyncPrefs.setQuickSyncEnabled(context, it)
                 },
             )
-            Text(
-                text = stringResource(R.string.clipboard_sync_quick_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             // B5(a)：图片/文件同步独立开关，默认关闭。
             SwitchRow(
                 title = stringResource(R.string.clipboard_sync_images),
@@ -288,16 +279,10 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     ClipSyncPrefs.setAttachmentSyncEnabled(context, it)
                 },
             )
-            Text(
-                text = stringResource(R.string.clipboard_sync_images_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
 
         SettingsGroup(title = stringResource(R.string.clipboard_sync_filter)) {
-            Spacer(Modifier.height(4.dp))
-            OutlinedTextField(
+            PrismTextField(
                 value = rules.blockedExtensions.joinToString(", "),
                 onValueChange = { text ->
                     val exts = text.split(',', ' ', ';')
@@ -311,10 +296,10 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            PrismTextField(
                 value = (rules.maxFileSizeBytes?.let { it / (1024 * 1024) } ?: 0L).toString(),
                 onValueChange = { text ->
-                    val mb = text.toLongOrNull()?.coerceIn(0, 1024) ?: return@OutlinedTextField
+                    val mb = text.toLongOrNull()?.coerceIn(0, 1024) ?: return@PrismTextField
                     saveRules(
                         rules.copy(
                             maxFileSizeBytes = if (mb <= 0) null else mb * 1024 * 1024,
@@ -328,10 +313,10 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
+                PrismTextField(
                     value = (rules.minTextChars ?: 0).toString(),
                     onValueChange = { text ->
-                        val v = text.toIntOrNull()?.coerceIn(0, 100_000) ?: return@OutlinedTextField
+                        val v = text.toIntOrNull()?.coerceIn(0, 100_000) ?: return@PrismTextField
                         saveRules(rules.copy(minTextChars = if (v <= 0) null else v))
                     },
                     label = { Text(stringResource(R.string.clipboard_sync_min_text)) },
@@ -339,49 +324,17 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-                OutlinedTextField(
+                Spacer(modifier = Modifier.width(8.dp))
+                PrismTextField(
                     value = (rules.maxTextChars ?: 0).toString(),
                     onValueChange = { text ->
-                        val v = text.toIntOrNull()?.coerceIn(0, 100_000) ?: return@OutlinedTextField
+                        val v = text.toIntOrNull()?.coerceIn(0, 100_000) ?: return@PrismTextField
                         saveRules(rules.copy(maxTextChars = if (v <= 0) null else v))
                     },
                     label = { Text(stringResource(R.string.clipboard_sync_max_text)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
-                )
-            }
-        }
-
-        SettingsGroup(title = stringResource(R.string.clipboard_sync_excluded_groups)) {
-            Spacer(Modifier.height(4.dp))
-            if (groups.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.clipboard_sync_excluded_groups_none),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                for (group in groups) {
-                    val excluded = group.id in rules.excludedGroupIds
-                    SwitchRow(
-                        title = group.name,
-                        checked = !excluded,
-                        onCheckedChange = { sync ->
-                            val next = if (sync) {
-                                rules.excludedGroupIds - group.id
-                            } else {
-                                rules.excludedGroupIds + group.id
-                            }
-                            saveRules(rules.copy(excludedGroupIds = next))
-                        },
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.clipboard_sync_excluded_groups_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

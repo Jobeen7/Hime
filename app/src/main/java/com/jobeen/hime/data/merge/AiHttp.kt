@@ -25,6 +25,8 @@ object AiHttp {
          * [MAX_BODY]，实际请求体由调用方限长）。
          */
         val requestBodyOverride: String? = null,
+        /** 幂等键：同一逻辑请求的重试共用，服务端据此去重计费。 */
+        val idempotencyKey: String = "",
     )
     data class Response(val ok: Boolean, val text: String, val code: Int)
     interface Client { fun send(r: Request): Response }
@@ -49,14 +51,25 @@ object AiHttp {
     /** 传输准入：只校验地址与 token 数（非流式窄链用，prompt 长度另由调用方限）。 */
     fun validateTransport(r: Request): String? {
         if (!isAllowedBaseUrl(r.endpoint)) return "base url not allowed"
+        // 结构校验：host 必须存在，userinfo/query/fragment 一律拒绝——
+        // 否则 Bearer 会发到与表面不同的 host（trusted@evil 形）。
+        val uri = runCatching { java.net.URI(r.endpoint.trim()) }.getOrNull()
+            ?: return "base url not allowed"
+        if (uri.host.isNullOrEmpty() || uri.userInfo != null ||
+            uri.rawQuery != null || uri.rawFragment != null
+        ) return "base url not allowed"
         if (r.maxTokens < 32 || r.maxTokens > 4096) return "tokens invalid"
         return null
     }
 
     fun withRetry(client: Client, r: Request): Response {
+        // 非幂等 POST 重试必须带同一幂等键，避免 5xx/丢响应时重复计费。
+        val request = if (r.idempotencyKey.isBlank()) {
+            r.copy(idempotencyKey = java.util.UUID.randomUUID().toString())
+        } else r
         var last: Response? = null
         repeat(MAX_RETRY + 1) { attempt ->
-            val response = client.send(r)
+            val response = client.send(request)
             last = response
             if (response.ok) return response
             // 4xx 是请求本身的问题（鉴权、参数、模型不存在等），重打不会成功，

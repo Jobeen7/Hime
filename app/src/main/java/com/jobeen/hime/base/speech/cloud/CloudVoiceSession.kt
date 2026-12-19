@@ -10,7 +10,7 @@ import com.jobeen.hime.base.speech.failover.AsrFailureClassifier
 import com.jobeen.hime.base.speech.failover.AsrFailureKind
 import com.jobeen.hime.base.speech.failover.AsrTimeoutCalculator
 import com.jobeen.hime.input.ImeInputMethodService
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import java.util.concurrent.atomic.AtomicLong
 import timber.log.Timber
 

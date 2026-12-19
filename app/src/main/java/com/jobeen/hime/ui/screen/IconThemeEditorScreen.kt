@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -24,13 +25,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,32 +46,39 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.ThemeCode
-import com.jobeen.hime.input.panel.toolbar.ToolbarConfig
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconThemeDiagException
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.IconThemeQrCodec
 import com.jobeen.hime.skin.icon.IconThemeQrImporter
+import com.jobeen.hime.skin.icon.IconSlotEditorLogic
 import com.jobeen.hime.skin.icon.IconThemeStore
+import com.jobeen.hime.skin.icon.IconThemeZipExport
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.theme.LauncherIcon
+import com.jobeen.hime.ui.theme.prism.prismColors
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 
 /**
  * 图标主题编辑页（C25，B1.6）。
  *
- * 可改两项映射（其余槽位只随 QR 导入保留，不在本页开放）：
+ * 可改：
  * 1. 桌面图标：42 项 Alias 登记中的一个 slug，应用时经
  *    LauncherIcon.setSelected 切换，桌面图标随之变化；
- * 2. 工具栏图标：15 个池钮 id → 替换图标名（内置资产 id 或
- *    Material 名），应用后下次新建工具栏渲染器即生效。
+ * 2. 图标槽位（IconSlotEditorSection）：4 分类 tab＋分类禁用
+ *    开关＋槽位选 PNG/SVG 或填文字＋只看已自定义过滤，保存/
+ *    应用后经既有图标主题链路生效（29 槽/tint/分类禁用）。
  * QR 分享／扫码／粘贴码字共用 IconThemeQrCodec + IconThemeQrImporter；
- * 非法码文一律诚实报错、不写盘。
+ * 导出 ZIP 走 IconThemeZipExport；非法内容一律诚实报错、不写盘。
  */
 @Composable
 fun IconThemeEditorScreen(onBack: () -> Unit) {
@@ -101,6 +103,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     var showQrDialog by rememberSaveable { mutableStateOf(false) }
     var pasteCode by rememberSaveable { mutableStateOf("") }
+    var showPastePage by rememberSaveable { mutableStateOf(false) }
     // 组合期预取的文案（lint 禁 LocalContext 读资源；回调里只用这些 val）。
     val msgQrWrongType = stringResource(R.string.icon_theme_qr_wrong_type)
     val msgQrInvalid = stringResource(R.string.icon_theme_qr_invalid)
@@ -112,6 +115,8 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
     val msgDeleted = stringResource(R.string.icon_theme_deleted)
     val msgCodeCopied = stringResource(R.string.icon_theme_code_copied)
     val msgScanPrompt = stringResource(R.string.skin_lib_scan_prompt)
+    val msgExported = stringResource(R.string.icon_theme_exported)
+    val msgExportFailed = stringResource(R.string.icon_theme_export_failed)
     // 导入成功提示带动态名：名进 state，文案组合期解析，nonce 驱动 Toast。
     var importedToastName by rememberSaveable { mutableStateOf<String?>(null) }
     var importedToastSeq by rememberSaveable { mutableIntStateOf(0) }
@@ -136,8 +141,18 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) { refresh() }
 
     val draft = editing
+    // 安全：导入同名主题不静默覆盖既有（可能正生效的）主题，
+    // 自动改名保存，实际落盘名经此回传给编辑态。
+    var lastImportedSavedName: String? = null
     val importer = remember {
-        IconThemeQrImporter(saveTheme = { IconThemeStore.save(context, it) })
+        IconThemeQrImporter(saveTheme = { theme ->
+            val existing = IconThemeStore.listWithCorrupt(context).first.map { it.name }.toSet()
+            var name = theme.name
+            var i = 2
+            while (name in existing) name = "${theme.name} (${i++})"
+            lastImportedSavedName = name
+            IconThemeStore.save(context, if (name == theme.name) theme else theme.copy(name = name))
+        })
     }
 
     fun toast(text: String) =
@@ -146,9 +161,13 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
     /** 扫码／粘贴共用的导入处理：成功进列表并打开编辑，失败诚实报错。 */
     fun handleImported(theme: HimeIconTheme) {
         refresh()
-        editing = theme
+        val saved = lastImportedSavedName?.let { theme.copy(name = it) } ?: theme
+        lastImportedSavedName = null
+        editing = saved
+        showPastePage = false
+        originalName = saved.name
         errorText = null
-        importedToastName = theme.name
+        importedToastName = saved.name
         importedToastSeq++
     }
 
@@ -190,6 +209,24 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
+    // 导出 ZIP：草稿经 IconThemeZipExport 打包，系统文件选择器落盘。
+    val exportZipLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        val current = editing ?: return@rememberLauncherForActivityResult
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(IconThemeZipExport.export(current))
+                    } ?: throw IllegalStateException("open failed")
+                }.isSuccess
+            }
+            toast(if (ok) msgExported else msgExportFailed)
+        }
+    }
+
     fun importPastedCode() {
         val code = pasteCode.trim()
         if (code.isEmpty()) return
@@ -200,32 +237,70 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         }
     }
 
+    fun navigateBack() {
+        when {
+            editing != null -> { editing = null; originalName = null; errorText = null }
+            showPastePage -> { showPastePage = false; errorText = null }
+            else -> onBack()
+        }
+    }
+    BackHandler(enabled = editing != null || showPastePage) { navigateBack() }
+
     SettingsPageScaffold(
-        title = stringResource(R.string.icon_theme_title),
-        onBack = onBack,
+        title = if (showPastePage) stringResource(R.string.icon_theme_qr_paste)
+            else draft?.name?.takeIf { it.isNotBlank() }
+                ?: stringResource(if (draft == null) R.string.icon_theme_title else R.string.icon_theme_new),
+        onBack = { navigateBack() },
         actions = {
-            IconButton(onClick = {
+            if (draft == null && !showPastePage) {
+            PrismIconButton(
+                icon = Icons.Filled.Add,
+                contentDescription = stringResource(R.string.icon_theme_new),
+                onClick = {
                 val names = themes.map { it.name }.toSet()
                 var i = 1
                 while (String.format(unnamedTemplate, i) in names) i++
                 editing = HimeIconTheme(name = String.format(unnamedTemplate, i))
                 originalName = null
                 errorText = null
-            }) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.icon_theme_new))
-            }
-            IconButton(onClick = { launchQrScan() }) {
-                Icon(Icons.Filled.QrCode2, contentDescription = stringResource(R.string.icon_theme_qr_scan))
+            },
+            )
+            PrismIconButton(
+                icon = Icons.Filled.QrCode2,
+                contentDescription = stringResource(R.string.icon_theme_qr_scan),
+                onClick = { launchQrScan() },
+            )
             }
         },
     ) {
+        if (showPastePage) {
+            GroupCard {
+                PrismTextField(
+                    value = pasteCode,
+                    onValueChange = { pasteCode = it },
+                    label = { Text(stringResource(R.string.icon_theme_qr_paste)) },
+                    placeholder = { Text(stringResource(R.string.icon_theme_qr_paste_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = false,
+                )
+                Spacer(Modifier.height(12.dp))
+                PrismWideButton(
+                    text = stringResource(R.string.icon_theme_qr_import),
+                    enabled = pasteCode.isNotBlank(),
+                    onClick = { importPastedCode() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                errorText?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
+            }
+            return@SettingsPageScaffold
+        }
         if (draft == null) {
             // ---- 主题列表 ----
             GroupCard {
                 if (themes.isEmpty() && corruptThemes.isEmpty()) {
                     Text(
                         text = stringResource(R.string.icon_theme_no_themes),
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                     )
                 }
                 themes.forEach { theme ->
@@ -240,41 +315,40 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                 // 点删除弹确认；不进可用列表、不谎报为可用主题。
                 corruptThemes.forEach { name ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = name,
-                                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = com.jobeen.hime.ui.theme.prism.prismColors.secondaryLabel,
                             )
                             Text(
                                 text = stringResource(R.string.icon_theme_corrupt_row),
                                 color = androidx.compose.material3.MaterialTheme.colorScheme.error,
                             )
                         }
-                        TextButton(onClick = { pendingDeleteCorrupt = name }) {
-                            Text(stringResource(R.string.icon_theme_delete))
-                        }
+                        PrismTextButton(
+                            text = stringResource(R.string.icon_theme_delete),
+                            onClick = { pendingDeleteCorrupt = name },
+                        )
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
             GroupCard {
-                Column(Modifier.padding(16.dp)) {
-                    OutlinedTextField(
-                        value = pasteCode,
-                        onValueChange = { pasteCode = it },
-                        label = { Text(stringResource(R.string.icon_theme_qr_paste)) },
-                        placeholder = { Text(stringResource(R.string.icon_theme_qr_paste_hint)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Button(onClick = { importPastedCode() }) {
-                        Text(stringResource(R.string.icon_theme_qr_import))
-                    }
-                }
+                NavRow(title = stringResource(R.string.icon_theme_new), onClick = {
+                    val names = themes.map { it.name }.toSet()
+                    var i = 1
+                    while (String.format(unnamedTemplate, i) in names) i++
+                    editing = HimeIconTheme(name = String.format(unnamedTemplate, i))
+                    originalName = null
+                    errorText = null
+                })
+                com.jobeen.hime.ui.theme.prism.PrismHairline()
+                NavRow(title = stringResource(R.string.icon_theme_qr_scan), onClick = { launchQrScan() })
+                com.jobeen.hime.ui.theme.prism.PrismHairline()
+                NavRow(title = stringResource(R.string.icon_theme_qr_paste), onClick = { showPastePage = true; errorText = null })
             }
             errorText?.let {
                 Spacer(Modifier.height(12.dp))
@@ -291,8 +365,8 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         var showLauncherDialog by remember { mutableStateOf(false) }
 
         GroupCard {
-            Column(Modifier.padding(16.dp)) {
-                OutlinedTextField(
+            Column(Modifier.padding(vertical = 8.dp)) {
+                PrismTextField(
                     value = draft.name,
                     onValueChange = { editing = draft.copy(name = it) },
                     label = { Text(stringResource(R.string.icon_theme_name)) },
@@ -309,47 +383,72 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        GroupCard {
-            Column(Modifier.padding(16.dp)) {
-                Text(text = stringResource(R.string.icon_theme_toolbar_icons))
-                Spacer(Modifier.height(8.dp))
-                HimeIconTheme.HIME_TOOLBAR_ICON_IDS.forEach { id ->
-                    val label = ToolbarConfig.item(id)?.label ?: id
-                    OutlinedTextField(
-                        value = draft.icons["toolbar.$id"].orEmpty(),
-                        onValueChange = { value ->
-                            val icons = draft.icons.toMutableMap()
-                            if (value.isBlank()) icons.remove("toolbar.$id")
-                            else icons["toolbar.$id"] = value.trim()
-                            editing = draft.copy(icons = icons)
-                        },
-                        label = { Text(label) },
-                        placeholder = { Text(stringResource(R.string.icon_theme_toolbar_icon_hint)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                    )
-                    Spacer(Modifier.height(8.dp))
+        IconSlotEditorSection(
+            draft = draft,
+            onDraftChange = { editing = it },
+            onCategoryEnabledChange = { categoryKey, enabled ->
+                val updated = IconSlotEditorLogic.setCategoryEnabled(
+                    draft, categoryKey, enabled,
+                )
+                editing = updated
+                // 编辑已有主题时分类开关立即落盘（来源仓
+                // setCategoryEnabled 同口径）：以盘上主题为底只改
+                // 禁用集合，未保存的槽位草稿不被顺带保存；正生效
+                // 时经 applyTheme 刷新缓存与工具栏覆盖。
+                val storedName = originalName
+                if (storedName != null) {
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                val stored = IconThemeStore.load(context, storedName)
+                                    ?: return@withContext
+                                val persisted = IconSlotEditorLogic.setCategoryEnabled(
+                                    stored, categoryKey, enabled,
+                                )
+                                // 保存后统一走 onStoredThemeChanged：
+                                // 正生效（用户活动或绑定覆盖）时
+                                // 丢缓存+bump，旧口径绑定主题只
+                                // save 不刷新、工具栏保持旧图；
+                                // 不再经 applyTheme，避免改活动名
+                                // 与桌面图标副作用。
+                                IconThemeStore.save(context, persisted)
+                                IconThemeStore.clearBundledHash(
+                                    context, storedName,
+                                )
+                                IconThemeManager.onStoredThemeChanged(
+                                    context, storedName,
+                                )
+                            }
+                        }.onFailure {
+                            errorText = (it as? IconThemeDiagException)
+                                ?.format(context.resources) ?: it.message
+                        }
+                    }
                 }
-            }
-        }
+            },
+            onError = { errorText = it },
+        )
         errorText?.let {
             Spacer(Modifier.height(8.dp))
             Text(text = it, modifier = Modifier.padding(horizontal = 16.dp))
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = {
+            PrismWideButton(
+                modifier = Modifier.weight(1f),
+                text = stringResource(R.string.icon_theme_save),
+                onClick = {
                 val name = draft.name.trim()
                 // m-04：保存与应用共用 validateIconThemeName（空名／重名
                 // 同口径拒绝；重名排除自身原名）。
                 when (validateIconThemeName(name, themes.map { it.name }, originalName)) {
                     IconThemeNameError.EMPTY -> {
                         errorText = msgNameHint
-                        return@Button
+                        return@PrismWideButton
                     }
                     IconThemeNameError.DUPLICATE -> {
                         errorText = msgNameExists
-                        return@Button
+                        return@PrismWideButton
                     }
                     null -> {}
                 }
@@ -358,10 +457,33 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                     runCatching {
                         withContext(Dispatchers.IO) {
                             IconThemeStore.save(context, toSave)
-                            // 改名：删旧名文件，不留孤文件。
+                            // 用户编辑保存：副本按用户主题保护，
+                            // 升级对齐不再覆盖。
+                            IconThemeStore.clearBundledHash(context, name)
+                            // 改名：删旧名文件，不留孤文件；活动名/
+                            // 绑定名跟随新名（delete 会清活动名，
+                            // 不跟随则保存后生效主题被静默清除）。
                             if (originalName != null && originalName != name) {
+                                val wasActive =
+                                    IconThemeStore.getActiveName(context) ==
+                                        originalName
+                                val wasBound =
+                                    com.jobeen.hime.data.keyboard.theme
+                                        .BoundThemeOverrides
+                                        .iconThemeName(context) == originalName
                                 IconThemeStore.delete(context, originalName!!)
+                                if (wasActive) {
+                                    IconThemeStore.setActiveName(context, name)
+                                }
+                                if (wasBound) {
+                                    com.jobeen.hime.data.keyboard.theme
+                                        .BoundThemeOverrides
+                                        .setIconThemeName(context, name)
+                                }
                             }
+                            // 保存的正是生效主题时刷新工具栏，
+                            // 不必再点一次应用才生效。
+                            IconThemeManager.onStoredThemeChanged(context, name)
                         }
                     }.onSuccess {
                         editing = toSave
@@ -373,26 +495,35 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         errorText = (it as? IconThemeDiagException)?.format(context.resources) ?: it.message
                     }
                 }
-            }) { Text(stringResource(R.string.icon_theme_save)) }
+            },
+            )
             Spacer(Modifier.width(8.dp))
-            Button(onClick = {
+            PrismWideButton(
+                modifier = Modifier.weight(1f),
+                text = stringResource(R.string.icon_theme_apply),
+                onClick = {
                 val name = draft.name.trim()
                 // m-04：与保存同一口径——应用前也校验空名与重名（旧口径
                 // 只查空名，重名会直接应用并删旧文件）。
                 when (validateIconThemeName(name, themes.map { it.name }, originalName)) {
                     IconThemeNameError.EMPTY -> {
                         errorText = msgNameHint
-                        return@Button
+                        return@PrismWideButton
                     }
                     IconThemeNameError.DUPLICATE -> {
                         errorText = msgNameExists
-                        return@Button
+                        return@PrismWideButton
                     }
                     null -> {}
                 }
                 scope.launch {
                     runCatching {
                         withContext(Dispatchers.IO) {
+                            // 编辑器应用与设置页同口径：显式自选立即
+                            // 生效，绑定保留；自建主题无随包 id，
+                            // 清包 id 使选中态与自建主题一致。
+                            com.jobeen.hime.skin.library.SkinLibraryPrefs
+                                .setActiveIconTheme(context, null)
                             IconThemeManager.applyTheme(context, draft.copy(name = name))
                             if (originalName != null && originalName != name) {
                                 IconThemeStore.delete(context, originalName!!)
@@ -408,15 +539,35 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         errorText = (it as? IconThemeDiagException)?.format(context.resources) ?: it.message
                     }
                 }
-            }) { Text(stringResource(R.string.icon_theme_apply)) }
+            },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        GroupCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PrismIconButton(
+                icon = Icons.Filled.Share,
+                contentDescription = stringResource(R.string.icon_theme_qr_share),
+                onClick = { showQrDialog = true },
+            )
             Spacer(Modifier.width(8.dp))
-            IconButton(onClick = { showQrDialog = true }) {
-                Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.icon_theme_qr_share))
-            }
+            PrismTextButton(
+                text = stringResource(R.string.icon_theme_export_zip),
+                onClick = {
+                    if (draft.name.isBlank()) {
+                        errorText = msgNameHint
+                    } else {
+                        exportZipLauncher.launch(IconThemeZipExport.fileName(draft.name))
+                    }
+                },
+            )
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { showDeleteConfirm = true }) {
-                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.icon_theme_delete))
-            }
+            PrismIconButton(
+                icon = Icons.Filled.Delete,
+                contentDescription = stringResource(R.string.icon_theme_delete),
+                onClick = { showDeleteConfirm = true },
+            )
+        }
         }
 
         if (showLauncherDialog) {
@@ -440,12 +591,14 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         }
 
         if (showDeleteConfirm) {
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = { showDeleteConfirm = false },
                 title = { Text(stringResource(R.string.icon_theme_delete)) },
                 text = { Text(stringResource(R.string.icon_theme_delete_confirm, draft.name)) },
                 confirmButton = {
-                    TextButton(onClick = {
+                    PrismTextButton(
+                        text = stringResource(R.string.icon_theme_delete),
+                        onClick = {
                         showDeleteConfirm = false
                         val target = originalName ?: draft.name
                         scope.launch {
@@ -455,36 +608,42 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                             refresh()
                             toast(msgDeleted)
                         }
-                    }) { Text(stringResource(R.string.icon_theme_delete)) }
+                    },
+                    )
                 },
                 dismissButton = {
-                    TextButton(onClick = { showDeleteConfirm = false }) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
+                    PrismTextButton(
+                        text = stringResource(android.R.string.cancel),
+                        onClick = { showDeleteConfirm = false },
+                    )
                 },
             )
         }
 
         // M-I4：损坏的图标主题删除确认（列表页灰显行触发）。
         pendingDeleteCorrupt?.let { target ->
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = { pendingDeleteCorrupt = null },
                 title = { Text(stringResource(R.string.icon_theme_delete)) },
                 text = { Text(stringResource(R.string.icon_theme_delete_confirm, target)) },
                 confirmButton = {
-                    TextButton(onClick = {
+                    PrismTextButton(
+                        text = stringResource(R.string.icon_theme_delete),
+                        onClick = {
                         pendingDeleteCorrupt = null
                         scope.launch {
                             withContext(Dispatchers.IO) { IconThemeStore.delete(context, target) }
                             refresh()
                             toast(msgDeleted)
                         }
-                    }) { Text(stringResource(R.string.icon_theme_delete)) }
+                    },
+                    )
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingDeleteCorrupt = null }) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
+                    PrismTextButton(
+                        text = stringResource(android.R.string.cancel),
+                        onClick = { pendingDeleteCorrupt = null },
+                    )
                 },
             )
         }
@@ -494,7 +653,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             val bitmap = remember(code) {
                 runCatching { code?.let { ThemeCode.toBitmap(it) } }.getOrNull()
             }
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = { showQrDialog = false },
                 title = { Text(stringResource(R.string.icon_theme_qr_share)) },
                 text = {
@@ -511,17 +670,21 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    PrismTextButton(
+                        text = stringResource(R.string.icon_theme_copy_code),
+                        onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
                             as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("icon-theme", code.orEmpty()))
                         toast(msgCodeCopied)
-                    }) { Text(stringResource(R.string.icon_theme_copy_code)) }
+                    },
+                    )
                 },
                 dismissButton = {
-                    TextButton(onClick = { showQrDialog = false }) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
+                    PrismTextButton(
+                        text = stringResource(android.R.string.cancel),
+                        onClick = { showQrDialog = false },
+                    )
                 },
             )
         }

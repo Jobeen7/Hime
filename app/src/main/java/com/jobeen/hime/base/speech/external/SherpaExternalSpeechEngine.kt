@@ -70,6 +70,11 @@ class SherpaExternalSpeechEngine(
             Timber.d("ExtSpeech engine connected session=%d", sessionId)
             val toReplay: List<Int>
             synchronized(connectLock) {
+                // 取消/收尾已解绑后迟到的连接回调：不登记
+                // messenger、不挂死亡监听，否则连接与引擎引用
+                // 泄漏且无人再解绑。
+                if (!bound) return
+
                 speechMessenger = messenger
                 if (binder != null) {
                     val recipient = IBinder.DeathRecipient {
@@ -123,7 +128,12 @@ class SherpaExternalSpeechEngine(
     // ── 音频先行：保留队列 + 后台发送 ──────────────
     private val audioLock = Any()
     private val sessionAudio = ArrayDeque<ByteArray>()
-    private var sendOffset = 0
+
+    /** 队列中未发音频字节数（audioLock 内维护，发送后即释放）。 */
+    private var queuedAudioBytes = 0L
+
+    /** 本会话累计收到的音频块数（DONE 超时估算用，不随发送释放）。 */
+    private var totalAudioBlocks = 0
 
     /** 本代服务端会话已就绪、可收音频。 */
     @Volatile
@@ -151,6 +161,19 @@ class SherpaExternalSpeechEngine(
     @Volatile
     private var awaitingDone = false
     private val doneTimeoutRunnable = Runnable { onDoneTimeout() }
+
+    /** 会话最长录音时长任务（到时按正常松手结算，不无限录）。 */
+    private val maxDurationRunnable = Runnable {
+        if (!finished.get()) {
+            Timber.w("ExtSpeech max duration reached session=%d", sessionId)
+            stop()
+        }
+    }
+
+    private fun armMaxDuration() {
+        mainHandler.removeCallbacks(maxDurationRunnable)
+        mainHandler.postDelayed(maxDurationRunnable, MAX_SESSION_DURATION_MS)
+    }
 
     /** 本代最后一次 partial（DONE 超时强制结算时作定稿用）。 */
     @Volatile
@@ -193,7 +216,8 @@ class SherpaExternalSpeechEngine(
         lastPartialText = null
         synchronized(audioLock) {
             sessionAudio.clear()
-            sendOffset = 0
+            queuedAudioBytes = 0L
+            totalAudioBlocks = 0
         }
         if (!pushPcm) {
             val rec = recorder()
@@ -203,6 +227,7 @@ class SherpaExternalSpeechEngine(
         postBind()
         send(SpeechIpc.MSG_START)
         armStartDeadline()
+        armMaxDuration()
     }
 
     override fun stop() {
@@ -243,6 +268,12 @@ class SherpaExternalSpeechEngine(
     override fun writePcm(pcm: ByteArray, sampleRate: Int, channels: Int) {
         if (finished.get() || !pushPcm) return
         if (pcm.isEmpty()) return
+        // 单块上限：正常块为 40ms/1280B，超大块只可能是滥用，
+        // 直接丢弃不入队（队列总字节另有上限，见 onAudioChunk）。
+        if (pcm.size > MAX_PCM_CHUNK_BYTES) {
+            Log.w(TAG, "ExtSpeech pcm chunk too large session=$sessionId bytes=${pcm.size}")
+            return
+        }
         onAudioChunk(pcm)
     }
 
@@ -254,13 +285,19 @@ class SherpaExternalSpeechEngine(
 
     private fun onAudioChunk(chunk: ByteArray) {
         synchronized(audioLock) {
-            if (sessionAudio.size >= MAX_SESSION_AUDIO_BLOCKS) {
-                // 保留队列到顶（约 120 秒）：不再收新块，已录部分
-                // 仍按正常松手结算；不整段作废。
+            if (sessionAudio.size >= MAX_SESSION_AUDIO_BLOCKS ||
+                queuedAudioBytes + chunk.size > MAX_QUEUED_AUDIO_BYTES
+            ) {
+                // 保留队列到顶（块数与总字节双界，约 120 秒）：
+                // 不再收新块，已录部分仍按正常松手结算；不整段
+                // 作废。只限块数不限块大小时，调用方可用大块把
+                // 保留量撑到 GB 级。
                 Log.w(TAG, "ExtSpeech audio queue overflow session=$sessionId")
                 return
             }
             sessionAudio.addLast(chunk)
+            queuedAudioBytes += chunk.size
+            totalAudioBlocks++
             if (sessionLive) scheduleFlush()
         }
     }
@@ -495,6 +532,11 @@ class SherpaExternalSpeechEngine(
     }
 
     private fun cleanup() {
+        mainHandler.removeCallbacks(maxDurationRunnable)
+        synchronized(audioLock) {
+            sessionAudio.clear()
+            queuedAudioBytes = 0L
+        }
         forceDisconnect()
         audioFlushExecutor.shutdownNow()
     }
@@ -508,7 +550,7 @@ class SherpaExternalSpeechEngine(
             } finally {
                 flushTaskActive.set(false)
                 val (hasUnsent, liveNow) = synchronized(audioLock) {
-                    (sendOffset < sessionAudio.size) to sessionLive
+                    sessionAudio.isNotEmpty() to sessionLive
                 }
                 if (hasUnsent && liveNow && !finished.get()) scheduleFlush(false)
             }
@@ -520,14 +562,16 @@ class SherpaExternalSpeechEngine(
             val drained = synchronized(audioLock) {
                 if (!sessionLive) return@synchronized true
                 var sent = 0
-                while (sendOffset < sessionAudio.size && sent < FLUSH_CHUNK_BLOCKS) {
-                    val chunk = sessionAudio[sendOffset]
+                while (sessionAudio.isNotEmpty() && sent < FLUSH_CHUNK_BLOCKS) {
+                    val chunk = sessionAudio.first()
                     sendAudioNow(chunk)
                     if (!sessionLive) break
-                    sendOffset++
+                    // 发出即释放：已发音频不再整段保留到会话结束。
+                    sessionAudio.removeFirst()
+                    queuedAudioBytes -= chunk.size
                     sent++
                 }
-                sendOffset >= sessionAudio.size
+                sessionAudio.isEmpty()
             }
             if (drained) break
             Thread.yield()
@@ -563,7 +607,7 @@ class SherpaExternalSpeechEngine(
     }
 
     private fun doneTimeoutMs(): Long {
-        val blocks = synchronized(audioLock) { sessionAudio.size }
+        val blocks = synchronized(audioLock) { totalAudioBlocks }
         return (DONE_TIMEOUT_BASE_MS + blocks * DONE_TIMEOUT_PER_BLOCK_MS)
             .coerceAtMost(DONE_TIMEOUT_MAX_MS)
     }
@@ -587,5 +631,14 @@ class SherpaExternalSpeechEngine(
 
         /** 单次持锁连发上限：分片让出，避免长时间独占发送锁饿死采集入队。 */
         private const val FLUSH_CHUNK_BLOCKS = 50
+
+        /** 推 PCM 单块上限（正常 1280B/40ms，64KiB 已远超正当块）。 */
+        private const val MAX_PCM_CHUNK_BYTES = 64 * 1024
+
+        /** 保留队列总字节上限：3000 块 × 1280B ≈ 120 秒。 */
+        private const val MAX_QUEUED_AUDIO_BYTES = 3000L * 1280L
+
+        /** 会话最长录音时长：与保留队列 120 秒同口径，到时自动结算。 */
+        private const val MAX_SESSION_DURATION_MS = 120_000L
     }
 }

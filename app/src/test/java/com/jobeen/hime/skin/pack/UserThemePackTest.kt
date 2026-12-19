@@ -53,6 +53,11 @@ class UserThemePackTest {
         val scheme = source.toColorScheme()
         val blank = UserThemePack.blankPackFromScheme(
             scheme, name = "新建主题", skinId = "user:new-theme", isDark = false,
+        ).copy(
+            candidateSurfaceImage = "surface/candidate.png",
+            floatingSurfaceImage = "surface/floating.9.png",
+            candidateBarUsesNinePatch = true,
+            floatingCandidatesUseNinePatch = true,
         )
         val parsed = ThemePackParser.parse(
             UserThemePack.encode(blank), blank.skinId, "skins/${blank.skinId}/theme-pack.json",
@@ -63,6 +68,10 @@ class UserThemePackTest {
         assertEquals(blank.name, reparsed.name)
         assertEquals(blank.isDark, reparsed.isDark)
         assertEquals(blank.backgroundImage, reparsed.backgroundImage)
+        assertEquals(blank.candidateSurfaceImage, reparsed.candidateSurfaceImage)
+        assertEquals(blank.floatingSurfaceImage, reparsed.floatingSurfaceImage)
+        assertEquals(blank.candidateBarUsesNinePatch, reparsed.candidateBarUsesNinePatch)
+        assertEquals(blank.floatingCandidatesUseNinePatch, reparsed.floatingCandidatesUseNinePatch)
     }
 
     @Test fun blankPackReprojectsToSamePreservedScheme() {

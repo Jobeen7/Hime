@@ -3,7 +3,7 @@ package com.jobeen.hime.skin.font
 
 import android.content.Context
 import android.graphics.Typeface
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 
 /**
  * 内置主题字体（C7）：随包发行的 `assets/skin/bundled/fonts/` 下 4 套

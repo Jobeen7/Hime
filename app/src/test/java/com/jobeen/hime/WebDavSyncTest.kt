@@ -432,7 +432,7 @@ class WebDavSyncTest {
             assertEquals(2, result.importedCount)
             assertEquals(1, result.skippedRows)
             assertEquals(setOf(2), result.skippedLineNumbers)
-            assertEquals("你好\tni hao\t2\n啦啦啦\tla la\t1\n", importedText)
+            assertEquals("你好\tni hao\t2\n啦啦啦\tla la\t1\n", importedText?.replace("\r\n", "\n"))
             // 初次下载后的守卫（uploadLocked 第一处）：有跳过行即中止。
             val error = assertThrows(IllegalStateException::class.java) {
                 WebDavSync.checkNoSkippedRowsForUpload(result, "wanxiang_lite")
@@ -486,7 +486,10 @@ class WebDavSyncTest {
             assertEquals(1, result.skippedRows)
             assertEquals(setOf(3), result.skippedLineNumbers)
             assertEquals(setOf(3), result.corruptSkippedLineNumbers)
-            assertEquals("你好\tni hao\t2\n世界\tshi jie\t1\n啦啦啦\tla la\t1\n", importedText)
+            assertEquals(
+                "你好\tni hao\t2\n世界\tshi jie\t1\n啦啦啦\tla la\t1\n",
+                importedText?.replace("\r\n", "\n"),
+            )
             // 只有损坏行被跳过，守卫放行。
             WebDavSync.checkNoSkippedRowsForUpload(result, "wanxiang_lite")
         } finally {

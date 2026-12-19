@@ -24,7 +24,6 @@ class KeystoreStringCodecTest {
     private val aliases = listOf(
         KeystoreCrypto.AI_ALIAS,
         KeystoreCrypto.CLIPSYNC_ALIAS,
-        KeystoreCrypto.EXTERNAL_ALIAS,
     )
 
     @Test

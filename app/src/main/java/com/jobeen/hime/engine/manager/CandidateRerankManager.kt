@@ -111,9 +111,9 @@ class CandidateRerankManager(context: Context) {
      * 按语言模型分数把前 N 条里最通顺的一条挪到首位。
      *
      * 门控层层短路，任一不满足即原样返回，绝不抛异常、不吞候选：
-     * 开关关 / 未导入模型 / 打分器为空（本分支打分运行环境尚未
-     * 接入，见 [NeuralRerankModelPack.SCORER_AVAILABLE]）/ 候选
-     * 不足 2 条。打分失败、分数长度不对时同样原样放行（决策逻辑
+     * 开关关 / 未导入模型 / 打分器为空 / 候选不足 2 条。生产
+     * 打分器为原生字级 GPT-2（NeuralRerankScorer，只读本地模型
+     * 文件）；打分失败、分数长度不对时同样原样放行（决策逻辑
      * 见 [NeuralRerankOrder.reorder]）。
      *
      * 上文由调用方按偏好档位截尾后传入（0 = 不读上文）；本函数把

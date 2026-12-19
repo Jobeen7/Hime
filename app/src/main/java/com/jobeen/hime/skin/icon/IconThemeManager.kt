@@ -3,6 +3,8 @@
 package com.jobeen.hime.skin.icon
 
 import android.content.Context
+import com.jobeen.hime.base.log.DiagLog
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.ui.theme.LauncherIcon
 
 /**
@@ -28,22 +30,64 @@ object IconThemeManager {
 
     @Synchronized
     fun activeTheme(context: Context): HimeIconTheme {
-        val name = IconThemeStore.getActiveName(context)
-        if (cachedTheme != null && cachedName == name) return cachedTheme!!
-        val theme = name?.let { runCatching { IconThemeStore.load(context, it) }.getOrNull() }
-            ?: HimeIconTheme.default()
+        // 默认跟随皮肤绑定；用户显式选择图标后立即采用自选。
+        // 绑定信息原样保留，可通过“跟随皮肤”恢复；不再把刚应用的
+        // 主题在下次读取时悄悄替换成绑定主题。
+        // 空串覆盖自愈（三修 H1）：空串＝无绑定并清除，
+        // 不再整套压住用户选择回默认。
+        com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
+            .healBlankIconOverride(context)
+        val overrideName = if (IconThemeStore.hasManualSelection(context)) null else
+            com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.iconThemeName(context)
+                ?.takeIf { it.isNotBlank() }
+        val name = overrideName?.takeIf { it.isNotBlank() }
+            ?: IconThemeStore.getActiveName(context)
+        val cacheKey = if (overrideName != null) "bound:$name" else name
+        if (cachedTheme != null && cachedName == cacheKey) return cachedTheme!!
+        if (name == null) {
+            val theme = HimeIconTheme.default()
+            cachedTheme = theme
+            cachedName = cacheKey
+            return theme
+        }
+        // 加载失败不按名缓存默认（三修）：文件后补好/校验修复后
+        // 同名下次判定重试，不整进程粘性全默认；失败留诊断日志
+        // （只记主题名与原因元数据，不记输入内容）。
+        val loaded = runCatching { IconThemeStore.load(context, name) }
+        val theme = loaded.getOrNull()
+        if (theme == null) {
+            DiagLog.w(
+                "icon-theme", "active_theme_load_failed",
+                mapOf(
+                    "name" to name,
+                    "error" to (loaded.exceptionOrNull()
+                        ?.javaClass?.simpleName ?: "missing"),
+                ),
+            )
+            return HimeIconTheme.default()
+        }
         cachedTheme = theme
-        cachedName = name
+        cachedName = cacheKey
         return theme
     }
 
-    /** 应用主题：保存 → 记活动 → 刷新缓存 → 切桌面图标。 */
+
+    /**
+     * 应用主题：保存 → 记活动 → 刷新缓存 → 切桌面图标。
+     * [bundled]＝主题来自随包 asset：记录随包哈希，升级后启动
+     * 对齐只刷新未编辑过的副本；编辑器自建主题不记。
+     */
     @Synchronized
-    fun applyTheme(context: Context, theme: HimeIconTheme) {
+    fun applyTheme(context: Context, theme: HimeIconTheme, bundled: Boolean = false) {
         IconThemeStore.save(context, theme)
+        if (bundled) IconThemeStore.recordBundledHash(context, theme)
         IconThemeStore.setActiveName(context, theme.name)
+        IconThemeStore.setManualSelection(context, true)
         cachedTheme = theme.normalized()
         cachedName = theme.name
+        // 通知已建键盘重读工具栏覆盖：不写包 id 的路径（编辑器
+        // 自建主题）此前无任何刷新触发，换了工具栏图标不生效。
+        SkinLibraryPrefs.bumpIconThemeRevision(context)
         val slug = theme.launcherIcon
         // M-U6：用户在外观页显式选过桌面图标时，主题应用不覆写——
         // 显式选择获胜（主题的工具栏映射照常应用，只桌面图标不动）。
@@ -63,8 +107,10 @@ object IconThemeManager {
         val active = activeTheme(context)
         val currentSlug = LauncherIcon.getSelected(context)
         IconThemeStore.setActiveName(context, null)
+        IconThemeStore.setManualSelection(context, true)
         cachedTheme = HimeIconTheme.default()
         cachedName = null
+        SkinLibraryPrefs.bumpIconThemeRevision(context)
         if (!LauncherIcon.isExplicit(context) &&
             active.launcherIcon.isNotEmpty() &&
             currentSlug == active.launcherIcon
@@ -73,12 +119,205 @@ object IconThemeManager {
         }
     }
 
+    /** 恢复跟随皮肤；保留自选主题，当前皮肤无绑定时仍可使用它。 */
+    @Synchronized
+    fun followSkinBinding(context: Context) {
+        IconThemeStore.setManualSelection(context, false)
+        invalidate()
+        SkinLibraryPrefs.bumpIconThemeRevision(context)
+    }
+
     /**
      * 工具栏覆盖映射（渲染器构造期调用）：只读内存缓存，
      * 无 IO；键为池钮 id，值为替换图标名／资产 id。
      */
     fun toolbarOverrides(context: Context): Map<String, String> =
-        toolbarOverridesOf(activeTheme(context))
+        toolbarOverridesOf(
+            activeTheme(context),
+            com.jobeen.hime.data.manager.CandidateManager
+                .isTraditionalChineseEnabled(context),
+        )
+
+    /**
+     * 工具栏固定槽覆盖映射（渲染器构造期调用）：左菜单／返回／
+     * 右收起／常用语新增，与中央池钮同走活动主题。
+     */
+    fun fixedOverrides(context: Context): Map<String, String> =
+        fixedOverridesOf(activeTheme(context))
+
+    /**
+     * 展开菜单网格覆盖映射（菜单打开时调用）：只读内存缓存，
+     * 无 IO；键为菜单入口 id，与工具栏条同口径。内联图标值
+     * 解析复用 [toolbarIconValueProvider]（同缩放口径）。
+     */
+    fun menuOverrides(context: Context): Map<String, String> =
+        menuOverridesOf(
+            activeTheme(context),
+            com.jobeen.hime.data.manager.CandidateManager
+                .isTraditionalChineseEnabled(context),
+        )
+
+    /**
+     * 工具栏内联图标值解析器（渲染器构造期注入）：与键面同一
+     * [KeyIconLoader] 解码 SVG／PNG，基准边长与默认工具栏图标
+     * 同为 24dp，缩放按槽位分流（text_editor. 归 key scale、
+     * toolbar./system. 归 toolbar scale，来源仓口径）。
+     * 返回 [IconDrawableInfo]：tint 判定随图，消费侧落 tint；
+     * [inkColor] 只做多色图近黑换墨。短文本值渲染为文本位图、
+     * file: 值读 button_icons 目录（四修放行）。
+     * 加载器随解析器持有缓存，主题切换后渲染器重建即换新缓存。
+     */
+    fun toolbarIconValueProvider(
+        context: Context,
+    ): (String, Int?, String) -> IconDrawableInfo? {
+        val loader = KeyIconLoader(
+            context.resources,
+            fileIconLoader = { value, ink -> loadFileIcon(context, value, ink) },
+        )
+        val density = context.resources.displayMetrics.density
+        val basePx = (24f * density).toInt().coerceAtLeast(1)
+        return { value, inkColor, slot ->
+            // 缩放每次取活动主题（内存缓存无 IO）：渲染器长驻、
+            // 主题切换不重建 provider，构造期捕获会用旧主题缩放。
+            val theme = activeTheme(context)
+            val info = loader.loadInfo(
+                value,
+                slot,
+                KeyIconLoadOptions(
+                    tintColor = inkColor,
+                    scales = IconScales(
+                        keyIconScale = theme.keyIconScale,
+                        spaceIconScale = theme.spaceIconScale ?: theme.keyIconScale,
+                        toolbarIconScale = theme.toolbarIconScale,
+                        userIconScalePercent =
+                            SkinLibraryPrefs.getIconScalePercent(context),
+                    ),
+                    baseWidthPx = basePx,
+                    baseHeightPx = basePx,
+                ),
+            )
+            info ?: KeyIconValueParser.textIconValue(value)?.let { text ->
+                textIconInfo(context, text, inkColor, basePx)
+            }
+        }
+    }
+
+    /** 短文本/表情图标渲染为位图（与图图标同尺寸同消费路）。 */
+    private fun textIconInfo(
+        context: Context,
+        text: String,
+        inkColor: Int?,
+        basePx: Int,
+    ): IconDrawableInfo? = runCatching {
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkColor ?: android.graphics.Color.BLACK
+            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = basePx * 0.92f
+        }
+        val width = maxOf(basePx, paint.measureText(text).toInt() + 2)
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            width, basePx, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val canvas = android.graphics.Canvas(bitmap)
+        val y = basePx / 2f - (paint.descent() + paint.ascent()) / 2f
+        canvas.drawText(text, width / 2f, y, paint)
+        IconDrawableInfo(
+            android.graphics.drawable.BitmapDrawable(context.resources, bitmap),
+            tintWithTheme = false,
+        )
+    }.getOrNull()
+
+    /**
+     * file: 图标加载（四修）：只认规范相对形
+     * `file:button_icons/<name>`，在外部文件目录 button_icons
+     * 下取文件（无路径穿越）；位图直解、SVG/Vector 文本经同一
+     * 加载器，tint 口径照来源仓（xml 染、svg 单色染、位图不染）。
+     */
+    internal fun loadFileIcon(
+        context: Context,
+        value: String,
+        inkColor: Int?,
+    ): IconDrawableInfo? {
+        if (!KeyIconValueParser.isFileIconValue(value)) return null
+        val name = value.trim().removePrefix("file:button_icons/")
+        val dir = java.io.File(
+            context.getExternalFilesDir(null) ?: return null, "button_icons",
+        )
+        val file = java.io.File(dir, name)
+        if (!file.isFile || file.length() > IconThemeStore.MAX_FILE_BYTES) return null
+        val lower = name.lowercase()
+        return runCatching {
+            when {
+                lower.endsWith(".svg") || lower.endsWith(".xml") -> {
+                    val text = file.readText(Charsets.UTF_8)
+                    val loader = KeyIconLoader(context.resources)
+                    val basePx = (24f * context.resources.displayMetrics.density)
+                        .toInt().coerceAtLeast(1)
+                    loader.loadInfo(
+                        text, "toolbar",
+                        KeyIconLoadOptions(
+                            tintColor = inkColor,
+                            baseWidthPx = basePx, baseHeightPx = basePx,
+                        ),
+                    )
+                }
+                else -> {
+                    // File icons can be referenced while the keyboard is being
+                    // built. Decode them through the same dimension budget and
+                    // downsampling path as embedded icons so a tiny compressed
+                    // image cannot allocate an unbounded bitmap or stall input.
+                    val bytes = readIconFile(file) ?: return@runCatching null
+                    val bitmap = AndroidIconBitmapDecoder.decode(bytes)
+                        ?: return@runCatching null
+                    IconDrawableInfo(
+                        android.graphics.drawable.BitmapDrawable(
+                            context.resources, bitmap,
+                        ),
+                        tintWithTheme = false,
+                    )
+                }
+            }
+        }.getOrNull()
+    }
+
+    /** Read at most the configured asset budget, including if the file grows mid-read. */
+    private fun readIconFile(file: java.io.File): ByteArray? {
+        val limit = IconThemeStore.MAX_FILE_BYTES
+        if (file.length() > limit) return null
+        return file.inputStream().use { input ->
+            val capacity = file.length().toInt().coerceIn(0, limit)
+            val output = java.io.ByteArrayOutputStream(capacity)
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (count > limit - total) return@use null
+                output.write(buffer, 0, count)
+                total += count
+            }
+            output.toByteArray()
+        }
+    }
+
+    /**
+     * 落盘主题被改写后（编辑器保存/分类开关）：改的正是用户
+     * 活动主题或绑定覆盖主题时丢缓存并 bump 代次，已建键盘
+     * 重读覆盖；改的不是生效主题则不动（不误刷、不改活动名，
+     * 绑定覆盖不被编辑器保存偷换）。
+     */
+    @Synchronized
+    fun onStoredThemeChanged(context: Context, name: String) {
+        val boundName =
+            com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
+                .iconThemeName(context)
+        if (name != IconThemeStore.getActiveName(context) && name != boundName) {
+            return
+        }
+        cachedTheme = null
+        cachedName = null
+        SkinLibraryPrefs.bumpIconThemeRevision(context)
+    }
 
     /** 测试／进程重建后用：丢弃缓存，下次读盘。 */
     @Synchronized

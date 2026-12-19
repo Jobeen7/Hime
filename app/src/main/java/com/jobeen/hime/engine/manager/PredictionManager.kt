@@ -16,6 +16,9 @@ import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import java.io.File
 
+internal fun isSafeGrammarLanguage(language: String): Boolean =
+    language.matches(Regex("[A-Za-z0-9_-]+"))
+
 class PredictionManager internal constructor(
     private val context: Context,
     // 测试缝（P1-1 方向 A）：模型构造步。生产用默认实现（真实
@@ -66,6 +69,7 @@ class PredictionManager internal constructor(
 
     internal data class BuiltModels(val prediction: Prediction?, val gramDb: GramDb?)
 
+
     /** 生产用模型构造：原 loadModels 锁内的构造段原样搬出。 */
     internal object RealModelFactory : ModelFactory {
         override suspend fun build(
@@ -80,7 +84,7 @@ class PredictionManager internal constructor(
             } else {
                 null
             }
-            val gramDb = if (!language.isNullOrEmpty()) {
+            val gramDb = if (!language.isNullOrEmpty() && isSafeGrammarLanguage(language)) {
                 val gram = File(sharedDataDir, "$language.gram")
                 if (gram.isFile) {
                     // B-S3 跨包补漏：GramDb 构造时校验损坏模型会抛

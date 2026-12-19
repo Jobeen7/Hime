@@ -4,12 +4,13 @@ package com.jobeen.hime.ui.screen
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +41,11 @@ import com.jobeen.hime.engine.rime.service.MaintenanceResult
 import com.jobeen.hime.engine.rime.service.maintenanceDeployTimeout
 import com.jobeen.hime.engine.rime.service.rimeMaintenanceClient
 import com.jobeen.hime.input.panel.AssistantConversationPanel
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -95,39 +101,63 @@ fun RimeAssistantScreen(onBack: () -> Unit) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = stringResource(R.string.rime_assistant_loading),
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
                 )
             }
             is RimeAssistantPhase.Error -> {
-                Spacer(modifier = Modifier.height(16.dp))
-                SelectionContainer {
-                    Text(
-                        text = current.message,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                // 错误正文进玻璃卡（原来是裸文本压在极光上，与全应用卡片体系断裂）。
+                GroupCard {
+                    SelectionContainer {
+                        Text(
+                            text = current.message,
+                            style = prismType.subheadline,
+                            color = prismColors.label,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(onClick = { viewModel.reload { viewModel.load(context, lockedText, targetTemplate, errorTemplate) } }) { Text(stringResource(R.string.rime_assistant_reload)) }
+                PrismWideButton(
+                    text = stringResource(R.string.rime_assistant_reload),
+                    onClick = { viewModel.reload { viewModel.load(context, lockedText, targetTemplate, errorTemplate) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             is RimeAssistantPhase.Ready -> {
-                Text(
-                    text = stringResource(R.string.rime_assistant_scope),
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                SelectionContainer {
+                // 作用范围（方案目录）一张卡：小标题＋可长按选中的目标正文＋行尾重载胶囊。
+                GroupCard {
                     Text(
-                        text = current.targetText,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = stringResource(R.string.rime_assistant_scope),
+                        style = prismType.footnote,
+                        color = prismColors.secondaryLabel,
+                        modifier = Modifier.padding(top = 12.dp),
                     )
+                    SelectionContainer {
+                        Text(
+                            text = current.targetText,
+                            style = prismType.subheadline,
+                            color = prismColors.label,
+                            modifier = Modifier.padding(vertical = 6.dp),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        PrismSmallButton(
+                            text = stringResource(R.string.rime_assistant_reload),
+                            onClick = {
+                                viewModel.reload {
+                                    viewModel.load(context, lockedText, targetTemplate, errorTemplate)
+                                }
+                            },
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(onClick = { viewModel.reload { viewModel.load(context, lockedText, targetTemplate, errorTemplate) } }) { Text(stringResource(R.string.rime_assistant_reload)) }
+                Spacer(modifier = Modifier.height(12.dp))
                 AssistantConversationPanel(
                     holder = current.holder,
                     onBack = onBack,

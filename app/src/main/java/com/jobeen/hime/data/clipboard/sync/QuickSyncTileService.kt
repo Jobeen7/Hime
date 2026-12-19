@@ -2,7 +2,9 @@
 package com.jobeen.hime.data.clipboard.sync
 
 import android.content.ComponentName
+import android.app.KeyguardManager
 import android.content.Context
+import android.os.Build
 import android.graphics.drawable.Icon
 import android.service.quicksettings.TileService
 import android.widget.Toast
@@ -42,6 +44,20 @@ class QuickSyncTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        // 锁屏时不直接同步（会推送最新剪贴板并拉取远端条目）：
+        // 先要求解锁，解锁后才跑。
+        if (Build.VERSION.SDK_INT >= 26 && isLocked) {
+            unlockAndRun { startSync() }
+            return
+        }
+        if (Build.VERSION.SDK_INT < 26) {
+            val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            if (keyguard?.isKeyguardLocked == true) return
+        }
+        startSync()
+    }
+
+    private fun startSync() {
         if (!isQuickSyncConfigured(this)) {
             toast(QuickSyncTileLogic.message(QuickSyncResult.NotConfigured))
             return

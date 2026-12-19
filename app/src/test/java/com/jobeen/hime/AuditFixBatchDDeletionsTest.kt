@@ -15,7 +15,7 @@ import org.junit.Test
  * - D5-N1：SharedLearnedLexicon（整文件 + 测试）；
  * - E-NEW-7(a)：IdsPrefs.setDataUrl/setDataSha256 +
  *   get/setLastSyncMs/get/setLastResult 及对应 key。
- * 保留项不在此断言：getDataUrl/getDataSha256（IdsReverseScreen 在读）。
+ * 部件反查整删后，getDataUrl/getDataSha256 亦随整文件删除。
  */
 class AuditFixBatchDDeletionsTest {
 

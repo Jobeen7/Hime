@@ -18,8 +18,6 @@ import com.jobeen.hime.data.clipboard.ClipboardSuggestionTimeout
 import com.jobeen.hime.data.manager.ClipboardManager
 import com.jobeen.hime.data.clipboard.sync.ClipExtractEngine
 import com.jobeen.hime.data.clipboard.sync.ClipExtractMatch
-import com.jobeen.hime.data.clipboard.sync.ClipExtractPrefs
-import com.jobeen.hime.data.clipboard.sync.ClipExtractRule
 import com.jobeen.hime.data.merge.ClipboardChunker
 import com.jobeen.hime.data.manager.PhraseManager
 import com.jobeen.hime.data.manager.takeCodePoints
@@ -29,8 +27,10 @@ import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.data.EngineMessage.Candidate
 import com.jobeen.hime.input.ImeInputMethodService
-import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.input.AssistantPanelController
+import com.jobeen.hime.input.InputFieldKey
+import com.jobeen.hime.input.InputKeyGate
+import com.jobeen.hime.input.isSensitiveInputType
 import com.jobeen.hime.input.panel.component.CandidateGridView
 import com.jobeen.hime.input.panel.component.ClipboardView
 import com.jobeen.hime.input.panel.component.ClipboardTab
@@ -234,10 +234,6 @@ class KawaiiPanel(
                 view.setExpanded(false)
             }
             if (value is State.Clipboard) {
-                // D15：面板打开时缓存一次提取规则（loadRules 只读一次
-                // prefs + 解析一次 JSON），本次打开内的各次长按共用
-                // 这份缓存，不再每次长按重读。
-                cachedClipExtractRules = ClipExtractPrefs.loadRules(context)
                 refreshClipGroups()
             }
             if (field == State.Idle) checkPendingCopy()
@@ -245,20 +241,61 @@ class KawaiiPanel(
 
     private var copyText: String? = null
 
-    /**
-     * D15：剪贴板面板本次打开内缓存的自定义提取规则（面板打开时
-     * [state] 置 Clipboard 的那一刻读一次；各次长按共用，不重读
-     * prefs + 解析 JSON；面板关闭后不复用，下次打开重读）。
-     */
-    private var cachedClipExtractRules: List<ClipExtractRule>? = null
-
-    /** 面板打开时已缓存则用缓存，否则读一次并缓存（防御性兜底）。 */
-    private fun clipExtractRules(): List<ClipExtractRule> =
-        cachedClipExtractRules ?: ClipExtractPrefs.loadRules(context)
-            .also { cachedClipExtractRules = it }
-
     /** 密码框内为 true：粘贴提示横幅禁用（复制过的密码不能明文弹在横幅上）。 */
     var suppressCopyBanner: Boolean = false
+
+    /**
+     * 条区仲裁（2026-12-17）：内联自动填充胶囊占用条区时为 true，
+     * 剪贴板提示（复制提示条／候选条胶囊）让位；由窗口层在胶囊
+     * 显示／隐藏时经 [setInlineAutofillVisible] 同步。
+     */
+    private var inlineAutofillVisible: Boolean = false
+
+    /** 被胶囊压下去的复制提示（显示文本），胶囊消失后按新鲜度恢复或丢弃。 */
+    private var suppressedCopyText: String? = null
+
+    /**
+     * 内联自动填充胶囊显隐同步（窗口层调用，主线程）：显示时把正在
+     * 显示的复制提示收起并记下、候选条胶囊清掉；隐藏时按仲裁纯函数
+     * 判定——提示仍新鲜则恢复显示，已过期则丢弃不重放。
+     */
+    fun setInlineAutofillVisible(visible: Boolean) {
+        if (inlineAutofillVisible == visible) return
+        inlineAutofillVisible = visible
+        if (visible) {
+            if (state is State.Copy) {
+                suppressedCopyText = copyText
+                state = State.Idle
+            }
+            refreshCandidateCapsule()
+            return
+        }
+        refreshCandidateCapsule()
+        val pending = suppressedCopyText
+        suppressedCopyText = null
+        val copiedAt = ClipboardManager.lastCopyTimestamp
+        val timeoutSeconds = ClipboardManager.getSuggestionTimeoutSeconds(context)
+        val now = System.currentTimeMillis()
+        val fresh = ClipboardSuggestionTimeout.isSuggestionFresh(copiedAt, now, timeoutSeconds)
+        when (
+            com.jobeen.hime.input.keyboard.window.clipboardPromptArbitration(
+                inlineAutofillVisible = false,
+                hasPendingPrompt = pending != null,
+                promptFresh = fresh,
+            )
+        ) {
+            com.jobeen.hime.input.keyboard.window.ClipboardPromptArbitration.SHOW -> {
+                if (state is State.Idle && ClipboardManager.isPromptEnabled(context)) {
+                    copyText = pending
+                    state = State.Copy
+                    scheduleCopyTimeout(copiedAt, now, timeoutSeconds)
+                }
+            }
+            else -> Unit // EXPIRE/NONE：过期提示不重放
+        }
+        // 让位期间新复制的提示未被标记已展示，消失后走正常检查补弹。
+        if (state is State.Idle) checkPendingCopy()
+    }
     private var lastShownCopyTimestamp: Long = 0L
     private var lastShownCopyText: String? = null
 
@@ -330,7 +367,7 @@ class KawaiiPanel(
             now = now,
             timeoutSeconds = timeoutSeconds,
             promptEnabled = ClipboardManager.isPromptEnabled(context),
-            suppressCopyBanner = suppressCopyBanner,
+            suppressCopyBanner = suppressCopyBanner || inlineAutofillVisible,
         )
         candidateCapsuleText = resolved?.displayText
         candidateCapsuleCommitText = resolved?.commitText
@@ -506,12 +543,16 @@ class KawaiiPanel(
             context.getDrawable(R.drawable.ic_toolbar_copy),
             context.getDrawable(R.drawable.ic_toolbar_paste),
             context.getDrawable(R.drawable.ic_keyboard_search),
+            symbol = context.getDrawable(R.drawable.ic_keyboard_symbol),
+            cursor = context.getDrawable(R.drawable.ic_keyboard_cursor_move),
+            palette = context.getDrawable(R.drawable.ic_keyboard_palette),
             traditionalChinese = context.getDrawable(R.drawable.ic_keyboard_traditional_ch),
             commandPanel = context.getDrawable(R.drawable.ic_toolbar_command_panel),
             assistantPanel = context.getDrawable(R.drawable.ic_toolbar_assistant_panel),
             voice = context.getDrawable(R.drawable.ic_keyboard_voice),
             voicePlugin = context.getDrawable(R.drawable.ic_keyboard_tune),
             kbScreenshot = context.getDrawable(R.drawable.ic_toolbar_screenshot),
+            randomTheme = context.getDrawable(R.drawable.ic_keyboard_palette),
         ),
         expandDrawable = context.getDrawable(R.drawable.ic_keyboard_expand_more),
         cancelDrawable = context.getDrawable(R.drawable.ic_keyboard_close),
@@ -678,7 +719,7 @@ class KawaiiPanel(
                 // 回到主线程再弹菜单（confirmOverlay 只能主线程操作）。
                 val extractMatches = withContext(Dispatchers.Default) {
                     withTimeoutOrNull(ClipExtractEngine.MAX_EXTRACT_TOTAL_MILLIS) {
-                        ClipExtractEngine.extractAll(entry.text, clipExtractRules())
+                        ClipExtractEngine.extractBuiltin(entry.text)
                     } ?: emptyList()
                 }
                 // §3.1-5：分组库 Url 组命中即出浏览器建议入口（同在后台线程算，
@@ -686,11 +727,11 @@ class KawaiiPanel(
                 // extractMatches 里的首条链接命中，不再全量跑
                 // ClipKeywordGroups.classify（电话/IP/数字/地址与网址无关）；
                 // 链接命中只产自 linkPattern（只放行 https?://，已核实
-                // ClipExtractEngine.kt:161），打开前 openClipboardUrl
+                // ClipExtractEngine.kt:47），打开前 openClipboardUrl
                 // 再过一次 scheme 白名单（纵深防御）。
                 val firstUrl = firstClipboardUrl(extractMatches)
                 val actions = baseActions.toMutableList()
-                // F13 提取引擎：命中地址／链接／邮箱／自定义正则时出提取入口。
+                // F13 提取引擎：命中地址／链接／邮箱时出提取入口。
                 if (extractMatches.isNotEmpty()) {
                     actions += ConfirmOverlay.ActionItem(
                         context.getString(R.string.clipboard_extract_action),
@@ -963,20 +1004,14 @@ class KawaiiPanel(
     }
 
     /**
-     * F13 提取引擎：把命中项（地址／链接／邮箱／自定义正则）列出，
+     * F13 提取引擎：把命中项（地址／链接／邮箱）列出，
      * 点一项即把该项上屏到宿主并回键盘（与分块粘贴同路径，不改历史）。
      */
     private fun showExtractPicker(matches: List<ClipExtractMatch>) {
         val service = context as? ImeInputMethodService ?: return
         if (matches.isEmpty()) return
         val labels = matches.map { match ->
-            // 自定义规则是匿名行：种类不再是规则名，统一显示“自定义规则”。
-            val kindLabel = if (match.kind == ClipExtractEngine.KIND_CUSTOM) {
-                context.getString(R.string.clipboard_extract_custom_kind)
-            } else {
-                match.kind
-            }
-            "$kindLabel：${match.text.take(40).replace('\n', ' ')}"
+            "${match.kind}：${match.text.take(40).replace('\n', ' ')}"
         }.toTypedArray()
         android.app.AlertDialog.Builder(service)
             .setTitle(R.string.clipboard_extract_title)
@@ -1211,10 +1246,13 @@ class KawaiiPanel(
             // sortOrder/createdAt 由 PhraseManager.update 事务内回读保留
             if (newText.isNotEmpty() && newText != phrase.text.trim()) {
                 appScope.launch {
-                    PhraseManager.update(
-                        context,
-                        phrase.copy(text = newText, label = newText.takeCodePoints(12)),
-                    )
+                    val current = PhraseManager.getById(context, phrase.id)
+                    if (current != null) {
+                        PhraseManager.update(
+                            context,
+                            current.copy(text = newText, label = newText.takeCodePoints(12)),
+                        )
+                    }
                     clipboardView.refresh()
                 }
             }
@@ -1554,7 +1592,7 @@ class KawaiiPanel(
     }
 
     private fun showCopyIfRecent(text: String) {
-        if (suppressCopyBanner) return
+        if (suppressCopyBanner || inlineAutofillVisible) return
         // WO52 5.2：提示条开关关时不显示复制提示条（含验证码提示）。
         if (!ClipboardManager.isPromptEnabled(context)) return
         // 接线轮 R4：提示条显示验证码优先的提示态（跟踪本条时），
@@ -1781,7 +1819,12 @@ class KawaiiPanel(
      * 打开剪贴板面板（P1-4：#showPasteboardView 键动作入口，
      * 与菜单剪贴板项同目的地、同初始页签）。
      */
+    private fun isSensitiveField(): Boolean =
+        (context as? ImeInputMethodService)?.currentInputEditorInfo
+            ?.let { isSensitiveInputType(it.inputType) } == true
+
     fun showClipboard() {
+        if (isSensitiveField()) return
         clipboardTab = ClipboardTab.CLIPBOARD
         clipboardView.clipTab = ClipboardTab.CLIPBOARD
         state = State.Clipboard
@@ -1798,6 +1841,7 @@ class KawaiiPanel(
      * 自定义指令下次打开自动出现，不写死四条。
      */
     fun showCommandPanel() {
+        if (isSensitiveField()) return
         state = State.CommandPanel
         appScope.launch {
             val instructions = withContext(Dispatchers.IO) {
@@ -1822,13 +1866,13 @@ class KawaiiPanel(
             service = service,
             scope = appScope,
             repository = aiRepository,
-            legacyEndpoint = { runCatching { MergeWiring.assistantEndpoint(service) }.getOrDefault("") },
             commitText = { text -> listener?.onCommandResultCommit(text) },
         )
     }
 
     /** 打开助手面板（工具栏“AI 助手”）：面板打不开时只提示，不提交任何文字。 */
     fun showAssistantPanel() {
+        if (isSensitiveField()) return
         val controller = assistantPanelController ?: return
         if (!controller.showForSelection(selectedTextSnapshot())) {
             showGroupToast(context.getString(R.string.assistant_panel_unavailable))
@@ -1838,6 +1882,8 @@ class KawaiiPanel(
     /** 在途的指令运行（流式）；离态取消，不提交。 */
     private var commandRunJob: Job? = null
 
+    fun cancelCommandRunForFieldChange() = cancelCommandRun()
+
     /** 离开命令面板态的收口：在途运行取消、运行态复位。 */
     private fun cancelCommandRun() {
         commandRunJob?.cancel()
@@ -1846,7 +1892,7 @@ class KawaiiPanel(
     }
 
     /** 输入框选中文字快照（读不到为空串；与语音撤销／引擎同款取法）。 */
-    private fun selectedTextSnapshot(): String = runCatching {
+    private fun selectedTextSnapshot(): String = if (isSensitiveField()) "" else runCatching {
         (context as? ImeInputMethodService)?.activeInputConnection()
             ?.getSelectedText(0)?.toString().orEmpty()
     }.getOrDefault("")
@@ -1880,9 +1926,21 @@ class KawaiiPanel(
             }
             // 查服务商期间用户已离开面板：确认框不再弹出。
             if (state != State.CommandPanel) return@launch
+            val preview = if (input.length > 200) {
+                input.take(200) + "\n（共 ${input.length} 字，将全部发送）"
+            } else {
+                input
+            }
             confirmOverlay.confirm(
-                message = context.getString(R.string.ai_run_confirm, providerName, input.take(200)),
-                onConfirm = { runCommandInstruction(instruction, input, selected, clipboard) },
+                message = context.getString(R.string.ai_run_confirm, providerName, preview),
+                onConfirm = {
+                    // 只传已确认的输入，另一快照不进上下文。
+                    if (selected.isNotBlank()) {
+                        runCommandInstruction(instruction, input, input, "")
+                    } else {
+                        runCommandInstruction(instruction, input, "", input)
+                    }
+                },
             )
         }
     }
@@ -1899,6 +1957,12 @@ class KawaiiPanel(
         clipboardText: String,
     ) {
         if (commandRunJob?.isActive == true) return
+        if (isSensitiveField()) return
+        val gate = InputKeyGate()
+        val startEpoch = gate.capture()
+        val startField = InputFieldKey.of(
+            (context as? ImeInputMethodService)?.currentInputEditorInfo,
+        )
         commandPanelView.setRunning(true)
         commandRunJob = appScope.launch {
             val acc = StringBuilder()
@@ -1949,6 +2013,12 @@ class KawaiiPanel(
             val result = acc.toString()
             if (!CommandPanelView.shouldCommit(result)) {
                 showGroupToast(context.getString(R.string.ai_empty_result))
+                return@launch
+            }
+            val freshField = InputFieldKey.of(
+                (context as? ImeInputMethodService)?.currentInputEditorInfo,
+            )
+            if (!gate.isCurrent(startEpoch) || freshField != startField || isSensitiveField()) {
                 return@launch
             }
             listener?.onCommandResultCommit(result)
@@ -2015,7 +2085,7 @@ class KawaiiPanel(
     }
 
     private fun checkPendingCopy() {
-        if (suppressCopyBanner) return
+        if (suppressCopyBanner || inlineAutofillVisible) return
         // WO52 5.2：提示条开关关时不显示复制提示条（含验证码提示）。
         if (!ClipboardManager.isPromptEnabled(context)) return
         if (state != State.Idle) return
@@ -2154,6 +2224,13 @@ class KawaiiPanel(
             } else {
                 State.Composing(list, visibleHighlighted, generation.toLong())
             }
+            // 外部皮肤「键盘设置 · 候选字显示模式」：纵向显示时组字候选自动
+            // 展开为多行网格（等同手动展开候选栏），横向显示保持条带。
+            if (!predictions &&
+                com.jobeen.hime.input.KeyboardPagePrefs.isDisplayVertical(context)
+            ) {
+                view.setExpanded(true)
+            }
             // 展开态的网格更新已由 state setter 的同态复用分支（或跨态时
             // applyStateRender 的 showExpand）完成，此处再调一次是每键全量
             // 网格布局 ×2，旧实现一直双跑
@@ -2233,6 +2310,7 @@ class KawaiiPanel(
         // 同一配色只解析一次再分发：旧实现每个子视图各 resolve 一遍（共 5 次，
         // 每次都读主题配置并构建整套 ColorScheme）
         renderContext.invalidateDisplaySettings()
+        renderContext.externalPanel = panelSkinSnapshot(context, effectiveType)?.style?.externalPanel
         val colors = panelColorScheme(context, effectiveType)
         view.refreshTheme(effectiveType)
         candidateGrid.refreshTheme(context, effectiveType)

@@ -49,10 +49,28 @@ class LayoutKeyDefBuilderTest {
     @Test fun widthsNormalizedPerRow() {
         val defs = LayoutKeyDefBuilder.toKeyDefs(model())
         assertEquals(2, defs.size)
-        // 行 1：1.0/4.0 → 0.25 / 0.75；行 2：单键 4.0/4.0 → 1.0（封顶 0.95）。
+        // 行 1：权重和超 1 时才归一；行 2 单键宽度保持原比例。
         assertEquals(0.25f, (defs[0][0].appearance as KeyDef.Appearance.Text).percentWidth, 0.001f)
         assertEquals(0.75f, (defs[0][1].appearance as KeyDef.Appearance.Text).percentWidth, 0.001f)
-        assertEquals(0.95f, (defs[1][0].appearance as KeyDef.Appearance.Text).percentWidth, 0.001f)
+        assertEquals(1f, (defs[1][0].appearance as KeyDef.Appearance.Text).percentWidth, 0.001f)
+    }
+
+    @Test fun narrowDeclaredWidthsAreNotClampedOrReNormalized() {
+        val model = LayoutModel(
+            layoutId = "narrow",
+            name = "Narrow",
+            rows = listOf(
+                listOf(key("a", "a", 0.15), key("b", "b", 0.70), key("c", "c", 0.15)),
+                listOf(key("left", "L", 0.03), key("wide", "W", 0.94), key("right", "R", 0.03)),
+            ),
+        )
+        val rows = LayoutKeyDefBuilder.toKeyDefs(model)
+        assertEquals(0.15f, rows[0][0].appearance.percentWidth, 0.001f)
+        assertEquals(0.70f, rows[0][1].appearance.percentWidth, 0.001f)
+        assertEquals(0.15f, rows[0][2].appearance.percentWidth, 0.001f)
+        assertEquals(0.03f, rows[1][0].appearance.percentWidth, 0.001f)
+        assertEquals(0.94f, rows[1][1].appearance.percentWidth, 0.001f)
+        assertEquals(0.03f, rows[1][2].appearance.percentWidth, 0.001f)
     }
 
     @Test fun actionsMapped() {

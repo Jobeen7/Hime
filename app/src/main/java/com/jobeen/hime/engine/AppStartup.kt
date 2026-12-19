@@ -13,6 +13,7 @@ import com.jobeen.hime.data.ThemeStore
 import com.jobeen.hime.data.backup.BackupManager
 import com.jobeen.hime.skin.pack.LayoutPackStore
 import com.jobeen.hime.skin.pack.ThemeBindingApplier
+import com.jobeen.hime.skin.pack.BundledIconThemeRefresh
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.data.manager.SchemeDirs
@@ -62,6 +63,27 @@ object AppStartup {
             runStep("setupLogger") { setupLogger(context) }
             runStep("setupThemeStore") { setupThemeStore(context) }
             runStep("loadThemePacks") { ThemePackStore.load(context) }
+            // 绑定重同步（三修）：覆盖层丢失/与生效家族脱节时按
+            // 当前家族重应用，对照来源仓 D 启动扫描后 syncThemeBinding。
+            runStep("resyncThemeBinding") {
+                val isDark = com.jobeen.hime.skin.runtime.SkinColorMode
+                    .isDark(context)
+                com.jobeen.hime.skin.pack.ThemeBindingApplier
+                    .resyncCurrentBinding(
+                        context,
+                        bindingOf = { id ->
+                            ThemePackStore.bindingForFamily(context, id, isDark)
+                        },
+                        iconPackOf = { id ->
+                            ThemePackStore.iconPackFor(context, id)
+                        },
+                    )
+            }
+            // 已激活/绑定图标主题旧落盘副本升级对齐：补槽只改
+            // asset，不对齐则那一套永远缺槽回落内置图。
+            runStep("refreshBundledIconCopies") {
+                BundledIconThemeRefresh.refreshBundledCopies(context)
+            }
             runStep("loadLayoutPacks") { LayoutPackStore.load(context) }
             val resourcesReady =
                 runStep("releaseResourcesIfNeeded") { releaseResourcesIfNeeded(context) }

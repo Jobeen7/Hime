@@ -7,7 +7,6 @@ import com.jobeen.hime.data.database.AIProvider
 import com.jobeen.hime.data.database.AIProviderModel
 import com.jobeen.hime.data.database.AISystemPrompt
 import com.jobeen.hime.data.database.AIUserPrompt
-import com.jobeen.hime.data.merge.AiHttp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -157,60 +156,6 @@ class AssistantEngineTest {
         assertEquals(EngineResult.Fail("empty_result", "没有生成结果"), engine.complete("sys", "hi"))
     }
 
-    // ── 窄链旧端点 ──────────────────────────────────────────────
-
-    private class FakeHttpClient(private val response: AiHttp.Response) : AiHttp.Client {
-        var calls = 0
-        override fun send(r: AiHttp.Request): AiHttp.Response {
-            calls++
-            return response
-        }
-    }
-
-    @Test
-    fun `legacy builds same-shaped request as narrow chain`() {
-        val engine = LegacyEndpointEngine("https://api.example.com/v1")
-        val req = engine.buildRequest("", "请把下面文本总结如下： 你好")
-        assertEquals("https://api.example.com/v1", req?.endpoint)
-        assertEquals("请把下面文本总结如下： 你好", req?.prompt)
-        assertEquals(512, req?.maxTokens)
-    }
-
-    @Test
-    fun `legacy empty endpoint builds nothing and never networks`() = runBlocking {
-        val http = FakeHttpClient(AiHttp.Response(true, "x", 200))
-        val engine = LegacyEndpointEngine("", http)
-        assertTrue(engine.availability() is EngineAvailability.Unavailable)
-        assertEquals(EngineResult.Fail("no_endpoint", "未配置助手端点"), engine.complete("", "hi"))
-        assertEquals(0, http.calls)
-    }
-
-    @Test
-    fun `legacy public http endpoint rejected`() = runBlocking {
-        val http = FakeHttpClient(AiHttp.Response(true, "x", 200))
-        val engine = LegacyEndpointEngine("http://api.example.com", http)
-        assertTrue(engine.availability() is EngineAvailability.Unavailable)
-        assertEquals(0, http.calls)
-    }
-
-    @Test
-    fun `legacy success cleans reply`() = runBlocking {
-        val http = FakeHttpClient(AiHttp.Response(true, "  hello  \n", 200))
-        val engine = LegacyEndpointEngine("https://api.example.com/v1", http)
-        assertTrue(engine.availability() is EngineAvailability.Available)
-        assertEquals(EngineResult.Ok("hello"), engine.complete("", "hi"))
-        assertEquals(1, http.calls)
-    }
-
-    @Test
-    fun `legacy http error does not retry on 4xx`() = runBlocking {
-        val http = FakeHttpClient(AiHttp.Response(false, "bad", 401))
-        val engine = LegacyEndpointEngine("https://api.example.com/v1", http)
-        val result = engine.complete("", "hi")
-        assertEquals(EngineResult.Fail("http", "接口返回 401"), result)
-        assertEquals(1, http.calls)
-    }
-
     // ── 本地引擎与模型目录 ──────────────────────────────────────
 
     @Test
@@ -267,22 +212,30 @@ class AssistantEngineTest {
     }
 
     @Test
-    fun `selector cloud prefers byok then legacy`() = runBlocking {
+    fun `selector cloud prefers byok then local`() = runBlocking {
         val byok = StubEngine(EngineKind.BYOK_CLOUD, true)
-        val local = StubEngine(EngineKind.LOCAL_LLM, false)
-        val legacy = StubEngine(EngineKind.LEGACY_ENDPOINT, true)
-        assertEquals(byok, AssistantEngineSelector.select(EnginePreference.CLOUD, byok, local, legacy))
+        val local = StubEngine(EngineKind.LOCAL_LLM, true)
+        assertEquals(byok, AssistantEngineSelector.select(EnginePreference.CLOUD, byok, local))
         val byokOff = StubEngine(EngineKind.BYOK_CLOUD, false)
-        assertEquals(legacy, AssistantEngineSelector.select(EnginePreference.CLOUD, byokOff, local, legacy))
-        assertEquals(null, AssistantEngineSelector.select(EnginePreference.CLOUD, byokOff, local, StubEngine(EngineKind.LEGACY_ENDPOINT, false)))
+        assertEquals(local, AssistantEngineSelector.select(EnginePreference.CLOUD, byokOff, local))
+        assertEquals(
+            null,
+            AssistantEngineSelector.select(
+                EnginePreference.CLOUD, byokOff, StubEngine(EngineKind.LOCAL_LLM, false),
+            ),
+        )
     }
 
     @Test
     fun `selector local prefers local then byok`() = runBlocking {
         val byok = StubEngine(EngineKind.BYOK_CLOUD, true)
         val local = StubEngine(EngineKind.LOCAL_LLM, true)
-        val legacy = StubEngine(EngineKind.LEGACY_ENDPOINT, false)
-        assertEquals(local, AssistantEngineSelector.select(EnginePreference.LOCAL, byok, local, legacy))
-        assertEquals(byok, AssistantEngineSelector.select(EnginePreference.LOCAL, byok, StubEngine(EngineKind.LOCAL_LLM, false), legacy))
+        assertEquals(local, AssistantEngineSelector.select(EnginePreference.LOCAL, byok, local))
+        assertEquals(
+            byok,
+            AssistantEngineSelector.select(
+                EnginePreference.LOCAL, byok, StubEngine(EngineKind.LOCAL_LLM, false),
+            ),
+        )
     }
 }

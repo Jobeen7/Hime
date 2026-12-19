@@ -47,6 +47,23 @@ import splitties.dimensions.dp
 import splitties.views.dsl.core.lParams
 import splitties.views.dsl.core.matchParent
 
+/** 最近表情只记真正的表情/旗帜文本（长度有界）。 */
+internal fun isEmojiLikeText(text: String): Boolean {
+    if (text.isEmpty() || text.length > 32) return false
+    var i = 0
+    var hasEmoji = false
+    while (i < text.length) {
+        val cp = Character.codePointAt(text, i)
+        i += Character.charCount(cp)
+        when {
+            cp in 0x1F000..0x1FAFF || cp in 0x2600..0x27BF || cp in 0x1F1E6..0x1F1FF -> hasEmoji = true
+            cp == 0x200D || cp == 0xFE0F || cp in 0x1F3FB..0x1F3FF -> Unit
+            else -> return false
+        }
+    }
+    return hasEmoji
+}
+
 @SuppressLint("ViewConstructor")
 class EmojiKeyboard(
     context: Context,
@@ -94,9 +111,10 @@ class EmojiKeyboard(
             // 分类切换的提交由侧栏内部拦截，不经过此处。
             if (action is KeyboardAction.CommitAction) {
                 // §3.1-10：点选旗帜记一次使用记录，供下次开板排序提权。
-                flagHistory.remember(action.text)
-                // §3.1-2：点选上屏写最近使用（浏览与搜索结果同一处）。
-                EmojiRecentStore.record(context, action.text)
+                if (isEmojiLikeText(action.text)) {
+                    flagHistory.remember(action.text)
+                    EmojiRecentStore.record(context, action.text)
+                }
                 // 搜索结果点选后退出捕获（查询保留，回板仍显示结果），
                 // 否则回主键盘后的打字会继续进查询而非上屏。
                 if (EmojiSearchSession.query.isNotEmpty()) {

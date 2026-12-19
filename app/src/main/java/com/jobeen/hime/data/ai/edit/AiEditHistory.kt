@@ -217,6 +217,9 @@ class AiEditRerunCoordinator(
             hasAudio = hasAudio,
         )
         history.save(record)
+        // 记录表封顶淘汰的旧记录，其音频同步清掉：录音不得
+        // 在历史保留界之外继续以明文 PCM 留在盘上。
+        audioCache.prune(history.list().map { it.id }.toSet())
         return record
     }
 

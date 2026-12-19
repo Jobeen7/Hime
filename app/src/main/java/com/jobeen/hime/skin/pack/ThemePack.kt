@@ -3,12 +3,16 @@ package com.jobeen.hime.skin.pack
 
 import android.graphics.Color
 import com.jobeen.hime.base.feedback.KeySoundKind
+import com.jobeen.hime.base.feedback.ThemeSoundActions
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.model.KeyboardHeightTiers
+import com.jobeen.hime.skin.model.SkinBackgroundGradient
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.parseSkinHexColor
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -18,6 +22,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import java.io.File
+import java.util.Locale
 
 /**
  * 内置主题包（F09b）：随包发行的主题包文件（assets 内
@@ -31,7 +36,7 @@ import java.io.File
  * backspaceKeyTextColor / backspaceKeyIconColor）+ 可选回车两档底色
  * （enterKeyNeutralBackgroundColor / enterKeyAccentBackgroundColor，
  * 单独解析的可选角色，与 waterRippleColor 同口径）+ 可选绑定
- * bindFont / bindIconTheme / bindLayout / bindSound，见 [ThemeBinding]）+ 可选两个点九开关
+ * bindFont / bindFontSet / bindIconTheme / bindLayout / bindSound 与对端 bound* 五字段，见 [ThemeBinding]）+ 可选两个点九开关
  * candidateBarUsesNinePatch / floatingCandidatesUseNinePatch）+ 可选每皮按键音
  * keySounds（click / delete / modifier 三档，见 [ThemeKeySounds]）+ 可选背景图效果
  * backgroundBlurRadius（dp，0–25，缺失 = 0 不模糊）/
@@ -93,13 +98,49 @@ data class ThemePack(
     /**
      * 主题级键盘高度四档（M-R5/M-Y3，可选；缺失＝不覆盖布局四档
      * 与 App 设置）：包 JSON 可选 `keyboardHeight` 对象，四档
-     * 百分比与布局级同语义（手机竖／横、平板竖／横，域 50–200）。
+     * 百分比与布局级同语义（手机竖／横、平板竖／横，域 20–200，
+     * 以整屏高为基准）。
      */
     val keyboardHeight: KeyboardHeightTiers? = null,
+    /**
+     * 候选主文字字号（sp，可选；包 JSON `candidateTextSize`，钳制
+     * 8–28 与主题编辑器滑杆同域；缺失 = 未指定，渲染回落 18 基线）。
+     */
+    val candidateTextSize: Float? = null,
+    /**
+     * 候选/悬浮表面图（可选；包 JSON `surfaceImages` 对象的
+     * `candidate` / `floating` 两键，值为包内相对路径，校验与
+     * backgroundImage 同口径，不安全路径整包失败；缺失 = 无表面图，
+     * 点九开关不改纯色渲染）。
+     */
+    val candidateSurfaceImage: String? = null,
+    val floatingSurfaceImage: String? = null,
+    /**
+     * 皮肤指定几何（包 JSON 可选 `geometry` 对象，dp）：键圆角／
+     * 边框宽／横竖键距。null = 未指定（resolve 回落用户全局设置，
+     * 旧包行为不变）；有值时按分层链压过用户全局。外部皮肤包
+     * 转换层由逐键 geometry 样式（cornerRadius/borderSize/insets）
+     * 归并写入。
+     */
+    val cornerRadiusDp: Float? = null,
+    val keyBorderWidthDp: Float? = null,
+    val keyHMarginDp: Float? = null,
+    val keyVMarginDp: Float? = null,
+    /** Optional linear ramps. Missing fields keep the original solid-colour behaviour. */
+    val backgroundGradient: SkinBackgroundGradient? = null,
+    val keyBackgroundGradient: SkinBackgroundGradient? = null,
+    /** Per-kind keycap artwork: selector -> normal/pressed asset IDs. */
+    val keySurfaces: Map<String, ThemePackKeySurface> = emptyMap(),
 ) {
     /** 角色色值取用：缺失返回 null（调用方按缺失处理，不补默认值）。 */
     fun color(role: String): Int? = colors[role]
 }
+
+/** Normal and pressed raster assets selected by a semantic keyboard key role. */
+data class ThemePackKeySurface(
+    val normal: String? = null,
+    val pressed: String? = null,
+)
 /**
  * 每皮按键音（C 项）：主题包自带的按键音效引用，三档——普通键
  * click / 删除键 delete / 修饰键 modifier（与引擎的三档音效
@@ -118,8 +159,10 @@ data class ThemeKeySounds(
     val click: String? = null,
     val delete: String? = null,
     val modifier: String? = null,
+    /** Specific keyboard action selector (e.g. `space` or `character:1`) → pack-relative audio. */
+    val actions: Map<String, String> = emptyMap(),
 ) {
-    val isEmpty: Boolean get() = click == null && delete == null && modifier == null
+    val isEmpty: Boolean get() = click == null && delete == null && modifier == null && actions.isEmpty()
 
     /** 取某档引用的包内相对路径；未写返回 null。 */
     fun refFor(kind: KeySoundKind): String? = when (kind) {
@@ -137,6 +180,22 @@ data class ThemeKeySounds(
             refFor(kind)?.let { kind to "$skinId/$it" }
         }.toMap()
 
+    /** Action selector → pack-scoped asset id. */
+    fun actionAssetIds(skinId: String): Map<String, String> =
+        actions.filter { (selector, ref) ->
+            ThemeSoundActions.isValid(selector) &&
+                ThemeKeySoundsParser.isSafeRelativeSoundRef(ref) &&
+                ThemeKeySoundsParser.isSupportedSoundExtension(ref)
+        }.mapValues { (_, ref) -> "$skinId/$ref" }
+
+    fun referencedFiles(): Set<String> =
+        (listOfNotNull(click, delete, modifier) + actions
+            .filter { (selector, _) -> ThemeSoundActions.isValid(selector) }.values)
+            .filter {
+                ThemeKeySoundsParser.isSafeRelativeSoundRef(it) &&
+                    ThemeKeySoundsParser.isSupportedSoundExtension(it)
+            }.toSet()
+
     /**
      * 落盘映射（资产 id -> 包目录下的实际文件）：只含磁盘上真实
      * 存在的文件；缺失文件不进安装表，该档播放时回退出厂音。
@@ -144,17 +203,16 @@ data class ThemeKeySounds(
      * 引用本身不安全时（直接构造绕过解析）同样跳过，不越界读盘。
      */
     fun installFiles(skinId: String, packDir: File): Map<String, File> =
-        assetIds(skinId).mapNotNull { (kind, assetId) ->
-            val ref = refFor(kind)!!
+        referencedFiles().mapNotNull { ref ->
             if (!ThemeKeySoundsParser.isSafeRelativeSoundRef(ref)) null
             else {
                 val file = File(packDir, ref)
-                if (file.isFile) assetId to file else null
+                if (file.isFile) "$skinId/$ref" to file else null
             }
         }.toMap()
 }
 
-/** `keySounds` 解析结果：成功带三档引用，失败带稳定原因码与诊断细节。 */
+/** `keySounds` 解析结果：成功带档位与逐动作引用，失败带稳定原因码与诊断细节。 */
 sealed class ThemeKeySoundsResult {
     data class Ok(val sounds: ThemeKeySounds) : ThemeKeySoundsResult()
     data class Failed(val reason: String, val detail: String) : ThemeKeySoundsResult()
@@ -181,6 +239,7 @@ object ThemeKeySoundsParser {
                 "invalid_key_sounds", "keySounds is not an object",
             )
         val refs = mutableMapOf<KeySoundKind, String>()
+        val actionRefs = LinkedHashMap<String, String>()
         for ((kind, key) in KIND_KEYS) {
             when (val v = obj[key]) {
                 null, is JsonNull -> Unit
@@ -212,11 +271,55 @@ object ThemeKeySoundsParser {
                 )
             }
         }
+        when (val actions = obj["actions"]) {
+            null, is JsonNull -> Unit
+            is JsonObject -> {
+                if (actions.size > ThemeSoundActions.MAX_ACTIONS) {
+                    return ThemeKeySoundsResult.Failed(
+                        "invalid_key_sounds", "keySounds.actions exceeds the supported limit",
+                    )
+                }
+                for ((selector, value) in actions) {
+                    if (!ThemeSoundActions.isValid(selector)) {
+                        return ThemeKeySoundsResult.Failed(
+                            "invalid_key_sounds", "keySounds.actions contains an unsupported selector",
+                        )
+                    }
+                    val primitive = value as? JsonPrimitive
+                        ?: return ThemeKeySoundsResult.Failed(
+                            "invalid_key_sounds", "keySounds.actions value is not a string",
+                        )
+                    if (!primitive.isString) {
+                        return ThemeKeySoundsResult.Failed(
+                            "invalid_key_sounds", "keySounds.actions value is not a string",
+                        )
+                    }
+                    val text = primitive.content.trim()
+                    if (text.isEmpty()) continue
+                    if (!isSafeRelativeSoundRef(text)) {
+                        return ThemeKeySoundsResult.Failed(
+                            "invalid_key_sounds", "keySounds.actions reference is not a safe relative path",
+                        )
+                    }
+                    if (!isSupportedSoundExtension(text)) {
+                        return ThemeKeySoundsResult.Failed(
+                            "unsupported_sound_format",
+                            "keySounds.actions uses an unsupported audio format: $text",
+                        )
+                    }
+                    actionRefs[selector] = text
+                }
+            }
+            else -> return ThemeKeySoundsResult.Failed(
+                "invalid_key_sounds", "keySounds.actions is not an object",
+            )
+        }
         return ThemeKeySoundsResult.Ok(
             ThemeKeySounds(
                 click = refs[KeySoundKind.Click],
                 delete = refs[KeySoundKind.Delete],
                 modifier = refs[KeySoundKind.Modifier],
+                actions = actionRefs,
             ),
         )
     }
@@ -226,8 +329,16 @@ object ThemeKeySoundsParser {
      * 空串不由这里判定（解析层先把空白值按未写处理）。
      */
     fun isSafeRelativeSoundRef(ref: String): Boolean {
-        if (ref.startsWith("/")) return false
-        return ref.split("/").none { it == ".." }
+        // Sound references are normalized, forward-slash relative paths.
+        // Callers can construct ThemeKeySounds directly, so this also guards
+        // archive export from backslashes, drive prefixes and dot segments.
+        if (ref.isBlank() || ref.startsWith("/") || ref.startsWith("\\") ||
+            ref.contains('\\') || ref.contains(':')
+        ) return false
+        val parts = ref.split('/')
+        if (parts.any { it.isEmpty() || it == "." || it == ".." }) return false
+        if (parts.any { part -> part.any { c -> c.code < 32 || c.code == 127 } }) return false
+        return true
     }
 
     /**
@@ -257,6 +368,17 @@ object ThemePackParser {
 
     /** 主题包文件上限 256 KB（与外观 JSON 的无图预算同口径；内置包均 < 1 KB）。 */
     const val MAX_THEME_BYTES = 256 * 1024
+    const val MAX_KEY_SURFACE_SELECTORS = 64
+    private val KEY_SURFACE_SELECTORS = setOf("key", "letter", "function", "action", "space", "enter", "backspace")
+
+    private fun isSafeKeySurfaceSelector(value: String): Boolean = value in KEY_SURFACE_SELECTORS ||
+        value.matches(Regex("id:key_[a-z0-9_]{1,80}"))
+
+    private fun surfaceAsset(raw: JsonElement?): String? {
+        val value = (raw as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+            ?.takeIf { it.isNotEmpty() } ?: return null
+        return value.takeIf { SkinBundleArchive.isSafeSurfaceAssetId(it) }
+    }
 
     /** 背景图模糊半径上限（dp，C1+C2；与外部模型 blurRadius 0–25 同范围）。 */
     const val MAX_BACKGROUND_BLUR_RADIUS_DP = 25f
@@ -317,6 +439,37 @@ object ThemePackParser {
     )
 
     /**
+     * 回车两档前景（与两档底色成对的可选角色）：有底色角色就必须
+     * 有前景角色——普通档底可被包写成任意色，只靠图标色推导不
+     * 保证配套。缺失不报错、非法值忽略，解析回落同档图标色。
+     */
+    val ENTER_KEY_TEXT_ROLES: List<String> = listOf(
+        "enterKeyNeutralTextColor",
+        "enterKeyAccentTextColor",
+    )
+
+    /**
+     * 工具栏／候选细色／键边框可选角色（单独解析，不进
+     * [OPTIONAL_COLOR_ROLES]）：ColorScheme.PanelColors 与描边三项
+     * 早有槽位，包此前无供值口，外部皮肤的工具栏图标色、首选候选
+     * 底、键边框色只能归并丢失。缺失不报错、非法值忽略，投影
+     * 回落既有角色（旧包行为不变）。
+     */
+    val EXTRA_COLOR_ROLES: List<String> = listOf(
+        "toolbarIconColor",
+        "toolbarTextColor",
+        "candidateBackgroundColor",
+        "candidatePressedColor",
+        "preferredCandidateBackgroundColor",
+        "preferredCandidateCommentColor",
+        "preferredCandidateIndexColor",
+        "candidateSeparatorColor",
+        "keyBorderColor",
+        "altKeyBorderColor",
+        "accentKeyBorderColor",
+    )
+
+    /**
      * FMT-m4：解析器认识的全部顶层键。未知键不拒收，但记一条汇总 issue
      *（见 [parseObject]）；拼写错误的角色名（如 keyTextColour）不再
      * 静默丢弃。新增解析字段时须同步补进本表，否则守门测试
@@ -329,12 +482,26 @@ object ThemePackParser {
         add("preferredCandidateTextColor")
         addAll(OPTIONAL_COLOR_ROLES)
         addAll(ENTER_KEY_BACKGROUND_ROLES)
-        addAll(listOf("bindFont", "bindIconTheme", "bindLayout", "bindSound"))
+        addAll(ENTER_KEY_TEXT_ROLES)
+        addAll(EXTRA_COLOR_ROLES)
+        addAll(
+                listOf(
+                    "bindFont", "bindFontSet", "bindIconTheme", "bindLayout", "bindSound",
+                    "boundFont", "boundFontSet", "boundIconTheme",
+                    "boundKeyboardLayout", "boundSoundSet",
+                ),
+            )
         addAll(
             listOf("candidateBarUsesNinePatch", "floatingCandidatesUseNinePatch"),
         )
         addAll(listOf("backgroundBlurRadius", "backgroundBrightness"))
         add("keySounds")
+        add("keyboardHeight")
+        add("candidateTextSize")
+        add("geometry")
+        add("surfaceImages")
+        addAll(listOf("backgroundGradient", "keyBackgroundGradient"))
+        add("keySurfaceImages")
     }
 
     /**
@@ -446,6 +613,14 @@ object ThemePackParser {
         for (role in ENTER_KEY_BACKGROUND_ROLES) {
             (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
         }
+        // 回车两档前景：与底色同口径单独解析。
+        for (role in ENTER_KEY_TEXT_ROLES) {
+            (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
+        }
+        // 工具栏／候选细色／键边框：同口径单独解析。
+        for (role in EXTRA_COLOR_ROLES) {
+            (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
+        }
         // 可选绑定：类型错误即整包失败（见 ThemeBindingParser，不静默丢弃）。
         val binding = when (val parsed = ThemeBindingParser.parse(root)) {
             is ThemeBindingResult.Ok -> parsed.binding
@@ -468,6 +643,53 @@ object ThemePackParser {
         val backgroundBrightness =
             (root["backgroundBrightness"] as? JsonPrimitive)?.doubleOrNull
                 ?.toFloat()?.coerceIn(MIN_BACKGROUND_BRIGHTNESS, MAX_BACKGROUND_BRIGHTNESS) ?: 1f
+        val gradients = LinkedHashMap<String, SkinBackgroundGradient>()
+        for (field in listOf("backgroundGradient", "keyBackgroundGradient")) {
+            val raw = root[field]
+            if (raw == null || raw is JsonNull) continue
+            val obj = raw as? JsonObject
+                ?: return ThemePackResult.Failed("invalid_gradient", "$field is not an object")
+            val stops = obj["colors"] as? JsonArray
+                ?: return ThemePackResult.Failed("invalid_gradient", "$field.colors is not an array")
+            val colors = stops.mapNotNull { (it as? JsonPrimitive)?.takeIf { it.isString }?.content }
+            val direction = (obj["direction"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?: if (obj["direction"] == null) "vertical" else ""
+            if (colors.size != stops.size || colors.size !in 2..4 ||
+                colors.any { parseSkinHexColor(it) == null } ||
+                direction !in setOf("horizontal", "vertical", "diagonal")
+            ) return ThemePackResult.Failed("invalid_gradient", "$field has invalid colours or direction")
+            gradients[field] = SkinBackgroundGradient(colors, direction)
+        }
+        val keySurfaces = LinkedHashMap<String, ThemePackKeySurface>()
+        val keySurfacesNode = root["keySurfaceImages"]
+        if (keySurfacesNode != null && keySurfacesNode !is JsonNull) {
+            val objectNode = keySurfacesNode as? JsonObject
+                ?: return ThemePackResult.Failed("invalid_key_surfaces", "keySurfaceImages is not an object")
+            if (objectNode.size > MAX_KEY_SURFACE_SELECTORS) {
+                return ThemePackResult.Failed("invalid_key_surfaces", "too many key surface selectors")
+            }
+            for ((rawSelector, rawSurface) in objectNode) {
+                val selector = rawSelector.lowercase(Locale.ROOT)
+                if (!isSafeKeySurfaceSelector(selector)) {
+                    return ThemePackResult.Failed("invalid_key_surfaces", "invalid selector")
+                }
+                val surface = rawSurface as? JsonObject
+                    ?: return ThemePackResult.Failed("invalid_key_surfaces", "key surface is not an object")
+                val normal = surfaceAsset(surface["normal"])
+                    ?: if (surface["normal"] == null || surface["normal"] is JsonNull) null
+                    else return ThemePackResult.Failed("invalid_key_surfaces", "invalid normal asset")
+                val pressed = surfaceAsset(surface["pressed"])
+                    ?: if (surface["pressed"] == null || surface["pressed"] is JsonNull) null
+                    else return ThemePackResult.Failed("invalid_key_surfaces", "invalid pressed asset")
+                if (normal == null && pressed == null) {
+                    return ThemePackResult.Failed("invalid_key_surfaces", "empty key surface")
+                }
+                if ((surface.keys - setOf("normal", "pressed")).isNotEmpty()) {
+                    return ThemePackResult.Failed("invalid_key_surfaces", "unknown key surface fields")
+                }
+                keySurfaces[selector] = ThemePackKeySurface(normal, pressed)
+            }
+        }
         // C 项每皮按键音：可选对象；类型错误/越界路径即整包失败
         //（见 ThemeKeySoundsParser，不静默丢弃写错的引用）。
         val keySounds = when (val parsed = ThemeKeySoundsParser.parse(root["keySounds"])) {
@@ -488,6 +710,30 @@ object ThemePackParser {
         // M-R5/M-Y3 主题级键盘高度：可选对象；缺失／非对象／全档
         // 越界 = 不覆盖（不拒整包，与点九开关同口径）。
         val keyboardHeight = KeyboardHeightTiers.parse(root["keyboardHeight"])
+        // 候选字号：可选数字，钳制 8–28（编辑器滑杆同域）；畸形 = 未指定。
+        val candidateTextSize = (root["candidateTextSize"] as? JsonPrimitive)?.doubleOrNull
+            ?.takeIf { it.isFinite() }?.toFloat()?.coerceIn(8f, 28f)
+        // 表面图：可选对象 candidate/floating 两键；路径不安全整包失败
+        //（与 backgroundImage 同口径，不静默收下越界引用）。
+        val surfaceImages = root["surfaceImages"] as? JsonObject
+        fun surfaceImage(key: String): String? =
+            (surfaceImages?.get(key) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+        val candidateSurfaceImage = surfaceImage("candidate")
+        val floatingSurfaceImage = surfaceImage("floating")
+        for (path in listOfNotNull(candidateSurfaceImage, floatingSurfaceImage)) {
+            if (!ThemeKeySoundsParser.isSafeRelativeSoundRef(path)) {
+                return ThemePackResult.Failed(
+                    "invalid_surface_image", "surfaceImages path is not a safe relative path",
+                )
+            }
+        }
+        // 皮肤指定几何：可选对象，四项各取可选数字并钳制到渲染
+        // 安全域；畸形/越界项忽略（不拒整包，与点九开关同口径）。
+        val geometry = root["geometry"] as? JsonObject
+        fun geo(key: String, max: Float): Float? =
+            (geometry?.get(key) as? JsonPrimitive)
+                ?.takeIf { !it.isString }?.doubleOrNull
+                ?.takeIf { it.isFinite() }?.toFloat()?.coerceIn(0f, max)
         return ThemePackResult.Ok(
             ThemePack(
                 skinId = skinId,
@@ -504,6 +750,16 @@ object ThemePackParser {
                 backgroundBrightness = backgroundBrightness,
                 keySounds = keySounds,
                 keyboardHeight = keyboardHeight,
+                candidateTextSize = candidateTextSize,
+                candidateSurfaceImage = candidateSurfaceImage,
+                floatingSurfaceImage = floatingSurfaceImage,
+                cornerRadiusDp = geo("cornerRadius", 40f),
+                keyBorderWidthDp = geo("borderWidth", 8f),
+                keyHMarginDp = geo("keyHMargin", 20f),
+                keyVMarginDp = geo("keyVMargin", 20f),
+                backgroundGradient = gradients["backgroundGradient"],
+                keyBackgroundGradient = gradients["keyBackgroundGradient"],
+                keySurfaces = keySurfaces,
             ),
             unknownKeys = unknownKeys,
         )
@@ -552,16 +808,22 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
     val scheme = KeyboardColors.ColorScheme(
         keyBackground = role("keyBackgroundColor"),
         keyPressed = role("keyPressHighlightColor"),
-        keyBorderStroke = Color.TRANSPARENT,
+        // 边框色：包指定才画（外部皮肤金边等），未指定保持透明
+        // （内置口径不变）；描边开关仍在渲染侧门控。
+        keyBorderStroke = c["keyBorderColor"] ?: Color.TRANSPARENT,
         specialKeyBackground = role("altKeyBackgroundColor"),
         specialKeyPressed = role("keyPressHighlightColor"),
-        specialKeyBorderStroke = Color.TRANSPARENT,
+        specialKeyBorderStroke = c["altKeyBorderColor"]
+            ?: c["keyBorderColor"] ?: Color.TRANSPARENT,
         accentKeyBackground = role("accentKeyBackgroundColor"),
         accentKeyPressed = role("keyPressHighlightColor"),
-        accentKeyBorderStroke = Color.TRANSPARENT,
+        accentKeyBorderStroke = c["accentKeyBorderColor"]
+            ?: c["keyBorderColor"] ?: Color.TRANSPARENT,
         enterKeyNeutralBackground = c["enterKeyNeutralBackgroundColor"],
         enterKeyAccentBackground = c["enterKeyAccentBackgroundColor"]
             ?: if (isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt(),
+        enterKeyNeutralText = c["enterKeyNeutralTextColor"],
+        enterKeyAccentText = c["enterKeyAccentTextColor"],
         keyText = role("keyTextColor"),
         specialKeyText = role("altKeyTextColor"),
         accentKeyText = role("accentKeyTextColor"),
@@ -578,23 +840,42 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
         backgroundImageAsset = backgroundImage,
         backgroundBlurRadiusDp = backgroundBlurRadius,
         backgroundBrightness = backgroundBrightness,
+        backgroundGradient = backgroundGradient,
         panel = KeyboardColors.ColorScheme.PanelColors(
             background = role("barColor"),
-            toolbarText = role("keyTextColor"),
+            toolbarText = c["toolbarTextColor"] ?: role("keyTextColor"),
             toolbarActived = role("genericActiveBackgroundColor"),
-            toolbarIcon = role("altKeyTextColor"),
-            candidateBackground = role("popupBackgroundColor"),
+            toolbarIcon = c["toolbarIconColor"] ?: role("altKeyTextColor"),
+            candidateBackground = c["candidateBackgroundColor"]
+                ?: role("popupBackgroundColor"),
             candidateText = role("candidateTextColor"),
             candidateIndex = role("candidateLabelColor"),
-            candidateDivider = role("dividerColor"),
+            candidateDivider = c["candidateSeparatorColor"]
+                ?: role("dividerColor"),
             toolbarPressed = role("keyPressHighlightColor"),
             selectedCandidateText = c["preferredCandidateTextColor"]
                 ?: role("genericActiveBackgroundColor"),
             candidateComment = role("candidateCommentColor"),
+            candidatePressed = c["candidatePressedColor"],
+            preferredBackground = c["preferredCandidateBackgroundColor"],
+            preferredText = c["preferredCandidateTextColor"],
+            preferredComment = c["preferredCandidateCommentColor"],
+            preferredIndex = c["preferredCandidateIndexColor"],
+            verticalSeparator = c["candidateSeparatorColor"],
             candidateBarUsesNinePatch = candidateBarUsesNinePatch,
             floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch,
+            candidateSurfaceImageAsset = candidateSurfaceImage,
+            floatingSurfaceImageAsset = floatingSurfaceImage,
         ),
+        candidateTextSizeSp = candidateTextSize,
         keyboardHeight = keyboardHeight,
+        cornerRadius = cornerRadiusDp ?: 5f,
+        keyBorderWidthDp = keyBorderWidthDp ?: 1f,
+        keyHMargin = keyHMarginDp ?: 3f,
+        keyVMargin = keyVMarginDp ?: 4f,
+        cornerRadiusOverride = cornerRadiusDp,
+        keyHMarginOverride = keyHMarginDp,
+        keyVMarginOverride = keyVMarginDp,
         pinner = KeyboardColors.ColorScheme.PinnerColors(
             background = role("keyBackgroundColor"),
             textColor = role("accentKeyTextColor"),
@@ -616,9 +897,20 @@ fun ThemePack.toSkinStyle(): SkinStyle = SkinStyle(
     darkColors = emptyMap(),
     backgroundImage = backgroundImage,
     backgroundColor = colors["backgroundColor"]?.toRgbHex(),
-    typography = SkinStyle.Typography(),
-    keycap = SkinStyle.Keycap(),
-    spacing = SkinStyle.Spacing(),
+    backgroundGradient = backgroundGradient,
+    candidateBarUsesNinePatch = candidateBarUsesNinePatch,
+    floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch,
+    candidateSurfaceImage = candidateSurfaceImage,
+    floatingSurfaceImage = floatingSurfaceImage,
+    typography = SkinStyle.Typography(candidateSize = candidateTextSize?.toDouble()),
+    keycap = SkinStyle.Keycap(
+        cornerRadius = cornerRadiusDp?.toDouble(),
+        borderWidth = keyBorderWidthDp?.toDouble(),
+    ),
+    spacing = SkinStyle.Spacing(
+        visualInsetX = keyHMarginDp?.toDouble(),
+        visualInsetY = keyVMarginDp?.toDouble(),
+    ),
     keyStyles = emptyMap(),
 )
 

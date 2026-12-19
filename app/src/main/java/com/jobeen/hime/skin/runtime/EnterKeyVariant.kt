@@ -21,4 +21,13 @@ object EnterKeyVariant {
         false, // 皮肤 v3 死壳删除后快照恒为 null，恒走无快照分支。
         KeyboardColors.themeFor(context).id,
     )
+
+    /**
+     * 数字键盘面回车变体：与数字面配色同口径，只认内置主题 id
+     * （不读主题包家族），暗夜/素白取 Normal、其余取 Accent。
+     */
+    fun resolveBuiltin(context: Context): Variant = returnKeyVariantForSkin(
+        false,
+        KeyboardColors.builtinThemeFor(context).id,
+    )
 }

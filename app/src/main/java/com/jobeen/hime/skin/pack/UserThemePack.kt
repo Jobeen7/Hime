@@ -5,7 +5,7 @@ import android.graphics.Color
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import com.jobeen.hime.skin.store.SkinCatalog
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -49,6 +49,9 @@ object UserThemePack {
 
     fun packFile(root: File, skinId: String): File =
         File(SkinCatalog.skinDir(root, skinId), PACK_FILE_NAME)
+
+    /** 包文件上限与解析器同口径，读前先判长。 */
+    const val MAX_PACK_BYTES = 256L * 1024
 
     /**
      * 配色方案 -> 空白主题包（纯函数）：把当前生效主题的配色原样抄成
@@ -107,6 +110,51 @@ object UserThemePack {
         scheme.spaceKeyIcon?.let { colors["spaceKeyIconColor"] = it }
         scheme.backspaceKeyText?.let { colors["backspaceKeyTextColor"] = it }
         scheme.backspaceKeyIcon?.let { colors["backspaceKeyIconColor"] = it }
+        // 回车两档底色/前景：有值原样保留，无值缺省（解析回落）。
+        scheme.enterKeyNeutralBackground?.let {
+            colors["enterKeyNeutralBackgroundColor"] = it
+        }
+        scheme.enterKeyAccentBackground?.let {
+            colors["enterKeyAccentBackgroundColor"] = it
+        }
+        scheme.enterKeyNeutralText?.let {
+            colors["enterKeyNeutralTextColor"] = it
+        }
+        scheme.enterKeyAccentText?.let {
+            colors["enterKeyAccentTextColor"] = it
+        }
+        // 工具栏／候选细色／键边框：有值原样保留（与投影同口径，
+        // 透明描边不写、回落透明）。
+        colors["toolbarIconColor"] = scheme.panel.toolbarIcon
+        colors["toolbarTextColor"] = scheme.panel.toolbarText
+        colors["candidateBackgroundColor"] = scheme.panel.candidateBackground
+        scheme.panel.candidatePressed?.let {
+            colors["candidatePressedColor"] = it
+        }
+        scheme.panel.preferredText?.let {
+            colors["preferredCandidateTextColor"] = it
+        }
+        scheme.panel.preferredBackground?.let {
+            colors["preferredCandidateBackgroundColor"] = it
+        }
+        scheme.panel.preferredComment?.let {
+            colors["preferredCandidateCommentColor"] = it
+        }
+        scheme.panel.preferredIndex?.let {
+            colors["preferredCandidateIndexColor"] = it
+        }
+        scheme.panel.verticalSeparator?.let {
+            colors["candidateSeparatorColor"] = it
+        }
+        if (scheme.keyBorderStroke != Color.TRANSPARENT) {
+            colors["keyBorderColor"] = scheme.keyBorderStroke
+        }
+        if (scheme.specialKeyBorderStroke != Color.TRANSPARENT) {
+            colors["altKeyBorderColor"] = scheme.specialKeyBorderStroke
+        }
+        if (scheme.accentKeyBorderStroke != Color.TRANSPARENT) {
+            colors["accentKeyBorderColor"] = scheme.accentKeyBorderStroke
+        }
         return ThemePack(
             skinId = skinId,
             assetPath = "skins/$skinId/$PACK_FILE_NAME",
@@ -117,8 +165,16 @@ object UserThemePack {
             backgroundImage = scheme.backgroundImageAsset,
             // M-H2：新建主题继承源主题的模糊／亮度（不只配色）——
             // 源主题带背景图 blur/亮度时，新建包原值携带。
+            candidateTextSize = scheme.candidateTextSizeSp,
             backgroundBlurRadius = scheme.backgroundBlurRadiusDp,
             backgroundBrightness = scheme.backgroundBrightness,
+            backgroundGradient = scheme.backgroundGradient,
+            cornerRadiusDp = scheme.cornerRadiusOverride,
+            keyBorderWidthDp = scheme.cornerRadiusOverride?.let {
+                scheme.keyBorderWidthDp
+            },
+            keyHMarginDp = scheme.keyHMarginOverride,
+            keyVMarginDp = scheme.keyVMarginOverride,
         )
     }
 
@@ -134,8 +190,113 @@ object UserThemePack {
             // 否则新建包继承的值在下次加载时丢回默认值。
             put("backgroundBlurRadius", pack.backgroundBlurRadius.toDouble())
             put("backgroundBrightness", pack.backgroundBrightness.toDouble())
+            for ((field, gradient) in listOf(
+                "backgroundGradient" to pack.backgroundGradient,
+                "keyBackgroundGradient" to pack.keyBackgroundGradient,
+            )) {
+                gradient?.let {
+                    put(field, buildJsonObject {
+                        put("colors", kotlinx.serialization.json.JsonArray(it.colors.map { color ->
+                            kotlinx.serialization.json.JsonPrimitive(color)
+                        }))
+                        put("direction", it.direction)
+                    })
+                }
+            }
             for ((role, value) in pack.colors) {
                 put(role, value)
+            }
+            // 整套皮肤包落盘须全字段往返：绑定五项／点九开关／每皮
+            // 按键音／键盘高度四档此前只解析不写出，导入整套包后
+            // 重启即丢绑定。字段名与 ThemePackParser 读口径一致；
+            // 全空项不写，旧包字节形态不变。
+            val binding = pack.binding
+            binding.font?.let {
+                put(
+                    "bindFont",
+                    com.jobeen.hime.data.keyboard.theme.FontChoice.store(it),
+                )
+            }
+            binding.fontSet?.let { put("bindFontSet", it) }
+            binding.iconThemeId?.let { put("bindIconTheme", it) }
+            binding.layoutId?.let { put("bindLayout", it) }
+            binding.sound?.takeIf { !it.isEmpty }?.let { sound ->
+                put(
+                    "bindSound",
+                    buildJsonObject {
+                        sound.enabled?.let { put("enabled", it) }
+                        sound.volume?.let { put("volume", it) }
+                        sound.customSoundPath?.let { put("customSoundPath", it) }
+                    },
+                )
+                sound.setName?.let { put("boundSoundSet", it) }
+            }
+            if (pack.candidateBarUsesNinePatch) {
+                put("candidateBarUsesNinePatch", true)
+            }
+            if (pack.floatingCandidatesUseNinePatch) {
+                put("floatingCandidatesUseNinePatch", true)
+            }
+            if (pack.candidateSurfaceImage != null || pack.floatingSurfaceImage != null) {
+                put("surfaceImages", buildJsonObject {
+                    pack.candidateSurfaceImage?.let { put("candidate", it) }
+                    pack.floatingSurfaceImage?.let { put("floating", it) }
+                })
+            }
+            if (pack.keySurfaces.isNotEmpty()) {
+                put("keySurfaceImages", buildJsonObject {
+                    pack.keySurfaces.forEach { (selector, surface) ->
+                        put(selector, buildJsonObject {
+                            surface.normal?.let { put("normal", it) }
+                            surface.pressed?.let { put("pressed", it) }
+                        })
+                    }
+                })
+            }
+            if (!pack.keySounds.isEmpty) {
+                put(
+                    "keySounds",
+                    buildJsonObject {
+                        pack.keySounds.click?.let { put("click", it) }
+                        pack.keySounds.delete?.let { put("delete", it) }
+                        pack.keySounds.modifier?.let { put("modifier", it) }
+                        if (pack.keySounds.actions.isNotEmpty()) {
+                            put("actions", buildJsonObject {
+                                pack.keySounds.actions.forEach { (action, ref) -> put(action, ref) }
+                            })
+                        }
+                    },
+                )
+            }
+            // 候选字号随包写出（此前只解析不写出，编辑保存后重启丢）。
+            pack.candidateTextSize?.let { put("candidateTextSize", it.toDouble()) }
+            // 皮肤指定几何随包写出（字段名与 ThemePackParser 读口径
+            // 一致；全空不写，旧包字节形态不变）。
+            if (pack.cornerRadiusDp != null || pack.keyBorderWidthDp != null ||
+                pack.keyHMarginDp != null || pack.keyVMarginDp != null
+            ) {
+                put(
+                    "geometry",
+                    buildJsonObject {
+                        pack.cornerRadiusDp?.let { put("cornerRadius", it.toDouble()) }
+                        pack.keyBorderWidthDp?.let { put("borderWidth", it.toDouble()) }
+                        pack.keyHMarginDp?.let { put("keyHMargin", it.toDouble()) }
+                        pack.keyVMarginDp?.let { put("keyVMargin", it.toDouble()) }
+                    },
+                )
+            }
+            pack.keyboardHeight?.let { tiers ->
+                put(
+                    "keyboardHeight",
+                    buildJsonObject {
+                        tiers.portrait?.let { put("heightPercent", it) }
+                        tiers.landscape?.let { put("heightPercentLandscape", it) }
+                        tiers.tabletPortrait?.let { put("heightPercentTablet", it) }
+                        tiers.tabletLandscape?.let {
+                            put("heightPercentTabletLandscape", it)
+                        }
+                    },
+                )
             }
         }
         return JsonUtil.lenientPretty.encodeToString(JsonObject.serializer(), root)
@@ -169,7 +330,7 @@ object UserThemePack {
     }
 
     /**
-     * M-A7 收敛：落盘一主题包的唯一漏斗（新建 C5 与随机 C4 共用）——
+     * M-A7 收敛：落盘一主题包的唯一漏斗（新建 C5）——
      * 包文件原子写 + 登记表 upsert（来源 [SOURCE]）；任一步失败返回
      * false，不留半成品登记（登记失败时删包文件）。调用方在 IO 线程调。
      */
@@ -178,7 +339,7 @@ object UserThemePack {
         val file = packFile(root, pack.skinId)
         // 同 id 重存时先留旧包字节：登记失败恢复旧包，不连旧好包一起删。
         val previousBytes = runCatching {
-            if (file.isFile) file.readBytes() else null
+            if (file.isFile && file.length() <= MAX_PACK_BYTES) file.readBytes() else null
         }.getOrNull()
         val written = runCatching {
             AtomicFiles.write(file, bytes)
@@ -241,6 +402,17 @@ object UserThemePack {
                         skinId = entry.id,
                         assetPath = "skins/${entry.id}/$PACK_FILE_NAME",
                         reason = "file_missing",
+                        displayName = entry.name,
+                    ),
+                )
+                continue
+            }
+            if (file.length() > MAX_PACK_BYTES) {
+                failures.add(
+                    ThemePackStore.PackFailure(
+                        skinId = entry.id,
+                        assetPath = "skins/${entry.id}/$PACK_FILE_NAME",
+                        reason = "file_too_large",
                         displayName = entry.name,
                     ),
                 )

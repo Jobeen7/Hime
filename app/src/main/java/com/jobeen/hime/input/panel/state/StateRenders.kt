@@ -28,12 +28,12 @@ private fun StateRenderContext.idleHorizontalPaddingDp(): Float =
  * 的应用入口追加到出厂默认之后（中央区上限 9 席，默认占 5 席）。
  * 首次调用读一次插件小目录，之后走内存缓存；读盘失败返回空，不抛错。
  */
-private fun StateRenderContext.jsToolbarActions(): List<PanelAction> {
+private fun StateRenderContext.jsToolbarActions(baseCount: Int): List<PanelAction> {
     if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.SCRIPT_EXT)) return emptyList()
     val specs = runCatching {
         JsPluginCatalog.ensureLoaded(JsPluginStore(context.filesDir), context)
     }.getOrNull() ?: return emptyList()
-    val room = (ToolbarConfig.MAX_ITEMS - ToolbarConfig.DEFAULT_IDS.size).coerceAtLeast(0)
+    val room = (ToolbarConfig.MAX_ITEMS - baseCount).coerceAtLeast(0)
     return ToolbarConfig.pluginActions(specs, room)
 }
 
@@ -48,13 +48,15 @@ private fun StateRenderContext.buildToolbarRenderer(
     clipSelectedTextColor: Int = 0,
     clipSelectedBgColor: Int = 0,
 ): ToolbarRenderer {
+    val baseActions = ToolbarConfig.actionsFor(externalPanel?.toolbarIds)
     return ToolbarRenderer(
         idleResources,
         idleHorizontalPaddingDp(),
-        centerActions = ToolbarConfig.DEFAULT_ACTIONS + jsToolbarActions(),
+        centerActions = baseActions + jsToolbarActions(baseActions.size),
         // C25 图标主题：活动主题的工具栏覆盖（内存缓存，无 IO；
         // 无活动主题时为空，与旧口径一致）。
         centerIconOverrides = IconThemeManager.toolbarOverrides(context),
+        fixedIconOverrides = IconThemeManager.fixedOverrides(context),
         // Symbol 名解析接线（参考项）：中央按钮 icon 不是
         // 包内资产 id 时查 Material Symbols 注册表。
         symbolIconProvider = { name ->
@@ -63,11 +65,17 @@ private fun StateRenderContext.buildToolbarRenderer(
                 (24f * context.resources.displayMetrics.density).toInt().coerceAtLeast(1),
             )
         },
+        iconValueProvider = IconThemeManager.toolbarIconValueProvider(context),
+            toolbarInkColorProvider = {
+                runCatching { KeyboardColors.resolve(context).panel.toolbarIcon }
+                    .getOrNull()
+            },
         // 开关启用判定（E6）：与菜单网格同口径。
         toggleActive = { action -> ToolbarToggleState.isActive(context, action) },
         // 语音入口可见判定（H2-13）：总开关关时工具栏语音键隐藏。
         voiceEnabled = { voiceInputEnabled(context) },
     ).apply {
+        applyExternalPanel(externalPanel)
         this.showArrow = showArrow
         this.textEditingMode = textEditingMode
         this.copyText = copyText
@@ -125,12 +133,14 @@ class ComposingStateRender(
             candidateBorder = settings.candidateBorder,
             expandBorder = settings.expandBorder,
             candidateRadiusDp = 6f,
-            areaStyle = null,
+            areaStyle = ctx.externalPanel?.horizontal,
             maxColumns = null,
-            expandLeft = false,
+            expandLeft = ctx.externalPanel?.expandLeft ?: false,
             wordSpacingDp = settings.wordSpacingDp,
             capsuleText = capsuleText,
             capsuleIcon = ctx.idleResources.clipboard,
+            showsExpand = ctx.externalPanel?.showsExpand ?: true,
+            fillsAvailableWidth = ctx.externalPanel?.horizontalFillsAvailableWidth ?: false,
         ).also {
             it.recording = ctx.recording
             it.highlightedIndex = highlightedIndex
@@ -169,9 +179,9 @@ class PredictionStateRender(
             candidateRadiusDp = 6f,
             edgeBgColor = null,
             edgeRadiusDp = null,
-            areaStyle = null,
+            areaStyle = ctx.externalPanel?.horizontal,
             maxColumns = null,
-            expandLeft = false,
+            expandLeft = ctx.externalPanel?.expandLeft ?: false,
             edgeTapClosesPredictions = true,
             // 预测首项不是 RIME 首选候选：首选色在此态关闭。
             preferredEnabled = false,
@@ -180,6 +190,8 @@ class PredictionStateRender(
             wordSpacingDp = settings.wordSpacingDp,
             capsuleText = capsuleText,
             capsuleIcon = ctx.idleResources.clipboard,
+            showsExpand = ctx.externalPanel?.showsExpand ?: true,
+            fillsAvailableWidth = ctx.externalPanel?.horizontalFillsAvailableWidth ?: false,
         ).also {
             it.recording = ctx.recording
             it.highlightedIndex = highlightedIndex

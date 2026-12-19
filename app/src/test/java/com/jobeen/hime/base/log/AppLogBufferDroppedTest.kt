@@ -45,4 +45,18 @@ class AppLogBufferDroppedTest {
         assertTrue(entries.any { it.message == "m1000" })
         AppLogBuffer.clear()
     }
+
+    @Test
+    fun noCollector_noSnapshotCopyPerEntry_readRefreshes() {
+        AppLogBuffer.clear()
+        val before = AppLogBuffer.snapshotPublishCount
+        repeat(50) { i -> AppLogBuffer.appendEntry(entry(i)) }
+        // 无收集者：逐条入队不发布全表快照
+        assertEquals(before, AppLogBuffer.snapshotPublishCount)
+        // 读时补发一份，内容完整
+        val entries = AppLogBuffer.entries.value
+        assertEquals(50, entries.size)
+        assertEquals(before + 1, AppLogBuffer.snapshotPublishCount)
+        AppLogBuffer.clear()
+    }
 }

@@ -6,8 +6,6 @@ import android.content.Context
 import com.jobeen.hime.base.speech.VoiceAiCaller
 import com.jobeen.hime.base.speech.VoiceAiMode
 import com.jobeen.hime.base.speech.VoiceAiModeSource
-import com.jobeen.hime.data.merge.AiRealClient
-import com.jobeen.hime.data.merge.MergeWiring
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
@@ -16,7 +14,7 @@ import kotlinx.coroutines.withTimeout
  * 语音发 AI 的 F12 接线（E10）：模式取 F12 的 11 模式注册表
  * [AssistantModes]，调用走 F12 的引擎选择器
  * [AssistantEngineSelector]——与助手面板同一套引擎、同一偏好
- * （BYOK 云端优先、窄链旧端点兜底、本地恒不可用）。
+ * （BYOK 云端优先、本地恒不可用）。
  *
  * 三档在主线上的实际表现（F12 已合入 #141）：
  * - 仅已进 AI 模式（默认）：恒只上屏。F12 没有「已进模式」的
@@ -33,8 +31,7 @@ import kotlinx.coroutines.withTimeout
  * 失败补屏口径（默认补原文）。
  *
  * 超时：设置里的「超时秒数」以 [withTimeout] 包住引擎调用，
- * BYOK 流式调用可及时取消；窄链旧端点另把该值传给 UrlClient
- * 作连接／读取超时，两层同 bound。
+ * BYOK 流式调用可及时取消。
  */
 object VoiceAiEngineChain {
 
@@ -54,27 +51,23 @@ object VoiceAiEngineChain {
         override fun defaultMode(): VoiceAiMode? = VoiceAiEngineChain.defaultMode()
     }
 
-    /** 按上下文造调用器（每次调用现选引擎，不缓存旧端点／旧偏好）。 */
+    /** 按上下文造调用器（每次调用现选引擎，不缓存旧偏好）。 */
     fun caller(context: Context): VoiceAiCaller =
         VoiceAiEngineCaller(selectEngine = { timeoutMs -> selectEngine(context, timeoutMs) })
 
     /**
      * 与助手面板同款的引擎选择（AssistantPanelController 同款构造）：
      * BYOK 云端（AiRepository 默认服务商／模型）＋本地（模型目录扫描，
-     * 恒不可用）＋窄链旧端点（MergeWiring 端点，超时按本次调用取值）。
+     * 恒不可用）。
      */
     suspend fun selectEngine(context: Context, timeoutMs: Int): AssistantEngine? {
         val repository = runCatching { AiRepository.get(context) }.getOrNull()
             ?: return null
         val byok = ByokCloudEngine(repository)
         val local = LocalLlmEngine(AssistantPrefs.getLocalModelDir(context))
-        val legacy = LegacyEndpointEngine(
-            MergeWiring.assistantEndpoint(context),
-            AiRealClient.UrlClient(timeoutMs),
-        )
         val preference = runCatching { AssistantPrefs.getEnginePreference(context) }
             .getOrDefault(EnginePreference.CLOUD)
-        return AssistantEngineSelector.select(preference, byok, local, legacy)
+        return AssistantEngineSelector.select(preference, byok, local)
     }
 
     /**

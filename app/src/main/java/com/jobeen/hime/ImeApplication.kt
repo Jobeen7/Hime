@@ -107,7 +107,9 @@ class ImeApplication : Application() {
         CrashTrap.install(this)
         // 诊断日志基建（详设十三章）：崩溃仍由 CrashTrap 单点落盘，
         // 本设施记 v3 子系统的结构化元数据日志，供日志页导出
-        com.jobeen.hime.skin.diag.DiagLog.init(this)
+        com.jobeen.hime.base.log.DiagLog.init(com.jobeen.hime.data.App.logsDir) {
+            com.jobeen.hime.skin.diag.DiagPrefs.isDiagnosticMode(this)
+        }
         // 导出链路抢先装：AppStartup 在 Default 线程异步装缓冲，
         // 而皮肤库启动对账在 IO 线程同时跑——对账失败的 DiagLog
         // 若抢在缓冲安装前发出，只落文件、进不了导出 zip。

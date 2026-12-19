@@ -187,7 +187,7 @@ class RimeAssistantUndoTest {
         // Redirected canonical directory: the saved path is now a symlink.
         val moved = File(originalUser.parentFile, "moved-rime")
         assertTrue(originalUser.renameTo(moved))
-        Files.createSymbolicLink(originalUser.toPath(), moved.toPath())
+        com.jobeen.hime.testsupport.createSymlinkOrAssumeOnWindows(originalUser.toPath(), moved.toPath())
         rejects { runBlocking { fixture.undo(record) } }
         assertTrue(File(moved, "created.yaml").exists())
     }

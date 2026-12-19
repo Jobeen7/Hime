@@ -35,7 +35,7 @@ import com.jobeen.hime.data.merge.MergePrefs
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.pack.ThemePackStore
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import com.jobeen.hime.skin.store.SkinCatalog
 import com.jobeen.hime.skin.store.SkinSnapshotFactory
 import androidx.room.withTransaction
@@ -124,6 +124,13 @@ object BackupManager {
     /** 加密头部上限：头部是 7 个字段的小 JSON 对象，超限即格式错。 */
     private const val MAX_HEADER_BYTES = 4 * 1024
     private const val WEBDAV_PREFS = "user_dict_sync"
+    private const val INTERRUPTED_RESTORE_TTL_MS = 7L * 24 * 60 * 60 * 1000
+
+    private val SKIN_SELECTION_KEYS = setOf(
+        "active_pack_family", "active_icon_theme",
+        "active_custom_layout", "merge_current_custom_layout",
+    )
+    private val SKIN_SELECTION_PREFS = listOf("skin_library", "keyboard_settings", "merge_prefs")
 
     /** 用户词库采集／还原的引擎会话等待上限：超时即整段跳过（采集）或失败（还原），不无限等引擎。 */
     private const val USERDB_SESSION_TIMEOUT_MS = 60_000L
@@ -138,8 +145,30 @@ object BackupManager {
      * 清点 S8 定论）。导出端照常采集（无害），只在写入段按文件名
      * 跳过——这样用户手上已有的旧备份包还原时同样不会回写这些。
      */
-    private val DEVICE_LOCAL_PREFS =
-        setOf("speech_model_prefs", "wanxiang_update", "db_maintenance", WEBDAV_PREFS)
+    private val DEVICE_LOCAL_PREFS = setOf(
+        "speech_model_prefs", "wanxiang_update", "db_maintenance", WEBDAV_PREFS,
+        // 剪贴板同步整表：服务器/明文开关/自动同步都是本机授权状态，
+        // 还原不得静默重新武装到备份里的服务器（口令本就不进备份）。
+        "clipboard_sync",
+        // 助手连接整表：含加密密钥与 host 批准，还原旧备份不得复活
+        // 已清除的密钥与已撤销的端点信任。
+        "assistant_connection",
+        // 云语音整表：opt-in/首选/备选与插件密钥是本机同意状态，
+        // 还原不得复活已退出的同意与选择。
+        "cloud_voice",
+    )
+
+    /**
+     * 永不进备份、旧备份里有也丢弃的密钥键：插件密钥（secret_ 前缀，
+     * 含旧明文存量）与各同步口令。设备本地表整表另由
+     * [DEVICE_LOCAL_PREFS] 在还原写入段跳过。
+     */
+    internal fun isBackupExcludedPrefKey(prefsName: String, key: String): Boolean =
+        key.startsWith("secret_") ||
+            (prefsName == BackupListF14.CLIP_SYNC_PREFS_NAME &&
+                key in ClipSyncPrefs.backupExcludedKeys) ||
+            (prefsName == WEBDAV_PREFS && key.contains("password", ignoreCase = true)) ||
+            (prefsName == MergeWiring.PREFS_NAME && key == "merge_external_endpoint")
 
     open class BackupException(message: String) : Exception(message)
 
@@ -186,8 +215,23 @@ object BackupManager {
     }
 
     /** 采集当前数据并加密，返回完整备份文件字节（头部行 + 密文） */
+    /** 还原/回滚是否在跑（应用重置等状态转换须据此避让）。 */
+    val isRestoreRunning: Boolean get() = restoreRunning.get()
+
     suspend fun createBackup(password: CharArray): CreatedBackup {
         requireBackupGateEnabled()
+        // 还原中途采集会把跨段混合状态加密成“有效”备份，直接拒绝。
+        if (restoreRunning.get() || !stateTransitionRunning.compareAndSet(false, true)) {
+            throw BackupException("还原进行中，请稍后再备份")
+        }
+        try {
+            return createBackupLocked(password)
+        } finally {
+            stateTransitionRunning.set(false)
+        }
+    }
+
+    private suspend fun createBackupLocked(password: CharArray): CreatedBackup {
         val collected = collectPayload("备份")
         return CreatedBackup(
             bytes = encryptPayload(collected.json, password),
@@ -260,13 +304,8 @@ object BackupManager {
                     if (value == null) continue
                     // F14：剪贴板同步配置的口令键永不进备份（ClipSyncPrefs
                     // 自有规则，与 AI token 同口径）；其余表原样。
-                    // G7-P1-1：外部引擎端点键（含已加密 token）同样永不进备份。
-                    if (name == BackupListF14.CLIP_SYNC_PREFS_NAME &&
-                        key in ClipSyncPrefs.backupExcludedKeys
-                    ) continue
-                    if (name == MergeWiring.PREFS_NAME &&
-                        key == MergePrefs.KEY_EXTERNAL_ENDPOINT
-                    ) continue
+                    // 已删功能的旧端点键（含已加密 token）同样永不进备份。
+                    if (isBackupExcludedPrefKey(name, key)) continue
                     entries.put(key, encodePrefValue(value))
                 }
                 entries
@@ -913,12 +952,13 @@ object BackupManager {
      */
     private suspend fun patchSnapshotTokens(snapshot: ParsedBackup): ParsedBackup {
         val ai = snapshot.ai ?: return snapshot
-        val localTokens = AppDatabase.getInstance(appContext)
-            .aiProviderDao().getAll().associate { it.id to it.apiToken }
-        if (localTokens.isEmpty()) return snapshot
+        val localProviders = AppDatabase.getInstance(appContext)
+            .aiProviderDao().getAll().associateBy { it.id }
+        if (localProviders.isEmpty()) return snapshot
+        // 快照同走端点门控：快照被篡改改指向时 token 不跟随。
         val patched = ai.copy(
             providers = ai.providers.map { provider ->
-                provider.copy(apiToken = localTokens[provider.id] ?: provider.apiToken)
+                AiBackupCodec.providerForRestore(provider, localProviders[provider.id])
             },
         )
         return ParsedBackup(
@@ -942,6 +982,17 @@ object BackupManager {
      * 返回还原计数报告（孤儿 AI 消息跳过数＋剪贴板截断／去重数）。
      */
     suspend fun restoreBackup(bytes: ByteArray, password: CharArray): RestoreCounts {
+        if (!stateTransitionRunning.compareAndSet(false, true)) {
+            throw BackupException("备份或还原进行中，请稍后再试")
+        }
+        try {
+            return restoreBackupLocked(bytes, password)
+        } finally {
+            stateTransitionRunning.set(false)
+        }
+    }
+
+    private suspend fun restoreBackupLocked(bytes: ByteArray, password: CharArray): RestoreCounts {
         val payload = decryptPayload(bytes, password)
         val parsed = parsePayload(payload)
         // 快照解析结构直接取自当前状态的采集结果——回滚回放是把我们
@@ -1147,6 +1198,10 @@ object BackupManager {
     private val restoreRunning =
         java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /** 备份采集与还原写盘互斥（还原本体另有 restoreRunning 守启动）。 */
+    private val stateTransitionRunning =
+        java.util.concurrent.atomic.AtomicBoolean(false)
+
     /**
      * 还原代次（D-M12）：每次 startRestore 自增。延迟杀进程只杀本代次
      * 的还原完成后的进程——600ms 内若用户又发起一次还原（代次已变），
@@ -1226,9 +1281,29 @@ object BackupManager {
      * 不清扫，备份页提示用户（回滚不可用，只能重导／忽略），不得
      * 按“无 journal”静默清扫损坏 journal 对应的还原前快照。
      */
+    /** 明文回滚快照保留上限：超期自动清理，不无限期留在磁盘。 */
+    internal fun isStaleInterruptedRestore(startedAtMs: Long, nowMs: Long): Boolean =
+        startedAtMs > 0 && nowMs - startedAtMs > INTERRUPTED_RESTORE_TTL_MS
+
     fun reconcileInterruptedRestore() {
         val dir = RestoreJournal.dir(appContext.filesDir)
         val entry = runCatching { RestoreJournal.read(dir) }.getOrNull()
+        // 超期未处置的中断记录：明文快照到期删除（回滚能力随之失效，
+        // 与用户点“忽略”同口径），不让整份明文状态无限期留盘。
+        val journalMtime = runCatching {
+            RestoreJournal.journalFile(dir).lastModified()
+        }.getOrDefault(0L)
+        val startedAt = entry?.startedAt ?: journalMtime
+        if (isStaleInterruptedRestore(startedAt, System.currentTimeMillis()) &&
+            (entry != null || journalMtime > 0)
+        ) {
+            if (entry != null) RestoreJournal.clear(dir, entry)
+            else runCatching { RestoreJournal.journalFile(dir).delete() }
+            RestoreJournal.sweepOrphanSnapshots(dir, null)
+            _interruptedRestore.value = null
+            Timber.w("stale interrupted restore snapshot expired and cleared")
+            return
+        }
         val journalCorrupt = entry == null && runCatching {
             RestoreJournal.isCorrupt(dir)
         }.getOrDefault(false)
@@ -1585,8 +1660,69 @@ object BackupManager {
             ?: throw BackupException(backupString(R.string.backup_content_parse_failed))
     }
 
+    /**
+     * 解析上限（防百万小记录/超大字段把库撑爆）：总节点与单字符串
+     * 先行校验，段数组再逐项限数；皮肤/词库段是编码字符串另有
+     * 8MB 上限，不在此列。超限整包拒绝，此时尚未写任何数据。
+     */
+    internal fun requirePayloadWithinCaps(root: JSONObject) {
+        val sectionCaps = mapOf(
+            "clipboard" to 20_000, "clipboard_groups" to 1_000,
+            "phrases" to 20_000, "candidatePrefers" to 20_000,
+            "candidateSortings" to 20_000, "ai_providers" to 500,
+            "ai_provider_models" to 5_000, "ai_system_prompts" to 5_000,
+            "ai_user_prompts" to 5_000, "ai_instructions" to 5_000,
+            "ai_conversations" to 10_000, "ai_messages" to 100_000,
+        )
+        for ((name, cap) in sectionCaps) {
+            val arr = root.optJSONArray(name) ?: continue
+            if (arr.length() > cap) {
+                throw BackupException(backupString(R.string.backup_content_parse_failed))
+            }
+        }
+        val prefs = root.optJSONObject("prefs")
+        if (prefs != null) {
+            if (prefs.length() > 200) {
+                throw BackupException(backupString(R.string.backup_content_parse_failed))
+            }
+            val names = prefs.keys()
+            while (names.hasNext()) {
+                val entries = prefs.optJSONObject(names.next()) ?: continue
+                if (entries.length() > 5_000) {
+                    throw BackupException(backupString(R.string.backup_content_parse_failed))
+                }
+            }
+        }
+        var nodes = 0
+        fun walk(value: Any?, depth: Int) {
+            if (++nodes > 500_000 || depth > 32) {
+                throw BackupException(backupString(R.string.backup_content_parse_failed))
+            }
+            when (value) {
+                is JSONObject -> {
+                    val keys = value.keys()
+                    while (keys.hasNext()) walk(value.opt(keys.next()), depth + 1)
+                }
+                is JSONArray -> for (i in 0 until value.length()) walk(value.opt(i), depth + 1)
+                is String -> if (value.length > 1_000_000) {
+                    throw BackupException(backupString(R.string.backup_content_parse_failed))
+                }
+            }
+        }
+        val keys = root.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            // 编码段（皮肤/词库/输入统计）自带上限，跳过通用字符串上限。
+            if (key == BackupListF14.THEMES_SECTION || key == BackupListF14.USERDB_SECTION ||
+                key == "input_stats_json"
+            ) continue
+            walk(root.opt(key), 0)
+        }
+    }
+
     private fun parsePayload(root: JSONObject): ParsedBackup {
         try {
+            requirePayloadWithinCaps(root)
             val prefs = LinkedHashMap<String, Map<String, Any>>()
             val prefsJson = requireSectionObject(root, "prefs") ?: JSONObject()
             val names = prefsJson.keys()
@@ -1606,13 +1742,7 @@ object BackupManager {
                     val key = keys.next()
                     // F14：旧备份里已有的剪贴板同步口令键还原时丢弃
                     // （口令永不进备份，与 AI token 同口径）。
-                    if (name == BackupListF14.CLIP_SYNC_PREFS_NAME &&
-                        key in ClipSyncPrefs.backupExcludedKeys
-                    ) continue
-                    // G7-P1-1：旧备份里已有的外部引擎端点键还原时丢弃。
-                    if (name == MergeWiring.PREFS_NAME &&
-                        key == MergePrefs.KEY_EXTERNAL_ENDPOINT
-                    ) continue
+                    if (isBackupExcludedPrefKey(name, key)) continue
                     map[key] = parsePrefValue(entries.getJSONObject(key))
                 }
                 prefs[name] = map
@@ -2229,7 +2359,7 @@ object BackupManager {
     }
 
     /**
-     * 常用语合并：text 上无唯一约束，同文不同 label 是合法的两条，
+     * 常用语合并：text 上无唯一约束，相同不同 label 是合法的两条，
      * 故合并键取（text, label）；当前行优先，备份独有行补进来，
      * id 清零重排（与剪贴板同理，防跨设备 id 碰撞）。
      */
@@ -2291,6 +2421,13 @@ object BackupManager {
      * 将解析后的备份内容写回各存储（主调）。返回还原计数报告
      * （孤儿 AI 消息跳过数＋剪贴板截断／去重数）。
      */
+    /**
+     * 本机 token 只保留给端点未变的同 id 服务商：备份把 baseURL/apiPath
+     * 改指向别处时 token 不跟随，避免密钥被发到备份指定的端点。
+     */
+    internal fun retainedLocalToken(restored: AIProvider, local: AIProvider?): String =
+        AiBackupCodec.retainedToken(restored, local)
+
     private suspend fun applyPayload(
         parsed: ParsedBackup,
         forRollback: Boolean = false,
@@ -2359,8 +2496,7 @@ object BackupManager {
                 // token，实际效果恒为保留本机；回滚快照经内存补丁带真
                 // token 时同样不被空 token 盖回）。
                 parsed.ai?.let { ai ->
-                    val localTokens = db.aiProviderDao().getAll()
-                        .associate { it.id to it.apiToken }
+                    val localProviders = db.aiProviderDao().getAll().associateBy { it.id }
                     db.aiProviderModelDao().deleteAll()
                     db.aiProviderDao().deleteAll()
                     db.aiSystemPromptDao().deleteAll()
@@ -2372,8 +2508,9 @@ object BackupManager {
                         db.aiProviderDao().insertAll(
                             ai.providers.map { provider ->
                                 provider.copy(
-                                    apiToken = provider.apiToken
-                                        .ifEmpty { localTokens[provider.id] ?: "" },
+                                    apiToken = provider.apiToken.ifEmpty {
+                                        retainedLocalToken(provider, localProviders[provider.id])
+                                    },
                                 )
                             },
                         )
@@ -2409,6 +2546,9 @@ object BackupManager {
                 val editor = appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
                 editor.clear()
                 for ((key, value) in entries) {
+                    // 还原的皮肤只安装不激活：生效选择键不随备份回来，
+                    // 用户走正常激活流程再启用（回滚恢复原状，不在此列）。
+                    if (!forRollback && key in SKIN_SELECTION_KEYS) continue
                     // 旧多目录状态文件条目不还原（见 isLegacyMultiDirPref；
                     // scheme_dirs 整表已在循环开头跳过，此处是第二道 guard）。
                     // schema_settings 的分目录键是现行模型，必须写回，
@@ -2420,6 +2560,15 @@ object BackupManager {
                 // 同步提交失败必须让整个还原判失败（触发快照回滚），只记日志继续
                 // 会留下数据库是新数据、偏好是旧数据的混杂状态
                 if (!editor.commit()) throw BackupException(backupString(R.string.backup_prefs_write_failed, name))
+            }
+            if (!forRollback) {
+                // 备份里没有对应 prefs 表时本地选择键也要清掉，
+                // 否则旧选择会指向刚还原进来的皮肤文件。
+                for (name in SKIN_SELECTION_PREFS) {
+                    val editor = appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+                    SKIN_SELECTION_KEYS.forEach { editor.remove(it) }
+                    editor.commit()
+                }
             }
             // 回滚模式：删掉失败还原新建的偏好文件（D-M2 的偏好残留）。
             // deleteSharedPreferences 同时清内存缓存实例（API 24+，minSdk 24）；
@@ -2466,7 +2615,7 @@ object BackupManager {
         parsed.themes?.let { files ->
             if (files.isNotEmpty()) {
                 runRestoreSection(RestoreJournal.SECTION_THEMES, onSectionStart, onSectionDone) {
-                    writeThemeFiles(files)
+                    writeThemeFiles(files, stripActivation = !forRollback)
                     // M-I13：写盘后立即失效皮肤内存态。进程重启（600ms 后）
                     // 是兜底，但重启前键盘可能已按偏好监听刷新（偏好段先于
                     // 皮肤段写盘），缓存的旧快照／旧包清单会让同 id 新内容
@@ -2558,7 +2707,23 @@ object BackupManager {
      * （防御解析后被改的 ParsedBackup）；写盘用 AtomicFiles
      * （临时文件＋改名），中途失败不留半截文件。
      */
-    private fun writeThemeFiles(files: List<BackupListF14.ThemeFile>) {
+    /**
+     * 还原写入前剥掉 skins.json 的 activated 标记：备份里的皮肤只
+     * 安装、不直接成为生效布局（敏感键动作须经正常激活流程）。
+     * 回滚写快照时不剥，恢复还原前原状。
+     */
+    internal fun stripSkinActivation(relPath: String, bytes: ByteArray): ByteArray {
+        if (!relPath.endsWith("/skins.json") && relPath != "skins.json") return bytes
+        val text = runCatching { String(bytes, Charsets.UTF_8) }.getOrNull() ?: return bytes
+        if (!text.contains("\"activated\"")) return bytes
+        return text.replace(Regex("\"activated\"\\s*:\\s*true"), "\"activated\":false")
+            .toByteArray(Charsets.UTF_8)
+    }
+
+    private fun writeThemeFiles(
+        files: List<BackupListF14.ThemeFile>,
+        stripActivation: Boolean = false,
+    ) {
         for (f in files) {
             if (!BackupListF14.isSafeThemePath(f.relPath)) {
                 throw BackupException(backupString(R.string.backup_content_parse_failed))
@@ -2567,7 +2732,10 @@ object BackupManager {
                 ?: throw BackupException(backupString(R.string.backup_content_parse_failed))
             try {
                 target.parentFile?.mkdirs()
-                AtomicFiles.write(target, f.bytes)
+                AtomicFiles.write(
+                    target,
+                    if (stripActivation) stripSkinActivation(f.relPath, f.bytes) else f.bytes,
+                )
             } catch (e: java.io.IOException) {
                 throw BackupException(backupString(R.string.backup_themes_write_failed))
             }

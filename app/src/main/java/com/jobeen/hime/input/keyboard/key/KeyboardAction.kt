@@ -3,6 +3,7 @@ package com.jobeen.hime.input.keyboard.key
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.engine.event.KeyEvent
 import com.jobeen.hime.engine.event.KeyModifiers
+import com.jobeen.hime.skin.symbol.SymbolBarKind
 
 sealed class KeyboardAction {
 
@@ -209,11 +210,13 @@ sealed class KeyboardAction {
     data object SettingsAction : KeyboardAction()
 
     /**
-     * 打开自定义符号栏设置页（2026-11-12 九宫格左竖栏“自定义”入口）：
-     * 仅由 T9 左竖栏底部固定入口发出；T9Keyboard.onAction 就地拦截、
-     * 直接起 SymbolBarSettingsActivity，不下发引擎、不进服务分发。
+     * 打开左侧符号栏设置页：仅由左竖栏末尾“自定义”入口发出；
+     * 键盘层就地拦截、直接起符号栏设置页，不下发引擎、不进服务分发。
+     * [kind] 定进哪份列表的编辑器（中文九键／数字键盘各改各的）。
      */
-    data object OpenSymbolBarSettingsAction : KeyboardAction()
+    data class OpenSymbolBarSettingsAction(
+        val kind: SymbolBarKind = SymbolBarKind.T9,
+    ) : KeyboardAction()
 
     /** 打开系统设置（审计 E：systemSettings）：系统设置意图。 */
     data object SystemSettingsAction : KeyboardAction()
@@ -280,13 +283,6 @@ sealed class KeyboardAction {
 
     /** 键盘菜单开关（#keyboardMenu）：面板菜单态与空闲态往返。 */
     data object KeyboardMenuAction : KeyboardAction()
-
-    /**
-     * 符号条开关（#toggleSymbolBar）：窗口层实现（首次打开、
-     * 再次关闭；打开态不记住，键盘切换／收起即关，见
-     * KeyboardWindowView.toggleSymbolBar）。
-     */
-    data object ToggleSymbolBarAction : KeyboardAction()
 
     /**
      * 命令面板开关（#toggleCommandView）：目标 UI（命令面板）

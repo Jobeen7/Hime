@@ -96,12 +96,21 @@ enum class PreviewMode { FIT, CROP }
 class ThemeEditorState(
     snapshot: SkinSnapshot,
     initialLayout: BuiltinPreviewLayout = BuiltinPreviewLayout.QWERTY,
+    /**
+     * 初始编辑深浅：调用方按当前生效深浅传（颜色模式决议结果）。
+     * 写死浅色时深色用户改的是浅色槽，真机看不到变化（不生效主因）。
+     */
+    initialSchemeId: String = ThemeDraft.LIGHT,
 ) {
     var draft: ThemeDraft = ThemeDraft(
         themeId = snapshot.skinId,
         themeName = snapshot.name,
         baseStyle = snapshot.style,
-        schemeId = ThemeDraft.LIGHT,
+        schemeId = if (initialSchemeId == ThemeDraft.DARK) {
+            ThemeDraft.DARK
+        } else {
+            ThemeDraft.LIGHT
+        },
         layoutId = EditorKeyboards.defs(initialLayout).first,
     )
         private set
@@ -122,7 +131,7 @@ class ThemeEditorState(
     var previewLayout: BuiltinPreviewLayout = initialLayout
         private set
 
-    /** 预览框高（dp；默认 200，可拖 96–420，双击复位）。 */
+    /** 预览框高（dp；默认 260，可拖 96–420，双击复位）。 */
     var previewHeightDp: Int = DEFAULT_PREVIEW_HEIGHT_DP
         private set
 
@@ -141,16 +150,22 @@ class ThemeEditorState(
     val canUndo: Boolean get() = undoStack.isNotEmpty()
     val undoDepth: Int get() = undoStack.size
 
-    /** 当前预览的键盘行结构（出厂 buildLayout + 草稿单键补丁）。 */
+    /** 当前预览的键盘行结构（出厂 buildLayout + 草稿单键补丁 +
+     * 草稿 keyStyles 逐键贴图装配，与真机自创布局键盘同一
+     * [KeyFaceImageResolver]；无样式引用时原样返回，零开销）。 */
     fun previewKeyDefs(colors: KeyboardColors.ColorScheme): List<List<KeyDef>> {
         val (layoutId, base) = EditorKeyboards.defs(previewLayout)
         val patches = draft.patches.filterKeys { it.layoutId == layoutId }
-        if (patches.isEmpty()) return base
-        val resolver = SkinColorResolver(SkinColorRoles.schemeToRoleMap(colors))
-        return KeyPatchApplier.apply(
-            layoutId, base, patches,
-            KeyPatchApplier.defaultResolveColor(resolver),
-        )
+        val patched = if (patches.isEmpty()) {
+            base
+        } else {
+            val resolver = SkinColorResolver(SkinColorRoles.schemeToRoleMap(colors))
+            KeyPatchApplier.apply(
+                layoutId, base, patches,
+                KeyPatchApplier.defaultResolveColor(resolver),
+            )
+        }
+        return KeyFaceImageResolver.applyToRows(patched, draft.style.keyStyles)
     }
 
     /** 当前预览的配色方案（草稿样式 → 方案；供预览与几何共用）。
@@ -168,7 +183,8 @@ class ThemeEditorState(
         } else {
             draft.style.colors
         }
-        val drafted = SkinColorRoles.roleMapToScheme(base, roles).copy(
+        val roleScheme = SkinColorRoles.roleMapToScheme(base, roles)
+        val drafted = roleScheme.copy(
             cornerRadius = draft.style.keycap.cornerRadius?.toFloat() ?: 5f,
             keyBorderWidthDp = draft.style.keycap.borderWidth?.toFloat() ?: 1f,
             keyHMargin = draft.style.spacing.visualInsetX?.toFloat() ?: 3f,
@@ -184,6 +200,30 @@ class ThemeEditorState(
             },
             keyShadowDp = draft.style.keycap.shadowDp?.toFloat() ?: 0f,
             keyShadowDyDp = draft.style.keycap.shadowDyDp?.toFloat() ?: 0f,
+            // 草稿背景图/模糊/亮度进预览方案：与真机
+            // KeyboardColors.applySnapshotColors 同投影（深色取
+            // darkBackgroundImage 回落浅色、裸文件名补皮肤内资产
+            // id、模糊钳制 0–25、亮度钳制 0–2、未指定回落基线）。
+            // 不投影时编辑背景后预览仍画旧图/无图，所见非所得。
+            backgroundImageAsset = draftBackgroundAsset() ?: base.backgroundImageAsset,
+            backgroundBlurRadiusDp = draft.style.backgroundBlurRadius?.toFloat()
+                ?.coerceIn(0f, 25f) ?: base.backgroundBlurRadiusDp,
+            backgroundBrightness = draft.style.backgroundBrightness?.toFloat()
+                ?.coerceIn(0f, 2f) ?: base.backgroundBrightness,
+            // 候选字号与点九开关/表面图进预览方案（与真机投影同口径）：
+            // 草稿指定值优先，未指定回落基线。
+            candidateTextSizeSp = draft.style.typography.candidateSize?.toFloat()
+                ?.coerceIn(8f, 28f) ?: base.candidateTextSizeSp,
+            panel = roleScheme.panel.copy(
+                candidateBarUsesNinePatch = draft.style.candidateBarUsesNinePatch
+                    ?: roleScheme.panel.candidateBarUsesNinePatch,
+                floatingCandidatesUseNinePatch = draft.style.floatingCandidatesUseNinePatch
+                    ?: roleScheme.panel.floatingCandidatesUseNinePatch,
+                candidateSurfaceImageAsset = draft.style.candidateSurfaceImage
+                    ?: roleScheme.panel.candidateSurfaceImageAsset,
+                floatingSurfaceImageAsset = draft.style.floatingSurfaceImage
+                    ?: roleScheme.panel.floatingSurfaceImageAsset,
+            ),
         )
         val style = appearanceStyle ?: return drafted
         return com.jobeen.hime.skin.appearance.AppearanceStyleMapping.applyToScheme(
@@ -191,6 +231,16 @@ class ThemeEditorState(
             style,
             draft.schemeId == ThemeDraft.DARK,
         )
+    }
+
+    /** 草稿背景资产 id（真机 applySnapshotColors 同口径）；未指定返回 null。 */
+    private fun draftBackgroundAsset(): String? {
+        val raw = if (draft.schemeId == ThemeDraft.DARK) {
+            draft.style.darkBackgroundImage ?: draft.style.backgroundImage
+        } else {
+            draft.style.backgroundImage
+        } ?: return null
+        return if ('/' in raw) raw else "${draft.themeId}/assets/$raw"
     }
 
     /** 草稿渲染上下文（预览取色用；代次随草稿走）。 */
@@ -299,6 +349,12 @@ class ThemeEditorState(
     /** 应用：草稿写覆盖层 → 快照失效 → 基线更新为新快照。 */
     fun apply(context: Context): Boolean {
         if (!SkinSnapshotStore.applyDraft(context, draft)) return false
+        // 应用即生效：外观层叠在主题之上最后赢，不清掉的话刚应用的
+        // 改动被外观色盖住、真机看不到。显式点「应用」以编辑结果为准，
+        // 清外观激活（预设可随时在外观页重选，不丢数据）。
+        if (com.jobeen.hime.skin.appearance.AppearanceStore.getActiveId(context) != null) {
+            com.jobeen.hime.skin.appearance.AppearanceStore.setActiveId(context, null)
+        }
         // 重载失败的回落：沿用草稿当前样式作新基线（文件已写成功，
         // 只丢了重载这一步；下次打开编辑器仍从文件读到完整状态）。
         val snapshot = SkinSnapshotStore.ensureLoaded(context, draft.themeId)
@@ -401,7 +457,7 @@ class ThemeEditorState(
     }
 
     companion object {
-        const val DEFAULT_PREVIEW_HEIGHT_DP = 200
+        const val DEFAULT_PREVIEW_HEIGHT_DP = 260 // 候选栏36+4行x54+底距8，真机行高口径
         const val MIN_PREVIEW_HEIGHT_DP = 96
         const val MAX_PREVIEW_HEIGHT_DP = 420
         const val MAX_UNDO = 50

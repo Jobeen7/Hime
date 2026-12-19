@@ -50,6 +50,8 @@ class PoetryPack private constructor(
     private val offContents: Int,
     private val offArena: Int,
     private val titleLen: Int,
+    private val recCount: Int,
+    private val arenaSize: Int,
 ) : AutoCloseable {
 
     /** 包 id：文件名去掉 `.bwx`（如 `tangshi1000`）；启用状态一律按 id 存。 */
@@ -75,6 +77,9 @@ class PoetryPack private constructor(
                 val row = offKeys + kid * KEY_ROW
                 val rcount = buf.getShort(row + 6).toInt() and 0xFFFF
                 val rstart = buf.getInt(row + 8)
+                if (rstart < 0 || rcount > MAX_HITS_PER_KEY || rstart > recCount - rcount) {
+                    return emptyList()
+                }
                 val out = ArrayList<Hit>(rcount)
                 for (i in 0 until rcount) {
                     val packed = buf.getInt(offRecs + (rstart + i) * 4)
@@ -108,7 +113,10 @@ class PoetryPack private constructor(
     }
 
     private fun readUtf8(offset: Int, length: Int): String {
-        if (length <= 0) return ""
+        // 先验界再分配：偏移/长度来自包内字段，越界一律空串。
+        if (length <= 0 || offset < offArena || length > arenaSize ||
+            offset - offArena > arenaSize - length
+        ) return ""
         val bytes = ByteArray(length)
         val slice = buf.duplicate()
         slice.position(offset)
@@ -130,6 +138,7 @@ class PoetryPack private constructor(
         private const val HEADER_SIZE = 48
         private const val KEY_ROW = 12
         private const val CONTENT_ROW = 8
+        private const val MAX_HITS_PER_KEY = 256
 
         /** 单个词包体积上限（64 MiB）：导入校验与打开共用，超限拒绝不读。 */
         const val MAX_PACK_BYTES = 64L * 1024L * 1024L
@@ -159,16 +168,26 @@ class PoetryPack private constructor(
             val titleLen = buf.getShort(pos).toInt() and 0xFFFF
             pos += 2
             val keyCount = buf.getInt(pos); pos += 4
-            buf.getInt(pos); pos += 4 // recCount：记录表长度，运行时不单独用
+            val recCount = buf.getInt(pos); pos += 4
             val contentCount = buf.getInt(pos); pos += 4
-            buf.getInt(pos); pos += 4 // arenaSize
+            val arenaSize = buf.getInt(pos); pos += 4
             val hashCap = buf.getInt(pos); pos += 4
             val offHash = buf.getInt(pos); pos += 4
             val offKeys = buf.getInt(pos); pos += 4
             val offRecs = buf.getInt(pos); pos += 4
             val offContents = buf.getInt(pos); pos += 4
             val offArena = buf.getInt(pos)
-            if (keyCount <= 0 || hashCap <= 0 || contentCount < 0) {
+            // 头字段全验界：计数非负、hashCap 为 2 的幂、各表区间落在
+            // 文件内（Long 运算防 Int 溢出），否则整包拒绝。
+            fun rangeOk(off: Int, count: Int, row: Int): Boolean =
+                off >= HEADER_SIZE && count >= 0 &&
+                    off.toLong() + count.toLong() * row <= size
+            val valid = keyCount > 0 && contentCount >= 0 && recCount >= 0 &&
+                hashCap > 0 && (hashCap and (hashCap - 1)) == 0 &&
+                rangeOk(offHash, hashCap, 4) && rangeOk(offKeys, keyCount, KEY_ROW) &&
+                rangeOk(offRecs, recCount, 4) && rangeOk(offContents, contentCount, CONTENT_ROW) &&
+                rangeOk(offArena, arenaSize, 1) && titleLen <= arenaSize
+            if (!valid) {
                 raf.close()
                 return null
             }
@@ -185,6 +204,8 @@ class PoetryPack private constructor(
                 offContents = offContents,
                 offArena = offArena,
                 titleLen = titleLen,
+                recCount = recCount,
+                arenaSize = arenaSize,
             )
         }.getOrNull()
 

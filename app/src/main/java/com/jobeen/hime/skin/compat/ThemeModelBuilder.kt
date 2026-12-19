@@ -45,11 +45,17 @@ object ThemeModelBuilder {
         val style: SkinStyle,
         val layout: CompatLayout,
         val issues: List<SkinIssue>,
+        /** Complete static pages are populated only for the multi-page converter. */
+        val keyboards: Map<String, CompatLayout> = emptyMap(),
+        val defaultKeyboard: String = "default",
     )
 
     private const val ROW_WIDTH_TARGET = 100.0
     private const val DEFAULT_KEY_WIDTH = 10.0
     private const val MAX_ALIAS_DEPTH = 8
+    private const val MAX_KEYS = 1024
+    private const val MAX_ROWS = 64
+    private const val MAX_PRESET_KEYS = 1024
 
     /** 顶层字段中一期不消费的（记一条汇总 issue，不逐项刷屏）。 */
     // FMT-m35：`round_corner` 曾列在此又被过滤条件排除——extractStyle
@@ -73,6 +79,16 @@ object ThemeModelBuilder {
         issuesOut: MutableList<SkinIssue>? = null,
     ): ParsedTheme? {
         val root = LayoutImport.parseTree(text) as? MapNode ?: return null
+        return parseThemeRoot(root, fallbackId, issuesOut, multiPage = false)
+    }
+
+    /** Standard-YAML callers supply an already bounded inert tree; legacy direct reads stay unchanged. */
+    internal fun parseStaticTheme(root: MapNode, fallbackId: String): ParsedTheme? =
+        parseThemeRoot(root, fallbackId, null, multiPage = true)
+
+    private fun parseThemeRoot(
+        root: MapNode, fallbackId: String, issuesOut: MutableList<SkinIssue>?, multiPage: Boolean,
+    ): ParsedTheme? {
         val issues = mutableListOf<SkinIssue>()
         // FMT-m6：任一 return null 前先把已积累的 issues 交给调用方。
         fun fail(): ParsedTheme? {
@@ -107,27 +123,66 @@ object ThemeModelBuilder {
         val presetKeys = extractPresetKeys(fields["preset_keys"] as? MapNode)
         val keyboards = fields["preset_keyboards"] as? MapNode
         if (keyboards == null || keyboards.entries.isEmpty()) return fail()
-        val chosenName = if (keyboards.entries.any { it.first == "default" }) "default"
+        val candidates = keyboards.entries.filter { (_, value) ->
+            val keys = ((value as? MapNode)?.entries?.toMap()?.get("keys") as? ListNode)?.items
+            !keys.isNullOrEmpty()
+        }
+        val chosenName = if ((if (multiPage) candidates else keyboards.entries).any { it.first == "default" }) "default"
+            else if (multiPage) candidates.firstOrNull()?.first ?: return fail()
             else keyboards.entries.first().first
-        val chosen = keyboards.entries.first { it.first == chosenName }.second as? MapNode
-            ?: return fail()
-        val keysNode = (chosen.entries.toMap()["keys"] as? ListNode)?.items ?: return fail()
-        if (keysNode.isEmpty()) return fail()
-        val rows = splitRows(keysNode, chosenName, presetKeys, ::issue)
-        if (rows.isEmpty()) return fail()
-        if (keyboards.entries.size > 1) {
+        val staticEntries = if (multiPage) candidates.take(64) else keyboards.entries.filter { it.first == chosenName }
+        val pageTargets = if (multiPage) staticEntries.associate { it.first to PresetKeyboardsYamlConverter.pageId(it.first) } else emptyMap()
+        val layouts = linkedMapOf<String, CompatLayout>()
+        for ((keyboardName, value) in staticEntries) {
+            val keyboard = (value as? MapNode)?.entries?.toMap() ?: continue
+            val keysNode = (keyboard["keys"] as? ListNode)?.items ?: continue
+            if (keysNode.isEmpty()) continue
+            if (multiPage && ("__include" in keyboard || "__patch" in keyboard)) {
+                issue("unsupported_sections_skipped", args = listOf("preset_keyboards.$keyboardName.__include/__patch"),
+                    template = R.string.skin_issue_unsupported_sections_skipped)
+            }
+            val width = (keyboard["width"] as? Scalar)?.text?.toDoubleOrNull()
+                ?.takeIf { it.isFinite() && it in 0.5..100.0 } ?: DEFAULT_KEY_WIDTH
+            val rows = splitRows(keysNode, keyboardName, presetKeys, ::issue, pageTargets, chosenName,
+                if (multiPage) width else DEFAULT_KEY_WIDTH, multiPage)
+            if (rows.isEmpty()) continue
+            if (multiPage && (keysNode.size > 256 || rows.size > 16)) {
+                issue("unsupported_sections_skipped", args = listOf("preset_keyboards.$keyboardName: static page limits"),
+                    template = R.string.skin_issue_unsupported_sections_skipped)
+                continue
+            }
+            layouts[keyboardName] = CompatLayout(
+                layoutId = if (multiPage) pageTargets.getValue(keyboardName) else fallbackId,
+                name = (keyboard["name"] as? Scalar)?.text?.takeIf { it.isNotBlank() } ?: keyboardName,
+                rows = rows, style = CompatStyleSnapshot(),
+            )
+        }
+        val primary = layouts[chosenName] ?: return fail()
+        if (multiPage) {
+            val skippedPages = keyboards.entries.map { it.first }.filter { it !in layouts }
+            if (skippedPages.isNotEmpty()) issue("unsupported_sections_skipped", args = listOf(
+                "preset_keyboards (no explicit static keys or limits): ${skippedPages.joinToString(",")}"),
+                template = R.string.skin_issue_unsupported_sections_skipped)
+            // Targets are resolved only among pages that actually survived bounds validation.
+            val retainedIds = layouts.values.map { it.layoutId }.toSet()
+            fun safe(action: SkinAction?): SkinAction? =
+                if (action is SkinAction.KeyboardType && action.type !in retainedIds && action.type != "pinyin") {
+                    issue("unknown_page_target", template = R.string.skin_issue_unknown_page_target, args = listOf(action.type))
+                    SkinAction.Command(WhitelistAction.NONE)
+                } else action
+            for ((id, layout) in layouts.toMap()) layouts[id] = layout.copy(rows = layout.rows.map { row -> row.map { key ->
+                key.copy(tap = safe(key.tap), swipeUp = safe(key.swipeUp), swipeDown = safe(key.swipeDown),
+                    swipeLeft = safe(key.swipeLeft), swipeRight = safe(key.swipeRight),
+                    longPress = key.longPress?.mapNotNull(::safe))
+            } })
+        } else if (keyboards.entries.size > 1) {
             issue(
                 "extra_keyboards_skipped", "", R.string.skin_issue_extra_keyboards_skipped, listOf(chosenName, keyboards.entries.size - 1),
                 )
         }
-        val layout = CompatLayout(
-            layoutId = fallbackId,
-            name = name,
-            rows = rows,
-            style = CompatStyleSnapshot(),
-        )
+        val layout = (layouts[chosenName] ?: primary).copy(layoutId = fallbackId, name = name)
         issuesOut?.addAll(issues)
-        return ParsedTheme(name, colors, style, layout, issues)
+        return ParsedTheme(name, colors, style, layout, issues, if (multiPage) layouts else emptyMap(), chosenName)
     }
 
     fun build(text: String, skinId: String, assetDir: File, sourceHash: String): SkinSnapshot? {
@@ -228,14 +283,17 @@ object ThemeModelBuilder {
         val style = (fields["style"] as? MapNode)?.entries?.toMap() ?: emptyMap()
         fun num(key: String): Double? =
             (style[key] as? Scalar)?.text?.toDoubleOrNull()?.takeIf { it.isFinite() }
-        val roundCorner = num("round_corner")
+        fun ranged(key: String, range: ClosedFloatingPointRange<Double>): Double? =
+            num(key)?.takeIf { it in range }
+        val roundCorner = (num("round_corner")
             ?: (fields["round_corner"] as? Scalar)?.text?.toDoubleOrNull()
+                ?.takeIf { it.isFinite() })?.takeIf { it in 0.0..40.0 }
         return SkinStyle(
             colors = emptyMap(),
             typography = SkinStyle.Typography(
-                keySize = num("key_text_size"),
-                secondarySize = num("symbol_text_size"),
-                candidateSize = num("candidate_text_size"),
+                keySize = ranged("key_text_size", 8.0..40.0),
+                secondarySize = ranged("symbol_text_size", 6.0..32.0),
+                candidateSize = ranged("candidate_text_size", 8.0..40.0),
             ),
             keycap = SkinStyle.Keycap(cornerRadius = roundCorner),
         )
@@ -243,16 +301,23 @@ object ThemeModelBuilder {
 
     // ---- 预置键（标签与 send 回落） ----
 
-    data class PresetKey(val label: String?, val send: String?)
+    data class PresetKey(
+        val label: String?, val send: String?, val select: String? = null,
+        val hasExternalBehavior: Boolean = false,
+    )
 
     private fun extractPresetKeys(node: MapNode?): Map<String, PresetKey> {
         if (node == null) return emptyMap()
         val out = mutableMapOf<String, PresetKey>()
-        for ((name, def) in node.entries) {
+        for ((name, def) in node.entries.take(MAX_PRESET_KEYS)) {
             val map = (def as? MapNode)?.entries?.toMap() ?: continue
             out[name] = PresetKey(
                 label = (map["label"] as? Scalar)?.text,
                 send = (map["send"] as? Scalar)?.text,
+                select = (map["select"] as? Scalar)?.text,
+                hasExternalBehavior = listOf("command", "commit", "text").any {
+                    (map[it] as? Scalar)?.text?.isNotBlank() == true
+                },
             )
         }
         return out
@@ -265,28 +330,34 @@ object ThemeModelBuilder {
         keyboardName: String,
         presetKeys: Map<String, PresetKey>,
         issue: (String, String, Int?, List<Any>) -> Unit,
+        pageTargets: Map<String, String> = emptyMap(),
+        defaultKeyboard: String? = null,
+        defaultWidth: Double = DEFAULT_KEY_WIDTH,
+        preserveSpacers: Boolean = false,
     ): List<List<CompatKey>> {
         val rows = mutableListOf<List<CompatKey>>()
         var current = mutableListOf<CompatKey>()
         var widthSum = 0.0
-        for ((index, item) in keys.withIndex()) {
+        for ((index, item) in keys.take(MAX_KEYS).withIndex()) {
             val map = (item as? MapNode)?.entries?.toMap() ?: continue
-            val click = (map["click"] as? Scalar)?.text ?: continue
+            val click = (map["click"] as? Scalar)?.text ?: if (preserveSpacers && "width" in map) "" else continue
             val width = (map["width"] as? Scalar)?.text?.toDoubleOrNull()
-                ?.takeIf { it.isFinite() && it > 0 } ?: DEFAULT_KEY_WIDTH
+                ?.takeIf { it.isFinite() && it in 0.5..100.0 } ?: defaultWidth
             val label = displayLabel(click, map, presetKeys)
-            val tap = mapClickAction(click, map, presetKeys, issue)
+            fun action(value: String): SkinAction = if (value.isEmpty() && preserveSpacers) SkinAction.Command(WhitelistAction.NONE)
+                else mapClickAction(value, map, presetKeys, issue, pageTargets, defaultKeyboard)
+            val tap = action(click)
             val compat = CompatKey(
                 label = label,
                 widthWeight = width,
                 text = click,
                 tap = tap,
-                swipeUp = (map["swipe_up"] as? Scalar)?.text?.let { mapClickAction(it, map, presetKeys, issue) },
-                swipeDown = (map["swipe_down"] as? Scalar)?.text?.let { mapClickAction(it, map, presetKeys, issue) },
-                swipeLeft = (map["swipe_left"] as? Scalar)?.text?.let { mapClickAction(it, map, presetKeys, issue) },
-                swipeRight = (map["swipe_right"] as? Scalar)?.text?.let { mapClickAction(it, map, presetKeys, issue) },
+                swipeUp = (map["swipe_up"] as? Scalar)?.text?.let(::action),
+                swipeDown = (map["swipe_down"] as? Scalar)?.text?.let(::action),
+                swipeLeft = (map["swipe_left"] as? Scalar)?.text?.let(::action),
+                swipeRight = (map["swipe_right"] as? Scalar)?.text?.let(::action),
                 longPress = (map["long_click"] as? Scalar)?.text
-                    ?.let { mapClickAction(it, map, presetKeys, issue) }?.let { listOf(it) },
+                    ?.let(::action)?.let { listOf(it) },
             )
             current.add(compat)
             widthSum += width
@@ -300,7 +371,7 @@ object ThemeModelBuilder {
             }
         }
         if (current.isNotEmpty() && rows.lastOrNull() != current) rows.add(current.toList())
-        return rows.filter { it.isNotEmpty() }
+        return rows.filter { it.isNotEmpty() }.take(MAX_ROWS)
     }
 
     private fun displayLabel(
@@ -344,7 +415,27 @@ object ThemeModelBuilder {
         @Suppress("UNUSED_PARAMETER") keyMap: Map<String, YamlNode>,
         presetKeys: Map<String, PresetKey>,
         issue: (String, String, Int?, List<Any>) -> Unit,
+        pageTargets: Map<String, String> = emptyMap(),
+        defaultKeyboard: String? = null,
     ): SkinAction {
+        val preset = presetKeys[click]
+        // In the multi-page source contract preset definitions own their token,
+        // including normally reserved names such as Return or BackSpace. Legacy
+        // direct reads intentionally retain their existing fixed-name behavior.
+        if (pageTargets.isNotEmpty() && preset?.hasExternalBehavior == true) {
+            issue("action_unsupported", "", R.string.skin_issue_unmapped_click, listOf(click))
+            return SkinAction.Command(WhitelistAction.NONE)
+        }
+        if (pageTargets.isNotEmpty() && preset?.send == "Eisu_toggle") {
+            val selected = preset.select
+            val target = when (selected) {
+                ".default" -> defaultKeyboard?.takeIf { it in pageTargets }?.let { "pinyin" }
+                else -> selected?.let(pageTargets::get)
+            }
+            if (target != null) return SkinAction.KeyboardType(target)
+            issue("unknown_page_target", "", R.string.skin_issue_unknown_page_target, listOf(selected ?: click))
+            return SkinAction.Command(WhitelistAction.NONE)
+        }
         when (click) {
             "BackSpace" -> return SkinAction.Command(WhitelistAction.DELETE)
             "space" -> return SkinAction.Command(WhitelistAction.SPACE)

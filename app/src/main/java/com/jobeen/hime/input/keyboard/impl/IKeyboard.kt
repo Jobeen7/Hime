@@ -30,4 +30,6 @@ interface IKeyboard : IManagedView {
     fun updateShuangpinHints(hints: Map<Char, String>) = Unit
     fun updateEditorInfo(info: EditorInfo, empty: Boolean, isComposing: Boolean)
     fun setRippleEnabled(enabled: Boolean)
+    /** 语音音量（0～1）：键缝动效语音分项用；默认空实现。 */
+    fun onVoiceAmplitude(amplitude: Float) = Unit
 }

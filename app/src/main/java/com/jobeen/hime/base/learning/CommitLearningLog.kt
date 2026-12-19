@@ -41,6 +41,10 @@ class CommitLearningLog(
     private val lock = Any()
     private var pending: Pending? = null
 
+    /** 清除代次：clear() 递增，清除前取走的待定样本/排队追加失效。 */
+    @Volatile
+    private var clearGeneration = 0L
+
     @Volatile
     private var lastCommitAtMs: Long = 0L
 
@@ -69,9 +73,11 @@ class CommitLearningLog(
      * 消耗段 = 去掉后缀的前缀；否则对不齐，丢弃样本。
      */
     fun resolvePending(remainingCode: String) {
+        val generationAtTake: Long
         val sample = synchronized(lock) {
             val current = pending
             pending = null
+            generationAtTake = clearGeneration
             current
         } ?: return
         val consumed = when {
@@ -93,7 +99,10 @@ class CommitLearningLog(
             append(escapeJson(sample.schemaId))
             append("\"}")
         }
-        ioExecutor.execute { appendLine(line) }
+        ioExecutor.execute {
+            // 清除后排队的追加不得把已清样本写回新日志。
+            if (clearGeneration == generationAtTake) appendLine(line)
+        }
     }
 
     /** 键盘收起等场景：待定样本直接丢弃，不猜消耗段。 */
@@ -116,6 +125,11 @@ class CommitLearningLog(
 
     /** 清日志与滚动历史（在同一执行器上排队执行，避免追加后删的竞态）。 */
     fun clear() {
+        // 先丢待定样本并递增代次：清除前打的词不得在清除后写回。
+        synchronized(lock) {
+            pending = null
+            clearGeneration++
+        }
         ioExecutor.submit {
             logFile.delete()
             rolledFile.delete()

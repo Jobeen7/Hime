@@ -145,12 +145,14 @@ function onMessage(ctx) {
     cb.error();
     return;
   }
+  if (typeof r.text !== 'string') return;
+  var text = r.text.substring(0, 10000);
   if (r.final) {
     finished = true;
-    if (r.text) cb.final(r.text);
+    if (text) cb.final(text);
     cb.ended();
-  } else if (r.text) {
-    cb.partial(r.text);
+  } else if (text) {
+    cb.partial(text);
   }
 }
 

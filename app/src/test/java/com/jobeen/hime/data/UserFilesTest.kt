@@ -6,7 +6,6 @@ import com.jobeen.hime.base.speech.VoiceInputSwitchStore
 import com.jobeen.hime.data.backup.RestoreJournal
 import com.jobeen.hime.data.manager.SchemeDirs
 import com.jobeen.hime.input.panel.toolbar.ToolbarUserStore
-import com.jobeen.hime.skin.symbolbar.SymbolBarConfigLoader
 import com.jobeen.hime.testsupport.tempDir
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -51,7 +50,6 @@ class UserFilesTest {
         assertEquals(RestoreJournal.JOURNAL_DIR_NAME, UserFiles.RESTORE_JOURNAL_DIR_NAME)
         assertEquals(ToolbarUserStore.FILE_NAME, UserFiles.TOOLBAR_USER_FILE_NAME)
         assertEquals(ToolbarUserStore.IMAGE_DIR, UserFiles.TOOLBAR_IMAGES_DIR_NAME)
-        assertEquals(SymbolBarConfigLoader.FILE_NAME, UserFiles.SYMBOL_BAR_FILE_NAME)
         assertEquals(VoiceInputSwitchStore.FILE_NAME, UserFiles.VOICE_INPUT_SWITCH_FILE_NAME)
         assertEquals(SchemeDirs.INITIAL_DIR, "default")
         assertEquals(SchemeDirs.MIGRATION_BACKUP_DIR, ".migration-backup")

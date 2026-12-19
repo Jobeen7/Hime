@@ -77,6 +77,13 @@ object PerfMonitor {
     /** m-20：p95 样本水库容量（每事件最多保留 200 个样本）。 */
     const val SAMPLE_RESERVOIR_CAPACITY = 200
 
+    /** 落盘保留：7 天且总量不超过 5 MiB，单日文件不超过 2 MiB。 */
+    const val MAX_PERF_FILE_BYTES = 2L * 1024 * 1024
+    const val MAX_PERF_TOTAL_BYTES = 5L * 1024 * 1024
+    const val PERF_RETENTION_MS = 7L * 24 * 60 * 60 * 1000
+    private const val MAX_PENDING_WRITES = 512
+    private val pendingWrites = java.util.concurrent.atomic.AtomicInteger(0)
+
     /** 掉帧阈值：帧间隔超过它记一次 SLOW_FRAME。 */
     const val SLOW_FRAME_THRESHOLD_MS = 100L
 
@@ -227,8 +234,38 @@ object PerfMonitor {
 
     /** 应用启动时调用一次（filesDir 锚定落盘目录）。 */
     fun configure(filesDir: File) {
-        synchronized(lock) {
-            perfDir = File(filesDir, "Logs/performance")
+        val dir = File(filesDir, "Logs/performance")
+        synchronized(lock) { perfDir = dir }
+        enqueueWrite { prunePerfFiles(dir, System.currentTimeMillis()) }
+    }
+
+    /** 有界写队列：积压超限直接丢行，不让队列无限增长。 */
+    private fun enqueueWrite(block: () -> Unit) {
+        if (pendingWrites.incrementAndGet() > MAX_PENDING_WRITES) {
+            pendingWrites.decrementAndGet()
+            return
+        }
+        writer.execute {
+            try {
+                block()
+            } finally {
+                pendingWrites.decrementAndGet()
+            }
+        }
+    }
+
+    /** 删过期/超量 perf 文件（旧者先删），供单测直测。 */
+    internal fun prunePerfFiles(dir: File, nowMs: Long) {
+        val files = dir.listFiles { f ->
+            f.isFile && f.name.startsWith("perf-") && f.name.endsWith(".jsonl")
+        }?.sortedBy { it.lastModified() } ?: return
+        var total = files.sumOf { it.length() }
+        for (file in files) {
+            val expired = nowMs - file.lastModified() > PERF_RETENTION_MS
+            if (expired || total > MAX_PERF_TOTAL_BYTES) {
+                total -= file.length()
+                runCatching { file.delete() }
+            }
         }
     }
 
@@ -420,7 +457,9 @@ object PerfMonitor {
             }
             val min = minOf(exactMins[event] ?: value, value)
             exactMins[event] = min
-            val p95 = p95Of(reservoir)
+            // p95 不在 record 热路径排序：水库样本留着，aggregates()
+            // 读取时才算（开发页低频读）。此处 p95 字段只是占位，
+            // 对外一律经 aggregates() 取得重算后的值。
             aggregates[event] = if (prev == null) {
                 Aggregate(1, value.toDouble(), value, value, value)
             } else {
@@ -429,7 +468,7 @@ object PerfMonitor {
                     (prev.avg * prev.count + value) / (prev.count + 1),
                     maxOf(prev.max, value),
                     min,
-                    p95,
+                    prev.p95,
                 )
             }
         }
@@ -441,12 +480,15 @@ object PerfMonitor {
             put("value", value)
             put("meta", JsonObject(meta.mapValues { (_, v) -> kotlinx.serialization.json.JsonPrimitive(v) }))
         }.toString()
-        writer.execute {
+        enqueueWrite {
             runCatching {
                 dir.mkdirs()
                 val name = "perf-" +
                     FileStamp.dayStamp(ts) + ".jsonl"
-                File(dir, name).appendText(line + "\n", Charsets.UTF_8)
+                val file = File(dir, name)
+                if (file.length() <= MAX_PERF_FILE_BYTES) {
+                    file.appendText(line + "\n", Charsets.UTF_8)
+                }
             }
         }
     }
@@ -462,8 +504,12 @@ object PerfMonitor {
         return sorted[index]
     }
 
-    /** 开发页读数：各事件聚合快照（MEMORY 的 avg/max 单位为 KB）。 */
-    fun aggregates(): Map<Event, Aggregate> = synchronized(lock) { aggregates.toMap() }
+    /** 开发页读数：各事件聚合快照（MEMORY 的 avg/max 单位为 KB）；p95 在此重算。 */
+    fun aggregates(): Map<Event, Aggregate> = synchronized(lock) {
+        aggregates.mapValues { (event, agg) ->
+            agg.copy(p95 = p95Of(samples[event] ?: emptyList()))
+        }
+    }
 
     /** 等待后台写盘完成（测试与关机路径用）。 */
     fun flush() {
@@ -483,6 +529,10 @@ object PerfMonitor {
 
     /** 仅测试用：清聚合与配对状态（不碰落盘目录配置），并复位诊断门控与看门狗。 */
     internal fun resetForTest() {
+        // Drain writes enqueued by another test before resetting global state;
+        // otherwise a burst can leave pendingWrites at its cap and make the
+        // next test's record() silently drop its JSONL append.
+        flush()
         synchronized(lock) {
             aggregates.clear()
             // m-20：样本水库与全量最小值、定种随机一并复位。

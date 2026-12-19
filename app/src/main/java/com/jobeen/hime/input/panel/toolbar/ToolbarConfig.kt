@@ -40,6 +40,7 @@ object ToolbarConfig {
         Item("undo", PanelAction.Undo, "撤销"),
         Item("redo", PanelAction.Redo, "重做"),
         Item("palette", PanelAction.Palette, "主题"),
+        Item("random_theme", PanelAction.RandomTheme, "随机主题"),
         Item("traditional_chinese", PanelAction.ToggleTraditionalChinese, "简繁"),
         Item("command_panel", PanelAction.CommandPanel, "命令面板"),
         Item("assistant_panel", PanelAction.AssistantPanel, "AI 助手"),
@@ -64,6 +65,10 @@ object ToolbarConfig {
         listOf("emoji", "select_all", "copy", "paste", "clipboard")
 
     val DEFAULT_ACTIONS: List<PanelAction> = DEFAULT_IDS.map { BY_ID.getValue(it).action }
+
+    /** Imported empty lists intentionally hide the middle buttons. */
+    fun actionsFor(ids: List<String>?): List<PanelAction> =
+        ids?.take(MAX_ITEMS)?.mapNotNull { BY_ID[it]?.action } ?: DEFAULT_ACTIONS
 
     fun item(id: String): Item? = BY_ID[id]
 }

@@ -16,6 +16,9 @@ import kotlinx.serialization.json.contentOrNull
  * - C-L-40：删光就是空菜单，不再回落默认全量（恢复默认走设置页
  *   “恢复默认”按钮）；未配置过（null）仍回落默认——首次安装菜单
  *   不空白；未知 id／重复逐项跳过，不拖垮整列；
+ * - 外部皮肤键盘菜单设置行尾是「复制」：副本键＝`<基 id>#<序号>`（见
+ *   [KeyboardMenuEntries.COPY_SEP]），与基 id 同动作同标签；列表按
+ *   完整键去重（`emoji` 与 `emoji#1` 可并存，同键重复仍跳过）；
  * - 本文件纯逻辑＋偏好读写，不碰 View；单测直接覆盖。
  */
 object KeyboardMenuConfigOps {
@@ -32,16 +35,16 @@ object KeyboardMenuConfigOps {
     fun defaultIds(): List<String> = KeyboardMenuEntries.ALL.map { it.id }
 
     /**
-     * 抉择：未知 id 与重复（取首次出现）逐项跳过；空表返空（C-L-40：
-     * 删光就是空菜单）；null（未配置过／损坏）回落默认全量——首次
-     * 安装菜单不空白。
+     * 抉择：未知 id（按基 id 判定）与完全相同的重复键（取首次出现）
+     * 逐项跳过；空表返空（C-L-40：删光就是空菜单）；null（未配置过／
+     * 损坏）回落默认全量——首次安装菜单不空白。
      */
     fun resolve(ids: List<String>?): List<String> {
         if (ids == null) return defaultIds()
         val known = defaultIds().toSet()
         val out = ArrayList<String>(ids.size)
         for (id in ids) {
-            if (id !in known) continue
+            if (KeyboardMenuEntries.baseId(id) !in known) continue
             if (id in out) continue
             out += id
         }
@@ -59,7 +62,23 @@ object KeyboardMenuConfigOps {
         return ids + id
     }
 
-    /** 删除指定 id：不在列时原样返回。 */
+    /**
+     * 复制指定下标项：副本插在原项之后，键为 `<基 id>#<最小未用序号>`；
+     * 下标越界或基 id 未知时原样返回。
+     */
+    fun duplicate(ids: List<String>, index: Int): List<String> {
+        if (index !in ids.indices) return ids
+        val base = KeyboardMenuEntries.baseId(ids[index])
+        if (base !in defaultIds().toSet()) return ids
+        val used = ids.toSet()
+        var n = 1
+        while ("$base${KeyboardMenuEntries.COPY_SEP}$n" in used) n++
+        val next = ids.toMutableList()
+        next.add(index + 1, "$base${KeyboardMenuEntries.COPY_SEP}$n")
+        return next
+    }
+
+    /** 删除指定键（含副本键）：不在列时原样返回。 */
     fun remove(ids: List<String>, id: String): List<String> {
         if (id !in ids) return ids
         return ids.filter { it != id }

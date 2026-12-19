@@ -223,6 +223,7 @@ class KeyboardPopup(private val context: Context) {
         is KeyboardAction.OpenUrlAction -> action.url
         is KeyboardAction.NoOpAction -> "NoOpAction"
         is KeyboardAction.SettingsAction -> "SettingsAction"
+        is KeyboardAction.OpenSymbolBarSettingsAction -> "OpenSymbolBarSettingsAction"
         is KeyboardAction.SystemSettingsAction -> "SystemSettingsAction"
         is KeyboardAction.ReturnPrimaryAction -> "ReturnPrimaryAction"
         is KeyboardAction.ReturnLastAction -> "ReturnLastAction"
@@ -236,7 +237,6 @@ class KeyboardPopup(private val context: Context) {
         is KeyboardAction.PanelShortcutAction -> "PanelShortcutAction"
         is KeyboardAction.SwitchKeyboardTypeAction -> "SwitchKeyboardTypeAction"
         is KeyboardAction.KeyboardMenuAction -> "KeyboardMenuAction"
-        is KeyboardAction.ToggleSymbolBarAction -> "ToggleSymbolBarAction"
         is KeyboardAction.ToggleCommandViewAction -> "ToggleCommandViewAction"
         is KeyboardAction.ToggleRimeOptionAction -> "ToggleRimeOptionAction"
         is KeyboardAction.SnippetAction -> "SnippetAction"
@@ -254,7 +254,6 @@ class KeyboardPopup(private val context: Context) {
         is KeyboardAction.ShowPerformanceAction -> "ShowPerformanceAction"
         is KeyboardAction.SubCollectionPageUpAction -> "SubCollectionPageUpAction"
         is KeyboardAction.SubCollectionPageDownAction -> "SubCollectionPageDownAction"
-        is KeyboardAction.OpenSymbolBarSettingsAction -> "OpenSymbolBarSettingsAction"
         is KeyboardAction.RimeDeployAction -> "RimeDeployAction"
         is KeyboardAction.RimeSyncAction -> "RimeSyncAction"
         is KeyboardAction.ToggleT9SplitNumbersSideAction -> "ToggleT9SplitNumbersSideAction"

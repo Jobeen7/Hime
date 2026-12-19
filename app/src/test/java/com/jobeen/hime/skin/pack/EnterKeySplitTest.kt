@@ -115,6 +115,44 @@ class EnterKeySplitTest {
         assertEquals(scheme.accentKeyBackground, scheme.resolvedEnterKeyAccentBackground)
     }
 
+    @Test fun enterTextRolesParseProjectAndKeepInSkinStyle() {
+        // 前景角色与底色角色成对：有底色角色就必须有前景角色，
+        // 否则普通档底被包写成任意色时无前景可配。
+        val pack = parseEnterPack(
+            listOf(
+                "enterKeyNeutralTextColor" to "-103",
+                "enterKeyAccentTextColor" to "-104",
+            ),
+        )
+        assertEquals(-103, pack.color("enterKeyNeutralTextColor"))
+        assertEquals(-104, pack.color("enterKeyAccentTextColor"))
+        val scheme = pack.toColorScheme()
+        assertEquals(-103, scheme.enterKeyNeutralText)
+        assertEquals(-104, scheme.enterKeyAccentText)
+        assertEquals(-103, scheme.resolvedEnterKeyNeutralText)
+        assertEquals(-104, scheme.resolvedEnterKeyAccentText)
+        val style = pack.toSkinStyle()
+        assertEquals("#FFFF99", style.colors["enterKeyNeutralTextColor"])
+        assertEquals("#FFFF98", style.colors["enterKeyAccentTextColor"])
+    }
+
+    @Test fun enterTextRolesAbsentFallBackToIconRoles() {
+        val scheme = parseEnterPack(emptyList()).toColorScheme()
+        assertNull(scheme.enterKeyNeutralText)
+        assertNull(scheme.enterKeyAccentText)
+        assertEquals(scheme.resolvedKeyIcon, scheme.resolvedEnterKeyNeutralText)
+        assertEquals(
+            scheme.resolvedAccentKeyIcon, scheme.resolvedEnterKeyAccentText,
+        )
+    }
+
+    @Test fun enterTextRolesInvalidAreIgnoredNotFailed() {
+        val pack = parseEnterPack(
+            listOf("enterKeyNeutralTextColor" to "\"blue\""),
+        )
+        assertNull(pack.color("enterKeyNeutralTextColor"))
+    }
+
     /** 最小方案（仅回落断言用；其余字段取固定值）。 */
     private fun baseScheme(): KeyboardColors.ColorScheme = KeyboardColors.ColorScheme(
         keyBackground = 0xFF111111.toInt(),

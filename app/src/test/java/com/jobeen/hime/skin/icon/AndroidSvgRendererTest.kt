@@ -52,4 +52,23 @@ class AndroidSvgRendererTest {
         assertEquals(24 to 24, AndroidSvgRenderer.targetSizePx(0, 0, 1.0f))
         assertEquals(24 to 24, AndroidSvgRenderer.targetSizePx(0, 0, 0.0f))
     }
+
+    @Test
+    fun normalizeSvgContent_stripsDeclaredSizeAndPrefixes() {
+        // 四修光栅化：开标签 width/height 去掉，内容按目标画布
+        // 铺满（旧 PictureDrawable 路靠改文档尺寸，同效）；
+        // BOM/XML 声明/前导注释一并去掉，xlink 未声明时补。
+        val normalized = AndroidSvgRenderer.normalizeSvgContent(
+            "\uFEFF<?xml version=\"1.0\"?>\n<!-- c -->" +
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" " +
+                "height='24' viewBox=\"0 0 24 24\">" +
+                "<use xlink:href=\"#a\"/></svg>",
+        )
+        assertFalse(normalized.contains("width="))
+        assertFalse(normalized.contains("height="))
+        assertFalse(normalized.contains("<?xml"))
+        assertFalse(normalized.contains("<!--"))
+        assertTrue(normalized.contains("xmlns:xlink"))
+        assertTrue(normalized.startsWith("<svg"))
+    }
 }

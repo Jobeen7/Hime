@@ -54,13 +54,32 @@ object KeyboardMenuEntries {
     val ALL: List<Entry> get() = PAGES.flatten()
 
     /**
+     * 复制项（外部皮肤键盘菜单设置行尾复制图标）：副本键＝`<基 id>#<序号>`
+     * （如 `emoji#1`），与基 id 同动作、同标签、同图标；列表内唯一。
+     */
+    const val COPY_SEP = "#"
+
+    /** 副本键 → 基 id（无分隔符原样返回）。 */
+    fun baseId(id: String): String = id.substringBefore(COPY_SEP)
+
+    /** 按 id（含副本键）查注册表项；未知返 null。 */
+    fun entryOf(id: String): Entry? {
+        val base = baseId(id)
+        return ALL.firstOrNull { it.id == base }
+    }
+
+    /** 按 id（含副本键）取动作；未知返 null。 */
+    fun actionOf(id: String): PanelAction? = entryOf(id)?.action
+
+    /**
      * 标签／图标映射（唯一来源：菜单视图与管理页共用；新增入口
      * 只改注册表＋本映射，不动分页逻辑）：
      * - select_all／copy／paste／undo／redo／deploy_sync 曾有映射，
      *   现无菜单入口产生这些 id，已随 P2 清理删除；未知 id 走 else
      *   回落，不再为无入口 id 保留映射。
+     * - 入参可为副本键（`emoji#1`），一律按基 id 映射。
      */
-    fun labelRes(id: String): Int = when (id) {
+    fun labelRes(id: String): Int = when (baseId(id)) {
         "emoji" -> R.string.menu_emoji
         "symbol" -> R.string.menu_symbol
         "prediction" -> R.string.model_prediction
@@ -81,7 +100,29 @@ object KeyboardMenuEntries {
         else -> R.string.menu_settings
     }
 
-    fun iconRes(id: String): Int = when (id) {
+    /** 行副标题（外部皮肤键盘菜单设置页每行第二行：动作说明）。 */
+    fun descRes(id: String): Int = when (baseId(id)) {
+        "emoji" -> R.string.menu_desc_emoji
+        "symbol" -> R.string.menu_desc_symbol
+        "prediction" -> R.string.menu_desc_prediction
+        "candidate_comment" -> R.string.menu_desc_candidate_comment
+        "traditional_chinese" -> R.string.menu_desc_traditional_chinese
+        "ascii_mode" -> R.string.menu_desc_ascii_mode
+        "emoji_input" -> R.string.menu_desc_emoji_input
+        "voice" -> R.string.menu_desc_voice
+        "clipboard" -> R.string.menu_desc_clipboard
+        "phrases" -> R.string.menu_desc_phrases
+        "cursor" -> R.string.menu_desc_cursor
+        "schema_settings" -> R.string.menu_desc_schema_settings
+        "settings" -> R.string.menu_desc_settings
+        "theme" -> R.string.menu_desc_theme
+        "reload_engine" -> R.string.menu_desc_reload_engine
+        "about" -> R.string.menu_desc_about
+        "performance" -> R.string.menu_desc_performance
+        else -> R.string.menu_desc_settings
+    }
+
+    fun iconRes(id: String): Int = when (baseId(id)) {
         "emoji" -> R.drawable.ic_keyboard_emoticon
         "symbol" -> R.drawable.ic_keyboard_symbol
         "prediction" -> R.drawable.ic_keyboard_lightbulb_on_outline

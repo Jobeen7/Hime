@@ -943,6 +943,12 @@ object SherpaSpeechClient {
         // 开与字段不变的 restart 都不经本函数，纪元不变，同框
         // 落回（N13）不受影响
         editorEpoch.advance()
+        // 按住中切框：立即丢弃本会话（停录音、撤服务端会话），
+        // 不让录音与 partial 显示跨框继续——此前只有服务层
+        // onFinishInputView 一路会丢弃，字段身份变化一路
+        // （trackInputField）只推进纪元，partial 会写进新框
+        // （含密码框）。丢弃的清屏动作另有纪元门，不会清新框。
+        if (holding.get()) stopHoldSession(discard = true)
         // 显示快照一并作废（不限于下方的待结算音频分支）：快照
         // 的成立前提是「文本显示在当前框的屏上」，视图结束即不
         // 成立——不清的话，切到新框后再按，接管结算会走快照
@@ -961,10 +967,9 @@ object SherpaSpeechClient {
         // 尾）、撤待发队列里的 START（未绑定时不让它重放出幽灵
         // 会话）、清保留音频。pendingFinish 保留置位：后续流程
         // （接管结算的待结算分支）仍按「有过一段待结算会话」处
-        // 理，只是其音频与落字资格已作废。按住中切框不在此列：
-        // 服务层 onFinishInputView 已先以 stopHoldSession(discard)
-        // 丢弃（holding 随之落下、pendingFinish 不会为真），本支
-        // 不重复处理
+        // 理，只是其音频与落字资格已作废。按住中切框已在本
+        // 函数开头以 stopHoldSession(discard) 丢弃（holding 随
+        // 之落下、pendingFinish 不会为真），本支不重复处理
         if (pendingFinish && !holding.get()) {
             cancelPending = true
             removePending(SpeechIpc.MSG_START)
@@ -1320,6 +1325,7 @@ object SherpaSpeechClient {
         composingText.set(null)
         discarding.set(false)
 
+        val sessionEpoch = activeSessionEpoch
         uiJob = service.scope?.launch(Dispatchers.Main) {
             // 事件驱动上屏：信号到达才工作，第一份文本立即上屏；每轮后留
             // 50ms 节流窗口，窗口内的多次到达被通道合并为一次上屏，避免
@@ -1337,6 +1343,16 @@ object SherpaSpeechClient {
                 val text = composingText.get()
                 if (text != null) {
                     val displayText = withContext(Dispatchers.Default) { toDisplayText(text) }
+                    // 写屏前复检发起框纪元与密码框（与 finishSession
+                    // 结算尾同口径）：转换是挂起点，期间切框后绝不
+                    // 把本会话 partial 写进新框。
+                    if (!editorEpoch.isCurrent(sessionEpoch) ||
+                        com.jobeen.hime.base.util.InputFieldPolicy.isPasswordField(
+                            service.currentInputEditorInfo,
+                        )
+                    ) {
+                        break
+                    }
                     if (composingText.compareAndSet(text, null)) {
                         service.activeInputConnection()?.setComposingText(displayText, 1)
                         // 记最后实际显示文本（配本代次）：composing
@@ -1456,8 +1472,17 @@ object SherpaSpeechClient {
             discarding.set(true)
             // 取消一成立立刻在主线程清空待定文字，文字马上消失，不依赖服务端回信。
             serviceRef?.get()?.let { service ->
+                val discardEpoch = activeSessionEpoch
                 service.scope?.launch(Dispatchers.Main) {
-                    service.activeInputConnection()?.setComposingText("", 1)
+                    // 已切框时当前连接是新框的：清屏只许清发起框，
+                    // 纪元过期或已是密码框时不碰当前连接。
+                    if (editorEpoch.isCurrent(discardEpoch) &&
+                        !com.jobeen.hime.base.util.InputFieldPolicy.isPasswordField(
+                            service.currentInputEditorInfo,
+                        )
+                    ) {
+                        service.activeInputConnection()?.setComposingText("", 1)
+                    }
                 }
             }
         }

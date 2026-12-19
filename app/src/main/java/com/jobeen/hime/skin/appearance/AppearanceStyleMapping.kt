@@ -68,6 +68,8 @@ object AppearanceStyleMapping {
             specialKeyBorderStroke = borderStroke,
             accentKeyBorderStroke = borderStroke,
             cornerRadius = style.keycap.cornerRadius?.toFloat() ?: base.cornerRadius,
+            candidateTextSizeSp = style.typography.candidateSize?.toFloat()?.coerceIn(8f, 28f)
+                ?: base.candidateTextSizeSp,
             panel = panel.copy(
                 background = role("panel") ?: panel.background,
                 toolbarText = role("text") ?: panel.toolbarText,
@@ -78,6 +80,14 @@ object AppearanceStyleMapping {
                 candidateIndex = role("secondaryText") ?: panel.candidateIndex,
                 toolbarPressed = role("pressed") ?: panel.toolbarPressed,
                 preferredBackground = role("selected") ?: panel.preferredBackground,
+                candidateBarUsesNinePatch = style.candidateBarUsesNinePatch
+                    ?: panel.candidateBarUsesNinePatch,
+                floatingCandidatesUseNinePatch = style.floatingCandidatesUseNinePatch
+                    ?: panel.floatingCandidatesUseNinePatch,
+                candidateSurfaceImageAsset = style.candidateSurfaceImage
+                    ?: panel.candidateSurfaceImageAsset,
+                floatingSurfaceImageAsset = style.floatingSurfaceImage
+                    ?: panel.floatingSurfaceImageAsset,
             ),
             pinner = pinner.copy(
                 background = role("key") ?: pinner.background,

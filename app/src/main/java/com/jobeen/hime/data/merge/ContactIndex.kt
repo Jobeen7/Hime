@@ -41,8 +41,9 @@ class ContactIndex private constructor(
     /** 这段字就是某个联系人的名字或号码（剪贴板历史和同步用它把联系人挡在外面）。 */
     fun containsText(text: String): Boolean {
         val trimmed = text.trim()
-        if (trimmed.isEmpty() || trimmed.length > 40) return false
-        if (trimmed in names) return true
+        if (trimmed.isEmpty() || trimmed.length > MAX_GUARD_CHARS) return false
+        // 与建索引同一归一化：括号备注/多余空格的原样文本也要挡住。
+        if (trimmed in names || cleanName(trimmed) in names) return true
         val phone = normalizePhone(trimmed) ?: return false
         return phone in phones
     }
@@ -50,6 +51,10 @@ class ContactIndex private constructor(
     companion object {
         const val MAX_HITS = 3
         const val MAX_PHONES = 2
+        private const val MAX_GUARD_CHARS = 256
+        private const val MAX_NAME_CHARS = 200
+        private const val MAX_NUMBER_CHARS = 64
+        private const val MAX_PHONES_KEPT = 8
         private const val MAX_READINGS_PER_CHAR = 3
         private const val MAX_COMBOS = 16
         private const val MIN_HAN = 2
@@ -82,8 +87,11 @@ class ContactIndex private constructor(
             val phones = HashSet<String>()
             val seen = HashSet<Pair<String, List<String>>>()
             for (raw in contacts) {
+                if (raw.name.length > MAX_NAME_CHARS) continue
                 val name = cleanName(raw.name) ?: continue
-                val numbers = raw.phones.mapNotNull(::normalizePhone).distinct()
+                val numbers = raw.phones.take(MAX_PHONES_KEPT)
+                    .filter { it.length <= MAX_NUMBER_CHARS }
+                    .mapNotNull(::normalizePhone).distinct()
                 val entry = Entry(name, numbers.take(MAX_PHONES))
                 if (!seen.add(entry.name to entry.phones)) continue
                 names += name

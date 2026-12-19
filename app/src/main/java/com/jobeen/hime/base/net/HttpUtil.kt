@@ -154,12 +154,9 @@ internal fun sanitizeServerMessage(raw: String): String =
     raw.replace(Regex("\\s+"), " ").trim().take(60)
 
 /**
- * URL authority 解析（D 批 B-C7：[redactUrlUserInfo] 与
- * UpdateMirror.hostSpan 的共用前缀——scheme 定位、authority
- * 边界（到 `/`／`?`／`#` 为止）、userinfo 的 `@` 位置）。
- * 无 `://` 返回 null；其余一律返回三元组，尾部判定（脱敏是否
- * 动手／hostSpan 的空 host、IPv6、端口）由各调用方自己做，
- * 以免共用函数悄悄改掉任一方的边角口径。
+ * URL authority 解析（[redactUrlUserInfo] 用：scheme 定位、
+ * authority 边界（到 `/`／`?`／`#` 为止）、userinfo 的 `@`
+ * 位置）。无 `://` 返回 null。
  */
 internal data class UrlAuthorityParts(
     val authorityStart: Int,
@@ -173,7 +170,10 @@ internal fun parseUrlAuthority(url: String): UrlAuthorityParts? {
     val authorityStart = schemeEnd + 3
     val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), authorityStart)
         .takeIf { it >= 0 } ?: url.length
-    val at = url.indexOf('@', authorityStart)
+    // userinfo 分隔符是 authority 内最后一个 '@'：口令本身可含 '@'，
+    // 取第一个会把口令后半段留在日志里。
+    val at = url.lastIndexOf('@', authorityEnd - 1)
+        .takeIf { it >= authorityStart } ?: -1
     return UrlAuthorityParts(authorityStart, authorityEnd, at)
 }
 
@@ -185,6 +185,11 @@ internal fun parseUrlAuthority(url: String): UrlAuthorityParts? {
  */
 internal fun redactUrlUserInfo(url: String): String {
     val parts = parseUrlAuthority(url) ?: return url
-    if (parts.atIndex < 0 || parts.atIndex >= parts.authorityEnd) return url
-    return url.substring(0, parts.authorityStart) + url.substring(parts.atIndex + 1)
+    // query/fragment 可能带 token 等凭据，一并去掉，只留 path。
+    val pathEnd = url.indexOfAny(charArrayOf('?', '#'), parts.authorityEnd)
+        .takeIf { it >= 0 } ?: url.length
+    val withoutQuery = url.substring(0, pathEnd)
+    if (parts.atIndex < 0 || parts.atIndex >= parts.authorityEnd) return withoutQuery
+    return withoutQuery.substring(0, parts.authorityStart) +
+        withoutQuery.substring(parts.atIndex + 1)
 }

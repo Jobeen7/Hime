@@ -256,3 +256,32 @@ fun drawableForNinePatch(
     }
     return SkinImageDrawable(sheetBitmap, contentMode)
 }
+
+/**
+ * 候选/悬浮表面图加载（点九开关消费口）：异步解码后回调 drawable——
+ * 开关开且图带点九 chunk 时按点九切片，关或无 chunk 时整图拉伸
+ * （SCALE_TO_FILL）；资产缺失/解码失败回调 null，调用方回落纯色。
+ * 回调恒在主线程（[SkinImageStore.requestNinePatchSheet] 口径）。
+ */
+fun requestSurfaceDrawable(
+    context: android.content.Context,
+    assetId: String,
+    useNinePatch: Boolean,
+    onDrawable: (Drawable?) -> Unit,
+) {
+    SkinImageStore.requestNinePatchSheet(context, assetId) { sheet ->
+        if (sheet == null) {
+            onDrawable(null)
+            return@requestNinePatchSheet
+        }
+        val drawable = if (useNinePatch && sheet.chunk != null) {
+            drawableForNinePatch(
+                sheet.bitmap, sheet.chunk, sheet.imageWidth, sheet.imageHeight,
+                ImageContentMode.SCALE_TO_FILL,
+            )
+        } else {
+            null
+        }
+        onDrawable(drawable ?: SkinImageDrawable(sheet.bitmap, ImageContentMode.SCALE_TO_FILL))
+    }
+}

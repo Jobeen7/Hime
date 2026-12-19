@@ -119,7 +119,7 @@ internal fun candidateTextHash(text: String): Int {
  *
  * 同一文本出现多条时候选（同词不同注释等）按出现次序逐个消费：
  * 保存序里该哈希出现几次，就依次取走原列表中该文本的前几条，
- * 不会把一条候选重复取用、也不会漏掉其余同文候选。
+ * 不会把一条候选重复取用、也不会漏掉其余外部候选。
  */
 internal fun applySavedCandidateOrder(
     list: List<Candidate>, savedHashes: List<Int>
@@ -140,7 +140,7 @@ internal fun applySavedCandidateOrder(
             consumed[hash] = next + 1
         }
     }
-    // 未被保存序取走的候选（含取走一部分后的同文余项）按原序追加
+    // 未被保存序取走的候选（含取走一部分后的同余项）按原序追加
     val seen = HashMap<Int, Int>()
     for (c in list) {
         val hash = candidateTextHash(c.text)

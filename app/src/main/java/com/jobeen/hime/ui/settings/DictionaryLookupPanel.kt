@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.ui.settings
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,9 +13,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +28,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismRowDivider
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,7 +73,7 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
     ) {
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+                PrismTextField(
                     value = word,
                     onValueChange = { word = it },
                     placeholder = { Text(stringResource(R.string.dict_manage_lookup_hint)) },
@@ -80,18 +82,19 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
                     keyboardActions = KeyboardActions(onSearch = { search() }),
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                PrismSmallButton(
+                    text = stringResource(R.string.dict_manage_lookup_action),
                     onClick = ::search,
                     enabled = word.isNotBlank() && !searching,
                     modifier = Modifier.padding(start = 8.dp),
-                ) { Text(stringResource(R.string.dict_manage_lookup_action)) }
+                )
             }
         }
         item {
             Text(
                 text = stringResource(R.string.dict_manage_lookup_scope),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             )
         }
@@ -104,31 +107,26 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
                     Text(
                         text = stringResource(R.string.dict_manage_lookup_empty, target),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         modifier = Modifier.fillMaxWidth().padding(32.dp),
                     )
                 }
             } else {
                 itemsIndexed(hits) { _, hit ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        Text(
-                            text = when (val source = hit.source) {
-                                DictSource.BuiltIn -> stringResource(R.string.dict_lookup_builtin)
-                                is DictSource.Imported -> stringResource(R.string.dict_lookup_imported, source.name)
-                            },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = if (hit.codes.isEmpty()) {
-                                stringResource(R.string.dict_manage_lookup_plain_hit)
-                            } else {
-                                hit.codes.joinToString("；")
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    PrismRow(
+                        title = when (val source = hit.source) {
+                            DictSource.BuiltIn -> stringResource(R.string.dict_lookup_builtin)
+                            is DictSource.Imported -> stringResource(R.string.dict_lookup_imported, source.name)
+                        },
+                        subtitle = if (hit.codes.isEmpty()) {
+                            stringResource(R.string.dict_manage_lookup_plain_hit)
+                        } else {
+                            hit.codes.joinToString("；")
+                        },
+                        showChevron = false,
+                        subtitleMaxLines = Int.MAX_VALUE,
+                    )
+                    PrismRowDivider()
                 }
             }
         }

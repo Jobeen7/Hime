@@ -200,7 +200,10 @@ object DeepErrorMapper {
             if (tail.isNotBlank() && classifyMessage(tail) != null) {
                 return raw.substring(0, sep + 1) + mapped
             }
-            return raw
+            // 整条已归类却隔离不出尾段（如最后一个冒号落在 URL 里）：
+            // 原文可能带服务端正文/凭据，整条换映射文案，不原样上屏。
+            // 整条也无特征时才保留原文（应用层自写提示）。
+            return if (classifyMessage(raw) != null) mapped else raw
         }
         return mapped
     }

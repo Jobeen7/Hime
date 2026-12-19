@@ -2,9 +2,13 @@ package com.jobeen.hime.base.net
 
 import com.jobeen.hime.base.update.WanxiangUpdateManager
 import com.jobeen.hime.data.manager.SchemePackageImport
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /** B-L4：版本比较把非数字段当 0 的旧口径——预发布须小于正式版。 */
@@ -74,6 +78,84 @@ class VersionCheckerTest {
             assertEquals("VersionChecker($left,$right)", expectedSign, a.compareTo(0))
             assertEquals("Wanxiang($left,$right)", a, b)
             assertEquals("SchemePackageImport($left,$right)", a, c)
+        }
+    }
+
+    // ── 检查更新：无已发布正式版（全草稿预览）时 /releases/latest
+    // 返回 404，这不是网络失败，应报已是最新；真失败才报失败。 ──
+
+    @Test
+    fun check_noPublishedRelease404_isLatestNotFailed() = runBlocking {
+        val result = VersionChecker.check("0.0.1.12") {
+            throw HttpUtil.ApiException(404, "HTTP 404")
+        }
+        assertEquals(UpdateCheckResult.Latest, result)
+    }
+
+    @Test
+    fun check_httpErrorOtherThan404_isFailed() = runBlocking {
+        val result = VersionChecker.check("0.0.1.12") {
+            throw HttpUtil.ApiException(403, "HTTP 403")
+        }
+        assertEquals(UpdateCheckResult.Failed, result)
+    }
+
+    @Test
+    fun check_networkFailure_isFailed() = runBlocking {
+        val result = VersionChecker.check("0.0.1.12") {
+            throw IOException("timeout")
+        }
+        assertEquals(UpdateCheckResult.Failed, result)
+    }
+
+    @Test
+    fun check_malformedBody_isFailed() = runBlocking {
+        val result = VersionChecker.check("0.0.1.12") { "not json" }
+        assertEquals(UpdateCheckResult.Failed, result)
+    }
+
+    @Test
+    fun check_prereleaseOnly_isLatestNotFailed() = runBlocking {
+        val result = VersionChecker.check("0.0.1.12") {
+            """{"tag_name":"v0.0.2","prerelease":true,"html_url":"https://example.com/r","assets":[]}"""
+        }
+        assertEquals(UpdateCheckResult.Latest, result)
+    }
+
+    @Test
+    fun check_newerPublishedRelease_isAvailableWithDownload() = runBlocking {
+        val sha = "a".repeat(64)
+        val result = VersionChecker.check("0.0.1.12") {
+            """{"tag_name":"v0.0.2","prerelease":false,"html_url":"https://github.com/Jobeen7/Hime/releases/tag/v0.0.2","assets":[{"name":"app-full-release.apk","size":123,"browser_download_url":"https://example.com/app.apk","digest":"sha256:$sha"}]}"""
+        }
+        val available = result as UpdateCheckResult.Available
+        assertEquals("0.0.2", available.version)
+        assertEquals("https://example.com/app.apk", available.apkUrl)
+        assertEquals("https://github.com/Jobeen7/Hime/releases/tag/v0.0.2", available.pageUrl)
+        assertEquals(sha, available.apkSha256)
+    }
+
+    @Test
+    fun check_sameOrOlderPublishedRelease_isLatest() = runBlocking {
+        val body =
+            """{"tag_name":"v0.0.1","prerelease":false,"html_url":"https://example.com/r","assets":[]}"""
+        assertEquals(
+            UpdateCheckResult.Latest,
+            VersionChecker.check("0.0.1.12") { body },
+        )
+        assertEquals(
+            UpdateCheckResult.Latest,
+            VersionChecker.check("0.0.1") { body },
+        )
+    }
+
+    @Test
+    fun check_cancellationPropagates() = runBlocking {
+        try {
+            VersionChecker.check("0.0.1.12") { throw CancellationException("cancelled") }
+            fail("CancellationException must propagate, not become Failed")
+        } catch (expected: CancellationException) {
+            // 预期：取消穿透，不吞成检查失败。
         }
     }
 }

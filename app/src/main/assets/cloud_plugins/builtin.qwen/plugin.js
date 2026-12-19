@@ -28,6 +28,7 @@ var started = false;
 var finished = false;
 var pending = [];
 var committed = '';
+var MAX_TRANSCRIPT_CHARS = 100000;
 
 function randHex(n) {
   var out = '';
@@ -108,13 +109,17 @@ function onMessage(ctx) {
   }
   if (event !== 'result-generated') return;
   var sentence = msg.payload && msg.payload.output && msg.payload.output.sentence;
-  if (!sentence || !sentence.text) return;
+  if (!sentence || typeof sentence.text !== 'string' || !sentence.text) return;
   // sentence.text 是当前句的最新文本，不是跨句累积，句末才追加进
   // committed，避免多句时只剩最后一句。
   if (sentence.sentence_end) {
+    if (committed.length + sentence.text.length > MAX_TRANSCRIPT_CHARS) {
+      cb.error();
+      return;
+    }
     committed += sentence.text;
     cb.final(committed);
-  } else {
+  } else if (committed.length + sentence.text.length <= MAX_TRANSCRIPT_CHARS) {
     cb.partial(committed + sentence.text);
   }
 }

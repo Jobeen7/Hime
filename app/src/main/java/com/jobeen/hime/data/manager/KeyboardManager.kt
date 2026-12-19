@@ -2,6 +2,7 @@ package com.jobeen.hime.data.manager
 
 import android.content.Context
 import androidx.core.content.edit
+import com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.library.SkinColorMode
@@ -69,6 +70,14 @@ object KeyboardManager {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(KEY_ACTIVE_CUSTOM_LAYOUT, "").orEmpty()
         }
+
+        /**
+         * 生效自创布局 id（皮肤第一批 A，覆盖不改写）：主题绑定
+         * 布局覆盖用户选择，空串覆盖＝绑「不用自创布局」；
+         * 无绑定回用户选择。键盘运行时读本值，设置页仍读用户值。
+         */
+        fun getEffectiveCustomLayoutId(context: Context): String =
+            BoundThemeOverrides.layoutId(context) ?: getActiveCustomLayoutId(context)
 
         fun setActiveCustomLayoutId(context: Context, layoutId: String?) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
@@ -276,7 +285,7 @@ object KeyboardManager {
          * - DARK → 深槽写主题 id，浅槽不动；
          * - SYSTEM → 单槽本身即生效，两槽不动。
          * 与 activateDefaultTheme / resetToDefault 的三槽写法对齐；#330
-         * 只修了风景，莫奈与随机主题由本批 M-A3 同款推广
+         * 只修了风景，莫奈由本批 M-A3 同款推广
          * （见 activateMonetTheme / ThemeImport.apply）。
          */
         fun resolveSingleThemeActivation(
@@ -405,6 +414,39 @@ object KeyboardManager {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .getString("$PREFIX.custom_sound_path", "") ?: ""
             }
+
+            // 生效音效（皮肤第一批 A，覆盖不改写）：主题绑定覆盖
+            // 用户音效设置，无绑定字段回用户值；反馈层读生效值，
+            // 设置页仍读用户值。
+            // 生效音效：绑定显式字段 ＞ 绑定音效集（注册表按名解析）
+            // ＞ 用户选择；集名解析不到回用户值，不静音、不崩。
+            private fun boundSoundSet(
+                context: Context,
+            ): com.jobeen.hime.data.keyboard.theme.NamedSets.SoundSet? =
+                BoundThemeOverrides.soundSet(context)?.let {
+                    com.jobeen.hime.data.keyboard.theme.NamedSets
+                        .soundSet(context, it)
+                }
+
+            fun getEffectiveSoundEnabled(context: Context): Boolean =
+                BoundThemeOverrides.soundEnabled(context)
+                    ?: boundSoundSet(context)?.enabled
+                    ?: getSoundEnabled(context)
+
+            fun getEffectiveSoundVolume(context: Context): Int =
+                BoundThemeOverrides.soundVolume(context)
+                    ?: boundSoundSet(context)?.volume
+                    ?: getSoundVolume(context)
+
+            fun isEffectiveCustomSoundEnabled(context: Context): Boolean =
+                BoundThemeOverrides.customSoundEnabled(context)
+                    ?: boundSoundSet(context)?.customEnabled
+                    ?: isCustomSoundEnabled(context)
+
+            fun getEffectiveCustomSoundPath(context: Context): String =
+                BoundThemeOverrides.customSoundPath(context)
+                    ?: boundSoundSet(context)?.customPath
+                    ?: getCustomSoundPath(context)
 
             fun setCustomSoundPath(context: Context, path: String) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {

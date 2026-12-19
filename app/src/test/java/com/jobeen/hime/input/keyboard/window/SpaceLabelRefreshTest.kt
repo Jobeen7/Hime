@@ -69,4 +69,22 @@ class SpaceLabelRefreshTest {
         assertEquals(known[0], resolved)
         assertEquals("T9", target)
     }
+
+    @Test fun engineEchoRetainsSchemaNamedCustomLayoutWithoutDependingOnKeyboardMemory() {
+        val message = EngineMessage.Schema("qwerty", "方案乙", "", "", "")
+        val (_, target) = resolveEngineSchemaTarget(known, message, "custom:qwerty", "Qwerty", listOf("qwerty", "方案乙"))
+        assertEquals("custom:qwerty", target)
+    }
+
+    @Test fun engineInitiatedSwitchUsesSchemaNameWhenIdHasNoLayout() {
+        val (_, target) = resolveEngineSchemaTarget(known, known[1], "T9", "Qwerty", listOf("方案乙"))
+        assertEquals("custom:方案乙", target)
+    }
+
+    @Test fun explicitCustomAndUnknownEmptyLayoutDoNotGetReplacedByNamedLayout() {
+        val explicit = EngineMessage.Schema("special", "专用", "custom:explicit", "", "")
+        assertEquals("custom:explicit", resolveEngineSchemaTarget(emptyList(), explicit, "T9", "Qwerty", listOf("special")).second)
+        val empty = explicit.copy(layout = "")
+        assertEquals("T9", resolveEngineSchemaTarget(emptyList(), empty, "T9", "Qwerty", listOf("special")).second)
+    }
 }

@@ -87,7 +87,12 @@ object KeyFacePainter {
         backgroundOverride: Int? = null,
         bordered: Boolean = true,
         borderStroke: Boolean = true,
-    ): KeyFace = resolveFace(colors, def.appearance, backgroundOverride, bordered, borderStroke)
+        modifierState: com.jobeen.hime.skin.runtime.KeyColorChain.State =
+            com.jobeen.hime.skin.runtime.KeyColorChain.State(),
+    ): KeyFace = resolveFace(
+        colors, def.appearance, backgroundOverride, bordered, borderStroke,
+        modifierState,
+    )
 
     /** 同上，入参为外观（KeyView.def 即外观）。 */
     fun resolveFace(
@@ -96,6 +101,8 @@ object KeyFacePainter {
         backgroundOverride: Int? = null,
         bordered: Boolean = true,
         borderStroke: Boolean = true,
+        modifierState: com.jobeen.hime.skin.runtime.KeyColorChain.State =
+            com.jobeen.hime.skin.runtime.KeyColorChain.State(),
     ): KeyFace {
         val a = appearance
         // 单键样式色优先；无样式时与原逻辑逐字节一致。
@@ -106,14 +113,55 @@ object KeyFacePainter {
             KeyDef.Appearance.Variant.Accent -> colors.accentKeyBackground
             KeyDef.Appearance.Variant.None -> Color.TRANSPARENT
         }
-        val fill = backgroundOverride ?: a.skinFaceColor ?: variantFace
-        val pressed = a.skinPressedColor ?: when (a.variant) {
+        // 逐键颜色优先级链（补缺批成文）：theme<keyType<键 colors
+        // <modifierActive<modifierLocked<pressed，经 KeyColorChain
+        // 解析；运行时覆盖仍最优先。modifier 层由外观槽位供色，
+        // 状态由调用方经 modifierState 传入（缺省未激活）。
+        val pressedVariant = when (a.variant) {
             KeyDef.Appearance.Variant.Normal,
             KeyDef.Appearance.Variant.AltForeground -> colors.keyPressed
             KeyDef.Appearance.Variant.Alternative -> colors.specialKeyPressed
             KeyDef.Appearance.Variant.Accent -> colors.accentKeyPressed
             KeyDef.Appearance.Variant.None -> Color.TRANSPARENT
         }
+        val chainLayers = com.jobeen.hime.skin.runtime.KeyColorChain.Layers(
+            theme = mapOf(
+                com.jobeen.hime.skin.model.KeyStyleRole.FACE to colors.keyBackground,
+                com.jobeen.hime.skin.model.KeyStyleRole.PRESSED to colors.keyPressed,
+            ),
+            keyType = mapOf(
+                com.jobeen.hime.skin.model.KeyStyleRole.FACE to variantFace,
+                com.jobeen.hime.skin.model.KeyStyleRole.PRESSED to pressedVariant,
+            ),
+            key = buildMap {
+                a.skinFaceColor?.let {
+                    put(com.jobeen.hime.skin.model.KeyStyleRole.FACE, it)
+                }
+                a.skinPressedColor?.let {
+                    put(com.jobeen.hime.skin.model.KeyStyleRole.PRESSED, it)
+                }
+            },
+            modifierActive = buildMap {
+                a.skinModifierActiveFaceColor?.let {
+                    put(com.jobeen.hime.skin.model.KeyStyleRole.FACE, it)
+                }
+            },
+            modifierLocked = buildMap {
+                a.skinModifierLockedFaceColor?.let {
+                    put(com.jobeen.hime.skin.model.KeyStyleRole.FACE, it)
+                }
+            },
+        )
+        val fill = backgroundOverride ?: com.jobeen.hime.skin.runtime
+            .KeyColorChain.resolve(
+                com.jobeen.hime.skin.model.KeyStyleRole.FACE,
+                chainLayers, modifierState,
+            ) ?: variantFace
+        val pressed = com.jobeen.hime.skin.runtime.KeyColorChain.resolve(
+            com.jobeen.hime.skin.model.KeyStyleRole.PRESSED,
+            chainLayers,
+            modifierState.copy(pressed = true),
+        ) ?: pressedVariant
         val hasShape = (bordered && a.border != KeyDef.Appearance.Border.Off) ||
             a.border == KeyDef.Appearance.Border.On
         // 样式几何面（渐变/阴影/内阴影/描边/圆角/下边缘任一指定）→ 样式键面；
@@ -354,6 +402,35 @@ object KeyFacePainter {
     fun labelOf(def: KeyDef): String = when (val a = def.appearance) {
         is KeyDef.Appearance.Text -> a.displayText
         else -> ""
+    }
+
+    /**
+     * 键的图标资源：纯图标键与图文键取 src，其余 0（无图标）。
+     * 预览此前只画文字，纯图标键（上档/退格/回车/中英）全是空白键，
+     * 与真机不符；真机 ImageKeyView 画的就是这份 src。
+     */
+    fun iconSrcOf(def: KeyDef): Int = when (val a = def.appearance) {
+        is KeyDef.Appearance.Image -> a.src
+        is KeyDef.Appearance.ImageText -> a.src
+        else -> 0
+    }
+
+    /** 图标绘制边（dp）：iconSizeDp 有值取它，否则 24（真机同口径）。 */
+    fun iconSizeDpOf(def: KeyDef): Float = when (val a = def.appearance) {
+        is KeyDef.Appearance.Image -> a.iconSizeDp ?: 24f
+        else -> 24f
+    }
+
+    /** 副文字（字母键标点提示）：AltText 取 altText，其余空。 */
+    fun altLabelOf(def: KeyDef): String = when (val a = def.appearance) {
+        is KeyDef.Appearance.AltText -> a.altText
+        else -> ""
+    }
+
+    /** 副文字字号（dp）：skinAltTextSize 优先，否则 altTextSize。 */
+    fun altLabelSizeDpOf(def: KeyDef): Float = when (val a = def.appearance) {
+        is KeyDef.Appearance.AltText -> a.skinAltTextSize ?: a.altTextSize
+        else -> 11f
     }
 
     /** 键的主文字请求字号（dp）：skinTextSize 优先，否则外观字号。 */

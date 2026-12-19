@@ -120,7 +120,6 @@ object SymbolItemActionResolver {
             "#keyboardPerformance" -> KeyboardAction.ShowPerformanceAction
             "#showPhraseView" -> KeyboardAction.ShowPhraseViewAction
             "#keyboardMenu" -> KeyboardAction.KeyboardMenuAction
-            "#toggleSymbolBar" -> KeyboardAction.ToggleSymbolBarAction
             "#toggleCommandView" -> KeyboardAction.ToggleCommandViewAction
             "#subCollectionPageUp" -> KeyboardAction.SubCollectionPageUpAction
             "#subCollectionPageDown" -> KeyboardAction.SubCollectionPageDownAction

@@ -28,9 +28,7 @@ import com.jobeen.hime.data.ai.edit.BUILTIN_POLISH_PRESETS
 import com.jobeen.hime.ui.aiedit.AiEditPanel
 import com.jobeen.hime.data.ai.ByokCloudEngine
 import com.jobeen.hime.data.ai.EngineResult
-import com.jobeen.hime.data.ai.LegacyEndpointEngine
 import com.jobeen.hime.data.ai.LocalLlmEngine
-import com.jobeen.hime.data.ai.OfflineTranslator
 import com.jobeen.hime.data.ai.OnlineTranslator
 import com.jobeen.hime.data.ai.OkHttpTranslationHttp
 import com.jobeen.hime.data.ai.TranslationResult
@@ -40,7 +38,7 @@ import com.jobeen.hime.data.merge.Assistant
 import com.jobeen.hime.input.panel.AssistantConversationPanel
 import com.jobeen.hime.input.panel.AssistantPanelContent
 import com.jobeen.hime.input.panel.AssistantPanelEvent
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,8 +53,8 @@ import kotlinx.coroutines.withContext
  * 绝不读剪贴板、绝不读周围正文。
  *
  * 两条入口：
- * - 触发词（[showForTrigger]）：窄链命中后弹面板并立即开跑；窄链的
- *   旧端点优先（老配置行为不变），否则走 BYOK 云端；未配任何引擎时
+ * - 触发词（[showForTrigger]）：窄链命中后弹面板并立即开跑，走
+ *   BYOK 云端（连接只认服务商一份）；未配任何引擎时
  *   面板显示未配置态，绝不联网。确认上屏走 [commitText]；取消／
  *   失败／面板打不开时提交原文，不吞输入。
  * - 选中文字（[showForSelection]）：工具栏入口，选中文字预填进输入框，
@@ -69,8 +67,6 @@ class AssistantPanelController(
     private val service: ImeInputMethodService,
     private val scope: CoroutineScope,
     private val repository: AiDataSource,
-    /** 窄链旧端点（MergeWiring.assistantEndpoint），空＝未配置。 */
-    private val legacyEndpoint: () -> String,
     /** 结果／原文回填（触发词路径走 KeyActionHandler.commitOrPair，选中路径走面板 listener）。 */
     private val commitText: (String) -> Unit,
     private val onlineTranslator: OnlineTranslator = OnlineTranslator(OkHttpTranslationHttp()),
@@ -135,7 +131,7 @@ class AssistantPanelController(
         triggerOriginal = originalText
         this.epochIsCurrent = epochIsCurrent
         show(state)
-        run(state, preferLegacyFirst = true)
+        run(state)
         return true
     }
 
@@ -143,11 +139,12 @@ class AssistantPanelController(
     fun showForSelection(selectedText: String, tab: AssistantTab = AssistantTab.HELP_WRITE): Boolean {
         if (!canShow()) return false
         triggerOriginal = null
-        epochIsCurrent = null
+        val gate = InputKeyGate()
+        epochIsCurrent = { token -> gate.isCurrent(token) }
         val state = AssistantPanelStateMachine.initial(
             tab = tab,
             input = selectedText,
-            focusToken = 0L,
+            focusToken = gate.capture(),
             // VA-N1：从上次模式起（无历史时 AssistantPrefs 即回常量默认）。
             writeModeId = AssistantPrefs.getLastWriteMode(service),
             askModeId = AssistantPrefs.getLastAskMode(service),
@@ -367,7 +364,7 @@ class AssistantPanelController(
             }
             AssistantPanelEvent.Run -> {
                 val state = stateHolder?.value ?: return
-                run(state, preferLegacyFirst = false)
+                run(state)
             }
             AssistantPanelEvent.ConfirmInsert -> confirmInsert()
             AssistantPanelEvent.OpenConversation -> showConversation()
@@ -405,12 +402,16 @@ class AssistantPanelController(
      */
     private fun cancelWithFallback() {
         val original = triggerOriginal
+        val state = stateHolder?.value
+        val check = epochIsCurrent
         triggerOriginal = null
         cancel()
-        if (original != null) commitText(original)
+        if (original != null && (check == null || (state != null && check(state.focusToken)))) {
+            commitText(original)
+        }
     }
 
-    private fun run(state: AssistantPanelState, preferLegacyFirst: Boolean) {
+    private fun run(state: AssistantPanelState) {
         val errorCode = AssistantPanelStateMachine.validate(state)
         if (errorCode != null) {
             update { AssistantPanelStateMachine.applyError(it, errorCode) }
@@ -420,7 +421,7 @@ class AssistantPanelController(
         update { AssistantPanelStateMachine.beginRun(it) }
         val snapshot = stateHolder?.value ?: state
         runJob = scope.launch {
-            val outcome = withContext(Dispatchers.IO) { execute(snapshot, preferLegacyFirst) }
+            val outcome = withContext(Dispatchers.IO) { execute(snapshot) }
             // 结果到达时复检纪元：触发词路径切框／切会话丢弃，不弹过期预览。
             val check = epochIsCurrent
             if (check != null && !check(snapshot.focusToken)) {
@@ -445,7 +446,6 @@ class AssistantPanelController(
 
     private suspend fun execute(
         state: AssistantPanelState,
-        preferLegacyFirst: Boolean,
     ): RunOutcome {
         return when (state.tab) {
             AssistantTab.HELP_WRITE, AssistantTab.ASK_AI -> {
@@ -455,22 +455,14 @@ class AssistantPanelController(
                     ?: return RunOutcome.Engine(
                         EngineResult.Fail(unavailableCode(), ""),
                     )
-                val engine = selectEngine(preferLegacyFirst) ?: return RunOutcome.Engine(
+                val engine = selectEngine() ?: return RunOutcome.Engine(
                     EngineResult.Fail(unavailableCode(), ""),
                 )
                 RunOutcome.Engine(engine.complete(mode.systemPrompt, state.input))
             }
             AssistantTab.TRANSLATE -> when (TranslationRouter.resolve(state.vendorId)) {
-                TranslationRouter.Route.OFFLINE -> {
-                    // F12b：支持的设备上首次离线翻译前把引擎换成 Foxlet
-                    //（幂等；不支持的设备保持短语手册，不初始化 Foxlet）。
-                    OfflineTranslator.ensureFoxletEngine(service)
-                    RunOutcome.Translation(
-                        OfflineTranslator.translate(state.input, state.sourceLang, state.targetLang),
-                    )
-                }
                 TranslationRouter.Route.AI -> {
-                    val engine = selectEngine(preferLegacyFirst) ?: return RunOutcome.Engine(
+                    val engine = selectEngine() ?: return RunOutcome.Engine(
                         EngineResult.Fail(unavailableCode(), ""),
                     )
                     val systemPrompt = AssistantModes.aiTranslateSystemPrompt(state.targetLang)
@@ -484,23 +476,18 @@ class AssistantPanelController(
         }
     }
 
-    private suspend fun selectEngine(preferLegacyFirst: Boolean): com.jobeen.hime.data.ai.AssistantEngine? {
+    private suspend fun selectEngine(): com.jobeen.hime.data.ai.AssistantEngine? {
         val byok = ByokCloudEngine(repository)
         val local = LocalLlmEngine(AssistantPrefs.getLocalModelDir(service))
-        val legacy = LegacyEndpointEngine(legacyEndpoint())
-        if (preferLegacyFirst) {
-            if (legacy.availability() is com.jobeen.hime.data.ai.EngineAvailability.Available) return legacy
-        }
         val preference = runCatching { AssistantPrefs.getEnginePreference(service) }
             .getOrDefault(com.jobeen.hime.data.ai.EnginePreference.CLOUD)
-        return AssistantEngineSelector.select(preference, byok, local, legacy)
+        return AssistantEngineSelector.select(preference, byok, local)
     }
 
     private suspend fun unavailableCode(): String {
         val byok = ByokCloudEngine(repository)
         val local = LocalLlmEngine(AssistantPrefs.getLocalModelDir(service))
-        val legacy = LegacyEndpointEngine(legacyEndpoint())
-        return AssistantEngineSelector.unavailableCode(byok, local, legacy)
+        return AssistantEngineSelector.unavailableCode(byok, local)
     }
 
     /** execute 的返回：引擎结果与翻译结果二选一。 */

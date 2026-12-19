@@ -87,12 +87,12 @@ class LayoutHeightTiersTest {
             val layoutPercent = layout?.heightPercentFor(isTablet, isLandscape)?.toInt()
             return resolveHeightPercent(layoutPercent, themePercent, null, isLandscape, 40, 50)
         }
-        val theme = KeyboardHeightTiers(portrait = 90.0)
-        val layout = model(portrait = 100.0)
-        assertEquals(100, chain(theme, layout, false, false)) // 布局档优先于主题档
-        assertEquals(90, chain(theme, null, false, false)) // 无布局档 → 主题档
+        val theme = KeyboardHeightTiers(portrait = 45.0)
+        val layout = model(portrait = 48.0)
+        assertEquals(48, chain(theme, layout, false, false)) // 布局档优先于主题档
+        assertEquals(45, chain(theme, null, false, false)) // 无布局档 → 主题档
         assertEquals(40, chain(null, null, false, false)) // 全无 → App 竖屏
         assertEquals(50, chain(null, null, false, true)) // 全无 → App 横屏
-        assertEquals(90, chain(theme, null, false, true)) // 主题通用档横屏亦生效
+        assertEquals(45, chain(theme, null, false, true)) // 主题通用档横屏亦生效
     }
 }

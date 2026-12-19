@@ -39,7 +39,8 @@ object RimeSyncPrefs {
     fun syncFolderUuid(context: Context): String {
         val p = prefs(context)
         synchronized(uuidLock) {
-            p.getString(KEY_SYNC_FOLDER_UUID, null)?.let { return it }
+            p.getString(KEY_SYNC_FOLDER_UUID, null)
+                ?.takeIf { isValidSyncFolderName(it) }?.let { return it }
             val uuid = UUID.randomUUID().toString()
             // 同步提交：调用方拿到 UUID 后即以它命名远端文件夹，
             // apply 的异步落盘若在进程被杀前未完成，下次读取会再
@@ -51,10 +52,17 @@ object RimeSyncPrefs {
         }
     }
 
-    /** 同步文件夹名合法当且仅当单段：非空，且不含 /、\ 与空白字符。 */
+    /**
+     * 同步文件夹名合法当且仅当安全单段：该值未编码直接拼进 WebDAV
+     * URL 路径，故只许字母数字与 . _ -，且不得为 . / ..（穿越到
+     * 同步根父目录）或以点开头/结尾；长度封顶 128。
+     */
     fun isValidSyncFolderName(name: String): Boolean {
-        if (name.isBlank()) return false
-        return name.none { it == '/' || it == '\\' || it.isWhitespace() }
+        if (name.isEmpty() || name.length > 128) return false
+        if (name == "." || name == ".." || name.startsWith(".") || name.endsWith(".")) {
+            return false
+        }
+        return name.all { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
     }
 
     /**

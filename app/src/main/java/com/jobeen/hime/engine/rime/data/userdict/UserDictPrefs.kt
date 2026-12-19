@@ -40,13 +40,48 @@ object UserDictPrefs {
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
+    private val generation = java.util.concurrent.atomic.AtomicLong(0L)
+    fun configGeneration(): Long = generation.get()
+
+    data class WebDavConfig(
+        val server: String,
+        val username: String,
+        val password: String,
+        val syncPath: String,
+    ) {
+        fun normalizedServer(): String = server.trim().trimEnd('/')
+        fun normalizedSyncPath(): String = syncPath.trim().trim('/')
+        fun syncDirUrl(): String {
+            val base = normalizedServer()
+            val path = normalizedSyncPath()
+            return if (path.isEmpty()) base else "$base/$path"
+        }
+    }
+
+    fun snapshot(): WebDavConfig = WebDavConfig(server, username, password, syncPath)
+
+    /** 四字段同一 edit 原子保存（密码加密失败则不落盘）。 */
+    fun saveConfig(server: String, username: String, password: String, syncPath: String): Boolean {
+        val encrypted = if (password.isEmpty()) null else
+            KeystoreStringCodec.encryptForStorage(KeystoreCrypto.WEBDAV_ALIAS, password)
+                ?: return false
+        val editor = prefs.edit()
+            .putString(KEY_SERVER, server.trim())
+            .putString(KEY_USERNAME, username.trim())
+            .putString(KEY_SYNC_PATH, syncPath.trim())
+        if (encrypted == null) editor.remove(KEY_PASSWORD) else editor.putString(KEY_PASSWORD, encrypted)
+        val ok = editor.commit()
+        if (ok) generation.incrementAndGet()
+        return ok
+    }
+
     var server: String
         get() = prefs.getString(KEY_SERVER, "").orEmpty()
-        set(value) = prefs.edit().putString(KEY_SERVER, value.trim()).apply()
+        set(value) { prefs.edit().putString(KEY_SERVER, value.trim()).apply(); generation.incrementAndGet() }
 
     var username: String
         get() = prefs.getString(KEY_USERNAME, "").orEmpty()
-        set(value) = prefs.edit().putString(KEY_USERNAME, value.trim()).apply()
+        set(value) { prefs.edit().putString(KEY_USERNAME, value.trim()).apply(); generation.incrementAndGet() }
 
     var password: String
         get() {
@@ -65,6 +100,7 @@ object UserDictPrefs {
         set(value) {
             if (value.isEmpty()) {
                 prefs.edit().remove(KEY_PASSWORD).apply()
+                generation.incrementAndGet()
                 return
             }
             val encrypted = KeystoreStringCodec.encryptForStorage(KeystoreCrypto.WEBDAV_ALIAS, value)
@@ -74,6 +110,7 @@ object UserDictPrefs {
                 return
             }
             prefs.edit().putString(KEY_PASSWORD, encrypted).apply()
+            generation.incrementAndGet()
         }
 
     /**
@@ -95,7 +132,7 @@ object UserDictPrefs {
 
     var syncPath: String
         get() = prefs.getString(KEY_SYNC_PATH, "").orEmpty()
-        set(value) = prefs.edit().putString(KEY_SYNC_PATH, value.trim()).apply()
+        set(value) { prefs.edit().putString(KEY_SYNC_PATH, value.trim()).apply(); generation.incrementAndGet() }
 
     /**
      * 显示用（设置页「上次上传/下载」）：全部词典 per-file 时间的

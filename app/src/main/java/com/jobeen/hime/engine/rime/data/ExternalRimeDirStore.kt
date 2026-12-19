@@ -6,7 +6,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import com.jobeen.hime.base.util.appContext
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -194,12 +194,25 @@ object ExternalRimeDirStore {
      */
     fun effectiveRootFile(context: Context = appContext, builtinRoot: File): File {
         val external = configuredRootFile(context)
-        if (external != null && !ExternalRimeDir.isUsableRoot(external)) {
+        val uri = configuredRootUri(context)
+        if (external != null && !shouldUseExternalRoot(
+                hasSafUri = uri != null,
+                hasPersistedPermission = uri == null || hasPersistedPermission(context, uri),
+                usable = ExternalRimeDir.isUsableRoot(external),
+            )
+        ) {
             noteFallbackOnce()
             return builtinRoot
         }
         return external ?: builtinRoot
     }
+
+    /** SAF 授权被撤销即不再信任该根（纯函数）。 */
+    internal fun shouldUseExternalRoot(
+        hasSafUri: Boolean,
+        hasPersistedPermission: Boolean,
+        usable: Boolean,
+    ): Boolean = usable && (!hasSafUri || hasPersistedPermission)
 
     private val fallbackLogged = AtomicBoolean(false)
 
@@ -265,14 +278,39 @@ object ExternalRimeDirStore {
     fun switchTo(context: Context, dir: File, uriString: String? = null): SwitchResult {
         val lockDir = runCatching { DataManager.userDataDir }.getOrNull()
             ?: return SwitchResult.Failed(false)
-        return switchRoot(
+        val previousUri = configuredRootUri(context)
+        val result = switchRoot(
             dir = dir,
             readCurrent = { configuredRootPath(context) },
-            writeNext = { saveRoot(context, it, uriString) },
+            writeNext = {
+                val uriForPath = if (it == null) null else if (it == dir.canonicalPath) uriString else previousUri
+                if (!saveRoot(context, it, uriForPath)) {
+                    throw IllegalStateException("external root preference commit failed")
+                }
+            },
             tryLock = { CrossProcessUserDataLock.tryAcquire(lockDir) },
             releaseLock = { CrossProcessUserDataLock.release() },
             onCommitted = { DataManager.onExternalRootChanged() },
         )
+        if (result is SwitchResult.Success) {
+            if (previousUri != null && previousUri != uriString) {
+                releasePersistablePermission(context, previousUri)
+            }
+        } else if (uriString != null && uriString != previousUri) {
+            // 切换未成功：刚取的持久授权不保留。
+            releasePersistablePermission(context, uriString)
+        }
+        return result
+    }
+
+    fun releasePersistablePermission(context: Context, uriString: String) {
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
     }
 
     /**
@@ -287,7 +325,9 @@ object ExternalRimeDirStore {
             CrossProcessUserDataLock.AcquireResult.FAILED -> SwitchResult.Failed(false)
             CrossProcessUserDataLock.AcquireResult.ACQUIRED -> {
                 try {
+                    val previousUri = configuredRootUri(context)
                     if (!saveRoot(context, null, null)) return SwitchResult.Failed(true)
+                    if (previousUri != null) releasePersistablePermission(context, previousUri)
                     DataManager.onExternalRootChanged()
                     SwitchResult.Success
                 } finally {

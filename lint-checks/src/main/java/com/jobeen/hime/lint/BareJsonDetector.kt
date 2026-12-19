@@ -14,7 +14,7 @@ import org.jetbrains.uast.ULambdaExpression
 
 /**
  * (c) 不得用裸 kotlinx.serialization.json.Json{}（用 JsonUtil 的共享实例）：
- * 原先各处 `Json { ignoreUnknownKeys = true }` 各建一份，同文件甚至建两份；
+ * 原先各处 `Json { ignoreUnknownKeys = true }` 各建一份，外部件甚至建两份；
  * 收敛后共享实例只在 JsonUtil.kt 定义。
  *
  * 只报 builder 配置与某个 JsonUtil 共享实例完全相同的构造（{ignoreUnknownKeys}→

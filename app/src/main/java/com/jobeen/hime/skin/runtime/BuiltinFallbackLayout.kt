@@ -5,6 +5,7 @@ import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.KeyIds
 import com.jobeen.hime.input.keyboard.key.alphabetKey
+import com.jobeen.hime.input.keyboard.key.qwertyRowInset
 import com.jobeen.hime.input.keyboard.key.backspaceKey
 import com.jobeen.hime.input.keyboard.key.capsLockKey
 import com.jobeen.hime.input.keyboard.key.layoutSwitchKey
@@ -20,7 +21,7 @@ import com.jobeen.hime.input.keyboard.key.spaceKey
  *
  * 纯数据：只用 KeyDef 构造器，不读 Context、不读偏好、不碰快照、
  * 不碰资源文件，调用它本身永不失败。形态与出厂 Qwerty 同款
- * （四行 10/9/9/5 键，行宽和与出厂一致），回车取 Normal 变体
+ * （四行 10/9/9/5 可操作键，A 行两侧各半键留白），回车取 Normal 变体
  * （无皮肤可跟时无 Accent 色板可取，跟普通键）。
  *
  * 与出厂 Qwerty 的关系：键位／动作／id 逐项相同（由单测
@@ -47,10 +48,8 @@ object BuiltinFallbackLayout {
             alphabetKey("p", "0", id = KeyIds.Qwerty.KEY_P),
         ),
         listOf(
-            // A 行：首尾键各 0.15、中间 7 键各 0.1，行和 1.0
-            // （与 QwertyKeyboard.buildLayout 同口径；旧实现 9 键各
-            // 0.1＝0.9，见 N4）。
-            alphabetKey("a", "~", id = KeyIds.Qwerty.KEY_A, percentWidth = 0.15f),
+            qwertyRowInset(),
+            alphabetKey("a", "~", id = KeyIds.Qwerty.KEY_A),
             alphabetKey("s", "!", id = KeyIds.Qwerty.KEY_S),
             alphabetKey("d", "@", id = KeyIds.Qwerty.KEY_D),
             alphabetKey("f", "#", id = KeyIds.Qwerty.KEY_F),
@@ -58,7 +57,8 @@ object BuiltinFallbackLayout {
             alphabetKey("h", "%", id = KeyIds.Qwerty.KEY_H),
             alphabetKey("j", "^", id = KeyIds.Qwerty.KEY_J, altTextTranslationY = 4),
             alphabetKey("k", "&", id = KeyIds.Qwerty.KEY_K),
-            alphabetKey("l", "*", id = KeyIds.Qwerty.KEY_L, altTextTranslationY = 4, percentWidth = 0.15f),
+            alphabetKey("l", "*", id = KeyIds.Qwerty.KEY_L, altTextTranslationY = 4),
+            qwertyRowInset(),
         ),
         listOf(
             capsLockKey(id = KeyIds.Qwerty.KEY_CAPS),

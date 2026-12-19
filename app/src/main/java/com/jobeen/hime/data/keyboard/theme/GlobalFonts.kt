@@ -6,7 +6,7 @@ import android.content.Context
 import android.graphics.Typeface
 import androidx.core.content.edit
 import com.jobeen.hime.base.util.DigestUtil
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.ui.theme.AppAppearance
 import java.io.File
 
@@ -48,7 +48,11 @@ sealed class FontChoice {
                 raw == "sans" -> System("sans-serif")
                 raw == "serif" -> System("serif")
                 raw == "mono" -> System("monospace")
-                raw.startsWith("file:") && raw.length > 5 -> Imported(raw.removePrefix("file:"))
+                // 导入字体只认 fonts 目录内的合法文件名：恢复/绑定来的
+                // file:../../ 等穿越路径一律回落跟随，不喂原生字体解析。
+                raw.startsWith("file:") &&
+                    GlobalFonts.isDeletableFileName(raw.removePrefix("file:")) ->
+                    Imported(raw.removePrefix("file:"))
                 raw.startsWith("bundled:") -> {
                     val id = raw.removePrefix("bundled:").trim().lowercase()
                     val known = com.jobeen.hime.skin.font.BundledThemeFonts.isKnown(id)
@@ -75,6 +79,7 @@ sealed class FontChoice {
 object GlobalFonts {
     const val PREFS_NAME = AppAppearance.PREFS_NAME
     private const val KEY_VERSION = "font.version"
+    private const val KEY_ENABLED = "font.enabled"
     private const val FONTS_DIR = "fonts"
     const val MAX_IMPORT_BYTES = 32L * 1024 * 1024
     val IMPORT_EXTENSIONS: Set<String> = setOf("ttf", "otf")
@@ -93,14 +98,61 @@ object GlobalFonts {
 
     /** 全部字体偏好键（服务监听路由用：字体键变化→强制刷新）。 */
     val ALL_KEYS: Set<String> =
-        FontRole.entries.map { keyFor(it) }.toSet() + KEY_VERSION
+        FontRole.entries.map { keyFor(it) }.toSet() + KEY_VERSION + KEY_ENABLED
 
     /** 字体版本（每次字体保存＋1；0＝未保存过）。 */
     fun version(context: Context): Int =
         prefs(context).getInt(KEY_VERSION, 0)
 
+    /** 「启用键盘字体」总开关（外部皮肤键盘字体→设置页）：关闭时全部角色回落系统默认。 */
+    fun isKeyboardFontEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ENABLED, true)
+
+    /** 切换「启用键盘字体」：与字体保存同口径版本＋1、清缓存。 */
+    fun setKeyboardFontEnabled(context: Context, enabled: Boolean) {
+        val p = prefs(context)
+        p.edit {
+            putBoolean(KEY_ENABLED, enabled)
+            putInt(KEY_VERSION, p.getInt(KEY_VERSION, 0) + 1)
+        }
+        clearCaches()
+    }
+
     fun getChoice(context: Context, role: FontRole): FontChoice =
         FontChoice.parse(prefs(context).getString(keyFor(role), null))
+
+    /**
+     * 生效字体选择（皮肤第一批 A，覆盖不改写）：主题绑定字体集＞
+     * 绑定单字体＞用户全局选择。字体集名解析：内置主题字体 id
+     * （大小写不敏感）或 FontChoice 存储串（serif／sans／mono／
+     * file:／bundled:）；解析不到（未知集名）回落下一层，不空白。
+     * 对照来源仓 D FontSets.snapshot 生效优先级与
+     * syncThemeBinding「字体集在时清遗留单字体」。
+     */
+    fun getEffectiveChoice(context: Context, role: FontRole): FontChoice {
+        // 总开关关：键盘字体整体不生效，全部角色回落系统默认。
+        if (!isKeyboardFontEnabled(context)) return FontChoice.Follow
+        BoundThemeOverrides.fontSet(context)?.let { setName ->
+            // 命名字体集注册表优先（逐角色）；集内未写角色回落用户值。
+            NamedSets.fontSet(context, setName)?.let { set ->
+                return set[role] ?: getChoice(context, role)
+            }
+            resolveFontSetName(setName)?.let { return it }
+        }
+        BoundThemeOverrides.font(context)?.let { return FontChoice.parse(it) }
+        return getChoice(context, role)
+    }
+
+    /** 字体集名 → 字体选择；未知返回 null（调用方回落）。 */
+    fun resolveFontSetName(setName: String): FontChoice? {
+        val name = setName.trim()
+        if (name.isEmpty()) return null
+        if (com.jobeen.hime.skin.font.BundledThemeFonts.isKnown(name)) {
+            return FontChoice.Bundled(name.lowercase())
+        }
+        val parsed = FontChoice.parse(name)
+        return if (parsed == FontChoice.Follow && name != "follow") null else parsed
+    }
 
     /** 保存选择并把版本＋1（选择与版本同一次编辑提交）。 */
     fun setChoice(context: Context, role: FontRole, choice: FontChoice) {
@@ -356,7 +408,11 @@ object GlobalFonts {
     }
 
     private fun importedTypeface(context: Context, fileId: String, style: Int): Typeface? {
-        val file = File(fontsDir(context), fileId)
+        if (!isDeletableFileName(fileId)) return null
+        val dir = fontsDir(context)
+        val file = File(dir, fileId)
+        // 目录内符号链接指向外部同样拒绝：规范路径须仍在 fonts 内。
+        if (file.canonicalFile.parentFile != dir.canonicalFile) return null
         if (!file.isFile) {
             // 备份恢复／用户清理后文件缺失：记一次、回落默认（绝不空白）。
             if (logOnce(loggedMissingFiles, fileId)) {
@@ -404,7 +460,7 @@ object GlobalFonts {
             fileCache.clear()
             cachedVersion = v
         }
-        return when (val choice = getChoice(context, role)) {
+        return when (val choice = getEffectiveChoice(context, role)) {
             FontChoice.Follow -> null
             is FontChoice.System -> systemTypeface(choice.family, style)
             is FontChoice.Imported -> importedTypeface(context, choice.fileId, style)

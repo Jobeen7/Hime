@@ -58,6 +58,7 @@ class GlossaryPack private constructor(
     private val offKeys: Int
     private val offRecs: Int
     private val offArena: Int
+    private val arenaSize: Int
 
     init {
         buf.order(ByteOrder.LITTLE_ENDIAN)
@@ -68,7 +69,17 @@ class GlossaryPack private constructor(
         offKeys = buf.getInt(20)
         offRecs = buf.getInt(24)
         offArena = buf.getInt(28)
+        arenaSize = buf.getInt(32)
         buildTime = buf.getLong(40)
+        // 头字段验界：计数非负、各表区间落在文件内，否则整包拒绝
+        // （open 的 runCatching 把 require 失败翻成 null）。
+        val size = buf.capacity().toLong()
+        fun rangeOk(off: Int, count: Int, row: Int): Boolean =
+            off >= HEADER_SIZE && count >= 0 && off.toLong() + count.toLong() * row <= size
+        require(entryCount >= 0 && senseCount >= 0) { "bad counts" }
+        require(rangeOk(offKeys, entryCount, KEY_SIZE)) { "keys out of range" }
+        require(rangeOk(offRecs, senseCount, REC_SIZE)) { "recs out of range" }
+        require(rangeOk(offArena, arenaSize, 1)) { "arena out of range" }
     }
 
     /** 一条义项。 */
@@ -98,7 +109,9 @@ class GlossaryPack private constructor(
         base: Int,
         len: Int,
     ): String {
-        if (len <= 0) return ""
+        if (len <= 0 || base < offArena || len > arenaSize ||
+            base - offArena > arenaSize - len
+        ) return ""
         val d = buf.duplicate()
         d.position(base)
         d.limit(base + len)
@@ -112,6 +125,7 @@ class GlossaryPack private constructor(
     ): Int {
         val base = keyOff(i)
         val len = keyLen(i)
+        if (base < offArena || len > arenaSize || base - offArena > arenaSize - len) return 1
         val n = if (len < target.size) len else target.size
         for (k in 0 until n) {
             val x = buf.get(base + k).toInt() and 0xFF
@@ -142,8 +156,10 @@ class GlossaryPack private constructor(
         start: Int,
         cnt: Int,
     ): List<Sense> {
-        val out = ArrayList<Sense>(cnt)
-        for (j in start until start + cnt) {
+        if (start < 0 || cnt < 0 || start > senseCount - cnt) return emptyList()
+        val capped = minOf(cnt, MAX_SENSES_PER_ENTRY)
+        val out = ArrayList<Sense>(capped)
+        for (j in start until start + capped) {
             val base = offRecs + j * REC_SIZE
             val off = offArena + buf.getInt(base)
             val len = buf.getShort(base + 4).toInt() and 0xFFFF
@@ -160,15 +176,43 @@ class GlossaryPack private constructor(
         const val HEADER_SIZE = 48
         const val KEY_SIZE = 12
         const val REC_SIZE = 10
+        private const val MAX_PACK_BYTES = 256L * 1024 * 1024
+        private const val MAX_SENSES_PER_ENTRY = 64
 
         /** 英语（'en' 大端字符值，与 .bge 头部的 lang 编码一致）。 */
         const val LANG_EN = 0x00006E65
+
+        /** Validate an install candidate without mmap so Windows can rename it after validation. */
+        fun isValidFile(file: File, expectedLang: Int): Boolean = runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                val size = raf.length()
+                if (size !in HEADER_SIZE.toLong()..MAX_PACK_BYTES) return false
+                val header = ByteBuffer.allocate(HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+                raf.readFully(header.array())
+                if (header.getInt(0) != MAGIC || header.getInt(8) != expectedLang) return false
+
+                val entryCount = header.getInt(12)
+                val senseCount = header.getInt(16)
+                val offKeys = header.getInt(20)
+                val offRecs = header.getInt(24)
+                val offArena = header.getInt(28)
+                val arenaSize = header.getInt(32)
+                fun rangeOk(off: Int, count: Int, rowSize: Int): Boolean =
+                    off >= HEADER_SIZE && count >= 0 &&
+                        off.toLong() + count.toLong() * rowSize <= size
+
+                entryCount >= 0 && senseCount >= 0 &&
+                    rangeOk(offKeys, entryCount, KEY_SIZE) &&
+                    rangeOk(offRecs, senseCount, REC_SIZE) &&
+                    rangeOk(offArena, arenaSize, 1)
+            }
+        }.getOrDefault(false)
 
         fun open(file: File): GlossaryPack? =
             runCatching {
                 RandomAccessFile(file, "r").use { raf ->
                     val ch = raf.channel
-                    if (ch.size() < HEADER_SIZE) return null
+                    if (ch.size() < HEADER_SIZE || ch.size() > MAX_PACK_BYTES) return null
                     val map = ch.map(FileChannel.MapMode.READ_ONLY, 0, ch.size())
                     GlossaryPack(file, map)
                 }

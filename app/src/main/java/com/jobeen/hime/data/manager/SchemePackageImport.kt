@@ -8,7 +8,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.zip.ZipFile
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 
@@ -63,21 +63,6 @@ object SchemePackageImport {
 
     /** 包登记键：整表一行一记录的编码字符串（见 encodeRegistry）。 */
     const val KEY_PACKAGE_REGISTRY = "package_registry"
-
-    /**
-     * P1-2 carryover：禁用方案脚本开关偏好键（存于 [PREFS_NAME]）。
-     * 默认关＝允许脚本，与开关引入前现状一致。
-     */
-    const val KEY_DISABLE_LUA_SCRIPTS = "disable_lua_scripts"
-    const val DEFAULT_DISABLE_LUA_SCRIPTS = false
-
-    /**
-     * P1-2 carryover：含脚本的方案包是否应被拒绝导入（纯函数）。
-     * 仅当包内含 lua/ 且开关开启时拒绝；拒绝是整单放弃，绝不静默
-     * 跳过脚本文件（调用方须给明确提示，见 SchemaSettingsScreen）。
-     */
-    fun shouldRejectLuaPackage(hasLuaScripts: Boolean, luaScriptsDisabled: Boolean): Boolean =
-        hasLuaScripts && luaScriptsDisabled
 
     /** 暂存条目：相对路径（已归一化）与解压后字节数。 */
     data class StagedEntry(
@@ -343,6 +328,7 @@ object SchemePackageImport {
             relPath.endsWith(".dict.yaml") -> EntryKind.DICT
             relPath.endsWith(".custom.yaml") -> EntryKind.CUSTOM
             relPath.endsWith(".gram") || relPath.startsWith("lua/") ||
+                relPath.endsWith(".lua", ignoreCase = true) ||
                 relPath.startsWith("opencc/") ||
                 name == "wanxiang_algebra.yaml" ||
                 name == "wanxiang_symbols.yaml" -> EntryKind.SHARED
@@ -351,19 +337,21 @@ object SchemePackageImport {
     }
 
     /**
-     * P1-4：方案包是否含 lua/ 脚本（导入前在 UI 层调用，决定是否先弹
-     * 来源可信提示）。只看条目名：剥掉顶层包装目录后任一条目以 lua/
-     * 开头即算含脚本，与 [classifyEntry] 的 SHARED 口径一致；
-     * 读 zip 失败按不含处理（后继导入流程自会报错，不在此处多报）。
+     * P1-4：方案包是否含脚本（导入前在 UI 层调用，决定是否先弹
+     * 来源可信提示）。条目名先经与解压同一条归一化＋剥包装管线，
+     * 再判任一 .lua 文件（含根级 rime.lua 与 lua/ 外的脚本）——
+     * 原始名判定会被反斜杠/./../双斜杠绕过，归一化后落盘的脚本
+     * 却照样被引擎执行。读 zip 失败按不含处理（后继导入自会报错）。
      */
     fun zipHasLuaScripts(zipFile: File): Boolean {
         if (!zipFile.isFile) return false
         return try {
             ZipFile(zipFile).use { zip ->
                 val names = zip.entries().asSequence().filter { !it.isDirectory }
-                    .map { it.name }.toList()
-                val prefix = stripTopDir(names)?.let { "$it/" }.orEmpty()
-                names.any { it.removePrefix(prefix).startsWith("lua/") }
+                    .mapNotNull { entry ->
+                        (normalizeEntryPath(entry.name) as? NormalizedEntry.File)?.relPath
+                    }.toList()
+                stripTopWrapper(names).any { it.endsWith(".lua", ignoreCase = true) }
             }
         } catch (_: Exception) {
             false
@@ -700,14 +688,23 @@ object SchemePackageImport {
     fun encodeRegistry(registry: SchemePackageRegistry): String =
         registry.records.joinToString("\n") { record ->
             listOf(
-                record.packageName.replace('\t', '_').replace('\n', '_').replace('\r', '_'),
-                record.version.orEmpty(),
-                record.schemeIds.joinToString(","),
-                record.files.joinToString(","),
+                escapeRegistryField(record.packageName),
+                escapeRegistryField(record.version.orEmpty()),
+                record.schemeIds.joinToString(",") { escapeRegistryField(it) },
+                record.files.joinToString(",") { escapeRegistryField(it) },
                 if (record.source == PackageSource.URL) "url" else "local",
-                record.dir,
+                escapeRegistryField(record.dir),
             ).joinToString("\t")
         }
+
+    /** 登记字段转义：% 与分隔符 Tab/换行/逗号百分号编码，防字段伪造。 */
+    private fun escapeRegistryField(raw: String): String = raw
+        .replace("%", "%25").replace("\t", "%09").replace("\n", "%0A")
+        .replace("\r", "%0D").replace(",", "%2C")
+
+    private fun unescapeRegistryField(raw: String): String = raw
+        .replace("%09", "\t").replace("%0A", "\n").replace("%0D", "\r")
+        .replace("%2C", ",").replace("%25", "%")
 
     fun decodeRegistry(raw: String?): SchemePackageRegistry {
         if (raw.isNullOrBlank()) return SchemePackageRegistry(emptyList())
@@ -716,16 +713,18 @@ object SchemePackageImport {
             val parts = line.split('\t')
             if (parts.size < 4) return@mapNotNull null
             SchemePackageRecord(
-                packageName = parts[0],
-                version = parts[1].takeIf { it.isNotEmpty() },
-                schemeIds = parts[2].split(',').filter { it.isNotEmpty() },
-                files = parts[3].split(',').filter { it.isNotEmpty() },
+                packageName = unescapeRegistryField(parts[0]),
+                version = unescapeRegistryField(parts[1]).takeIf { it.isNotEmpty() },
+                schemeIds = parts[2].split(',').filter { it.isNotEmpty() }
+                    .map { unescapeRegistryField(it) },
+                files = parts[3].split(',').filter { it.isNotEmpty() }
+                    .map { unescapeRegistryField(it) },
                 source = if (parts.size >= 5 && parts[4] == "url") {
                     PackageSource.URL
                 } else {
                     PackageSource.LOCAL
                 },
-                dir = if (parts.size >= 6) parts[5] else "",
+                dir = if (parts.size >= 6) unescapeRegistryField(parts[5]) else "",
             )
         }
         return SchemePackageRegistry(records)
@@ -1199,7 +1198,29 @@ object SchemePackageImport {
         val target = values["target"]?.let { File(it) } ?: return null
         val candidate = values["candidate"]?.let { File(it) } ?: return null
         val backup = values["backup"]?.let { File(it) } ?: return null
-        return ParsedJournal(operationId, target, candidate, backup, values["stage"].orEmpty())
+        // 日志路径一律不信任：operationId 须安全单段且与日志文件名
+        // 一致，候选/备份须恰为父目录下 .install-<op>/.backup-<op>，
+        // 目标须为父目录的直接孩子且目录名合法。伪造日志指向根外
+        // 目录时整条拒绝（保留文件、不删不移），防启动恢复删/移任意目录。
+        if (operationId.isEmpty() || operationId.length > 64 ||
+            !operationId.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+        ) {
+            return null
+        }
+        if (journalFile.name != ".install-$operationId.journal") return null
+        val parent = journalFile.parentFile?.canonicalFile ?: return null
+        val targetCanonical = runCatching { target.canonicalFile }.getOrNull() ?: return null
+        val candidateCanonical = runCatching { candidate.canonicalFile }.getOrNull()
+            ?: return null
+        val backupCanonical = runCatching { backup.canonicalFile }.getOrNull() ?: return null
+        if (candidateCanonical != File(parent, ".install-$operationId")) return null
+        if (backupCanonical != File(parent, ".backup-$operationId")) return null
+        if (targetCanonical.parentFile != parent) return null
+        if (!SchemeDirs.isValidDirName(targetCanonical.name)) return null
+        return ParsedJournal(
+            operationId, targetCanonical, candidateCanonical, backupCanonical,
+            values["stage"].orEmpty(),
+        )
     }
 
     /**
@@ -1601,7 +1622,8 @@ object SchemePackageImport {
         parentDir.listFiles()
             ?.filter { it.name.startsWith(".install-") && it.name.endsWith(".journal") }
             ?.forEach { journal ->
-                if (parseJournal(journal)?.backup?.absolutePath == backupDir.absolutePath) {
+                val backupCanonical = runCatching { backupDir.canonicalPath }.getOrNull()
+                if (parseJournal(journal)?.backup?.absolutePath == backupCanonical) {
                     journal.delete()
                 }
             }
@@ -1813,12 +1835,6 @@ object SchemePackageImport {
         setCurrentDir: (String) -> Unit,
         deploy: suspend (Long) -> DeployAwaitResult,
         selectSchema: (String) -> Unit,
-        /**
-         * P2-A/P2-6：禁用方案脚本开关（调用方在部署/运行期直接读偏好，
-         * 不走设置页 UI 态；默认关，与开关引入前现状一致）。事务是全部
-         * 导入路的唯一部署入口，开关在此处生效才关得住绕过的路。
-         */
-        luaScriptsDisabled: Boolean = false,
         /** P2-10：版本门控用的真实包登记（默认空登记：版本未知时保留现有）。 */
         registry: SchemePackageRegistry = SchemePackageRegistry(emptyList()),
         /** P2-10：默认 false = 共享文件走版本门控，不无条件覆盖。 */
@@ -1912,18 +1928,6 @@ object SchemePackageImport {
                 }
                 if (newSchemaIds.isEmpty()) {
                     return ImportOutcome.Failed(ImportFailure.NO_SCHEMA)
-                }
-                // P2-A/P2-6：开关在部署/运行期生效——事务是全部导入路
-                // （SAF/远程下载/多语言下载/随包安装）的唯一部署入口：
-                // 含 lua/ 的包在开关开启时整单拒绝，落盘与部署之前返回，
-                // 不静默跳过脚本文件。口径与 zipHasLuaScripts 一致
-                // （剥顶层包装目录后以 lua/ 开头即算含脚本）。
-                if (shouldRejectLuaPackage(
-                        stripped.any { it.startsWith("lua/") },
-                        luaScriptsDisabled,
-                    )
-                ) {
-                    return ImportOutcome.Failed(ImportFailure.LUA_DISABLED)
                 }
                 val oldEnabled = if (targetDir.isDirectory) {
                     val diskIds = discoverSchemes(targetDir, sharedDir).map { it.id }

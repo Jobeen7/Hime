@@ -134,17 +134,17 @@ class FrontendPredictionQueueTest {
         // 目引用本身，摘除只命中自己那一条
         val queue = FrontendPredictionQueue()
         runBlocking {
-            queue.offerAndEmit("同文", fieldGen = 2L) { }
+            queue.offerAndEmit("外部", fieldGen = 2L) { }
         }
         assertThrows(RuntimeException::class.java) {
             runBlocking {
-                queue.offerAndEmit("同文", fieldGen = 2L) { throw RuntimeException("boom") }
+                queue.offerAndEmit("外部", fieldGen = 2L) { throw RuntimeException("boom") }
             }
         }
         // 恰余一条且恰可被认领一次
         assertEquals(1, queue.size())
-        assertTrue(queue.claim("同文", currentGen = 2L))
-        assertFalse(queue.claim("同文", currentGen = 2L))
+        assertTrue(queue.claim("外部", currentGen = 2L))
+        assertFalse(queue.claim("外部", currentGen = 2L))
         assertEquals(0, queue.size())
     }
 

@@ -2,7 +2,7 @@
 package com.jobeen.hime.skin.pack
 
 import android.content.Context
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.layout.LayoutModel
 import java.io.File
 import java.io.IOException

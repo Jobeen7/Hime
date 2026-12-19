@@ -10,6 +10,7 @@ class KeyboardSettingsActivity : ImeActivity() {
     override fun Content() {
         KeyboardSettingsScreen(
             onBack = { finish() },
+            initialCategory = intent.getStringExtra("initial_category"),
         )
     }
 }

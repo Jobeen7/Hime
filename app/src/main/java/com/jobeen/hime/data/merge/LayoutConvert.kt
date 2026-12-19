@@ -18,13 +18,18 @@ object LayoutConvert {
         'y' to 'n', 'z' to ';'
     )
 
+    /** 双引号标量：转义后标签/值里的换行、冒号等只作数据，不注入新键。 */
+    private fun quoted(s: String): String = "\"" + s
+        .replace("\\", "\\\\").replace("\"", "\\\"")
+        .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\""
+
     fun toYaml(keys: List<LayoutImport.KeyDef>): String =
         keys.take(LayoutImport.MAX_KEYS)
-            .joinToString("\n") { "${it.label}: ${it.value}" }
+            .joinToString("\n") { "${quoted(it.label)}: ${quoted(it.value)}" }
 
     fun toIni(keys: List<LayoutImport.KeyDef>): String =
         keys.take(LayoutImport.MAX_KEYS)
-            .joinToString("\n") { "${it.label}=${it.value}" }
+            .joinToString("\n") { "${it.label.replace(Regex("[\\r\\n=]"), " ")}=${quoted(it.value)}" }
 
     /** 按 Dvorak 映射替换单字符值，其余原样保留（不静默小写、不静默截断）。单字符映射保持大小写：B -> X。 */
     fun toDvorak(keys: List<LayoutImport.KeyDef>): List<LayoutImport.KeyDef> =

@@ -6,6 +6,7 @@ import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinSource
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.SkinBackgroundGradient
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -66,6 +67,39 @@ class SnapshotBackgroundAssetScopingTest {
     @Test fun noBackgroundImage_staysNull() {
         val snapshot = snapshotWithStyle(SkinStyle())
         assertNull(KeyboardColors.applySnapshotColors(sampleScheme(), snapshot, false).backgroundImageAsset)
+    }
+
+    @Test fun explicitDarkSolidClearsLightImageAndBaselineGradient() {
+        val ramp = SkinBackgroundGradient(listOf("#000000", "#FFFFFF"), "horizontal")
+        val base = sampleScheme().copy(backgroundImageAsset = "old.png", backgroundGradient = ramp)
+        val snapshot = snapshotWithStyle(SkinStyle(
+            backgroundImage = "light.png",
+            backgroundImageAlign = "top",
+            darkBackgroundColor = "#80112233",
+            explicitBackgroundVariants = true,
+        ))
+        val light = KeyboardColors.applySnapshotColors(base, snapshot, false)
+        assertEquals("f10b-test/assets/light.png", light.backgroundImageAsset)
+        assertEquals("top", light.backgroundImageAlign)
+        assertNull(light.backgroundGradient)
+        val dark = KeyboardColors.applySnapshotColors(base, snapshot, true)
+        assertEquals(0x80112233.toInt(), dark.background)
+        assertNull(dark.backgroundImageAsset)
+        assertNull(dark.backgroundImageAlign)
+        assertNull(dark.backgroundGradient)
+    }
+
+    @Test fun normalizedDarkSolidClearsInheritedBaseImageAndGradient() {
+        val ramp = SkinBackgroundGradient(listOf("#000000", "#FFFFFF"), "horizontal")
+        val base = sampleScheme().copy(backgroundImageAsset = "old.png", backgroundGradient = ramp)
+        val snapshot = snapshotWithStyle(SkinStyle(
+            backgroundImage = "light.png", backgroundImageAlign = "top", darkBackgroundColor = "#112233",
+        ))
+        val dark = KeyboardColors.applySnapshotColors(base, snapshot, true)
+        assertEquals(0xFF112233.toInt(), dark.background)
+        assertNull(dark.backgroundImageAsset)
+        assertNull(dark.backgroundImageAlign)
+        assertNull(dark.backgroundGradient)
     }
 
     private fun snapshotWithStyle(style: SkinStyle): SkinSnapshot = SkinSnapshot(

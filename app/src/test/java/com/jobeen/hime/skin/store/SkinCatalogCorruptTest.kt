@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.store
 
-import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.diag.DiagLogCore
+import com.jobeen.hime.base.log.DiagLog
+import com.jobeen.hime.base.log.DiagLogCore
 import com.jobeen.hime.testsupport.tempDir
 import java.io.File
 import org.junit.Assert.assertEquals

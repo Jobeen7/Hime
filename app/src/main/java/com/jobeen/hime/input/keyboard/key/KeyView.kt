@@ -25,7 +25,7 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.updateLayoutParams
 import com.jobeen.hime.R
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.PunctuationMode.CharacterSet
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
@@ -37,8 +37,10 @@ import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.widget.SidePanelRender
 import com.jobeen.hime.input.keyboard.key.widget.SidePanelView
 import com.jobeen.hime.skin.editor.KeyFacePainter
+import com.jobeen.hime.skin.icon.IconDrawableInfo
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.skin.image.toScaleType
+import com.jobeen.hime.skin.runtime.SkinFontRuntime
 import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.centerInParent
 import splitties.views.dsl.constraintlayout.constraintLayout
@@ -74,6 +76,34 @@ private val alignBoundsScratch = Rect()
 internal fun disabledTextColor(color: Int): Int {
     val alpha = (((color ushr 24) * 0.38f).toInt()).coerceIn(0, 255)
     return (color and 0x00FFFFFF) or (alpha shl 24)
+}
+
+/**
+ * 键面图标染色决议（纯函数，可单测；对照来源仓 iconColorFor）：
+ * 单键显式覆写（skinIconTintColor／skinTextColor，作者显式指定，
+ * 与档位底不配套时责任在覆写方）最高；空格／删除走独立图标
+ * 角色（resolvedSpaceKeyIcon／resolvedBackspaceKeyIcon，此前
+ * 角色进了模型却无消费点）；其余按变体走 resolved*Icon（回落
+ * 同族文字色）。基类与 Image 键共用同一决议，不再两处口径不一
+ * （Image 键此前直取文字色，accentKeyIconColor 对回车/删除/
+ * 语言不生效）。
+ */
+internal fun resolveKeyIconTint(
+    colors: KeyboardColors.ColorScheme,
+    variant: Variant,
+    isSpace: Boolean,
+    isBackspace: Boolean,
+    skinIconTintColor: Int?,
+    skinTextColor: Int?,
+): Int = skinIconTintColor ?: skinTextColor ?: when {
+    isSpace -> colors.resolvedSpaceKeyIcon
+    isBackspace -> colors.resolvedBackspaceKeyIcon
+    else -> when (variant) {
+        Variant.Normal, Variant.AltForeground -> colors.resolvedKeyIcon
+        Variant.Alternative -> colors.resolvedAltKeyIcon
+        Variant.Accent -> colors.resolvedAccentKeyIcon
+        Variant.None -> colors.resolvedKeyIcon
+    }
 }
 
 internal fun visibleTextCenterOffset(
@@ -126,6 +156,20 @@ abstract class KeyView(
 
     override fun updateMode(punctuationMode: PunctuationMode) = Unit
 
+    /** Refresh imported fallback fonts after dynamic text/case changes. */
+    protected fun updateSkinTypeface(
+        view: TextView, style: Int, family: String? = def.skinFontFamily, weight: Int? = def.skinFontWeight,
+    ) {
+        if (family.isNullOrBlank() && weight == null) return
+        val value = view.text.toString()
+        val fallback = GlobalFonts.typefaceForLabel(
+            context, FontRole.KEY, style, value, Typeface.DEFAULT,
+        )
+        view.typeface = SkinFontRuntime.typefaceFor(
+            context, def.skinFontSnapshot, family, style, fallback, value, weight,
+        )
+    }
+
     var bordered: Boolean = true
 
     /**
@@ -147,12 +191,13 @@ abstract class KeyView(
      * 口径由其 override 保留。加载器缩放时再乘 key_icon_scale。
      */
     open val themeIconTintColor: Int
-        get() = def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
-            Variant.Normal, Variant.AltForeground -> colors.keyText
-            Variant.Alternative -> colors.specialKeyText
-            Variant.Accent -> colors.accentKeyText
-            Variant.None -> colors.keyText
-        }
+        get() = resolveKeyIconTint(
+            colors, def.variant,
+            isSpace = def.viewId == button_space,
+            isBackspace = def.viewId == button_backspace,
+            skinIconTintColor = def.skinIconTintColor,
+            skinTextColor = def.skinTextColor,
+        )
 
     /** 主题图标基准边（px）：无 iconSizeDp 的键取 24dp。 */
     open val themeIconBasePx: Int
@@ -189,6 +234,34 @@ abstract class KeyView(
     var onPressedChanged: ((KeyView) -> Unit)? = null
     private var wasPressed = false
 
+    /**
+     * 键面光效分项开关（用户侧，键盘构建时注入）：按下高亮/炫光/动画
+     * 各自独立。缺省高亮与动画开（既有行为）、炫光关（零挂载）。
+     */
+    var userHighlightEnabled: Boolean = true
+    var userGlowEnabled: Boolean = false
+    var userAnimationEnabled: Boolean = true
+    var glowAccentColor: Int = 0xFF1E88E5.toInt()
+    private var glowView: KeyGlowView? = null
+
+    private fun startGlow() {
+        val view = glowView ?: KeyGlowView(context).also { created ->
+            glowView = created
+            created.isClickable = false
+            created.isFocusable = false
+            appearanceView.apply {
+                add(created, lParams(0, 0) {
+                    startToStart = parentId
+                    endToEnd = parentId
+                    topToTop = parentId
+                    bottomToBottom = parentId
+                })
+            }
+        }
+        view.accentColor = glowAccentColor
+        view.press()
+    }
+
     private val cachedLocation = intArrayOf(0, 0)
     private val cachedBounds = Rect()
     private var boundsValid = false
@@ -218,6 +291,7 @@ abstract class KeyView(
 
     /** 按压态独立图片层（重点候选 8-2）：构造期解码、初始隐藏，按压显隐。 */
     private var pressedFaceView: android.view.View? = null
+    private var cskinLayersView: CskinLayersView? = null
 
     protected val appearanceView = constraintLayout {
         isDuplicateParentStateEnabled = true
@@ -304,9 +378,10 @@ abstract class KeyView(
 
     /** 多图异步集齐（卡通帧／物理位图）：按原顺序收集已解出的位图，全部落定（成功或失败）后回调一次；代次已变时不回调。 */
     private fun requestKeyImages(
-        assetIds: List<String>,
+        assetIdsIn: List<String>,
         onSettled: (List<Bitmap>) -> Unit,
     ) {
+        val assetIds = assetIdsIn.take(64)
         if (assetIds.isEmpty()) return
         val results = arrayOfNulls<Bitmap>(assetIds.size)
         val pending = AtomicInteger(assetIds.size)
@@ -342,14 +417,7 @@ abstract class KeyView(
             setImageBitmap(bitmap)
         }
         this.faceView = faceView
-        appearanceView.apply {
-            add(faceView, lParams(0, 0) {
-                startToStart = parentId
-                endToEnd = parentId
-                topToTop = parentId
-                bottomToBottom = parentId
-            })
-        }
+        addImportedFaceLayer(faceView, pressed = false)
     }
 
     /** 精灵图面层（drawable 自带 contentMode 绘制，bounds 即键面，不再经 ImageView scaleType 二次缩放）。 */
@@ -360,14 +428,7 @@ abstract class KeyView(
             background = drawable
         }
         this.faceView = faceView
-        appearanceView.apply {
-            add(faceView, lParams(0, 0) {
-                startToStart = parentId
-                endToEnd = parentId
-                topToTop = parentId
-                bottomToBottom = parentId
-            })
-        }
+        addImportedFaceLayer(faceView, pressed = false)
     }
 
     /**
@@ -409,14 +470,7 @@ abstract class KeyView(
             visibility = android.view.View.GONE
         }
         this.pressedFaceView = pressedFaceView
-        appearanceView.apply {
-            add(pressedFaceView, lParams(0, 0) {
-                startToStart = parentId
-                endToEnd = parentId
-                topToTop = parentId
-                bottomToBottom = parentId
-            })
-        }
+        addImportedFaceLayer(pressedFaceView, pressed = true)
     }
 
     /** 按压精灵图面层（drawable 自带 contentMode 绘制，bounds 即键面）。 */
@@ -428,8 +482,14 @@ abstract class KeyView(
             visibility = android.view.View.GONE
         }
         this.pressedFaceView = pressedFaceView
+        addImportedFaceLayer(pressedFaceView, pressed = true)
+    }
+
+    /** Late image callbacks retain background/pressed/foreground/text order. */
+    private fun addImportedFaceLayer(view: android.view.View, pressed: Boolean) {
         appearanceView.apply {
-            add(pressedFaceView, lParams(0, 0) {
+            val index = if (pressed && this@KeyView.faceView?.parent === this) 1 else 0
+            addView(view, index, lParams(0, 0) {
                 startToStart = parentId
                 endToEnd = parentId
                 topToTop = parentId
@@ -462,12 +522,17 @@ abstract class KeyView(
             }
             val contentMode = mode
                 ?: com.jobeen.hime.skin.model.ImageContentMode.SCALE_ASPECT_FILL
-            val ninePatchDrawable = sheet.chunk?.let { chunk ->
+            // A named atlas frame owns its nine-slice insets; the PNG's whole-sheet
+            // chunk must not replace it. Downsampled sheets need scaled frame coordinates.
+            val hasNamedFrame = def.skinSpriteMaps[ref.file]?.containsKey(ref.image) == true
+            val ninePatchDrawable = sheet.chunk?.takeUnless { hasNamedFrame }?.let { chunk ->
                 com.jobeen.hime.skin.image.drawableForNinePatch(
                     sheet.bitmap, chunk, sheet.imageWidth, sheet.imageHeight, contentMode,
                 )
             }
-            onDrawable(ninePatchDrawable ?: spriteDrawableFor(sheet.bitmap, ref, mode))
+            onDrawable(ninePatchDrawable ?: spriteDrawableFor(
+                sheet.bitmap, ref, mode, sheet.imageWidth, sheet.imageHeight,
+            ))
         }
     }
 
@@ -476,13 +541,16 @@ abstract class KeyView(
         bitmap: Bitmap,
         ref: com.jobeen.hime.skin.model.SkinImageRef,
         mode: com.jobeen.hime.skin.model.ImageContentMode?,
+        sourceWidth: Int = bitmap.width,
+        sourceHeight: Int = bitmap.height,
     ): Drawable? {
         // M-R2：裁剪用的表取回调时刻的当前快照（与 logKeyFaceOnce
         // 同一取法）；代次已变时请求层已丢弃回调，不会用新快照的表
         // 裁旧 sheet；无快照／无表时按整图计（旧口径不变）。
         val spriteMaps: Map<String, Map<String, com.jobeen.hime.skin.model.SpriteFrame>> =
-            runCatching { com.jobeen.hime.skin.store.SkinSnapshotFactory.peekActive()?.spriteMaps }
-                .getOrNull() ?: emptyMap()
+            def.skinSpriteMaps.takeIf { it.isNotEmpty() }
+                ?: runCatching { com.jobeen.hime.skin.store.SkinSnapshotFactory.peekActive()?.spriteMaps }
+                    .getOrNull() ?: emptyMap()
         val descriptor = com.jobeen.hime.skin.model.SkinImageDescriptor.File(
             normal = ref,
             highlight = null,
@@ -490,7 +558,15 @@ abstract class KeyView(
                 ?: com.jobeen.hime.skin.model.ImageContentMode.SCALE_ASPECT_FILL,
             insets = null,
         )
-        return com.jobeen.hime.skin.image.drawableFor(bitmap, descriptor, spriteMaps, false)
+        val scaledMaps = if (sourceWidth > 0 && sourceHeight > 0 &&
+            (sourceWidth != bitmap.width || sourceHeight != bitmap.height)
+        ) {
+            val frame = spriteMaps[ref.file]?.get(ref.image)
+            if (frame != null) mapOf(ref.file to mapOf(ref.image to scaleCskinSpriteFrame(
+                frame, bitmap.width.toDouble() / sourceWidth, bitmap.height.toDouble() / sourceHeight,
+            ))) else spriteMaps
+        } else spriteMaps
+        return com.jobeen.hime.skin.image.drawableFor(bitmap, descriptor, scaledMaps, false)
     }
 
     init {
@@ -522,6 +598,20 @@ abstract class KeyView(
             setupBackgroundWithPress()
         }
         add(appearanceView, lParams(matchParent, matchParent))
+        def.skinCskinLayers?.takeIf { it.isNotEmpty() }?.let { layers ->
+            val layerView = CskinLayersView(
+                context, layers, ::requestSpriteFace, def.skinFontSnapshot,
+            )
+            cskinLayersView = layerView
+            appearanceView.apply {
+                add(layerView, lParams(0, 0) {
+                    startToStart = parentId
+                    endToEnd = parentId
+                    topToTop = parentId
+                    bottomToBottom = parentId
+                })
+            }
+        }
         // G1 单键图片键面：有接纳资产且位图可解时铺满键面（在子类
         // 文本/图标加入之前，最底层）；无图或解码失败时不加任何层，
         // 颜色键面即回退结果（失败日志由 SkinImageStore 记一次）。
@@ -563,7 +653,7 @@ abstract class KeyView(
         // 备用（按压时生成粒子视图，构造期不加层）。
         val styleAnimations = def.skinAnimations
         if (!styleAnimations.isNullOrEmpty()) {
-            for (animation in styleAnimations) {
+            for (animation in styleAnimations.take(8)) {
                 when (animation) {
                     is com.jobeen.hime.skin.model.KeyAnimationDef.Cartoon -> {
                         // 施工单 6 第 5 条：帧位图异步集齐后才建播放器
@@ -630,7 +720,7 @@ abstract class KeyView(
     fun attachForegroundLayers() {
         if (foregroundAttached) return
         foregroundAttached = true
-        val layers = def.skinForegroundLayers ?: return
+        val layers = def.skinForegroundLayers?.take(16) ?: return
         for (layer in layers) {
             when (layer.type) {
                 "text" -> {
@@ -713,12 +803,13 @@ abstract class KeyView(
         swipeIndicatorsAttached = true
         if (!def.skinShowSwipeIndicators) return
         if (!hasUp && !hasDown) return
-        val color = def.skinTextColor ?: when (def.variant) {
-            Variant.Normal, Variant.AltForeground -> colors.keyText
-            Variant.Alternative -> colors.specialKeyText
-            Variant.Accent -> colors.accentKeyText
-            Variant.None -> colors.keyText
-        }
+        val color = resolveKeyIconTint(
+            colors, def.variant,
+            isSpace = def.viewId == button_space,
+            isBackspace = def.viewId == button_backspace,
+            skinIconTintColor = def.skinIconTintColor,
+            skinTextColor = def.skinTextColor,
+        )
         fun chevron(text: String, top: Boolean) {
             val view = TextView(context).apply {
                 isClickable = false
@@ -852,9 +943,19 @@ abstract class KeyView(
         // 真机灰诊断行（只记元数据，不改渲染）：见 logKeyFaceOnce。
         // m-08：先决议 face 再记诊断（诊断取 resolveFace 的已决议三态值）。
         val density = resources.displayMetrics.density
-        val face = KeyFacePainter.resolveFace(
+        val resolvedFace = KeyFacePainter.resolveFace(
             colors, def, backgroundOverride, bordered, borderStroke,
         )
+        // 装饰效果开关消费（全仓核查 A3）：关 = 阴影/内阴影/全局阴影不渲染。
+        val face = if (KeyboardManager.Keyboard.Decoration.isEnabled(context)) {
+            resolvedFace
+        } else {
+            resolvedFace.copy(
+                shadowNormal = null, shadowPressed = null,
+                innerShadowNormal = null, innerShadowPressed = null,
+                globalShadowColor = null, globalShadowDp = 0f,
+            )
+        }
         logKeyFaceOnce(variantFace, face)
         val normalBg = KeyFacePainter.stateDrawable(
             face, pressed = false, density,
@@ -872,7 +973,7 @@ abstract class KeyView(
         // 无阴影键不碰图层类型，保持既有渲染路径）。内阴影同样
         // 用 BlurMaskFilter，也须软件层，否则硬件画布上直接
         // 忽略模糊、只剩硬边描边。
-        if (face.hasShadow || def.skinShadow != null || def.skinInnerShadow != null) {
+        if (face.hasShadow) {
             appearanceView.setLayerType(
                 android.view.View.LAYER_TYPE_SOFTWARE, null,
             )
@@ -892,7 +993,7 @@ abstract class KeyView(
         if (physicsBitmaps.isEmpty()) return
         val view = appearanceView
         if (view.width == 0 || view.height == 0) return
-        for ((def, bitmaps) in physicsBitmaps) {
+        for ((def, bitmaps) in physicsBitmaps.take(8)) {
             val count = if (def.randomImage) 5 else min(bitmaps.size, 8)
             repeat(count) { index ->
                 val bitmap = if (def.randomImage) {
@@ -1132,6 +1233,22 @@ abstract class KeyView(
     }
 
     private var savedLabelTextColor: Int? = null
+    private var labelDisabled = false
+
+    /**
+     * 运行时标签前景色（回车档位前景用）：与底色同档决议后由
+     * BaseKeyboard 写入。禁用态下只换基色、仍降 alpha 显示，
+     * 恢复时回到新基色，不残留旧档前景。
+     */
+    fun setLabelColor(color: Int) {
+        val label = labelView as? android.widget.TextView ?: return
+        if (labelDisabled) {
+            savedLabelTextColor = color
+            label.setTextColor(disabledTextColor(color))
+        } else {
+            label.setTextColor(color)
+        }
+    }
 
     /**
      * 禁用字色（m3）：只改主标签文字透明度，不动按键行为
@@ -1140,6 +1257,7 @@ abstract class KeyView(
      * 多次置灰不叠加（以保存的原色为准）；恢复时回到原色。
      */
     fun setLabelDisabled(disabled: Boolean) {
+        labelDisabled = disabled
         val label = labelView as? android.widget.TextView ?: return
         if (disabled) {
             val base = savedLabelTextColor
@@ -1159,17 +1277,24 @@ abstract class KeyView(
         val changed = pressed != wasPressed
         if (changed) {
             wasPressed = pressed
+            cskinLayersView?.highlight(pressed && userHighlightEnabled)
             // 按压态内容（重点候选 8-2）：图片层显隐＋子类字形切换，
             // 置于背景层检查之前——无边框特殊键无按压背景层亦然。
+            // 键面光效分项：高亮关时按压面/按压字色不变；炫光与动画各自独立。
             pressedFaceView?.visibility =
-                if (pressed) android.view.View.VISIBLE else android.view.View.GONE
-            onPressedContentChanged(pressed)
+                if (pressed && userHighlightEnabled) android.view.View.VISIBLE
+                else android.view.View.GONE
+            if (userHighlightEnabled || !pressed) onPressedContentChanged(pressed)
+            if (pressed && userGlowEnabled) startGlow()
+            if (!pressed) glowView?.release()
+            // 按压回调全键覆盖（涟漪/键缝触发）：不依赖按压背景层是否存在。
+            onPressedChanged?.invoke(this)
             // 审计 H 项动效触发（与按压层淡入淡出互不干扰）：
             // - transform 拥有键面变换时，缩放类动效让路（同视图属性）；
             // - 否则样式 scale 定义优先于全局动效规格；
             // - cartoon 按压播、抬起停；physics 按压时抛粒子；
             // - transform 按 trigger 在压下/抬起时启动，hold 时抬起复原。
-            val styleAnimations = def.skinAnimations
+            val styleAnimations = if (userAnimationEnabled) def.skinAnimations else null
             val transformDef = styleAnimations?.filterIsInstance<
                 com.jobeen.hime.skin.model.KeyAnimationDef.Transform
                 >()?.firstOrNull()
@@ -1198,7 +1323,7 @@ abstract class KeyView(
                     // 按键动效（2026-10-29 item-1）：按压缩放自动回弹；
                     // 分段时长（审计 H 项）未指定时沿用单程时长，
                     // autoReverse=false 时抬起保持缩放（脱窗时复位）。
-                    def.skinKeyAnimation?.let { spec ->
+                    (if (userAnimationEnabled) def.skinKeyAnimation else null)?.let { spec ->
                         if (pressed || spec.autoReverse) {
                             val target = if (pressed) spec.pressedScale else 1f
                             val duration = if (pressed) {
@@ -1217,8 +1342,10 @@ abstract class KeyView(
                 }
             }
             if (pressed) {
-                cartoonPlayers.forEach { it.start() }
-                spawnPhysicsParticles()
+                if (userAnimationEnabled) {
+                    cartoonPlayers.forEach { it.start() }
+                    spawnPhysicsParticles()
+                }
                 if (transformDef != null &&
                     transformDef.trigger ==
                     com.jobeen.hime.skin.model.KeyAnimationTrigger.PRESS
@@ -1241,8 +1368,14 @@ abstract class KeyView(
         val bg = appearanceView.background
         if (bg !is LayerDrawable || bg.numberOfLayers < 2) return
         if (!changed) return
-        if (pressed) {
-            onPressedChanged?.invoke(this)
+        // 高亮关：按压层恒 0，键面颜色不变（回调已在上方发出）。
+        if (!userHighlightEnabled) {
+            bgAnimator?.cancel()
+            bgAnimator = null
+            pressedLayerAlpha = 0
+            bg.getDrawable(1)?.alpha = 0
+            bg.getDrawable(0)?.alpha = 255
+            return
         }
 
         bgAnimator?.cancel()
@@ -1279,6 +1412,7 @@ abstract class KeyView(
         // 重新启动动画器池，不影响复用
         bgAnimator?.cancel()
         bgAnimator = null
+        glowView?.cancelGlow()
         // 按压手势被切断时（长按切键盘、窗口收起等）抬起信号不会再
         // 送达本 View，wasPressed 与按压层会锁死在按压态，重挂后无
         // 状态变化触发淡出（符号键残影）。这里强制复位到已抬起终态：
@@ -1301,6 +1435,7 @@ abstract class KeyView(
         }
         // 按压态图片层同理复位（脱窗时按压信号不再送达，防残影）。
         pressedFaceView?.visibility = android.view.View.GONE
+        cskinLayersView?.highlight(false)
         wasPressed = false
         // 动效复位：脱窗时缩放动画不再送达抬起信号，强制回 1.0 防残影。
         appearanceView.animate().cancel()
@@ -1434,10 +1569,17 @@ class TextKeyView(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         text = def.displayText
+        if (def.skinHidePrimaryText) visibility = android.view.View.INVISIBLE
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinTextSize ?: def.textSize)
         gravity = android.view.Gravity.CENTER
         textDirection = TEXT_DIRECTION_FIRST_STRONG_LTR
-        setTypeface(GlobalFonts.typefaceForLabel(context, FontRole.KEY, def.textStyle, def.displayText, typeface), def.textStyle)
+        val fallbackTypeface = GlobalFonts.typefaceForLabel(
+            context, FontRole.KEY, def.textStyle, def.displayText, typeface,
+        )
+        typeface = SkinFontRuntime.typefaceFor(
+            context, def.skinFontSnapshot, def.skinFontFamily, def.textStyle,
+            fallbackTypeface, def.displayText, def.skinFontWeight,
+        )
         setTextColor(
             def.skinTextColor ?: when (def.variant) {
                 Variant.Normal, Variant.AltForeground -> colors.keyText
@@ -1484,6 +1626,7 @@ class TextKeyView(
         // 切换时 updateMode 逐键调用，未变的键不应连带整排重排（L6）
         if (mainText.text.toString() == text?.toString()) return
         mainText.text = text
+        updateSkinTypeface(mainText, (def as KeyDef.Appearance.Text).textStyle)
         // 分段字体（工具项 10）：图标贴回前挂段跨，图标键整体换
         // 文本时段跨随旧文本丢弃，不污染字形。
         // 单键图标（参考项）：大小写/全半角更新会重设文本，
@@ -1528,6 +1671,7 @@ class TextKeyView(
      */
     private var themeIconShown = false
     private var themeIconAddedImg = false
+    private var themeIconAppliedTint: Int? = null
 
     /** 隐藏按键符号设置（建键时取值，下次键盘重建生效；与 ImageKeyView 同口径）。 */
     private val hideSymbol: Boolean = KeyboardManager.Keyboard.Display.isHideSymbol(ctx)
@@ -1540,8 +1684,17 @@ class TextKeyView(
         isFocusable = false
     }
 
-    fun applyThemeIcon(drawable: Drawable) {
-        if (themeIconShown && img.drawable === drawable) return
+    fun applyThemeIcon(info: IconDrawableInfo, tintColor: Int) {
+        val drawable = info.drawable
+        // clone 实例每次不同：以 constantState+tint 去重刷新。
+        val appliedTint = if (info.tintWithTheme) tintColor else null
+        if (themeIconShown && appliedTint == themeIconAppliedTint &&
+            drawable.constantState != null &&
+            img.drawable?.constantState === drawable.constantState
+        ) {
+            return
+        }
+        themeIconAppliedTint = appliedTint
         mainText.visibility = android.view.View.GONE
         if (img.parent == null) {
             // M-H3：lParams 须在 appearanceView.apply {} 内取
@@ -1554,7 +1707,11 @@ class TextKeyView(
             }
             themeIconAddedImg = true
         }
-        img.imageTintList = null
+        // 四修去烘焙：单色图按 tintWithTheme 落 imageTintList
+        // （位图/矢量必然生效），全彩图清 tint 保原色。先设
+        // tintList 再 setImageDrawable，顺序不可反（清 tint 会
+        // 把烘焙色抹掉正是四修断环 2）。
+        img.imageTintList = appliedTint?.let { ColorStateList.valueOf(it) }
         img.setImageDrawable(drawable)
         img.visibility = if (hideSymbol) android.view.View.INVISIBLE else android.view.View.VISIBLE
         themeIconShown = true
@@ -1578,6 +1735,56 @@ class AltTextKeyView(
     colors: KeyboardColors.ColorScheme,
     def: KeyDef.Appearance.AltText,
 ) : KeyView(ctx, colors, def) {
+
+    private var themeIconShown = false
+    private var themeIconAddedImg = false
+    private var themeIconAppliedTint: Int? = null
+    private var mainTextVisibilityBeforeThemeIcon = android.view.View.VISIBLE
+    private val hideSymbol: Boolean = KeyboardManager.Keyboard.Display.isHideSymbol(ctx)
+    val isThemeIconShown: Boolean get() = themeIconShown
+
+    private val themeIconView = imageView {
+        isClickable = false
+        isFocusable = false
+    }
+
+    /** 图标主题替换主字母，保留键帽上下的副标提示。 */
+    fun applyThemeIcon(info: IconDrawableInfo, tintColor: Int) {
+        val drawable = info.drawable
+        val appliedTint = if (info.tintWithTheme) tintColor else null
+        if (themeIconShown && appliedTint == themeIconAppliedTint &&
+            drawable.constantState != null &&
+            themeIconView.drawable?.constantState === drawable.constantState
+        ) return
+        themeIconAppliedTint = appliedTint
+        if (!themeIconShown) mainTextVisibilityBeforeThemeIcon = mainText.visibility
+        mainText.visibility = android.view.View.GONE
+        if (themeIconView.parent == null) {
+            appearanceView.apply {
+                add(themeIconView, lParams(wrapContent, wrapContent) {
+                    startToStart = parentId
+                    endToEnd = parentId
+                    topToTop = parentId
+                    bottomToBottom = parentId
+                    horizontalBias = def.skinContentBiasX ?: 0.5f
+                    verticalBias = def.skinContentBiasY ?: 0.25f
+                })
+            }
+            themeIconAddedImg = true
+        }
+        themeIconView.imageTintList = appliedTint?.let { ColorStateList.valueOf(it) }
+        themeIconView.setImageDrawable(drawable)
+        themeIconView.visibility = if (hideSymbol) android.view.View.INVISIBLE else android.view.View.VISIBLE
+        themeIconShown = true
+    }
+
+    fun clearThemeIcon() {
+        if (!themeIconShown) return
+        themeIconShown = false
+        if (themeIconAddedImg) appearanceView.removeView(themeIconView)
+        themeIconAddedImg = false
+        mainText.visibility = mainTextVisibilityBeforeThemeIcon
+    }
 
     override val displayText: String? get() = mainText.text.toString()
 
@@ -1610,10 +1817,17 @@ class AltTextKeyView(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         text = def.displayText
+        if (def.skinHidePrimaryText) visibility = android.view.View.INVISIBLE
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinTextSize ?: def.textSize)
         gravity = android.view.Gravity.CENTER
         textDirection = TEXT_DIRECTION_FIRST_STRONG_LTR
-        setTypeface(GlobalFonts.typefaceForLabel(context, FontRole.KEY, def.textStyle, def.displayText, typeface), def.textStyle)
+        val fallbackTypeface = GlobalFonts.typefaceForLabel(
+            context, FontRole.KEY, def.textStyle, def.displayText, typeface,
+        )
+        typeface = SkinFontRuntime.typefaceFor(
+            context, def.skinFontSnapshot, def.skinFontFamily, def.textStyle,
+            fallbackTypeface, def.displayText, def.skinFontWeight,
+        )
         setTextColor(
             def.skinTextColor ?: when (def.variant) {
                 Variant.Normal, Variant.AltForeground -> colors.keyText
@@ -1632,7 +1846,11 @@ class AltTextKeyView(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinAltTextSize ?: def.altTextSize)
-        setTypeface(GlobalFonts.typefaceFor(context, FontRole.KEY, Typeface.BOLD) ?: typeface, Typeface.BOLD)
+        val fallbackTypeface = GlobalFonts.typefaceFor(context, FontRole.KEY, Typeface.BOLD) ?: typeface
+        typeface = SkinFontRuntime.typefaceFor(
+            context, def.skinFontSnapshot, def.skinAltFontFamily, Typeface.BOLD,
+            fallbackTypeface, def.altText, def.skinAltFontWeight,
+        )
         text = def.altText
         setTextColor(def.skinAltTextColor ?: colors.altText)
         gravity = android.view.Gravity.CENTER
@@ -1651,7 +1869,11 @@ class AltTextKeyView(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinAltTextSize ?: def.altTextSize)
-        setTypeface(GlobalFonts.typefaceFor(context, FontRole.KEY, Typeface.BOLD) ?: typeface, Typeface.BOLD)
+        val fallbackTypeface = GlobalFonts.typefaceFor(context, FontRole.KEY, Typeface.BOLD) ?: typeface
+        typeface = SkinFontRuntime.typefaceFor(
+            context, def.skinFontSnapshot, def.skinAltFontFamily, Typeface.BOLD,
+            fallbackTypeface, def.skinTopText, def.skinAltFontWeight,
+        )
         text = def.skinTopText ?: ""
         visibility = if (def.skinTopText.isNullOrBlank()) {
             android.view.View.GONE
@@ -1668,6 +1890,16 @@ class AltTextKeyView(
         // （INVISIBLE，不扰动主文字布局；GONE 会让约束布局重排）
         if (KeyboardManager.Keyboard.Display.isHideHint(ctx)) {
             altText.visibility = android.view.View.INVISIBLE
+        }
+        // 助记提示开关消费（全仓核查 A4）：关 = 皮肤顶部小字不渲染，
+        // 皮肤副标（带皮肤副标样式者）隐藏；出厂副显不受影响。
+        if (!KeyboardManager.Keyboard.Mnemonic.isEnabled(ctx)) {
+            topText.visibility = android.view.View.GONE
+            if (def.skinAltTextColor != null || def.skinAltTextSize != null ||
+                def.skinAltFontFamily != null || def.skinTopText != null
+            ) {
+                altText.visibility = android.view.View.INVISIBLE
+            }
         }
         appearanceView.apply {
             add(mainText, lParams(wrapContent, wrapContent))
@@ -1741,6 +1973,7 @@ class AltTextKeyView(
         // 同 TextKeyView：值未变不重设，避免全/半角切换整排重排（L6）
         if (mainText.text.toString() == text?.toString()) return
         mainText.text = text
+        updateSkinTypeface(mainText, (def as KeyDef.Appearance.Text).textStyle)
         // 分段字体（工具项 10）：图标贴回前挂段跨。
         // 单键图标（参考项）：文本更新后把字形贴回去（同 TextKeyView）。
         MaterialSymbols.applyToTextView(mainText, context, def.skinIconSymbol)
@@ -1776,6 +2009,7 @@ class AltTextKeyView(
         // 等于没守
         if (altText.text.toString() == text?.toString()) return
         altText.text = text
+        updateSkinTypeface(altText, Typeface.BOLD, def.skinAltFontFamily, def.skinAltFontWeight)
         altText.doOnPreDraw {
             updateAltTextPosition()
         }
@@ -1784,6 +2018,7 @@ class AltTextKeyView(
     fun updateTopText(text: CharSequence?) {
         if (topText.text.toString() == text?.toString()) return
         topText.text = text
+        updateSkinTypeface(topText, Typeface.BOLD, def.skinAltFontFamily, def.skinAltFontWeight)
         topText.doOnPreDraw {
             updateTopTextPosition()
         }
@@ -1918,11 +2153,26 @@ class ImageKeyView(
      * 主题图标显示时 imageTintList 会暂清（见 [applyThemeIcon]），
      * 清除时用此值恢复。
      */
-    private val iconTintColor: Int = def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
-        Variant.Normal, Variant.AltForeground -> colors.keyText
-        Variant.Alternative -> colors.specialKeyText
-        Variant.Accent -> colors.accentKeyText
-        Variant.None -> colors.keyText
+    private var iconTintColor: Int = resolveKeyIconTint(
+        colors, def.variant,
+        isSpace = def.viewId == button_space,
+        isBackspace = def.viewId == button_backspace,
+        skinIconTintColor = def.skinIconTintColor,
+        skinTextColor = def.skinTextColor,
+    )
+
+    /**
+     * 回车档位前景（BaseKeyboard 按档写入）：工厂图标 tint、符号
+     * 字形与组字标签同换；主题图标由 applyThemeIcon 的 tint 参数
+     * 同步（去重键含 tint，换色重贴）。清除主题图标时恢复此值。
+     */
+    fun applyEnterForeground(color: Int) {
+        iconTintColor = color
+        symbolView?.setTextColor(color)
+        textLabel.setTextColor(color)
+        if (!themeIconShown) {
+            img.imageTintList = ColorStateList.valueOf(color)
+        }
     }
 
     /** 主题图标着色（B3 调用方传入加载器作 tintColor）。 */
@@ -1975,7 +2225,11 @@ class ImageKeyView(
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, labelRequestedSizeDp)
         gravity = android.view.Gravity.CENTER
         textDirection = TEXT_DIRECTION_FIRST_STRONG_LTR
-        setTypeface(GlobalFonts.typefaceFor(context, FontRole.KEY, Typeface.NORMAL) ?: typeface, Typeface.NORMAL)
+        val fallbackTypeface = GlobalFonts.typefaceFor(context, FontRole.KEY, Typeface.NORMAL) ?: typeface
+        typeface = SkinFontRuntime.typefaceFor(
+            context, def.skinFontSnapshot, def.skinFontFamily, Typeface.NORMAL,
+            fallbackTypeface, null, def.skinFontWeight,
+        )
         setTextColor(
             def.skinTextColor ?: when (def.variant) {
                 Variant.Normal, Variant.AltForeground -> colors.keyText
@@ -1999,13 +2253,14 @@ class ImageKeyView(
             // S1：图标字形字号取样式，缺省 24。
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinIconSizeDp ?: 24f)
             setTextColor(
-                // 集成接线：图片键符号字形同样走 icon 角色，无则回落文字色。
-                def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
-                    Variant.Normal, Variant.AltForeground -> colors.keyText
-                    Variant.Alternative -> colors.specialKeyText
-                    Variant.Accent -> colors.accentKeyText
-                    Variant.None -> colors.keyText
-                },
+                // 图片键符号字形与图标同一染色决议（icon 角色优先）。
+                resolveKeyIconTint(
+                    colors, def.variant,
+                    isSpace = def.viewId == button_space,
+                    isBackspace = def.viewId == button_backspace,
+                    skinIconTintColor = def.skinIconTintColor,
+                    skinTextColor = def.skinTextColor,
+                ),
             )
         }.takeIf { MaterialSymbols.applyToTextView(it, ctx, name) }
     }
@@ -2015,7 +2270,7 @@ class ImageKeyView(
 
     /** 图标初始可见性（隐藏符号设置下为 INVISIBLE，showIcon 恢复它、不擅自改回 VISIBLE）。 */
     private val initialIconVisibility: Int =
-        if (hideSymbol) android.view.View.INVISIBLE else android.view.View.VISIBLE
+        if (hideSymbol || def.skinHidePrimaryText) android.view.View.INVISIBLE else android.view.View.VISIBLE
 
     /** 当前显示的图标视图（字形优先于 img，两者只一其在位）。 */
     private val displayedIconView: android.view.View get() = symbolView ?: img
@@ -2041,6 +2296,7 @@ class ImageKeyView(
         textLabel.typeface = GlobalFonts.typefaceForLabel(
             context, FontRole.KEY, Typeface.NORMAL, text, textLabel.typeface,
         )
+        updateSkinTypeface(textLabel, Typeface.NORMAL)
         val density = resources.displayMetrics.density
         if (density > 0f && width > 0) {
             val fitted = confirmLabelFitSize(width / density, labelRequestedSizeDp)
@@ -2068,6 +2324,7 @@ class ImageKeyView(
 
     /** 主题图标是否在显示（见 [applyThemeIcon]）。 */
     private var themeIconShown = false
+    private var themeIconAppliedTint: Int? = null
 
     /** 主题图标是否由本方法把 img 挂进键面（有字形视图时 img 原本不在键面内）。 */
     private var themeIconAddedImg = false
@@ -2081,8 +2338,16 @@ class ImageKeyView(
      * - 隐藏按键符号设置下图标不可见（与既有口径一致）。
      * - 同一 Drawable 实例重复传入时不重设（刷新去重）。
      */
-    fun applyThemeIcon(drawable: Drawable) {
-        if (themeIconShown && img.drawable === drawable) return
+    fun applyThemeIcon(info: IconDrawableInfo, tintColor: Int) {
+        val drawable = info.drawable
+        val appliedTint = if (info.tintWithTheme) tintColor else null
+        if (themeIconShown && appliedTint == themeIconAppliedTint &&
+            drawable.constantState != null &&
+            img.drawable?.constantState === drawable.constantState
+        ) {
+            return
+        }
+        themeIconAppliedTint = appliedTint
         if (symbolView != null) {
             symbolView.visibility = android.view.View.GONE
             if (img.parent == null) {
@@ -2101,7 +2366,7 @@ class ImageKeyView(
                 themeIconAddedImg = true
             }
         }
-        img.imageTintList = null
+        img.imageTintList = appliedTint?.let { ColorStateList.valueOf(it) }
         img.setImageDrawable(drawable)
         img.visibility = if (hideSymbol) android.view.View.INVISIBLE else android.view.View.VISIBLE
         themeIconShown = true
@@ -2133,7 +2398,7 @@ class ImageKeyView(
                     centerInParent()
                 })
                 // 隐藏按键符号：符号字形不绘制（键面空白，仍可点按）
-                if (hideSymbol) {
+                if (hideSymbol || def.skinHidePrimaryText) {
                     symbolView.visibility = android.view.View.INVISIBLE
                 }
             } else {
@@ -2150,7 +2415,7 @@ class ImageKeyView(
                     })
                 }
                 // 隐藏按键符号：工厂图标同样不绘制（键面空白，仍可点按）
-                if (hideSymbol) {
+                if (hideSymbol || def.skinHidePrimaryText) {
                     img.visibility = android.view.View.INVISIBLE
                 }
             }
@@ -2167,6 +2432,40 @@ class ImageTextKeyView(
     colors: KeyboardColors.ColorScheme,
     def: KeyDef.Appearance.ImageText,
 ) : KeyView(ctx, colors, def) {
+
+    private var themeIconShown = false
+    private var themeIconAppliedTint: Int? = null
+    private val hideSymbol: Boolean = KeyboardManager.Keyboard.Display.isHideSymbol(ctx)
+    val isThemeIconShown: Boolean get() = themeIconShown
+
+    /** 图文键仅替换原图标，保留其文字标签和原有上下排布。 */
+    fun applyThemeIcon(info: IconDrawableInfo, tintColor: Int) {
+        val drawable = info.drawable
+        val appliedTint = if (info.tintWithTheme) tintColor else null
+        if (themeIconShown && appliedTint == themeIconAppliedTint &&
+            drawable.constantState != null && img.drawable?.constantState === drawable.constantState
+        ) return
+        themeIconAppliedTint = appliedTint
+        img.imageTintList = appliedTint?.let { ColorStateList.valueOf(it) }
+        img.setImageDrawable(drawable)
+        img.visibility = if (hideSymbol) android.view.View.INVISIBLE else android.view.View.VISIBLE
+        themeIconShown = true
+    }
+
+    fun clearThemeIcon() {
+        if (!themeIconShown) return
+        themeIconShown = false
+        img.imageTintList = ColorStateList.valueOf(
+            def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
+                Variant.Normal, Variant.AltForeground -> colors.keyText
+                Variant.Alternative -> colors.specialKeyText
+                Variant.Accent -> colors.accentKeyText
+                Variant.None -> colors.keyText
+            },
+        )
+        img.setImageResource((def as KeyDef.Appearance.ImageText).src)
+        img.visibility = if (hideSymbol) android.view.View.INVISIBLE else android.view.View.VISIBLE
+    }
 
     override val displayText: String? get() = mainText.text.toString()
 
@@ -2189,10 +2488,17 @@ class ImageTextKeyView(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         text = def.displayText
+        if (def.skinHidePrimaryText) visibility = android.view.View.INVISIBLE
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinTextSize ?: def.textSize)
         gravity = android.view.Gravity.CENTER
         textDirection = TEXT_DIRECTION_FIRST_STRONG_LTR
-        setTypeface(GlobalFonts.typefaceForLabel(context, FontRole.KEY, def.textStyle, def.displayText, typeface), def.textStyle)
+        val fallbackTypeface = GlobalFonts.typefaceForLabel(
+            context, FontRole.KEY, def.textStyle, def.displayText, typeface,
+        )
+        typeface = SkinFontRuntime.typefaceFor(
+            context, def.skinFontSnapshot, def.skinFontFamily, def.textStyle,
+            fallbackTypeface, def.displayText, def.skinFontWeight,
+        )
         setTextColor(
             def.skinTextColor ?: when (def.variant) {
                 Variant.Normal, Variant.AltForeground -> colors.keyText
@@ -2216,6 +2522,7 @@ class ImageTextKeyView(
             },
         )
         imageResource = def.src
+        if (hideSymbol || def.skinHidePrimaryText) visibility = android.view.View.INVISIBLE
     }
 
     init {
@@ -2273,6 +2580,7 @@ class ImageTextKeyView(
         // 同 TextKeyView：值未变不重设，避免全/半角切换整排重排（L6）
         if (mainText.text.toString() == text?.toString()) return
         mainText.text = text
+        updateSkinTypeface(mainText, (def as KeyDef.Appearance.Text).textStyle)
         // 分段字体（工具项 10）：图标贴回前挂段跨。
         // 单键图标（参考项）：文本更新后把字形贴回去（同 TextKeyView）。
         MaterialSymbols.applyToTextView(mainText, context, def.skinIconSymbol)

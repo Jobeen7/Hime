@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.jobeen.hime.data.App
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import java.io.File
 import java.security.MessageDigest
 
@@ -158,7 +158,8 @@ object UserBackgroundStoreLogic {
         while (pos + 8 <= bytes.size) {
             val type = bytes.sliceArray(pos until pos + 4).toString(Charsets.US_ASCII)
             val size = bytes.intLE(pos + 4)
-            if (size < 0 || pos + 8 + size > bytes.size) return null
+            // 减法判界防 pos+8+size 整数溢出绕过检查。
+            if (size < 0 || size > bytes.size - (pos + 8)) return null
             val data = pos + 8
             val dims = when (type) {
                 "VP8X" -> if (size >= 10) {
@@ -318,7 +319,7 @@ object UserBackgroundStore {
         }
         prefs.edit { putString(KEY_OVERRIDE_ASSET, assetId) }
         if (previous != null && previous != assetId) {
-            runCatching { resolveFile(libraryDir, previous).delete() }
+            deleteStoredAsset(libraryDir, previous)
         }
         return SaveResult.Ok(assetId)
     }
@@ -334,7 +335,7 @@ object UserBackgroundStore {
         val current = prefs.getString(KEY_OVERRIDE_ASSET, null)
         prefs.edit { remove(KEY_OVERRIDE_ASSET) }
         if (current != null) {
-            runCatching { resolveFile(libraryDir, current).delete() }
+            deleteStoredAsset(libraryDir, current)
         }
     }
 
@@ -355,6 +356,15 @@ object UserBackgroundStore {
             return null
         }
         return assetId
+    }
+
+    /** 只删 assets/ 内安全 id 对应的文件，防 prefs 残留值路径穿越删除。 */
+    internal fun deleteStoredAsset(libraryDir: File, assetId: String): Boolean {
+        if (!SkinImageStoreLogic.isSafeAssetId(assetId)) return false
+        val assetsDir = File(libraryDir, "assets").canonicalFile
+        val target = resolveFile(libraryDir, assetId).canonicalFile
+        if (!target.path.startsWith(assetsDir.path + File.separator)) return false
+        return runCatching { target.delete() }.getOrDefault(false)
     }
 
     // ---- Context 便捷口（薄代理） ----

@@ -34,7 +34,8 @@ import com.jobeen.hime.data.merge.JsToolbarSecretStore
 import com.jobeen.hime.data.merge.KbScreenshot
 import com.jobeen.hime.data.merge.KbScreenshotPrefs
 import com.jobeen.hime.data.merge.MergeFeatureGate
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.input.accessibility.ScreenshotCoordinator
 import com.jobeen.hime.input.accessibility.ScreenshotHolder
 import com.jobeen.hime.ui.KbScreenshotActivity
@@ -44,6 +45,9 @@ import com.jobeen.hime.ui.screen.nextVoiceProvider
 import com.jobeen.hime.ui.screen.pluginSecretsMissingIds
 import com.jobeen.hime.ui.screen.preferredProviderDisplay
 import com.jobeen.hime.ui.screen.voiceProviderRows
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.pack.ThemePackStore
+import com.jobeen.hime.skin.random.RandomThemeGenerator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,13 +93,16 @@ class PanelActionListener(
 
             // 调色板（皮肤库已删）：改跳外观设置页，内置主题在该页切换。
             PanelAction.Palette -> service.startActivity(
-                Intent(service, com.jobeen.hime.ui.AppearanceActivity::class.java).apply {
+                Intent(service, com.jobeen.hime.ui.AboutActivity::class.java).apply {
+                    putExtra(com.jobeen.hime.ui.AboutActivity.EXTRA_SECTION, "theme")
                     addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or
                             Intent.FLAG_ACTIVITY_CLEAR_TOP or
                             Intent.FLAG_ACTIVITY_SINGLE_TOP
                     )
                 })
+
+            PanelAction.RandomTheme -> activateRandomTheme()
 
             PanelAction.ToggleVoice -> service.keyboardWindow?.toggleVoiceLocked()
 
@@ -164,7 +171,7 @@ class PanelActionListener(
         // 落点，见 RichMediaCommitter 文件头）；门禁未过或无可用源时
         // 返回 false，继续按旧行为提交文本。
         if (tryRichMediaCommit(entry)) return
-        service.keyActionListener?.onKeyAction(KeyboardAction.CommitAction(entry.text))
+        service.keyActionListener?.onKeyAction(KeyboardAction.LiteralCommitAction(entry.text))
         // 粘贴后返回：收起剪贴板面板回键盘（默认关，不动旧行为）
         if (ClipboardManager.isReturnAfterPasteEnabled(service)) {
             service.keyboardWindow?.panel?.returnToKeyboard()
@@ -209,7 +216,7 @@ class PanelActionListener(
     }
 
     override fun onPhraseClick(phrase: PhraseManager.Phrase) {
-        service.keyActionListener?.onKeyAction(KeyboardAction.CommitAction(phrase.text))
+        service.keyActionListener?.onKeyAction(KeyboardAction.LiteralCommitAction(phrase.text))
     }
 
     override fun onClipboardClear() {
@@ -221,7 +228,7 @@ class PanelActionListener(
     }
 
     override fun onCopyTextCommit(text: String) {
-        service.keyActionListener?.onKeyAction(KeyboardAction.CommitAction(text))
+        service.keyActionListener?.onKeyAction(KeyboardAction.LiteralCommitAction(text))
     }
 
     /**
@@ -306,6 +313,13 @@ class PanelActionListener(
      */
     private fun runJsPluginApp(action: PanelAction.JsPluginApp) {
         if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.SCRIPT_EXT)) return
+        val startInfo = service.currentInputEditorInfo
+        if (startInfo != null && isSensitiveInputType(startInfo.inputType)) {
+            service.keyboardWindow?.showToast("敏感输入框中不运行插件")
+            return
+        }
+        val startField = InputFieldKey.of(startInfo)
+        val startEpoch = SherpaSpeechClient.currentEditorEpoch()
         appScope.launch {
             val context = service
             val prefs = SharedPrefsStore(context, JsPluginStore.DIR_NAME)
@@ -362,7 +376,11 @@ class PanelActionListener(
                 return@launch
             }
             val ic = service.activeInputConnection()
-            val input = runCatching { ic?.getSelectedText(0)?.toString() }.getOrNull()
+            val input = if (service.currentInputEditorInfo?.let { isSensitiveInputType(it.inputType) } == true) {
+                ""
+            } else {
+                runCatching { ic?.getSelectedText(0)?.toString() }.getOrNull()
+            }
                 .orEmpty().take(JsToolbarRuntime.MAX_INPUT_CHARS)
             val values = JsPluginValues.values(prefs, action.pluginId)
             val runtime = JsToolbarRuntime(secretLookup = { pid, field -> secrets.get(pid, field) })
@@ -401,7 +419,13 @@ class PanelActionListener(
                     is JsToolbarRuntime.RunOutcome.Success -> {
                         toCommit?.let { output ->
                             toCommit = null
-                            service.activeInputConnection()?.commitText(output, 1)
+                            val fresh = service.currentInputEditorInfo
+                            if (InputFieldKey.of(fresh) == startField &&
+                                SherpaSpeechClient.currentEditorEpoch() == startEpoch &&
+                                fresh?.let { isSensitiveInputType(it.inputType) } != true
+                            ) {
+                                service.activeInputConnection()?.commitText(output, 1)
+                            }
                         }
                     }
                     is JsToolbarRuntime.RunOutcome.Denied ->
@@ -421,6 +445,31 @@ class PanelActionListener(
      * 插件（键盘上无隐私确认框，不静默改 consent）；切换结果 toast
      * 服务商名（与设置页首选副标题同口径）。
      */
+    /**
+     * 随机主题（toolbar.random_theme 槽位动作）：排除当前生效家族，
+     * 从已装主题家族等概率挑一套激活（与皮肤页「随机选一套」同一
+     * pickFromLibrary 口径）；切家族前先停用导入皮肤，不留双生效；
+     * 不足两套只提示不切换。激活经偏好监听刷新已建键盘。
+     */
+    private fun activateRandomTheme() {
+        val families = ThemePackStore.families()
+        val current = SkinLibraryPrefs.getActivePackFamily(service)
+        val picked = RandomThemeGenerator.pickFromLibrary(
+            families.map { it.familyId }, current,
+        )
+        val family = families.firstOrNull { it.familyId == picked }
+        if (family == null) {
+            service.keyboardWindow?.showToast(
+                service.getString(R.string.skin_random_pick_none),
+            )
+            return
+        }
+        if (!MergeWiring.deactivateSkin(service)) return
+        SkinLibraryPrefs.setActivePackFamily(service, family.familyId)
+        DiagLog.i("library", "random_theme_toolbar", mapOf("id" to family.familyId))
+        service.keyboardWindow?.showToast(family.displayName)
+    }
+
     private fun rotateVoiceProvider() {
         val context = service
         val prefs = SharedPrefsStore(context, PluginStore.PREFS_NAME)

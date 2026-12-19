@@ -188,6 +188,8 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
      * DOWN 优先级：显式静音 > 逐键覆写音 > 主题档位音 > 标准音。
      */
     var themeKeySoundKind: KeySoundKind? = null
+    /** Exact action for per-action .cskin sound lookup; null retains tier-only behavior. */
+    var themeKeySoundAction: KeyboardAction? = null
     private val touchSlop: Float = ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
 
     init {
@@ -257,8 +259,10 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 } else if (skinAsset != null) {
                     InputFeedbacks.skinSoundEffect(context, skinAsset)
                 } else if (themeKeySoundKind != null) {
-                    // M-Y1：主题档位音（未装表／该档未定义时回退出厂音）。
-                    InputFeedbacks.themeKeySoundEffect(context, themeKeySoundKind!!)
+                    // 逐动作音优先，其次按原三档音，最后应用自定义/出厂音。
+                    InputFeedbacks.themeKeySoundEffect(
+                        context, themeKeySoundKind!!, themeKeySoundAction,
+                    )
                 } else {
                     InputFeedbacks.soundEffect(context, soundEffect)
                 }
@@ -535,13 +539,12 @@ internal fun shouldStartRepeat(longPressTriggered: Boolean, repeatEnabled: Boole
 /**
  * M-Y1：Press 动作 → 主题按键音档位（纯函数，可单测）。
  * Delete：退格与向前删除／删词；Modifier：大小写（shift）键；
- * 其余一律 Click（空格／回车／布局切换等普通点按；`actions[]`
- * 逐动作音随后补时再细分，不与主链路同 PR）。
+ * 其余一律 Click；逐动作音按真实 Press 动作另查，未匹配才用此档位。
  */
 fun keySoundKindForPressAction(action: KeyboardAction): KeySoundKind = when (action) {
     is KeyboardAction.BackspaceAction,
     is KeyboardAction.DeleteForwardAction,
     is KeyboardAction.DeleteTextAction -> KeySoundKind.Delete
-    is KeyboardAction.CapsAction -> KeySoundKind.Modifier
+    is KeyboardAction.CapsAction, is KeyboardAction.MomentaryShiftAction -> KeySoundKind.Modifier
     else -> KeySoundKind.Click
 }

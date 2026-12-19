@@ -25,6 +25,11 @@ data class PhraseVariable(
 
 object PhraseVariables {
 
+    private const val MAX_RAW_CHARS = 64 * 1024
+    private const val MAX_VARIABLES = 128
+    private const val MAX_KEY_CHARS = 256
+    private const val MAX_VALUE_CHARS = 8192
+
     fun encode(variables: List<PhraseVariable>): String {
         val items = variables.filter { it.key.trim().isNotEmpty() }
         if (items.isEmpty()) return ""
@@ -44,7 +49,8 @@ object PhraseVariables {
     }
 
     fun decode(raw: String): List<PhraseVariable> {
-        if (raw.isBlank()) return emptyList()
+        // 异常备份带入的超长串不整串解析：超 64 KiB 按无变量处理。
+        if (raw.isBlank() || raw.length > MAX_RAW_CHARS) return emptyList()
         return runCatching { JsonParser(raw).parseVariables() }.getOrDefault(emptyList())
     }
 
@@ -79,8 +85,12 @@ object PhraseVariables {
                 skipWs()
                 val obj = parseObject() ?: return emptyList()
                 val key = obj["key"]?.trim().orEmpty()
-                if (key.isNotEmpty()) {
-                    out += PhraseVariable(key, obj["value"].orEmpty(), obj["isSecure"] == "true")
+                if (key.isNotEmpty() && out.size < MAX_VARIABLES) {
+                    out += PhraseVariable(
+                        key.take(MAX_KEY_CHARS),
+                        obj["value"].orEmpty().take(MAX_VALUE_CHARS),
+                        obj["isSecure"] == "true",
+                    )
                 }
                 skipWs()
                 if (consume(',')) continue

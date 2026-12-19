@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,17 +15,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,9 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,17 +50,30 @@ import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.ai.assistant.AssistantConversationState
 import com.jobeen.hime.data.ai.assistant.layout.LayoutAssistantState
 import com.jobeen.hime.data.ai.assistant.layout.LayoutAssistantWorkspace
+import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.input.panel.AssistantConversationPanel
+import com.jobeen.hime.skin.icon.HimeIconTheme
+import com.jobeen.hime.skin.icon.KeyIconResolver
 import com.jobeen.hime.skin.layout.LayoutEditorDraft
+import com.jobeen.hime.skin.layout.DraftHistory
 import com.jobeen.hime.skin.layout.LayoutIssue
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.layout.withEqualWidths
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismRadio
+import com.jobeen.hime.ui.theme.prism.GlassListCard
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,6 +138,35 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
     }
     var issues by remember { mutableStateOf<List<LayoutIssue>>(emptyList()) }
     var editingKey by rememberSaveable { mutableStateOf<Pair<Int, Int>?>(null) }
+    var editingAux by rememberSaveable { mutableStateOf<Int?>(null) }
+    // 整页预览选中键（检查器对象）；编码进 rememberSaveable 防旋转丢失。
+    var selectedCode by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected: LayoutPreviewSelection? = selectedCode?.let { code ->
+        when {
+            code.startsWith("aux:") -> code.removePrefix("aux:").toIntOrNull()
+                ?.let { LayoutPreviewSelection.Aux(it) }
+            code.startsWith("grid:") -> code.removePrefix("grid:").split(":")
+                .takeIf { it.size == 2 }
+                ?.let {
+                    val row = it[0].toIntOrNull()
+                    val col = it[1].toIntOrNull()
+                    if (row != null && col != null) {
+                        LayoutPreviewSelection.Grid(row, col)
+                    } else {
+                        null
+                    }
+                }
+            else -> null
+        }
+    }
+    fun selectKey(selection: LayoutPreviewSelection) {
+        selectedCode = when (selection) {
+            is LayoutPreviewSelection.Grid -> "grid:${selection.row}:${selection.column}"
+            is LayoutPreviewSelection.Aux -> "aux:${selection.index}"
+        }
+    }
+    // 预览配色与真机同一决议（当前生效主题/皮肤快照）。
+    val previewScheme = remember { KeyboardColors.resolve(context) }
     var heightText by rememberSaveable { mutableStateOf("") }
     var nameText by rememberSaveable { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
@@ -134,6 +176,23 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
     // 撤销不走来源的编辑器历史管线：应用前留一份旧草稿，面板的
     // 撤销按钮经 setUndoAction 调回它（语音／打字账本是输入连接上
     // 的文本段账本，装不下布局草稿）。
+    // 手动编辑撤销/重做全程历史（此前只有助手应用一步撤销）：
+    // 草稿每次变化入栈（同模型不重复），撤销/重做写回草稿时
+    // 以 applyingHistory 标记避免把恢复值当新编辑再入栈。
+    val draftHistory = remember { DraftHistory<LayoutEditorDraft>() }
+    var historyVersion by remember { mutableStateOf(0) }
+    var applyingHistory by remember { mutableStateOf(false) }
+    LaunchedEffect(draft) {
+        val current = draft ?: return@LaunchedEffect
+        if (applyingHistory) {
+            applyingHistory = false
+            return@LaunchedEffect
+        }
+        if (draftHistory.current?.model != current.model) {
+            draftHistory.push(current)
+            historyVersion++
+        }
+    }
     var showAssistant by remember { mutableStateOf(false) }
     var undoDraft by remember { mutableStateOf<LayoutEditorDraft?>(null) }
     var applyingAssistant by remember { mutableStateOf(false) }
@@ -277,21 +336,61 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
         title = draft?.model?.name ?: stringResource(R.string.layout_editor_title),
         onBack = onBack,
         actions = {
-            TextButton(enabled = draft != null, onClick = {
-                if (showAssistant) {
-                    showAssistant = false
-                    layoutAssistantConversation.invalidateRequest()
-                } else {
-                    showAssistant = true
-                }
-            }) {
-                Text(stringResource(R.string.layout_assistant_tab))
-            }
-            TextButton(enabled = draft != null && !saving, onClick = { save(false) }) {
-                Text(stringResource(R.string.layout_editor_save))
-            }
+            PrismTextButton(
+                text = stringResource(R.string.layout_editor_save),
+                onClick = { save(false) },
+                enabled = draft != null && !saving,
+            )
         },
     ) {
+        if (draft != null) {
+            ScreenComponent.GroupCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // historyVersion 读取保证入栈/撤销后按钮可用态刷新。
+                    if (historyVersion >= 0) {
+                        PrismSmallButton(
+                            text = stringResource(R.string.layout_editor_undo),
+                            onClick = {
+                                draftHistory.undo()?.let { restored ->
+                                    applyingHistory = true
+                                    draft = restored
+                                    historyVersion++
+                                }
+                            },
+                            enabled = draftHistory.canUndo,
+                        )
+                        PrismSmallButton(
+                            text = stringResource(R.string.layout_editor_redo),
+                            onClick = {
+                                draftHistory.redo()?.let { restored ->
+                                    applyingHistory = true
+                                    draft = restored
+                                    historyVersion++
+                                }
+                            },
+                            enabled = draftHistory.canRedo,
+                        )
+                    }
+                    PrismSmallButton(
+                        text = stringResource(R.string.layout_assistant_tab),
+                        onClick = {
+                            if (showAssistant) {
+                                showAssistant = false
+                                layoutAssistantConversation.invalidateRequest()
+                            } else {
+                                showAssistant = true
+                            }
+                        },
+                        enabled = draft != null,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         when {
             loadError != null -> {
                 ScreenComponent.WarningCard { Text(loadError!!) }
@@ -334,13 +433,158 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(12.dp))
                 }
-                // 实时预览：与键盘同一组占比。
+                // 整页真键盘预览：左栏+全部行同屏，点选进检查器。
                 ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_preview)) {
-                    LayoutPreviewRows(model)
+                    LayoutFullPreview(
+                        model = model,
+                        scheme = previewScheme,
+                        selected = selected,
+                        onSelect = { selectKey(it) },
+                    )
+                }
+                // 按键检查器：选中键的标签/宽度/动作摘要 + 编辑/移动/删除，
+                // 编辑走既有键编辑对话框（不另造第二套编辑入口）。
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_inspector)) {
+                    val inspectedKey = when (val sel = selected) {
+                        is LayoutPreviewSelection.Grid ->
+                            model.rows.getOrNull(sel.row)?.getOrNull(sel.column)
+                        is LayoutPreviewSelection.Aux ->
+                            model.auxBar?.keys?.getOrNull(sel.index)
+                        null -> null
+                    }
+                    if (selected == null || inspectedKey == null) {
+                        Text(stringResource(R.string.layout_editor_inspector_hint))
+                    } else {
+                        Text(
+                            when (val sel = selected) {
+                                is LayoutPreviewSelection.Grid -> stringResource(
+                                    R.string.layout_editor_inspector_grid,
+                                    sel.row + 1, sel.column + 1,
+                                )
+                                is LayoutPreviewSelection.Aux -> stringResource(
+                                    R.string.layout_editor_inspector_aux, sel.index + 1,
+                                )
+                            } + " · " + inspectedKey.label.ifEmpty { "·" },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.layout_editor_width) + " " +
+                                trimNumber(inspectedKey.widthWeight) + " · " +
+                                stringResource(R.string.layout_editor_tap) + " " +
+                                describeAction(inspectedKey.tap.toEdit()),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PrismSmallButton(
+                                text = stringResource(R.string.layout_editor_edit_key),
+                                onClick = {
+                                    when (val sel = selected) {
+                                        is LayoutPreviewSelection.Grid ->
+                                            editingKey = sel.row to sel.column
+                                        is LayoutPreviewSelection.Aux -> editingAux = sel.index
+                                    }
+                                },
+                            )
+                            when (val sel = selected) {
+                                is LayoutPreviewSelection.Grid -> {
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.layout_editor_move_left),
+                                        onClick = {
+                                            val moved = draft!!.moveKey(
+                                                sel.row, sel.column, sel.column - 1,
+                                            )
+                                            if (moved != null) {
+                                                draft = moved
+                                                selectKey(
+                                                    LayoutPreviewSelection.Grid(
+                                                        sel.row, sel.column - 1,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                        enabled = sel.column > 0,
+                                    )
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.layout_editor_move_right),
+                                        onClick = {
+                                            val moved = draft!!.moveKey(
+                                                sel.row, sel.column, sel.column + 1,
+                                            )
+                                            if (moved != null) {
+                                                draft = moved
+                                                selectKey(
+                                                    LayoutPreviewSelection.Grid(
+                                                        sel.row, sel.column + 1,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                        enabled = sel.column <
+                                            (model.rows.getOrNull(sel.row)?.size ?: 0) - 1,
+                                    )
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.layout_editor_delete_key),
+                                        onClick = {
+                                            val removed = draft!!.removeKey(sel.row, sel.column)
+                                                ?.withEqualWidths(sel.row)
+                                            if (removed != null) {
+                                                draft = removed
+                                                selectedCode = null
+                                            }
+                                        },
+                                        enabled = (model.rows.getOrNull(sel.row)?.size ?: 0) > 1,
+                                    )
+                                }
+                                is LayoutPreviewSelection.Aux -> {
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.layout_editor_move_up),
+                                        onClick = {
+                                            val moved = draft!!.moveAuxKey(sel.index, -1)
+                                            if (moved != null) {
+                                                draft = moved
+                                                selectKey(
+                                                    LayoutPreviewSelection.Aux(sel.index - 1),
+                                                )
+                                            }
+                                        },
+                                        enabled = sel.index > 0,
+                                    )
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.layout_editor_move_down),
+                                        onClick = {
+                                            val moved = draft!!.moveAuxKey(sel.index, 1)
+                                            if (moved != null) {
+                                                draft = moved
+                                                selectKey(
+                                                    LayoutPreviewSelection.Aux(sel.index + 1),
+                                                )
+                                            }
+                                        },
+                                        enabled = sel.index <
+                                            (model.auxBar?.keys?.size ?: 0) - 1,
+                                    )
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.layout_editor_delete_key),
+                                        onClick = {
+                                            val removed = draft!!.removeAuxKey(sel.index)
+                                            if (removed != null) {
+                                                draft = removed
+                                                selectedCode = null
+                                            }
+                                        },
+                                        enabled = (model.auxBar?.keys?.size ?: 0) > 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 // 布局名与高度。
                 ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_layout)) {
-                    OutlinedTextField(
+                    PrismTextField(
                         value = nameText,
                         onValueChange = { nameText = it },
                         label = { Text(stringResource(R.string.layout_editor_name_hint)) },
@@ -348,36 +592,47 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    PrismTextField(
                         value = heightText,
                         onValueChange = { heightText = it },
                         label = { Text(stringResource(R.string.layout_editor_height_hint)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(stringResource(R.string.layout_editor_height_desc))
                 }
                 // 行卡片。
-                model.rows.forEachIndexed { rowIdx, row ->
+                // 安全：导入布局行/键数无上限时只渲染前若干行防组合爆炸
+                // （草稿数据本身不截断，保存仍保留全量）。
+                model.rows.take(MAX_RENDER_ROWS).forEachIndexed { rowIdx, row ->
                     val sum = row.sumOf { it.widthWeight }
                     ScreenComponent.SettingsGroup(
                         title = stringResource(R.string.layout_editor_row_title, rowIdx + 1) +
                             " · " + stringResource(R.string.layout_editor_row_sum, trimNumber(sum)),
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                enabled = rowIdx > 0,
+                        // 行操作三个小胶囊：整宽按钮（primary=false）没有横向内边距、
+                        // 也没有最小宽，塞进 Row 会缩成「贴字玻璃块」，换 PrismSmallButton。
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PrismSmallButton(
+                                text = stringResource(R.string.layout_editor_move_up),
                                 onClick = { draft = draft!!.moveRow(rowIdx, -1) ?: draft },
-                            ) { Text(stringResource(R.string.layout_editor_move_up)) }
-                            OutlinedButton(
-                                enabled = rowIdx < model.rows.size - 1,
+                                enabled = rowIdx > 0,
+                            )
+                            PrismSmallButton(
+                                text = stringResource(R.string.layout_editor_move_down),
                                 onClick = { draft = draft!!.moveRow(rowIdx, 1) ?: draft },
-                            ) { Text(stringResource(R.string.layout_editor_move_down)) }
-                            OutlinedButton(
-                                enabled = model.rows.size > 1,
+                                enabled = rowIdx < model.rows.size - 1,
+                            )
+                            PrismSmallButton(
+                                text = stringResource(R.string.layout_editor_delete_row),
                                 onClick = { draft = draft!!.removeRow(rowIdx) ?: draft },
-                            ) { Text(stringResource(R.string.layout_editor_delete_row)) }
+                                enabled = model.rows.size > 1,
+                            )
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(
@@ -387,18 +642,20 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            row.forEachIndexed { colIdx, key ->
-                                OutlinedButton(onClick = { editingKey = rowIdx to colIdx }) {
-                                    Text(
-                                        (key.label.ifEmpty { "·" }) +
+                            row.take(MAX_RENDER_KEYS_PER_ROW).forEachIndexed { colIdx, key ->
+                                PrismSmallButton(
+                                    text = (key.label.ifEmpty { "·" }) +
                                             " " + trimNumber(key.widthWeight),
-                                    )
-                                }
+                                    onClick = { editingKey = rowIdx to colIdx },
+                                )
                             }
-                            OutlinedButton(onClick = {
-                                val added = draft!!.addKey(rowIdx)
-                                draft = added?.withEqualWidths(rowIdx) ?: draft
-                            }) { Text(stringResource(R.string.layout_editor_add_key)) }
+                            PrismSmallButton(
+                                text = stringResource(R.string.layout_editor_add_key),
+                                onClick = {
+                                    val added = draft!!.addKey(rowIdx)
+                                    draft = added?.withEqualWidths(rowIdx) ?: draft
+                                },
+                            )
                         }
                         if (sum > 1.0 + 1e-6) {
                             Spacer(Modifier.height(6.dp))
@@ -409,20 +666,19 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                         }
                     }
                 }
-                Button(
+                PrismWideButton(
+                    text = stringResource(R.string.layout_editor_add_row),
                     onClick = { draft = draft!!.addRow() },
+                    primary = false,
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.layout_editor_add_row))
-                }
+                )
                 Spacer(Modifier.height(12.dp))
-                Button(
-                    enabled = !saving,
+                PrismWideButton(
+                    text = stringResource(R.string.layout_editor_save_activate),
                     onClick = { save(true) },
+                    enabled = !saving,
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.layout_editor_save_activate))
-                }
+                )
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.layout_editor_save_hint))
             }
@@ -457,6 +713,42 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                 if (moved != null) {
                     draft = moved
                     editingKey = rowIdx to target
+                }
+            },
+        )
+    }
+
+    editingAux?.let { auxIdx ->
+        val key = draft?.model?.auxBar?.keys?.getOrNull(auxIdx) ?: run {
+            editingAux = null
+            return@let
+        }
+        KeyEditorDialog(
+            key = key,
+            customLayouts = customLayouts,
+            viewModel = editVm,
+            onDismiss = { editVm.clearDialogActions(); editingAux = null },
+            onConfirm = { updated ->
+                val updatedDraft = draft!!.updateAuxKey(auxIdx, updated)
+                if (updatedDraft != null) draft = updatedDraft
+                editVm.clearDialogActions()
+                editingAux = null
+            },
+            onDelete = {
+                val updatedDraft = draft!!.removeAuxKey(auxIdx)
+                if (updatedDraft != null) {
+                    draft = updatedDraft
+                    selectedCode = null
+                }
+                editVm.clearDialogActions()
+                editingAux = null
+            },
+            onMove = { delta ->
+                val moved = draft!!.moveAuxKey(auxIdx, delta)
+                if (moved != null) {
+                    draft = moved
+                    editingAux = auxIdx + delta
+                    selectKey(LayoutPreviewSelection.Aux(auxIdx + delta))
                 }
             },
         )
@@ -535,12 +827,12 @@ private fun LayoutPreviewRows(model: LayoutModel) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(prismColors.inset)
             .padding(8.dp),
     ) {
-        model.rows.forEach { row ->
+        model.rows.take(MAX_RENDER_ROWS).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                row.forEach { key ->
+                row.take(MAX_RENDER_KEYS_PER_ROW).forEach { key ->
                     Box(
                         modifier = Modifier
                             .weight(key.widthWeight.toFloat().coerceAtLeast(0.01f))
@@ -552,7 +844,7 @@ private fun LayoutPreviewRows(model: LayoutModel) {
                     ) {
                         Text(
                             text = key.label.ifEmpty { "·" },
-                            fontSize = 13.sp,
+                            style = prismType.footnote,
                             maxLines = 1,
                             textAlign = TextAlign.Center,
                         )
@@ -655,10 +947,11 @@ private fun KeyEditorDialog(
     val longPress = dialogActions.longPress
     val longPressNote = (key.longPress?.size ?: 0) > 1
     var picking by rememberSaveable(key.stableId) { mutableStateOf<String?>(null) }
+    var iconSlot by rememberSaveable(key.stableId) { mutableStateOf(key.iconSlot) }
     // 组合期预取的文案（回调里只用这些 val，不直接读资源）。
     val widthRangeError = stringResource(R.string.layout_editor_width_range)
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -670,74 +963,117 @@ private fun KeyEditorDialog(
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             ) {
-                OutlinedTextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    label = { Text(stringResource(R.string.layout_editor_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = widthText,
-                    onValueChange = { widthText = it; widthError = null },
-                    label = { Text(stringResource(R.string.layout_editor_width)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    isError = widthError != null,
-                    supportingText = widthError?.let { { Text(it) } },
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.layout_editor_width_desc))
-                Spacer(Modifier.height(8.dp))
-                ActionField(stringResource(R.string.layout_editor_tap), tap) { picking = "tap" }
-                ActionField(stringResource(R.string.layout_editor_swipe_up), swipeUp) { picking = "swipeUp" }
-                ActionField(stringResource(R.string.layout_editor_swipe_down), swipeDown) { picking = "swipeDown" }
-                ActionField(stringResource(R.string.layout_editor_long_press), longPress) { picking = "longPress" }
+                GlassListCard {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        PrismTextField(
+                            value = label,
+                            onValueChange = { label = it },
+                            label = { Text(stringResource(R.string.layout_editor_label)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        PrismTextField(
+                            value = widthText,
+                            onValueChange = { widthText = it; widthError = null },
+                            label = { Text(stringResource(R.string.layout_editor_width)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            isError = widthError != null,
+                            supportingText = widthError?.let { { Text(it) } },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.layout_editor_width_desc),
+                            style = prismType.footnote,
+                            color = prismColors.secondaryLabel,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                GlassListCard {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                        ActionField(stringResource(R.string.layout_editor_tap), tap) { picking = "tap" }
+                        ScreenComponent.GroupDivider()
+                        ActionField(stringResource(R.string.layout_editor_swipe_up), swipeUp) { picking = "swipeUp" }
+                        ScreenComponent.GroupDivider()
+                        ActionField(stringResource(R.string.layout_editor_swipe_down), swipeDown) { picking = "swipeDown" }
+                        ScreenComponent.GroupDivider()
+                        ActionField(stringResource(R.string.layout_editor_long_press), longPress) { picking = "longPress" }
+                        // Explicit icon slots override action-based icon lookup.
+                        ScreenComponent.GroupDivider()
+                        ScreenComponent.NavRow(
+                            title = stringResource(R.string.layout_editor_icon_slot),
+                            subtitle = iconSlot ?: stringResource(R.string.layout_editor_icon_slot_none),
+                            onClick = { picking = "iconSlot" },
+                        )
+                    }
+                }
                 if (longPressNote) {
-                    Text(stringResource(R.string.layout_editor_long_press_truncated))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.layout_editor_long_press_truncated),
+                        style = prismType.footnote,
+                        color = prismColors.secondaryLabel,
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onMove(-1) }) {
-                        Text(stringResource(R.string.layout_editor_move_left))
-                    }
-                    OutlinedButton(onClick = { onMove(1) }) {
-                        Text(stringResource(R.string.layout_editor_move_right))
-                    }
-                    OutlinedButton(onClick = onDelete) {
-                        Text(stringResource(R.string.layout_editor_delete_key))
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PrismSmallButton(
+                        text = stringResource(R.string.layout_editor_move_left),
+                        onClick = { onMove(-1) },
+                    )
+                    PrismSmallButton(
+                        text = stringResource(R.string.layout_editor_move_right),
+                        onClick = { onMove(1) },
+                    )
+                    PrismSmallButton(
+                        text = stringResource(R.string.layout_editor_delete_key),
+                        onClick = onDelete,
+                    )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val width = widthText.trim().toDoubleOrNull()
-                if (width == null || width <= 0.0 || width > 1.0) {
-                    widthError = widthRangeError
-                    return@TextButton
-                }
-                // 点按未设时默认输入标签文字（对话框里可见的规则）；
-                // 标签与动作都空时留给保存校验报 missing_tap。
-                val tapAction = when (val t = tap) {
-                    ActionEdit.None -> if (label.isNotBlank()) SkinAction.Text(label) else null
-                    else -> t.toAction()
-                }
-                onConfirm(
-                    key.copy(
-                        label = label,
-                        widthWeight = width,
-                        tap = tapAction,
-                        swipeUp = swipeUp.toAction(),
-                        swipeDown = swipeDown.toAction(),
-                        longPress = longPress.toAction()?.let { listOf(it) },
-                    ),
-                )
-            }) { Text(stringResource(android.R.string.ok)) }
+            PrismTextButton(
+                text = stringResource(android.R.string.ok),
+                onClick = {
+                    val width = widthText.trim().toDoubleOrNull()
+                    if (width == null || width <= 0.0 || width > 1.0) {
+                        widthError = widthRangeError
+                        return@PrismTextButton
+                    }
+                    // 点按未设时默认输入标签文字（对话框里可见的规则）；
+                    // 标签与动作都空时留给保存校验报 missing_tap。
+                    val tapAction = when (val t = tap) {
+                        ActionEdit.None -> if (label.isNotBlank()) SkinAction.Text(label) else null
+                        else -> t.toAction()
+                    }
+                    onConfirm(
+                        key.copy(
+                            label = label,
+                            widthWeight = width,
+                            tap = tapAction,
+                            swipeUp = swipeUp.toAction(),
+                            swipeDown = swipeDown.toAction(),
+                            longPress = longPress.toAction()?.let { listOf(it) },
+                            iconSlot = iconSlot,
+                        ),
+                    )
+                },
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+            PrismTextButton(
+                text = stringResource(android.R.string.cancel),
+                onClick = onDismiss,
+            )
         },
     )
 
@@ -774,25 +1110,109 @@ private fun KeyEditorDialog(
             onDismiss = { picking = null },
             onConfirm = { viewModel.updateDialogActions(dialogActions.copy(longPress = it)); picking = null },
         )
+        "iconSlot" -> IconSlotPickerDialog(
+            current = iconSlot,
+            onDismiss = { picking = null },
+            onPick = { iconSlot = it; picking = null },
+        )
         else -> Unit
     }
 }
 
 @Composable
 private fun ActionField(label: String, edit: ActionEdit, onPick: () -> Unit) {
+    ScreenComponent.NavRow(
+        title = label,
+        subtitle = describeAction(edit),
+        onClick = onPick,
+    )
+}
+
+/**
+ * 图标槽位选择器：无（按动作）+ 键槽位词表逐项列出，带当前图标
+ * 主题的槽位预览图（无图槽只显槽名）；已选槽打勾。当前值不在词表
+ * 内（如 text_editor.*）时单列一行保留，不静默丢弃。
+ */
+@Composable
+private fun IconSlotPickerDialog(
+    current: String?,
+    onDismiss: () -> Unit,
+    onPick: (String?) -> Unit,
+) {
+    val context = LocalContext.current
+    val resolver = remember(context) { KeyIconResolver.forActiveTheme(context) }
+    val slots = remember(current) {
+        val base = HimeIconTheme.KEY_SLOTS
+        if (current != null && current !in base) listOf(current) + base else base
+    }
+    GlassAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.layout_editor_icon_slot)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                IconSlotRow(
+                    label = stringResource(R.string.layout_editor_icon_slot_none),
+                    selected = current == null,
+                    drawable = null,
+                    onClick = { onPick(null) },
+                )
+                for (slot in slots) {
+                    val drawable = remember(slot) {
+                        resolver.drawableForSlot(slot, baseWidthPx = 72, baseHeightPx = 72)
+                    }
+                    IconSlotRow(
+                        label = slot,
+                        selected = current == slot,
+                        drawable = drawable,
+                        onClick = { onPick(slot) },
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            PrismTextButton(
+                text = stringResource(android.R.string.cancel),
+                onClick = onDismiss,
+            )
+        },
+    )
+}
+
+@Composable
+private fun IconSlotRow(
+    label: String,
+    selected: Boolean,
+    drawable: android.graphics.drawable.Drawable?,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onPick)
-            .padding(vertical = 10.dp),
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (drawable != null) {
+            androidx.compose.foundation.Image(
+                bitmap = remember(drawable) {
+                    val bmp = android.graphics.Bitmap.createBitmap(
+                        72, 72, android.graphics.Bitmap.Config.ARGB_8888,
+                    )
+                    val canvas = android.graphics.Canvas(bmp)
+                    drawable.setBounds(0, 0, 72, 72)
+                    drawable.draw(canvas)
+                    bmp.asImageBitmap()
+                },
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+        }
         Text(label, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
-        Text(
-            describeAction(edit),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (selected) {
+            Text("✓", color = MaterialTheme.colorScheme.primary)
+        }
     }
 }
 
@@ -873,7 +1293,7 @@ private fun ActionPickerDialog(
     val needsValue = command != null &&
         command.valueRule == WhitelistAction.ValueRule.REQUIRED
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -883,20 +1303,17 @@ private fun ActionPickerDialog(
                     Spacer(Modifier.height(8.dp))
                 }
                 kinds.forEachIndexed { index, kindLabel ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { kind = index }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(if (kind == index) "● " else "○ ")
-                        Text(kindLabel)
-                    }
+                    PrismRow(
+                        title = kindLabel,
+                        onClick = { kind = index },
+                        horizontalPadding = 0.dp,
+                        showChevron = false,
+                        trailing = { PrismRadio(selected = kind == index, onClick = { kind = index }) },
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 when (kind) {
-                    1 -> OutlinedTextField(
+                    1 -> PrismTextField(
                         value = textValue,
                         onValueChange = { textValue = it },
                         label = { Text(stringResource(R.string.layout_editor_action_value)) },
@@ -906,20 +1323,22 @@ private fun ActionPickerDialog(
                     2 -> {
                         Column {
                             PICKABLE_COMMANDS.forEachIndexed { index, (_, labelRes) ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { commandIndex = index }
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(if (commandIndex == index) "● " else "○ ")
-                                    Text(stringResource(labelRes))
-                                }
+                                PrismRow(
+                                    title = stringResource(labelRes),
+                                    onClick = { commandIndex = index },
+                                    horizontalPadding = 0.dp,
+                                    showChevron = false,
+                                    trailing = {
+                                        PrismRadio(
+                                            selected = commandIndex == index,
+                                            onClick = { commandIndex = index },
+                                        )
+                                    },
+                                )
                             }
                             if (needsValue) {
                                 Spacer(Modifier.height(8.dp))
-                                OutlinedTextField(
+                                PrismTextField(
                                     value = commandValue,
                                     onValueChange = { commandValue = it },
                                     label = {
@@ -954,21 +1373,21 @@ private fun ActionPickerDialog(
                             }
                         }
                     }
-                    3 -> OutlinedTextField(
+                    3 -> PrismTextField(
                         value = optionName,
                         onValueChange = { optionName = it },
                         label = { Text(stringResource(R.string.layout_editor_option_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    4 -> OutlinedTextField(
+                    4 -> PrismTextField(
                         value = snippet,
                         onValueChange = { snippet = it },
                         label = { Text(stringResource(R.string.layout_editor_snippet_template)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    5 -> OutlinedTextField(
+                    5 -> PrismTextField(
                         value = keyboardType,
                         onValueChange = { keyboardType = it },
                         label = { Text(stringResource(R.string.layout_editor_keyboard_type_label)) },
@@ -979,32 +1398,41 @@ private fun ActionPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val result: ActionEdit = when (kind) {
-                    0 -> ActionEdit.None
-                    1 -> ActionEdit.Text(textValue)
-                    2 -> {
-                        val action = PICKABLE_COMMANDS.getOrNull(commandIndex)?.first
-                            ?: WhitelistAction.DELETE
-                        ActionEdit.Command(
-                            action,
-                            if (action.valueRule == WhitelistAction.ValueRule.REQUIRED) {
-                                commandValue.trim().ifEmpty { null }
-                            } else {
-                                null
-                            },
-                        )
+            PrismTextButton(
+                text = stringResource(android.R.string.ok),
+                onClick = {
+                    val result: ActionEdit = when (kind) {
+                        0 -> ActionEdit.None
+                        1 -> ActionEdit.Text(textValue)
+                        2 -> {
+                            val action = PICKABLE_COMMANDS.getOrNull(commandIndex)?.first
+                                ?: WhitelistAction.DELETE
+                            ActionEdit.Command(
+                                action,
+                                if (action.valueRule == WhitelistAction.ValueRule.REQUIRED) {
+                                    commandValue.trim().ifEmpty { null }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                        3 -> ActionEdit.RimeOption(optionName.trim())
+                        4 -> ActionEdit.Snippet(snippet)
+                        5 -> ActionEdit.KeyboardType(keyboardType.trim())
+                        else -> initial
                     }
-                    3 -> ActionEdit.RimeOption(optionName.trim())
-                    4 -> ActionEdit.Snippet(snippet)
-                    5 -> ActionEdit.KeyboardType(keyboardType.trim())
-                    else -> initial
-                }
-                onConfirm(result)
-            }) { Text(stringResource(android.R.string.ok)) }
+                    onConfirm(result)
+                },
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+            PrismTextButton(
+                text = stringResource(android.R.string.cancel),
+                onClick = onDismiss,
+            )
         },
     )
 }
+
+private const val MAX_RENDER_ROWS = 32
+private const val MAX_RENDER_KEYS_PER_ROW = 64

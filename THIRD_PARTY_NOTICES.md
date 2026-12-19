@@ -49,15 +49,6 @@ Hime 基于开源组件构建。本文件是随应用分发的第三方组件索
 
 关于 espeak-ng：上游预编译版本曾静态内含 espeak-ng（经 piper-phonemize 引入，GPL-3.0-or-later）与 piper-phonemize。自编关闭 TTS 后，两者均不再链接进上述原生库——已以字符串全量扫描核验（espeak-ng / piper / phonemize 相关字符串与符号为 0；JNI 导出符号与上游版本相比仅少 9 个 TTS 专用符号，Hime 从不调用），故 espeak-ng 不再随应用分发，此前的 GPL-3.0 对应源码提供义务随之消解。`licenses/GPL-3.0.txt` 保留备查。
 
-## 离线翻译
-
-| 组件 | 用途 | 版权 | 许可证 |
-|---|---|---|---|
-| Foxlet 0.5.0（`app/libs/foxlet-v0.5.0.aar`，Kotlin 层用 Kotlin 2.2.10 重编并打 preload 补丁；原生库与清单未改） | 离线翻译运行时 | Foxlet 作者 | MIT（本体；全文见应用内 `assets/licenses/Foxlet-LICENSE`，内含 Mozilla 翻译模型 MPL-2.0 等随附组件许可证） |
-| Mozilla 翻译模型（Firefox Remote Settings 发布，经 Mozilla 官方 CDN 下载，不随包分发） | 离线翻译语言包 | Mozilla | MPL-2.0 |
-
-Foxlet AAR 供应链（P1-7）：上游为 yinvoke/foxlet-translate v0.5.0（构建提交 `0eff2a15032362115848a496ce1df8ed9fc68650`），上游原版 AAR SHA-256 为 `5dbb384907d69c2aba129fd15dba30dda94ede0fa556dc6a167d041ee479ec0e`；本仓重编版 SHA-256 为 `93a13a1a016c3a82aeae9f42cf1db88a9b39c31ff09410e4e4edff5df5567986`（`tools/verify_release.sh` 发版时核对）。补丁相对上游：仅 `classes.jar` 变化，新增 `Translator.preload(LocalModel)`（只加载模型、不翻译占位文本），原生库与清单逐字节一致；重编脚本见 `tools/rebuild-foxlet-aar.sh`（`verify` 模式核对在仓 AAR 与上游对照；`rebuild` 模式只在 `tools/foxlet-preload.patch` 已落盘时贴补丁，随后打印手工重编步骤——按上游 foxlet-translate README 用 Kotlin 2.2.10 重编 Kotlin 层并打包 AAR，脚本本身不执行重编）。注意：preload 补丁原文未随上次重编留存，换版时须按本节记载重新实现并落盘为 `tools/foxlet-preload.patch` 后方可重编，脚本在补丁缺失时明确失败，不产出未打补丁的 AAR。API 24–27 门控（`FoxletGate`：仅 API 28+ 且 64 位 ARM 启用）只有单元测试覆盖（`FoxletOfflineTest`）；未验证范围：API 24–27 真机与模拟器均无验证记录，待最终真机验证轮补记。
-
 ## 安卓与 JVM 依赖（经 Maven Central / Google Maven 引入）
 
 | 组件 | 用途 | 版权 | 许可证 |
@@ -70,9 +61,12 @@ Foxlet AAR 供应链（P1-7）：上游为 yinvoke/foxlet-translate v0.5.0（构
 | OkHttp | HTTP 客户端 | Copyright (C) 2013 Square, Inc. | Apache-2.0 |
 | Okio（随 OkHttp 引入） | IO 缓冲 | Copyright (C) 2013 Square, Inc. | Apache-2.0 |
 | Apache Commons Compress | 压缩包处理 | Copyright (C) The Apache Software Foundation | Apache-2.0 |
+| SnakeYAML 2.0（org.yaml:snakeyaml，本地固定副本） | 外部皮肤 YAML、锚点与合并字段解析 | SnakeYAML contributors | Apache-2.0；副本来源及 SHA-256 见 app/libs/snakeyaml-provenance.txt |
 | Timber | 日志 | Copyright (C) 2013 Jake Wharton | Apache-2.0 |
 | Splitties | 安卓 DSL 工具集 | Copyright (C) 2015 Louis CAD | Apache-2.0 |
 | Rhino（Mozilla，`org.mozilla:rhino:1.8.0`） | JS 引擎（语音插件的脚本运行时） | Mozilla | MPL-2.0 |
+| backdrop（kyant0，`io.github.kyant0:backdrop:2.0.2`） | 玻璃 backdrop 渲染 | kyant0 | Apache-2.0 |
+| shapes（kyant0，`io.github.kyant0:shapes:1.2.1`） | 形状库 | kyant0 | Apache-2.0 |
 
 ## 数据与方案
 
@@ -98,9 +92,10 @@ CC-CEDICT 由 MDBG 发布（https://cc-cedict.org/），以 Creative Commons Att
 
 | 组件 | 用途 | 说明 |
 |---|---|---|
-| 长句重排机制 | 神经长句重排的机制：模型包导入/分辨/偏好、上下文桥、重排决策规则 | GPL-3.0-or-later（与 Hime 同许可） |
+| 长句重排机制 | 神经长句重排的机制：模型包下载/导入/分辨/偏好、上下文桥、重排决策规则、字级 GPT-2 打分前向 | GPL-3.0-or-later（与 Hime 同许可） |
+| 长句重排自训模型 | `nnlm.bin` 字级语言模型（设置页按需下载，不随包分发） | CC BY-SA 4.0（署名见上游下载页 NOTICE 资产） |
 
-Hime 的 Kotlin 实现（`input/neural/`：模型包、重排决策纯逻辑、上下文桥）为参照神经长句重排机制新写，未逐行复制原文代码；原生打分模块（GPT-2 前向 + lua 桥）本分支未移植，打分运行环境尚未接入。模型文件本身不在参照范围内：自训模型与外部长句模型文件（`nlrgpt2_nnlm.bin`，专有文件）均须由用户自备、从文件导入，Hime 不随包分发、不提供下载、不进仓库。
+Hime 的实现（`input/neural/`：模型包、重排决策纯逻辑、上下文桥、打分器接线；`cpp/librime_jni/nnlm_scorer.*`：字级 GPT-2 前向）为参照神经长句重排机制以自有命名移植。模型文件不随包分发、不进仓库：自训模型（`nnlm.bin`，CC BY-SA 4.0，来源与署名见上游下载页的 NOTICE 资产）经上游直链在设置页下载，下载后按钉死 SHA-256 校验；外部长句模型文件（`nlrgpt2_nnlm.bin`，专有文件）须由用户自备、从文件导入，Hime 不提供下载。
 
 ## 字体
 

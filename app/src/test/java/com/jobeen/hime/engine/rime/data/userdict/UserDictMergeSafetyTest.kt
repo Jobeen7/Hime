@@ -34,6 +34,10 @@ import java.nio.file.Files
  */
 class UserDictMergeSafetyTest {
 
+    /** Read generated text with a canonical newline so Windows and Unix exercise the same rows. */
+    private fun readCanonicalLines(file: File): String =
+        file.readText(Charsets.UTF_8).replace("\r\n", "\n")
+
     private val tempDirs = mutableListOf<File>()
 
     @After
@@ -326,7 +330,7 @@ class UserDictMergeSafetyTest {
         val file = writeBatch(dir, "batch.txt", "你好\tni hao\t3\n世界\tshi jie\t1\n你好\tni hao\t9\n")
         val normalized = UserDictMergeSafety.normalizeBatchFile(file, dir)
         assertNotSame(file, normalized)
-        assertEquals("你好\tni hao\t9\n世界\tshi jie\t1\n", normalized.readText(Charsets.UTF_8))
+        assertEquals("你好\tni hao\t9\n世界\tshi jie\t1\n", readCanonicalLines(normalized))
     }
 
     @Test
@@ -334,7 +338,7 @@ class UserDictMergeSafetyTest {
         val dir = createTempDir()
         val file = writeBatch(dir, "batch.txt", "你好\tni hao\n你好\tni hao\t4\n")
         val normalized = UserDictMergeSafety.normalizeBatchFile(file, dir)
-        assertEquals("你好\tni hao\t4\n", normalized.readText(Charsets.UTF_8))
+        assertEquals("你好\tni hao\t4\n", readCanonicalLines(normalized))
     }
 
     @Test
@@ -353,7 +357,7 @@ class UserDictMergeSafetyTest {
         )
         val normalized = UserDictMergeSafety.normalizeBatchFile(file, dir, setOf(2))
         assertNotSame(file, normalized)
-        assertEquals("你好\tni hao\t9\n", normalized.readText(Charsets.UTF_8))
+        assertEquals("你好\tni hao\t9\n", readCanonicalLines(normalized))
     }
 
     @Test
@@ -364,7 +368,7 @@ class UserDictMergeSafetyTest {
         valid(UserDictMergeSafety.validateBatch(file, "batch.txt", "wanxiang_lite"))
         val normalized = UserDictMergeSafety.normalizeBatchFile(file, dir)
         assertNotSame(file, normalized)
-        assertFalse(normalized.readText(Charsets.UTF_8).startsWith("\uFEFF"))
+        assertFalse(readCanonicalLines(normalized).startsWith("\uFEFF"))
     }
 
     // ---- 安全副本 ----
@@ -480,7 +484,7 @@ class UserDictMergeSafetyTest {
         // 删除标记行在前、重写行在后。
         assertEquals(
             "你好\tni hao\t-1\n新增\txin zeng\t-1\n你好\tni hao\t5\n旧词\tjiu ci\t2\n",
-            dest.readText(Charsets.UTF_8),
+            readCanonicalLines(dest),
         )
     }
 
@@ -545,7 +549,7 @@ class UserDictMergeSafetyTest {
                 1
             },
             importFile = { f ->
-                importedText = f.readText(Charsets.UTF_8)
+                importedText = readCanonicalLines(f)
                 importedText!!.lineSequence().filter { it.isNotEmpty() }.count()
             },
         )
@@ -578,7 +582,7 @@ class UserDictMergeSafetyTest {
                 1
             },
             importFile = { f ->
-                importedText = f.readText(Charsets.UTF_8)
+                importedText = readCanonicalLines(f)
                 importedText!!.lineSequence().filter { it.isNotEmpty() }.count()
             },
         )
@@ -610,7 +614,7 @@ class UserDictMergeSafetyTest {
                 1
             },
             importFile = { f ->
-                importedText = f.readText(Charsets.UTF_8)
+                importedText = readCanonicalLines(f)
                 importedText!!.lineSequence().filter { it.isNotEmpty() }.count()
             },
         )
@@ -785,7 +789,7 @@ class UserDictMergeSafetyTest {
                 1
             },
             importFile = { f ->
-                f.readText(Charsets.UTF_8).lineSequence().filter { it.isNotEmpty() }.count()
+                readCanonicalLines(f).lineSequence().filter { it.isNotEmpty() }.count()
             },
         )
     }
@@ -849,7 +853,7 @@ class UserDictMergeSafetyTest {
         assertTrue(result.skipped[0].detail.contains("8192"))
         // 归一同样丢掉超长行、好行照常去重后写出。
         val normalized = UserDictMergeSafety.normalizeBatchFile(file, dir, result.skippedLineNumbers)
-        assertEquals("你好\tni hao\t2\n世界\tshi jie\t1\n", normalized.readText(Charsets.UTF_8))
+        assertEquals("你好\tni hao\t2\n世界\tshi jie\t1\n", readCanonicalLines(normalized))
     }
 
     @Test
@@ -880,7 +884,7 @@ class UserDictMergeSafetyTest {
             "你好\tni hao\t2\n" + "x".repeat(1024 * 1024) + "\n你好\tni hao\t9\n",
         )
         val normalized = UserDictMergeSafety.normalizeBatchFile(dupFile, dir)
-        assertEquals("你好\tni hao\t9\n", normalized.readText(Charsets.UTF_8))
+        assertEquals("你好\tni hao\t9\n", readCanonicalLines(normalized))
     }
 
     @Test
@@ -960,7 +964,7 @@ class UserDictMergeSafetyTest {
         assertEquals(200_000, result.entryCount)
         assertEquals(1, result.distinctKeys)
         val normalized = UserDictMergeSafety.normalizeBatchFile(file, dir)
-        assertEquals("你好\tni hao\t9\n", normalized.readText(Charsets.UTF_8))
+        assertEquals("你好\tni hao\t9\n", readCanonicalLines(normalized))
     }
 
     @Test
@@ -1034,7 +1038,7 @@ class UserDictMergeSafetyTest {
                 3
             },
             importFile = { f ->
-                importedText = f.readText(Charsets.UTF_8)
+                importedText = readCanonicalLines(f)
                 importedText!!.lineSequence().filter { it.isNotEmpty() }.count()
             },
         )

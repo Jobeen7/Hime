@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.jobeen.hime.R
@@ -19,26 +20,26 @@ import com.jobeen.hime.base.util.toast
 import com.jobeen.hime.input.neural.NeuralRerankContext
 import com.jobeen.hime.input.neural.NeuralRerankModelPack
 import com.jobeen.hime.input.neural.NeuralRerankModelPack.ModelKind
-import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.WarningCard
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import androidx.compose.ui.unit.dp
 
 /**
  * 长句重排设置页（E07）。
  *
- * 模型只走用户自带导入（自训/外部两种格式按文件头分辨），不随包
- * 分发、不进仓库；无模型时本页明确显示“未导入模型”，不冒充可用。
- * 打分运行环境尚未接入时（[NeuralRerankModelPack.SCORER_AVAILABLE]
- * 为 false），已导入的模型只保管、不参与打分，状态行如实显示
- * “等待打分模块接入”。
+ * 模型不随包分发、不进仓库：可在本页下载自训模型（摘要钉死
+ * 校验），或从文件导入（自训/外部两种格式按文件头分辨）；无
+ * 模型时本页明确显示“未导入模型”，不冒充可用。开关开且模型
+ * 已装时原生打分器参与候选重排，状态行显示上次运行结果。
  */
 @Composable
 fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
@@ -54,6 +55,7 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
     var showKindPicker by remember { mutableStateOf(false) }
     var showContextPicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf<Float?>(null) }
 
     // 组合期取全长句重排文案：回调（含 IO 协程）与本地格式化函数里只用
     // 取好的字符串，不调 context.getString（LocalContextGetResourceValueCall）。
@@ -69,6 +71,8 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
     val contextNoneText = stringResource(R.string.neural_rerank_context_none)
     val contextCharsTemplate = stringResource(R.string.neural_rerank_context_chars)
     val importOkTemplate = stringResource(R.string.neural_rerank_import_ok)
+    val downloadProgressTemplate =
+        stringResource(R.string.neural_rerank_download_progress)
 
     fun refresh() {
         settings = NeuralRerankModelPack.loadSettings(context)
@@ -133,54 +137,109 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.neural_rerank_energy_desc),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         SettingsGroup(title = stringResource(R.string.neural_rerank_group_model)) {
-            SwitchRow(
-                title = stringResource(R.string.neural_rerank_enable),
-                subtitle = stringResource(R.string.neural_rerank_enable_desc),
-                checked = settings.enabled,
-                onCheckedChange = {
-                    NeuralRerankModelPack.setEnabled(context, it)
-                    settings = settings.copy(enabled = it)
+            val enableTitle = stringResource(R.string.neural_rerank_enable)
+            val onEnableChange: (Boolean) -> Unit = {
+                NeuralRerankModelPack.setEnabled(context, it)
+                settings = settings.copy(enabled = it)
+            }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = enableTitle,
+                modifier = Modifier.rowAnchor(enableTitle),
+                onClick = { onEnableChange(!settings.enabled) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(checked = settings.enabled, onCheckedChange = onEnableChange)
                 },
             )
-            ActionRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_model_title),
                 subtitle = formatInstalled(),
+                modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_model_title)),
+                showChevron = false,
                 trailing = {},
             )
-            ActionRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_status_title),
-                subtitle = when {
-                    installed.isEmpty() ->
-                        stringResource(R.string.neural_rerank_status_no_model)
-
-                    !NeuralRerankModelPack.SCORER_AVAILABLE ->
-                        stringResource(R.string.neural_rerank_status_waiting)
-
-                    else -> lastRun ?: stringResource(R.string.neural_rerank_last_run_none)
+                subtitle = if (installed.isEmpty()) {
+                    stringResource(R.string.neural_rerank_status_no_model)
+                } else {
+                    lastRun ?: stringResource(R.string.neural_rerank_last_run_none)
                 },
+                modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_status_title)),
+                showChevron = false,
                 trailing = {},
             )
-            ActionRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_last_run_title),
                 subtitle = lastRun ?: stringResource(R.string.neural_rerank_last_run_none),
+                modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_last_run_title)),
+                showChevron = false,
                 trailing = {},
             )
-            NavRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = stringResource(R.string.neural_rerank_download_title),
+                subtitle = downloadProgress?.let {
+                    downloadProgressTemplate.format((it * 100).roundToInt())
+                } ?: stringResource(R.string.neural_rerank_download_desc),
+                modifier = Modifier.rowAnchor(
+                    stringResource(R.string.neural_rerank_download_title),
+                ),
+                onClick = {
+                    if (downloadProgress == null) {
+                        downloadProgress = 0f
+                        scope.launch(Dispatchers.IO) {
+                            val result = runCatching {
+                                NeuralRerankModelPack.download(
+                                    NeuralRerankModelPack.modelDir(context),
+                                ) { progress ->
+                                    scope.launch(Dispatchers.Main) {
+                                        downloadProgress = progress
+                                    }
+                                }
+                            }
+                            withContext(Dispatchers.Main) {
+                                downloadProgress = null
+                                result
+                                    .onSuccess {
+                                        refresh()
+                                        context.toast(
+                                            importOkTemplate.format(formatInstalled()),
+                                        )
+                                    }
+                                    .onFailure {
+                                        context.toast(
+                                            R.string.neural_rerank_download_fail,
+                                        )
+                                    }
+                            }
+                        }
+                    }
+                },
+            )
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_import_title),
-                subtitle = stringResource(R.string.neural_rerank_import_desc),
+                modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_import_title)),
                 onClick = { importLauncher.launch(arrayOf("*/*")) },
             )
-            NavRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_delete_title),
                 subtitle = if (installed.isEmpty()) {
                     stringResource(R.string.neural_rerank_delete_none)
                 } else {
-                    stringResource(R.string.neural_rerank_delete_confirm_desc)
+                    null
                 },
+                modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_delete_title)),
                 onClick = {
                     if (installed.isEmpty()) {
                         context.toast(R.string.neural_rerank_delete_none)
@@ -189,9 +248,11 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
                     }
                 },
             )
-            NavRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_model_kind_title),
                 subtitle = kindLabel(settings.modelKind),
+                modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_model_kind_title)),
                 onClick = { showKindPicker = true },
             )
         }
@@ -244,9 +305,11 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
                     settings = settings.copy(margin = v)
                 },
             )
-            NavRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_context_title),
                 subtitle = contextLabel(settings.contextChars),
+                modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_context_title)),
                 onClick = { showContextPicker = true },
             )
         }

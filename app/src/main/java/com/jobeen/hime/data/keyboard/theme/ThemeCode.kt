@@ -5,7 +5,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.theme.CompactTheme
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import java.util.EnumMap
 

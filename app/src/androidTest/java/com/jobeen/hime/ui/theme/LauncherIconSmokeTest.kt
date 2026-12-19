@@ -213,13 +213,7 @@ class LauncherIconSmokeTest {
         val activity = launchHost()
         try {
             show(activity) {
-                AppearanceScreen(
-                    mode = AppAppearanceMode.FOLLOW_SYSTEM,
-                    onModeChange = {},
-                    launcherIcon = LauncherIcon.DEFAULT_SLUG,
-                    onLauncherIconChange = {},
-                    onBack = {},
-                )
+                AppearanceScreen(onBack = {})
             }
             val bitmap = drawContent(activity)
             try {

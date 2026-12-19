@@ -1,6 +1,7 @@
 package com.jobeen.hime.input.stats
 
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.ui.screen.InputStatsImage
 import java.io.File
 import java.nio.file.Files
 import java.util.Calendar
@@ -201,6 +202,22 @@ class InputStatsTest {
     }
 
     @Test
+    fun malformedLastSessionDoesNotDiscardWholeImport() {
+        setup(wallMs(2026, 10, 29), 1000L)
+        InputStats.noteCommit("你好")
+        val json = InputStats.exportJson()
+        // 人为塞入字段缺失的 lastSession：只丢会话，周期数据照常导入。
+        val broken = json.replace(
+            "\"days\"",
+            "\"lastSession\":{\"startMs\":1},\"days\"",
+        )
+        InputStats.resetForTest()
+        assertTrue(InputStats.importJson(broken))
+        assertEquals(2L, InputStats.snapshot(InputStats.Period.DAY).total.chars)
+        assertNull(InputStats.lastSession())
+    }
+
+    @Test
     fun fastestDaySpeedNeedsMinChars() {
         InputStats.resetForTest()
         var clock = 1000L
@@ -394,5 +411,320 @@ class InputStatsTest {
             InputStats.resetForTest()
             root.deleteRecursively()
         }
+    }
+    // ---- S10 一图分享：模块集合→绘制高度（纯函数，与 Canvas 绘制分离） ----
+
+    // S10 补回两栏：高度测试用样本数据（2 个非零类别＋2 个方案）。
+    private fun sampleStatsForImageHeight(): InputStats.PeriodStats = InputStats.PeriodStats(
+        total = InputStats.Counters(),
+        schemes = mapOf(
+            "wanxiang" to InputStats.Counters(commits = 10L, chars = 20L),
+            "t9" to InputStats.Counters(commits = 5L, chars = 8L),
+        ),
+        hours = List(24) { 0L },
+        categories = mapOf("INPUT" to 100L, "SPACE" to 50L, "DELETE" to 0L),
+        avgSpeed = null,
+        accuracy = null,
+    )
+
+    @Test
+    fun shareImageEmptyModulesHeightIsHeaderPlusFooter() {
+        // 空集不绘任何模块，只剩表头＋脚注。
+        assertEquals(
+            InputStatsImage.HEADER_HEIGHT + InputStatsImage.FOOTER_HEIGHT,
+            InputStatsImage.imageHeight(emptySet(), sampleStatsForImageHeight()),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun shareImageSingleModuleHeightEqualsOwnHeight() {
+        val stats = sampleStatsForImageHeight()
+        for (module in InputStatsImage.StatModule.entries) {
+            assertTrue(InputStatsImage.moduleHeight(module, stats) > 0f)
+            assertEquals(
+                InputStatsImage.HEADER_HEIGHT + InputStatsImage.FOOTER_HEIGHT +
+                    InputStatsImage.moduleHeight(module, stats),
+                InputStatsImage.imageHeight(setOf(module), stats),
+                0.001f,
+            )
+        }
+    }
+
+    @Test
+    fun shareImageMultiModuleHeightIsSumPlusGaps() {
+        val stats = sampleStatsForImageHeight()
+        val all = InputStatsImage.StatModule.entries.toSet()
+        var sum = 0f
+        for (module in all) sum += InputStatsImage.moduleHeight(module, stats)
+        assertEquals(
+            InputStatsImage.HEADER_HEIGHT + InputStatsImage.FOOTER_HEIGHT + sum +
+                InputStatsImage.MODULE_GAP * (all.size - 1),
+            InputStatsImage.imageHeight(all, stats),
+            0.001f,
+        )
+        // 集合传入顺序不影响总高（拼图按枚举顺序排）。
+        assertEquals(
+            InputStatsImage.imageHeight(all, stats),
+            InputStatsImage.imageHeight(all.reversed().toSet(), stats),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun shareImageCategoryHeatHeightCountsNonZeroCategories() {
+        val stats = sampleStatsForImageHeight()
+        // 2 个非零类别：80＋2×100＋10。
+        assertEquals(
+            290f,
+            InputStatsImage.moduleHeight(InputStatsImage.StatModule.CATEGORY_HEAT, stats),
+            0.001f,
+        )
+        // 零类别只剩标题。
+        val empty = stats.copy(categories = emptyMap())
+        assertEquals(
+            90f,
+            InputStatsImage.moduleHeight(InputStatsImage.StatModule.CATEGORY_HEAT, empty),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun shareImageBySchemeHeightCountsSchemes() {
+        val stats = sampleStatsForImageHeight()
+        // 2 个方案：80＋2×70＋10。
+        assertEquals(
+            230f,
+            InputStatsImage.moduleHeight(InputStatsImage.StatModule.BY_SCHEME, stats),
+            0.001f,
+        )
+        // 零方案只剩标题。
+        val empty = stats.copy(schemes = emptyMap())
+        assertEquals(
+            90f,
+            InputStatsImage.moduleHeight(InputStatsImage.StatModule.BY_SCHEME, empty),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun shareImageNewModulesHeightIsSumPlusGap() {
+        val stats = sampleStatsForImageHeight()
+        val modules = setOf(
+            InputStatsImage.StatModule.CATEGORY_HEAT,
+            InputStatsImage.StatModule.BY_SCHEME,
+        )
+        assertEquals(
+            InputStatsImage.HEADER_HEIGHT + InputStatsImage.FOOTER_HEIGHT + 290f + 230f +
+                InputStatsImage.MODULE_GAP,
+            InputStatsImage.imageHeight(modules, stats),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun shareImageFullHeightWithinBitmapLimit() {
+        // 全选约 2930（样本数据：2 个非零类别＋2 个方案），不超 Bitmap 上限。
+        val height = InputStatsImage.imageHeight(
+            InputStatsImage.StatModule.entries.toSet(),
+            sampleStatsForImageHeight(),
+        )
+        assertTrue(height in 2100f..10000f)
+    }
+
+    // ---- WO16：九宫格热力＋效率诊断 ----
+
+    @Test
+    fun t9HeatDigitsMapToLetterGroupsOnlyOnT9Layout() {
+        setup(wallMs(2026, 12, 10), 1000L)
+        val t9 = InputStats.LAYOUT_T9
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("2"), t9)
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("3"), t9)
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("4"), t9)
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("5"), t9)
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("6"), t9)
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("7"), t9)
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("8"), t9)
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("9"), t9)
+        // 无布局／26 键布局下数字键不进九宫格热力（26 键数字行无网格位）。
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("2"))
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("2"), InputStats.LAYOUT_QWERTY)
+        // 九宫格主键盘无 1 键。
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("1"), t9)
+        val heat = InputStats.snapshot(InputStats.Period.DAY).heat
+        assertEquals(1L, heat["ABC"])
+        assertEquals(1L, heat["DEF"])
+        assertEquals(1L, heat["GHI"])
+        assertEquals(1L, heat["JKL"])
+        assertEquals(1L, heat["MNO"])
+        assertEquals(1L, heat["PQRS"])
+        assertEquals(1L, heat["TUV"])
+        assertEquals(1L, heat["WXYZ"])
+        assertNull(heat["2"])
+        assertNull(heat["1"])
+        assertEquals(11L, InputStats.snapshot(InputStats.Period.DAY).total.keypresses)
+    }
+
+    @Test
+    fun t9FunctionKeysMapToT9GridLabels() {
+        setup(wallMs(2026, 12, 10), 1000L)
+        val t9 = InputStats.LAYOUT_T9
+        InputStats.noteKeyPress(KeyboardAction.BackspaceAction, t9)
+        InputStats.noteKeyPress(KeyboardAction.SpaceAction, t9)
+        InputStats.noteKeyPress(KeyboardAction.ReturnAction(), t9)
+        InputStats.noteKeyPress(KeyboardAction.CommitAction("\n"), t9)
+        InputStats.noteKeyPress(
+            KeyboardAction.KeyCodeAction(android.view.KeyEvent.KEYCODE_APOSTROPHE), t9,
+        )
+        InputStats.noteKeyPress(KeyboardAction.LayoutSwitchAction("Number"), t9)
+        InputStats.noteKeyPress(KeyboardAction.LayoutSwitchAction("symbol"), t9)
+        InputStats.noteKeyPress(KeyboardAction.RotateSchema, t9)
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("."), t9)
+        // 无布局时句号仍按 26 键网格走。
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("."))
+        val heat = InputStats.snapshot(InputStats.Period.DAY).heat
+        assertEquals(1L, heat["退格"])
+        assertEquals(1L, heat["空格"])
+        assertEquals(1L, heat["回车"])
+        assertEquals(1L, heat["换行"])
+        assertEquals(1L, heat["分词"])
+        assertEquals(1L, heat["123"])
+        assertEquals(1L, heat["中/英"])
+        assertEquals(1L, heat["。"])
+        assertEquals(1L, heat["."])
+        assertNull(heat["符号"])
+    }
+
+    @Test
+    fun lastLayoutFollowsMainKeyboardsOnly() {
+        setup(wallMs(2026, 12, 10), 1000L)
+        assertNull(InputStats.snapshot(InputStats.Period.DAY).lastLayout)
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("a"), InputStats.LAYOUT_T9)
+        assertEquals(InputStats.LAYOUT_T9, InputStats.snapshot(InputStats.Period.DAY).lastLayout)
+        // 数字／符号等过渡键盘不带偏上次主布局。
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("a"), "Number")
+        assertEquals(InputStats.LAYOUT_T9, InputStats.snapshot(InputStats.Period.DAY).lastLayout)
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("a"), InputStats.LAYOUT_QWERTY)
+        assertEquals(InputStats.LAYOUT_QWERTY, InputStats.snapshot(InputStats.Period.DAY).lastLayout)
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("a"), "Symbol")
+        assertEquals(InputStats.LAYOUT_QWERTY, InputStats.snapshot(InputStats.Period.DAY).lastLayout)
+        // 网格选择：九宫格→九宫格，其余→26 键。
+        assertEquals(
+            listOf("分词", "ABC", "DEF", "退格"),
+            InputStats.heatGridForLayout(InputStats.LAYOUT_T9)[0],
+        )
+        assertEquals(4, InputStats.heatGridForLayout(InputStats.LAYOUT_T9).size)
+        assertEquals(InputStats.HEAT_GRID, InputStats.heatGridForLayout(null))
+        assertEquals(InputStats.HEAT_GRID, InputStats.heatGridForLayout(InputStats.LAYOUT_QWERTY))
+    }
+
+    @Test
+    fun candidateSelectAndPageFlipCounters() {
+        setup(wallMs(2026, 12, 10), 1000L)
+        InputStats.noteCandidateSelect(true)
+        InputStats.noteCandidateSelect(true)
+        InputStats.noteCandidateSelect(false)
+        InputStats.noteCandidatePageFlip()
+        InputStats.noteCandidatePageFlip()
+        val total = InputStats.snapshot(InputStats.Period.DAY).total
+        assertEquals(3L, total.candidateSelects)
+        assertEquals(2L, total.firstChoiceSelects)
+        assertEquals(2L, total.candidatePageFlips)
+    }
+
+    @Test
+    fun diagnosisMatchesWorkedExample() {
+        // 对端录屏数（2026-12-10）：上屏 255、字数 492、击键 1782、
+        // 有效击键 1654、键准 92.8%、实际码长 3.62、次均字数 1.93。
+        val total = InputStats.Counters(
+            commits = 255L,
+            chars = 492L,
+            keypresses = 1782L,
+            wordLen1 = 69L,
+            candidateSelects = 500L,
+            firstChoiceSelects = 441L,
+            candidatePageFlips = 6L,
+        )
+        val categories = mapOf(
+            "INPUT" to 1500L,
+            "SPACE" to 100L,
+            "CANDIDATE" to 54L,
+            "DELETE" to 100L,
+            "ENTER" to 20L,
+            "SWITCH" to 8L,
+        )
+        val d = InputStats.diagnose(total, categories)
+        assertEquals(1654L, d.effectiveKeypresses)
+        assertEquals(0.928, d.keyAccuracy!!, 0.001)
+        assertEquals(3.62, d.actualCodeLength!!, 0.01)
+        assertEquals(1.93, d.charsPerCommit!!, 0.01)
+        assertEquals(0.860, d.phraseCharRatio!!, 0.001)
+        assertEquals(0.882, d.firstChoiceRate!!, 0.001)
+        assertEquals(0.012, d.pageFlipRate!!, 0.001)
+    }
+
+    @Test
+    fun diagnosisEmptyHasNoRates() {
+        val d = InputStats.diagnose(InputStats.Counters(), emptyMap())
+        assertEquals(0L, d.effectiveKeypresses)
+        assertNull(d.keyAccuracy)
+        assertNull(d.actualCodeLength)
+        assertNull(d.charsPerCommit)
+        assertNull(d.phraseCharRatio)
+        assertNull(d.firstChoiceRate)
+        assertNull(d.pageFlipRate)
+    }
+
+    @Test
+    fun diagnosisRatiosClampedToUnitRange() {
+        // 脏数据（如外部导入 wordLen1 > chars、首选数 > 点选数）时，
+        // 有界比率钳到 [0,1]，不显示负百分比或超 100%。
+        val total = InputStats.Counters(
+            commits = 10L,
+            chars = 100L,
+            keypresses = 50L,
+            wordLen1 = 150L,
+            candidateSelects = 10L,
+            firstChoiceSelects = 12L,
+            candidatePageFlips = 3L,
+        )
+        val categories = mapOf(
+            "INPUT" to 40L,
+            "SPACE" to 10L,
+            "CANDIDATE" to 5L,
+        )
+        val d = InputStats.diagnose(total, categories)
+        assertEquals(0.0, d.phraseCharRatio!!, 0.0)
+        assertEquals(1.0, d.firstChoiceRate!!, 0.0)
+        assertEquals(1.0, d.keyAccuracy!!, 0.0)
+    }
+
+    @Test
+    fun newCountersAndLastLayoutRoundTripJson() {
+        setup(wallMs(2026, 12, 10), 1000L)
+        InputStats.noteKeyPress(KeyboardAction.KeySequenceAction("2"), InputStats.LAYOUT_T9)
+        InputStats.noteCandidateSelect(true)
+        InputStats.noteCandidateSelect(false)
+        InputStats.noteCandidatePageFlip()
+        val json = InputStats.exportJson()
+        InputStats.resetForTest()
+        assertTrue(InputStats.importJson(json))
+        val stats = InputStats.snapshot(InputStats.Period.DAY)
+        assertEquals(2L, stats.total.candidateSelects)
+        assertEquals(1L, stats.total.firstChoiceSelects)
+        assertEquals(1L, stats.total.candidatePageFlips)
+        assertEquals(1L, stats.heat["ABC"])
+        assertEquals(InputStats.LAYOUT_T9, stats.lastLayout)
+        // 旧文件无新字段，按 0／未知读入。
+        val hours = (0 until 24).joinToString(",") { "\"$it\":0" }
+        val oldDay = """{"commits":1,"chars":2,"keypresses":3,"deletes":1,"typingMs":1000,"schemes":{"":{"commits":1,"chars":2,"keypresses":3,"deletes":1,"typingMs":1000}},"hours":{$hours},"categories":{}}"""
+        val oldJson = """{"version":1,"lifetimeChars":2,"days":{"20261210":$oldDay}}"""
+        InputStats.resetForTest()
+        assertTrue(InputStats.importJson(oldJson))
+        val old = InputStats.snapshot(InputStats.Period.DAY)
+        assertEquals(0L, old.total.candidateSelects)
+        assertEquals(0L, old.total.firstChoiceSelects)
+        assertEquals(0L, old.total.candidatePageFlips)
+        assertNull(old.lastLayout)
     }
 }

@@ -13,7 +13,7 @@ import com.jobeen.hime.data.manager.isDeployWindow
 import com.jobeen.hime.engine.data.CommandSymbol
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.encodeLeftContext
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

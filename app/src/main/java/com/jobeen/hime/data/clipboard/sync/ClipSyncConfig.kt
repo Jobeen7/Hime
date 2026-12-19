@@ -55,22 +55,19 @@ data class ClipSyncServerConfig(
 }
 
 /**
- * 同步过滤规则（纯数据）：最大体积、禁用后缀、文本长度上下限、不同步的分组。
+ * 同步过滤规则（纯数据）：最大体积、禁用后缀、文本长度上下限。
  * 口径与参考实现一致：后缀按文件扩展名比对（不含点号、小写）；
  * 文本长度按字符计；体积按字节计；任一规则为空＝该规则不起作用。
- * 分组排除：[excludedGroupIds] 内的分组条目不上传（拉取不受影响，
- * 远端条目无分组归属）；空集＝全部分组都参与同步。
  */
 data class ClipSyncFilterRules(
     val blockedExtensions: Set<String> = DEFAULT_BLOCKED_EXTENSIONS,
     val maxFileSizeBytes: Long? = DEFAULT_MAX_FILE_SIZE_BYTES,
     val minTextChars: Int? = null,
     val maxTextChars: Int? = DEFAULT_MAX_TEXT_CHARS,
-    val excludedGroupIds: Set<Long> = emptySet(),
 ) {
     val hasActiveRule: Boolean
         get() = blockedExtensions.isNotEmpty() || maxFileSizeBytes != null ||
-            minTextChars != null || maxTextChars != null || excludedGroupIds.isNotEmpty()
+            minTextChars != null || maxTextChars != null
 
     companion object {
         /** 默认拒收可执行类后缀：与 ClipSyncProtocol 的内置拒收表同口径。 */
@@ -97,7 +94,6 @@ object ClipSyncPrefs {
     private const val KEY_MAX_FILE_SIZE = "filter_max_file_size"
     private const val KEY_MIN_TEXT = "filter_min_text_chars"
     private const val KEY_MAX_TEXT = "filter_max_text_chars"
-    private const val KEY_EXCLUDED_GROUPS = "filter_excluded_groups"
 
     /**
      * 备份采集时剔除的键（F14）：口令只存本机 SharedPreferences，
@@ -130,8 +126,12 @@ object ClipSyncPrefs {
         )
     }
 
-    fun saveConfig(context: Context, config: ClipSyncServerConfig) =
+    fun saveConfig(context: Context, config: ClipSyncServerConfig) {
         saveConfig(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE), config)
+        // 配置变更即停旧 SSE 监听：旧服务器不得再触发同步；下次
+        // 同步成功后按新配置重挂。
+        ClipSyncCoordinator.stopOneClipLiveSync()
+    }
 
     /**
      * 写侧：口令经 Keystore 加密后落盘；Keystore 不可用时保留已存值、
@@ -139,6 +139,9 @@ object ClipSyncPrefs {
      */
     fun saveConfig(prefs: SharedPreferences, config: ClipSyncServerConfig) {
         val storedPassword = ClipSyncPasswordCodec.encryptForStorage(config.password)
+        // 加密失败整单不落盘：只写新地址却保留旧口令，会把旧口令
+        // 发到新服务器；旧配置原样保留更安全。
+        if (config.password.isNotEmpty() && storedPassword == null) return
         prefs.edit {
             putString(KEY_BACKEND, config.backend.name.lowercase())
             putString(KEY_ADDRESS, config.serverAddress.trim())
@@ -180,12 +183,6 @@ object ClipSyncPrefs {
             } else {
                 ClipSyncFilterRules.DEFAULT_MAX_TEXT_CHARS
             },
-            excludedGroupIds = prefs.getString(KEY_EXCLUDED_GROUPS, null)
-                ?.split(',')
-                ?.mapNotNull { it.trim().toLongOrNull() }
-                ?.filter { it > 0 }
-                ?.toSet()
-                .orEmpty(),
         )
     }
 
@@ -198,11 +195,8 @@ object ClipSyncPrefs {
             if (rules.minTextChars != null) putInt(KEY_MIN_TEXT, rules.minTextChars)
             else remove(KEY_MIN_TEXT)
             putInt(KEY_MAX_TEXT, rules.maxTextChars ?: -1)
-            if (rules.excludedGroupIds.isNotEmpty()) {
-                putString(KEY_EXCLUDED_GROUPS, rules.excludedGroupIds.joinToString(","))
-            } else {
-                remove(KEY_EXCLUDED_GROUPS)
-            }
+            // 旧版分组排除键已删功能：保存时顺手清掉存量键，不留死偏好。
+            remove("filter_excluded_groups")
         }
     }
 

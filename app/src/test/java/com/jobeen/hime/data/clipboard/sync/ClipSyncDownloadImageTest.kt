@@ -14,6 +14,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -51,34 +52,54 @@ class ClipSyncDownloadImageTest {
     )
 
     @Test
-    fun downloadImage_pathTraversalName_fetchesBasenameOnly() = runBlocking {
-        val bytes = client().downloadImage("../../etc/passwd")
-        assertEquals("img".toByteArray(Charsets.UTF_8).toList(), bytes?.toList())
-        assertEquals("/api/image/passwd", lastPath)
+    fun downloadImageToFile_pathTraversalName_fetchesBasenameOnly() = runBlocking {
+        val dest = File.createTempFile("recv-", ".tmp")
+        try {
+            assertTrue(client().downloadImageToFile("../../etc/passwd", dest))
+            assertEquals("img", dest.readText(Charsets.UTF_8))
+            assertEquals("/api/image/passwd", lastPath)
+        } finally {
+            dest.delete()
+        }
     }
 
     @Test
-    fun downloadImage_queryAndFragmentChars_areEncodedNotInjected() = runBlocking {
-        client().downloadImage("a b?x=1#frag")
-        // `?`/`#` 必须编码（否则会注入 query/fragment）；`=` 是路径段合法字符，
-        // OkHttp 按 RFC 3986 不编码，仍在路径段内，不构成注入。
-        assertEquals("/api/image/a%20b%3Fx=1%23frag", lastPath)
-        assertNull(lastQuery)
-        assertNull(lastFragment)
+    fun downloadImageToFile_queryAndFragmentChars_areEncodedNotInjected() = runBlocking {
+        val dest = File.createTempFile("recv-", ".tmp")
+        try {
+            assertTrue(client().downloadImageToFile("a b?x=1#frag", dest))
+            // `?`/`#` 必须编码（否则会注入 query/fragment）；`=` 是路径段合法字符，
+            // OkHttp 按 RFC 3986 不编码，仍在路径段内，不构成注入。
+            assertEquals("/api/image/a%20b%3Fx=1%23frag", lastPath)
+            assertNull(lastQuery)
+            assertNull(lastFragment)
+        } finally {
+            dest.delete()
+        }
     }
 
     @Test
-    fun downloadImage_dotDotName_rejected() {
-        val e = assertThrows(IOException::class.java) {
-            runBlocking { client().downloadImage("..") }
+    fun downloadImageToFile_dotDotName_rejected() {
+        val dest = File.createTempFile("recv-", ".tmp")
+        val e = try {
+            assertThrows(IOException::class.java) {
+                runBlocking { client().downloadImageToFile("..", dest) }
+            }
+        } finally {
+            dest.delete()
         }
         assertEquals("OneClip image name invalid", e.message)
     }
 
     @Test
-    fun downloadImage_plainName_unchanged() = runBlocking {
-        client().downloadImage("photo.png")
-        assertEquals("/api/image/photo.png", lastPath)
+    fun downloadImageToFile_plainName_unchanged() = runBlocking {
+        val dest = File.createTempFile("recv-", ".tmp")
+        try {
+            assertTrue(client().downloadImageToFile("photo.png", dest))
+            assertEquals("/api/image/photo.png", lastPath)
+        } finally {
+            dest.delete()
+        }
     }
 
     @Test

@@ -1,6 +1,14 @@
 package com.jobeen.hime.data.manager
 
 import android.content.Context
+import android.content.Intent
+import com.jobeen.hime.data.backup.BackupManager
+import com.jobeen.hime.data.clipboard.sync.ClipSyncCoordinator
+import com.jobeen.hime.data.database.AppDatabase
+import com.jobeen.hime.data.database.ClipboardDatabase
+import com.jobeen.hime.data.merge.ContactSuggestions
+import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.input.accessibility.ScreenshotHolder
 import com.jobeen.hime.base.speech.cloud.PluginStore
 import com.jobeen.hime.base.update.WanxiangUpdateManager
 import com.jobeen.hime.data.App
@@ -57,7 +65,7 @@ object AppReset {
         WanxiangUpdateManager.PREFS_NAME, // wanxiang_update：方案更新本地记录
         "clipboard_settings", // ClipboardManager 私有 PREFS_NAME：剪贴板设置
         "clipboard_sync", // ClipSyncPrefs 私有 PREFS_NAME：同步服务器/账号/密文口令/过滤规则随重置清除
-        "clipboard_extract", // ClipExtractPrefs 私有 PREFS_NAME：自定义提取规则随重置清除
+        "clipboard_extract", // 旧版提取规则偏好文件：重置时一并清除（功能已删，清残留）
         "phrase_prefs", // PhraseManager 私有 PREFS_NAME：常用语设置
         "deleted_words", // DeletedWordsStore 私有 PREFS_NAME：删词记录
         "speech_client", // SherpaSpeechClient 私有 PREFS_NAME：语音设置
@@ -68,16 +76,34 @@ object AppReset {
         // 残留会导致重置后旧皮肤仍生效）
         "skin_library", // SkinLibraryPrefs 私有 PREFS_NAME：皮肤库偏好（字面值避包循环：同值公开常量在 SkinColorMode，而 SkinColorMode 引用 KeyboardManager）
         "appearance_settings", // AppAppearance 公开 PREFS_NAME：外观设置（字面值避包循环：AppAppearance 引用 KeyboardManager）
-        "symbol_bar", // SharedPrefsSymbolBarTypeStore 私有 PREFS_NAME：符号栏类型
+        "symbol_bar", // 旧版符号列偏好文件：重置时一并清除
         "skin_keyboard_type", // SkinTypePrefs 私有 PREFS_NAME：按皮肤隔离的键盘类型记忆
-        "app_symbol_bar", // AppSymbolBarTypeStore 私有 PREFS_NAME：应用级符号栏类型记忆（与 symbol_bar 是两个文件，勿去重）
         PluginStore.PREFS_NAME, // cloud_voice：云端语音插件凭据与选择
         "hime_fab", // MainScreen 直写 getSharedPreferences("hime_fab")：FAB 位置与展开态（无 PREFS_NAME 常量）
+        // 安全修复补齐的遗漏偏好（助手历史/AI 连接/学习/通讯录等，
+        // 此前重置后仍生效，与“默认安装状态”承诺不符）
+        "ai_prefs", "ai_edit_prefs", "assistant_connection", "assistant_history",
+        "assistant_prefs", "asr_model", "contacts_suggest_settings", "dict_registry",
+        "emoji_recent", "flag_emoji", "icon_theme", "keyboard_menu",
+        "merge_prefs", "neural_rerank", "poetry_prompts_settings", "smart_learning",
+        "speech_idle", "theme_binding", "voice_corrections", "voice_to_ai",
+        "app_language", "notif_permission",
+    )
+
+    /** 重置时整树删除的 filesDir 子目录（还原日志/自定义布局/图标主题/学习数据）。 */
+    val RESET_FILES_DIRS: Set<String> = setOf(
+        "restore_journal", "hime-layouts", "icon_themes", "learning",
     )
 
     suspend fun resetToInitialState(context: Context): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
+                // 还原进行中重置会与还原写盘交错，入口直接拒绝。
+                if (BackupManager.isRestoreRunning) {
+                    throw IOException("备份还原进行中，重置已中止")
+                }
+                // 先停剪贴板实时同步监听，旧配置不得在重置途中再拉数据。
+                ClipSyncCoordinator.stopOneClipLiveSync()
                 // F21：外部根已配置时先断开外部根、回落内置根再清目录——
                 // 重置绝不删用户外部目录里的内容（外部根只断开，不清空）；
                 // 断不开（部署正占锁）即中止重置，不动任何状态。
@@ -103,6 +129,18 @@ object AppReset {
                 if (App.skinLibraryDir.exists() && !App.skinLibraryDir.deleteRecursively()) {
                     throw IOException("无法清除皮肤库")
                 }
+                // 还原日志（明文快照可回滚重置）/自定义布局/图标主题/
+                // 学习目录整树删除，失败即中止、不动偏好。
+                for (name in RESET_FILES_DIRS) {
+                    val dir = File(context.filesDir, name)
+                    if (dir.exists() && !dir.deleteRecursively()) {
+                        throw IOException("无法清除：$name")
+                    }
+                }
+                val collocations = File(context.filesDir, "user_collocations.tsv")
+                if (collocations.exists() && !collocations.delete()) {
+                    throw IOException("无法清除：user_collocations.tsv")
+                }
                 val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
                 // 偏好目录存在却列不出文件时不得静默照常清偏好：此时无法
                 // 确认盘上偏好状态，直接失败（仍走原 Result 口径，不改
@@ -125,6 +163,27 @@ object AppReset {
                 // 删词内存缓存失效（D-M11）：偏好已清，不丢缓存的话
                 // DeletedWordsStore 会继续按旧记录过滤候选、直到进程重启。
                 DeletedWordsStore.invalidate()
+                // 两 Room 库整表清空：剪贴板历史/AI 服务商与 token/
+                // 常用语/选词偏好不得在重置后残留；内存副本一并失效。
+                AppDatabase.getInstance(context).clearAllTables()
+                ClipboardDatabase.getInstance(context).clearAllTables()
+                CandidatePreferCache.invalidate()
+                ClipboardManager.clearInMemoryState()
+                // 通讯录索引与合并门控内存态按已清偏好复位。
+                ContactSuggestions.clear()
+                MergeWiring.syncFromPrefs(context)
+                ScreenshotHolder.clear()
+                // 释放全部 SAF 持久授权：重置后不得保留旧目录访问权。
+                context.contentResolver.persistedUriPermissions.forEach { perm ->
+                    var flags = 0
+                    if (perm.isReadPermission) flags = flags or Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    if (perm.isWritePermission) flags = flags or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    if (flags != 0) {
+                        runCatching {
+                            context.contentResolver.releasePersistableUriPermission(perm.uri, flags)
+                        }
+                    }
+                }
                 // 偏好已清（白名单内）：当前目录回落初始目录；启用表写初始目录键 + 镜像。
                 SchemeDirs.setCurrentDirName(context, SchemeDirs.INITIAL_DIR)
                 val schemaPrefs = context.getSharedPreferences(

@@ -10,6 +10,7 @@ import com.jobeen.hime.data.manager.SchemeDownload.UrlInvalidReason
 import com.jobeen.hime.data.manager.SchemeDownload.UrlValidation
 import com.jobeen.hime.data.manager.SchemePackageImport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -174,7 +175,9 @@ class SchemeDownloadTest {
     @Test
     fun headerPrefsKeyIsPerEntry() {
         assertEquals("download_headers_雾凇", SchemeDownload.headerPrefsKey("雾凇"))
-        assertEquals(SchemeDownload.headerPrefsKey("a_b"), SchemeDownload.headerPrefsKey("a\tb"))
+        // 仅差 Tab/下划线的条目名键不再相撞（撞键会把一条目的加密
+        // 请求头送到另一条目的 URL）；普通名键不变（上一行）。
+        assertNotEquals(SchemeDownload.headerPrefsKey("a_b"), SchemeDownload.headerPrefsKey("a\tb"))
         assertTrue(SchemeDownload.headerPrefsKey("甲") != SchemeDownload.headerPrefsKey("乙"))
     }
 

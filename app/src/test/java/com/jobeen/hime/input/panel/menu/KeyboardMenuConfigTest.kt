@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.input.panel.menu
 
+import com.jobeen.hime.input.panel.PanelAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -104,6 +105,40 @@ class KeyboardMenuConfigTest {
         // 再加回 voice：追加到末尾。
         store.save(KeyboardMenuConfigOps.add(loaded, "voice"))
         assertEquals("voice", store.load().last())
+    }
+
+    @Test
+    fun duplicate_insertsCopyWithUniqueKeyAfterOriginal() {
+        val ids = listOf("emoji", "voice")
+        val once = KeyboardMenuConfigOps.duplicate(ids, 0)
+        assertEquals(listOf("emoji", "emoji#1", "voice"), once)
+        val twice = KeyboardMenuConfigOps.duplicate(once, 1)
+        assertEquals(listOf("emoji", "emoji#1", "emoji#2", "voice"), twice)
+        // 越界原样返回。
+        assertEquals(ids, KeyboardMenuConfigOps.duplicate(ids, 5))
+        // 副本键与基 id 并存；完全相同的键仍去重。
+        assertEquals(twice, KeyboardMenuConfigOps.resolve(twice))
+        assertEquals(
+            listOf("emoji", "emoji#1"),
+            KeyboardMenuConfigOps.resolve(listOf("emoji", "emoji#1", "emoji#1")),
+        )
+        // 删除只删指定副本键。
+        assertEquals(
+            listOf("emoji", "emoji#2", "voice"),
+            KeyboardMenuConfigOps.remove(twice, "emoji#1"),
+        )
+    }
+
+    @Test
+    fun copyKeys_shareBaseMapping() {
+        assertEquals("emoji", KeyboardMenuEntries.baseId("emoji#2"))
+        assertEquals("emoji", KeyboardMenuEntries.baseId("emoji"))
+        assertEquals(KeyboardMenuEntries.labelRes("emoji"), KeyboardMenuEntries.labelRes("emoji#2"))
+        assertEquals(KeyboardMenuEntries.iconRes("emoji"), KeyboardMenuEntries.iconRes("emoji#2"))
+        assertEquals(KeyboardMenuEntries.descRes("emoji"), KeyboardMenuEntries.descRes("emoji#2"))
+        assertEquals(PanelAction.EmojiKeyboard, KeyboardMenuEntries.actionOf("emoji#2"))
+        assertNull(KeyboardMenuEntries.entryOf("nope#1"))
+        assertNull(KeyboardMenuEntries.actionOf("nope#1"))
     }
 
     @Test

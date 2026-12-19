@@ -37,6 +37,9 @@ object AiRealClient {
                         if (r.apiToken.isNotBlank()) {
                             header("Authorization", "Bearer " + r.apiToken.trim())
                         }
+                        if (r.idempotencyKey.isNotBlank()) {
+                            header("Idempotency-Key", r.idempotencyKey)
+                        }
                     }
                     .post(
                         (r.requestBodyOverride ?: buildChatBody(

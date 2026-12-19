@@ -20,6 +20,8 @@ object NeighborCorrection {
     private val counts = ConcurrentHashMap<Pair<Char, Char>, Int>()
 
     fun recordMistake(wrongKey: Char, intendedKey: Char) {
+        // 只学直接邻键：非邻键对（恢复数据/误调用）不得把任意键重映射到任意键。
+        if (distance(wrongKey, intendedKey) != 1) return
         val k = Character.toLowerCase(wrongKey) to Character.toLowerCase(intendedKey)
         counts.compute(k) { _, v -> (v ?: 0) + 1 }
     }
@@ -31,7 +33,7 @@ object NeighborCorrection {
     fun correct(wrongKey: Char): Char {
         val w = Character.toLowerCase(wrongKey)
         for ((pair, c) in counts) {
-            if (pair.first == w && c >= THRESHOLD) return pair.second
+            if (pair.first == w && c >= THRESHOLD && distance(w, pair.second) == 1) return pair.second
         }
         return w
     }
@@ -53,7 +55,7 @@ object NeighborCorrection {
     fun restore(snapshot: Map<Pair<Char, Char>, Int>) {
         counts.clear()
         for ((k, v) in snapshot) {
-            if (k.first in 'a'..'z' && k.second in 'a'..'z' && v > 0) {
+            if (k.first in 'a'..'z' && k.second in 'a'..'z' && v > 0 && distance(k.first, k.second) == 1) {
                 counts[k] = v.coerceAtMost(NeighborLearnStore.MAX_COUNT)
             }
         }

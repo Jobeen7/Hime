@@ -3,8 +3,8 @@ package com.jobeen.hime.skin.editor
 
 import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.base.util.JsonUtil
-import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.log.DiagLog
+import com.jobeen.hime.base.util.AtomicFiles
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -47,6 +47,7 @@ object SkinOverrides {
     const val PATCH_FORMAT = "hime-theme-patch"
     const val PATCH_VERSION = 1
     private const val MAX_PATCH_BYTES = 2 * 1024 * 1024
+    const val MAX_MERGE_DEPTH = 32
 
     private val json = JsonUtil.lenient
 
@@ -153,6 +154,10 @@ object SkinOverrides {
         tag: String,
         writeFailedKey: String,
     ): Boolean {
+        if (text.toByteArray(Charsets.UTF_8).size > MAX_PATCH_BYTES) {
+            DiagLog.w(tag, writeFailedKey, mapOf("file" to file.name, "error" to "oversize"))
+            return false
+        }
         return runCatching {
             file.parentFile?.mkdirs()
             AtomicFiles.write(file, text)
@@ -170,8 +175,11 @@ object SkinOverrides {
      * 覆盖层值为 null 时删掉该键（回退基线）。
      * 纯函数，可 JVM 单测。
      */
-    fun merge(base: JsonObject, override: JsonObject): JsonObject {
-        if (override.isEmpty()) return base
+    fun merge(base: JsonObject, override: JsonObject): JsonObject =
+        merge(base, override, depth = 0)
+
+    private fun merge(base: JsonObject, override: JsonObject, depth: Int): JsonObject {
+        if (override.isEmpty() || depth >= MAX_MERGE_DEPTH) return base
         val out = LinkedHashMap<String, JsonElement>(base)
         for ((k, v) in override) {
             if (v is JsonNull) {
@@ -179,9 +187,29 @@ object SkinOverrides {
                 continue
             }
             val old = out[k]
-            out[k] = if (old is JsonObject && v is JsonObject) merge(old, v) else v
+            out[k] = if (old is JsonObject && v is JsonObject) {
+                merge(old, v, depth + 1)
+            } else {
+                v
+            }
         }
         return JsonObject(out)
+    }
+
+    /** JSON 嵌套深度（迭代计算，不递归）；超限返回 true。 */
+    internal fun exceedsDepth(root: JsonElement, maxDepth: Int = MAX_MERGE_DEPTH): Boolean {
+        val stack = ArrayDeque<Pair<JsonElement, Int>>()
+        stack.addLast(root to 0)
+        while (stack.isNotEmpty()) {
+            val (node, depth) = stack.removeLast()
+            if (depth > maxDepth) return true
+            when (node) {
+                is JsonObject -> node.values.forEach { stack.addLast(it to depth + 1) }
+                is JsonArray -> node.forEach { stack.addLast(it to depth + 1) }
+                else -> Unit
+            }
+        }
+        return false
     }
 
     /** 读该主题的覆盖层并与基础 JSON 合并；无覆盖层时原样返回。 */
@@ -253,6 +281,7 @@ object SkinOverrides {
         if (patch == null || patch.isEmpty()) {
             return PatchImport.Rejected("empty_patch")
         }
+        if (exceedsDepth(patch)) return PatchImport.Rejected("too_deep")
         return PatchImport.Ok(patch)
     }
 

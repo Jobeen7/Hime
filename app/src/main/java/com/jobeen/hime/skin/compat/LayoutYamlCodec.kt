@@ -8,6 +8,7 @@ import com.jobeen.hime.skin.layout.LayoutEditorDraft
 import com.jobeen.hime.skin.layout.LayoutEditorValidator
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
 import kotlinx.serialization.json.JsonArray
@@ -64,6 +65,9 @@ object LayoutYamlCodec {
     const val MAX_TEXT_BYTES = 1024L * 1024L
     const val MAX_KEYS_PER_LAYOUT = 4096
     const val MAX_ROWS = 128
+    const val MAX_LAYOUTS = 32
+    const val MAX_PRESET_KEYS = 1024
+    const val MAX_ISSUES = 100
 
     /** Hime 布局 id 口径，与 [CustomLayoutStore] 的白名单同值。 */
     private val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,64}")
@@ -300,12 +304,13 @@ object LayoutYamlCodec {
         val rootMap = root as? JsonObject ?: throw YamlException(R.string.layout_issue_yaml_root_not_map)
         val keyboardsNode = rootMap["preset_keyboards"] as? JsonObject
             ?: throw YamlException(R.string.layout_issue_yaml_missing_keyboards)
-        val presetKeys = (rootMap["preset_keys"] as? JsonObject)?.entries?.associate { (id, node) ->
-            id to resolvePresetKey(node)
-        } ?: emptyMap()
-        val issues = mutableListOf<YamlIssue>()
+        val presetKeys = (rootMap["preset_keys"] as? JsonObject)?.entries
+            ?.take(MAX_PRESET_KEYS)?.associate { (id, node) ->
+                id to resolvePresetKey(node)
+            } ?: emptyMap()
+        val issues = CappedIssues()
         val layouts = linkedMapOf<String, LayoutModel>()
-        for ((id, raw) in keyboardsNode) {
+        for ((id, raw) in keyboardsNode.entries.take(MAX_LAYOUTS + 1)) {
             if (id == "default") continue
             if (!ID_PATTERN.matches(id)) {
                 issues += YamlIssue(null, "", R.string.layout_issue_yaml_bad_id, listOf(id))
@@ -331,28 +336,34 @@ object LayoutYamlCodec {
         val name = node["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: id
         val himeMeta = node["hime"] as? JsonObject
         /**
-         * FMT-m7：总高分档字段（D 项）：hime.height_percent_*，域 50–200，
+         * FMT-m7：总高分档字段（D 项）：hime.height_percent_*，域 20–200，
          * 越界记 issue 后忽略——与 LayoutModelJson 同口径。旧口径“静默忽略”
          *（注释还称“与 height_percent 同口径”，实际并不相同）已作废；
          * LayoutPackReader 的越界记 note 是其自有诊断通道，同样不静默。
          */
-        fun heightTier(field: String, template: Int): Double? =
+        fun heightTier(field: String, template: Int, max: Double): Double? =
             himeMeta?.get(field)?.jsonPrimitive?.doubleOrNull?.let { h ->
-                if (h in 50.0..200.0) h else {
+                if (h in 20.0..200.0) KeyboardHeightTiers.healTier(h, max) else {
                     issues += YamlIssue(null, "", template, listOf(h))
                     null
                 }
             }
-        val heightPercent = heightTier("height_percent", R.string.layout_issue_height_percent)
+        val heightPercent = heightTier(
+            "height_percent", R.string.layout_issue_height_percent,
+            KeyboardHeightTiers.MAX_PORTRAIT,
+        )
         val heightPercentLandscape = heightTier(
             "height_percent_landscape", R.string.layout_issue_height_percent_landscape,
+            KeyboardHeightTiers.MAX_LANDSCAPE,
         )
         val heightPercentTablet = heightTier(
             "height_percent_tablet", R.string.layout_issue_height_percent_tablet,
+            KeyboardHeightTiers.MAX_PORTRAIT,
         )
         val heightPercentTabletLandscape = heightTier(
             "height_percent_tablet_landscape",
             R.string.layout_issue_height_percent_tablet_landscape,
+            KeyboardHeightTiers.MAX_LANDSCAPE,
         )
         // CI round 4：此处须用 as? JsonArray——`?.jsonArray` 在 keys
         // 为非数组标量（如 `keys: not-a-map`）时抛 IllegalArgumentException，
@@ -479,7 +490,7 @@ object LayoutYamlCodec {
             }
         }
         fun longPress(): List<SkinAction>? {
-            val metaList = (meta?.get("long_press") as? JsonArray)?.mapNotNull {
+            val metaList = (meta?.get("long_press") as? JsonArray)?.take(16)?.mapNotNull {
                 LayoutActionJson.decode(it)
             }?.ifEmpty { null }
             if (metaList != null) return metaList
@@ -836,4 +847,19 @@ object LayoutYamlCodec {
             return out.toString()
         }
     }
+
+    /** issue 收集上限：超限后丢弃新 issue。 */
+    private class CappedIssues(
+        private val delegate: MutableList<YamlIssue> = mutableListOf(),
+    ) : MutableList<YamlIssue> by delegate {
+        override fun add(element: YamlIssue): Boolean =
+            if (delegate.size >= MAX_ISSUES) false else delegate.add(element)
+
+        override fun addAll(elements: Collection<YamlIssue>): Boolean {
+            var changed = false
+            for (e in elements) changed = add(e) || changed
+            return changed
+        }
+    }
+
 }

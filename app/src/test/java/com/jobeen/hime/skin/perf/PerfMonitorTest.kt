@@ -34,6 +34,16 @@ class PerfMonitorTest {
     }
 
     @Test
+    fun aggregatesP95ComputedOnRead() {
+        PerfMonitor.resetForTest()
+        for (v in 1..100) PerfMonitor.record(PerfMonitor.Event.SKIN_APPLY, v.toLong())
+        val agg = PerfMonitor.aggregates()[PerfMonitor.Event.SKIN_APPLY]!!
+        assertEquals(100L, agg.count)
+        assertEquals(1L, agg.min)
+        assertEquals(95L, agg.p95)
+    }
+
+    @Test
     fun keyToCommitPairsFirstCommitWithinWindow() {
         PerfMonitor.resetForTest()
         var now = 1000L
@@ -394,6 +404,9 @@ class PerfMonitorTest {
             PerfMonitor.record(PerfMonitor.Event.SKIN_APPLY, 123)
             PerfMonitor.flush()
             val dir = File(root, "Logs/performance")
+            // 写队列积压时 record 的落盘行可被丢弃、目录未建；
+            // 本测试只验文件过滤口径，先建目录不依赖异步落盘。
+            dir.mkdirs()
             File(dir, "other.txt").writeText("x")
             File(dir, "perf-20990101.jsonl").writeText("{}\n")
             val files = PerfMonitor.performanceFiles()

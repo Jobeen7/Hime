@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 
 /**
- * 长按拖拽排序的共用状态（U-S7）：符号栏与方案管理页同款机制。
+ * 长按拖拽排序的共用状态（U-S7）：方案管理页同款机制。
  * 拖拽态（行下标＋跟手偏移）集中在此，结束／取消一律复位——
  * 旧代码两处都没有 onDragCancel，手势被父级滚动／系统打断时
  * dragIndex 永不复位，行永久保持放大＋阴影＋偏移。

@@ -12,6 +12,12 @@ package com.jobeen.hime.skin.compat
 class BdsIni(text: String) {
     val sections = linkedMapOf<String, MutableMap<String, String>>()
 
+    companion object {
+        const val MAX_SECTIONS = 2048
+        const val MAX_KEYS_PER_SECTION = 64
+        const val MAX_VALUE_CHARS = 4096
+    }
+
     init {
         var section = "GLOBAL"
         text.lineSequence().forEach { raw ->
@@ -24,14 +30,22 @@ class BdsIni(text: String) {
                 } else {
                     ""
                 }
-                if (section.isNotEmpty()) sections.getOrPut(section) { linkedMapOf() }
+                if (section.isNotEmpty() &&
+                    (section in sections || sections.size < MAX_SECTIONS)
+                ) {
+                    sections.getOrPut(section) { linkedMapOf() }
+                } else if (section.isNotEmpty()) {
+                    section = ""
+                }
             } else if ('=' in line && !line.startsWith(';') && !line.startsWith('#')) {
                 val key = line.substringBefore('=').trim()
                 if (section.isNotEmpty() && key.matches(Regex("[A-Z0-9_]+"))) {
                     // FMT-m11：值按 `;`/`#` 剥内联注释。
                     val value = line.substringAfter('=')
                         .substringBefore(';').substringBefore('#').trim()
-                    sections.getOrPut(section) { linkedMapOf() }[key] = value
+                        .take(MAX_VALUE_CHARS)
+                    val map = sections.getOrPut(section) { linkedMapOf() }
+                    if (key in map || map.size < MAX_KEYS_PER_SECTION) map[key] = value
                 }
             }
         }

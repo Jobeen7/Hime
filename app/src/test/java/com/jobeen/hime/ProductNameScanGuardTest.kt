@@ -23,7 +23,10 @@ import org.junit.Test
  * 拒检表表项本身（表所在文件的表体行）、资产词典数据
  * （assets 下 dicts / candidate-card / opencc、*.dict.yaml、
  * emoji-search.json 表情关键词，词条是
- * 通用词；豁免锚定资产路径，同名源码包照扫）、licenses 全文
+ * 通用词；豁免锚定资产路径，同名源码包照扫）、长句重排模型
+ * 上游直链下载 URL 一处（Lee 2026-12-13 16:52 定长句重排模型
+ * 改上游直链；只豁免该 URL 本身且锚定模型包单文件，同文件
+ * 其余行与其它文件照扫）、licenses 全文
  * （根 licenses/ 与 assets/licenses/）、gitignored 厂商源码目录
  * app/src/main/cpp/deps（不在仓库跟踪范围，与既有扫查口径一致）。
  * 方案名与已豁免的厂商名不在
@@ -49,6 +52,22 @@ class ProductNameScanGuardTest {
     }
 
     private val base64DataUri = Regex("""data:[^,]*;base64,[A-Za-z0-9+/=]+""")
+
+    /** 豁免的模型上游直链（拼接构造，避免守卫自身命中；出处见类注）。 */
+    private val approvedModelUrl: String =
+        "https://github.com/renwei0416-maker/Bam" + "booIME" +
+            "/releases/download/nnlm-model-2026-11/nnlm.bin"
+
+    private val modelPackFile: String =
+        "app/src/main/java/com/jobeen/hime/input/neural/NeuralRerankModelPack.kt"
+
+    /** 扫查前剥离豁免 URL：只认模型包单文件内的该 URL 一处。 */
+    internal fun scanLine(relative: String, line: String): String =
+        if (relative.replace('\\', '/') == modelPackFile) {
+            line.replace(approvedModelUrl, "")
+        } else {
+            line
+        }
 
     /** 一行里的命中数（口径见类注）。 */
     internal fun hitCount(line: String): Int {
@@ -90,7 +109,10 @@ class ProductNameScanGuardTest {
             "/assets/candidate-card/" in p || "/assets/dicts/" in p ||
             "/assets/opencc/" in p || p.endsWith(".dict.yaml") ||
             // 表情搜索关键词数据（通用英文词条，与 dicts 同类，锚定单文件）。
-            p == "app/src/main/assets/emoji-search.json"
+            p == "app/src/main/assets/emoji-search.json" ||
+            // 外部皮肤格式的原样测试样本（内容即被测数据，锚定单文件）。
+            p == "app/src/test/resources/skins/color-scheme-yaml/pinned-theme.yaml" ||
+            p == "app/src/test/resources/source-fixtures/preset-keyboards-29721ce.yaml"
     }
 
     @Test
@@ -140,7 +162,9 @@ class ProductNameScanGuardTest {
                             return@forEachIndexed
                         }
                     }
-                    if (hitCount(line) > 0) hits.add("$relative:${idx + 1}")
+                    if (hitCount(scanLine(relative, line)) > 0) {
+                        hits.add("$relative:${idx + 1}")
+                    }
                 }
             }
         assertTrue("扫查文件数异常少（$scanned），路径口径可能失效", scanned > 1000)
@@ -182,6 +206,21 @@ class ProductNameScanGuardTest {
         assertTrue(shouldSkipDir("app/src/main/cpp/deps", "deps"))
         assertFalse(shouldSkipDir(
             "app/src/main/java/com/jobeen/hime/engine/rime/data/opencc", "opencc"))
+    }
+
+    /**
+     * 模型直链豁免样本：模型包文件内的该 URL 一处放行；同一 URL
+     * 出现在其它文件、或模型包文件内另有禁名，仍须命中。
+     */
+    @Test
+    fun approvedModelUrl_exemptOnlyInModelPackFile() {
+        val urlLine = "        \"" + approvedModelUrl + "\""
+        assertEquals(0, hitCount(scanLine(modelPackFile, urlLine)))
+        assertEquals(1, hitCount(scanLine("app/src/main/java/Foo.kt", urlLine)))
+        assertEquals(
+            1,
+            hitCount(scanLine(modelPackFile, urlLine + " " + "ti" + "girl")),
+        )
     }
 
     /** 守门自身先红后绿的样本证明：植入命中必被抓，误报样本必放行。 */

@@ -1,9 +1,7 @@
 package com.jobeen.hime.input
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -21,7 +19,6 @@ import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.base.speech.VoiceUndoLedger
 import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.base.util.InputConnectionUtil
-import com.jobeen.hime.base.util.InputFieldPolicy
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.CandidateManager
@@ -39,16 +36,11 @@ import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.RimeEngine
 import com.jobeen.hime.engine.IEngine
-import com.jobeen.hime.input.hardware.HardwareKeyboardPrefs
-import com.jobeen.hime.input.hardware.HardwareKeyboardShortcuts
-import com.jobeen.hime.input.hardware.ShiftTapTracker
-import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.window.KeyboardFoldWatcher
 import com.jobeen.hime.input.keyboard.window.KeyboardWindow
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.input.panel.component.TextEditView
-import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.symbolbar.shouldResetSymbolBarOnOrientationChange
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.ui.FabActions
 import com.jobeen.hime.ui.theme.AppAppearance
 import timber.log.Timber
@@ -74,14 +66,15 @@ class ImeInputMethodService : InputMethodService() {
         @Volatile
         var isKeyboardVisible: Boolean = false
             private set
+
+        /** 内联自动填充膨胀兜底超时：到时按已到齐部分上屏。 */
+        private const val INLINE_AUTOFILL_INFLATE_TIMEOUT_MS = 2_000L
     }
 
     internal val engine: IEngine? get() = EngineFactory.current()
     internal var keyboardWindow: KeyboardWindow? = null
-    private var lastOrientation = Configuration.ORIENTATION_UNDEFINED
     internal var keyActionListener: KeyActionHandler? = null
     /** C05：单独轻按 Shift 跟踪（只在外接键盘按键流里喂事件）。 */
-    private val shiftTapTracker = ShiftTapTracker()
 
     /** 桥接模式：添加常用语时为真，所有提交/删除/语音输出写入 [virtualInputConnection] 而非真实编辑器。 */
     var phraseAddBridgeActive = false
@@ -118,6 +111,9 @@ class ImeInputMethodService : InputMethodService() {
      */
     private val inputFieldTracker = InputFieldTracker()
 
+    /** 每次升起随机选的会话令牌：同输入框会话只随机一次。 */
+    private var randomThemeSessionKey: InputFieldKey? = null
+
     private val themePrefs: SharedPreferences by lazy {
         getSharedPreferences(KeyboardManager.PREFS_NAME, MODE_PRIVATE)
     }
@@ -147,6 +143,25 @@ class ImeInputMethodService : InputMethodService() {
         getSharedPreferences(AppAppearance.PREFS_NAME, MODE_PRIVATE)
     }
 
+    /**
+     * 绑定覆盖层与图标活动名偏好（三修）：此前不在监听内，只写
+     * 覆盖层/活动名的路径（还原、外部改写、编辑器改名）无
+     * revision bump 时已建键盘永不刷新。
+     */
+    private val themeBindingPrefs: SharedPreferences by lazy {
+        getSharedPreferences(
+            com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.PREFS_NAME,
+            MODE_PRIVATE,
+        )
+    }
+
+    private val iconThemePrefs: SharedPreferences by lazy {
+        getSharedPreferences(
+            com.jobeen.hime.skin.icon.IconThemeStore.PREFS_NAME,
+            MODE_PRIVATE,
+        )
+    }
+
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         keyboardWindow?.onConfigChanged(key.orEmpty())
     }
@@ -170,7 +185,6 @@ class ImeInputMethodService : InputMethodService() {
         // C07：联系人联想冷启同步——开关开且已授权时读入内存索引；
         // 未开或未授权时清表；失败也不得终止启用路径。
         runCatching { ContactSuggestions.sync(this) }
-        lastOrientation = resources.configuration.orientation
         // 已删除功能的残留清理：删掉旧版语音专名纠错学到的词对文件
         // （及其 tmp）；只删不建，文件不存在时为空操作，后续不再生成。
         runCatching {
@@ -215,19 +229,13 @@ class ImeInputMethodService : InputMethodService() {
         candidatePrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         skinColorPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         appearancePrefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        themeBindingPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        iconThemePrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         InputFeedbacks.initFeedbackCache(this)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // 横竖屏切换关闭符号栏（指南口径：打开态不记住；视图在配置
-        // 变化时复用，不随窗口重建而消失，故须显式关闭）。
-        if (shouldResetSymbolBarOnOrientationChange(lastOrientation, newConfig.orientation)) {
-            keyboardWindow?.view?.onOrientationChanged()
-        }
-        if (newConfig.orientation != Configuration.ORIENTATION_UNDEFINED) {
-            lastOrientation = newConfig.orientation
-        }
         // 任何配置变化此前都无条件全量重建键盘（字体缩放/区域等与外观
         // 无关的变化也触发）；改走带变更检测的版本，配色未变不重建
         keyboardWindow?.view?.refreshColorsIfChanged()
@@ -304,122 +312,10 @@ class ImeInputMethodService : InputMethodService() {
             panelView?.collapse()
             return true
         }
-        if (handleHardwareKeyDown(keyCode, event)) return true
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (handleHardwareKeyUp(keyCode, event)) return true
-        return super.onKeyUp(keyCode, event)
-    }
 
-    /**
-     * C05 硬件键盘按键接线：外接键盘的按键先到这里，判定与执行
-     * 分离——判定走 [MergeWiring.hardwareKeyboardAction]（纯函数，
-     * 与设置页自检同一口径），执行走既有生产路径（切语言/翻页/
-     * 标点切换/发送/剪贴板/语音/符号条均为现成入口，不另建通道）。
-     * 未命中的键原样放行给引擎/应用；普通字母键不经过本函数任何
-     * 分支，行为与改前一致。
-     */
-    private fun handleHardwareKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val options = HardwareKeyboardPrefs.load(this)
-        shiftTapTracker.onKeyDown(keyCode, event.eventTime)
-        val packageName = currentInputEditorInfo?.packageName
-        if (packageName != null) HardwareKeyboardPrefs.noteLastApp(this, packageName)
-        if (HardwareKeyboardShortcuts.shouldPassthrough(
-                options, packageName, isGameApp(packageName),
-            )
-        ) {
-            // 游戏直通：不拦截任何快捷键，按键直接给游戏。
-            return false
-        }
-        val action = MergeWiring.hardwareKeyboardAction(
-            keyCode = keyCode,
-            metaState = event.metaState,
-            action = event.action,
-            repeatCount = event.repeatCount,
-            options = options,
-            isComposing = KeyboardStateManager.isComposingNow,
-            isAsciiMode = !CandidateManager.isAsciiModeEnabled(this),
-            isPasswordField = InputFieldPolicy.isPasswordField(currentInputEditorInfo),
-        )
-        when (action) {
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.NONE -> return false
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.SWITCH_LANGUAGE -> {
-                @SuppressLint("NewApi")
-                switchToNextInputMethod(false)
-            }
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.PAGE_PREV ->
-                engine?.pageCandidates(backward = true)
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.PAGE_NEXT ->
-                engine?.pageCandidates(backward = false)
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.TOGGLE_PUNCT ->
-                engine?.toggleRuntimeOption("ascii_punct")
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.SEND ->
-                sendHardwareEnter()
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.OPEN_CLIPBOARD ->
-                keyActionListener?.onKeyAction(KeyboardAction.ShowPasteboardAction)
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.TOGGLE_VOICE ->
-                keyboardWindow?.toggleVoiceLocked()
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.OPEN_SYMBOLS ->
-                keyActionListener?.onKeyAction(KeyboardAction.ToggleSymbolBarAction)
-        }
-        return true
-    }
-
-    /**
-     * C05 单独轻按 Shift：抬起时才判定（按下时只记录，不拦截，
-     * 组合键里的 Shift 照常进引擎）；轻按成立即切中英并消费
-     * 这次抬起。开关关时不跟踪、不消费。
-     */
-    private fun handleHardwareKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (!HardwareKeyboardPrefs.load(this).shiftTap) return false
-        if (!shiftTapTracker.onKeyUp(keyCode, event.eventTime)) return false
-        CandidateManager.setAsciiModeEnabled(
-            this,
-            !CandidateManager.isAsciiModeEnabled(this),
-        )
-        return true
-    }
-
-    /** C05：当前应用是否游戏（API 26 起有应用类别，低版本一律按非游戏）。 */
-    private fun isGameApp(packageName: String?): Boolean {
-        if (packageName == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return false
-        }
-        return runCatching {
-            packageManager.getApplicationInfo(packageName, 0).category ==
-                ApplicationInfo.CATEGORY_GAME
-        }.getOrDefault(false)
-    }
-
-    /**
-     * C05 Ctrl+回车发送：输入框声明了动作（SEND/GO/SEARCH/NEXT/
-     * PREVIOUS/DONE）时走与软键盘发送键同一路径（先清组字再发动作，
-     * 本函数只在未组字时调用）；没声明动作时直发回车键给应用。
-     */
-    private fun sendHardwareEnter() {
-        val actionId = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
-        val text = when (actionId) {
-            EditorInfo.IME_ACTION_GO -> "GO"
-            EditorInfo.IME_ACTION_SEND -> "SEND"
-            EditorInfo.IME_ACTION_SEARCH -> "SEARCH"
-            EditorInfo.IME_ACTION_NEXT -> "NEXT"
-            EditorInfo.IME_ACTION_PREVIOUS -> "PREVIOUS"
-            EditorInfo.IME_ACTION_DONE -> "DONE"
-            else -> null
-        }
-        if (text != null) {
-            keyActionListener?.onKeyAction(KeyboardAction.MultiReturnAction(text))
-            return
-        }
-        currentInputConnection?.sendKeyEvent(
-            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER),
-        )
-        currentInputConnection?.sendKeyEvent(
-            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER),
-        )
-    }
 
     /**
      * 接线轮 R7：键盘内“部署／同步”点按入口。
@@ -530,17 +426,22 @@ class ImeInputMethodService : InputMethodService() {
     internal fun consumeFieldIdentityChangeForCloudVoice(): Boolean =
         fieldIdentityLatch.consume()
 
-    private fun trackInputField(info: EditorInfo?, gateChanged: Boolean = false): Boolean {
+    private fun trackInputField(
+        info: EditorInfo?,
+        gateChanged: Boolean = false,
+        restarting: Boolean = false,
+    ): Boolean {
+        val unprovenRestart = shouldInvalidateOnRestart(restarting, inputFieldTracker.hasPrevious)
         val changed = inputFieldTracker.track(InputFieldKey.of(info))
-        if (changed || gateChanged) {
+        if (changed || gateChanged || unprovenRestart) {
             invalidateSpeechAfterInputEnd()
         }
-        return changed
+        return changed || unprovenRestart
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
-        // C05：换输入框时复位 Shift 轻按跟踪，不让半截按压跨框算轻按。
-        shiftTapTracker.reset()
+        inlineAutofillGeneration++
+        keyboardWindow?.view?.showInlineAutofill(emptyList(), emptyList())
         // 输入框获焦比输入视图弹出更早一步：语音预热/存活预检抢在这里
         // 发起，等用户点开键盘、长按语音时冷加载多半已经完成（函数内
         // 部按连接状态与节流自判，重复调用无副作用）
@@ -558,13 +459,11 @@ class ImeInputMethodService : InputMethodService() {
         // 传入——四项比对在微信各会话上恒判不变，复位门已逃出该盲区，
         // 语音作废须跟同一信号。判变同时锁存（V-中1），留到视图弹出
         // 时供窗口层停云端会话。
-        fieldIdentityLatch.note(trackInputField(attribute, resetGate))
+        fieldIdentityLatch.note(trackInputField(attribute, resetGate, restarting))
         DiagLog.i(
             "wo12reset",
             "start_input",
             mapOf(
-                "pkg" to attribute?.packageName,
-                "fieldId" to attribute?.fieldId,
                 "inputType" to attribute?.inputType?.let { "0x%08x".format(it) },
                 "imeOptions" to attribute?.imeOptions?.let { "0x%08x".format(it) },
                 "restarting" to restarting,
@@ -574,7 +473,25 @@ class ImeInputMethodService : InputMethodService() {
         super.onStartInput(attribute, restarting)
     }
 
+    /**
+     * 每次升起随机选（来源仓 D 移植：ThemePrefs.randomThemeOnShow
+     * 开关默认关 + 服务 maybeRandomizeThemeOnShow——restarting 跳过、
+     * 同编辑会话只挑一次、从已装家族随机挑非当前一套）。
+     * 适配点：会话令牌用 Hime 字段身份四项口径；失败不挡升起。
+     */
+    private fun maybeRandomizeThemeOnShow(info: EditorInfo, restarting: Boolean) {
+        if (restarting) return
+        val key = InputFieldKey.of(info)
+        if (key != null && key == randomThemeSessionKey) return
+        randomThemeSessionKey = key
+        runCatching {
+            com.jobeen.hime.skin.library.ThemeRotationPrefs
+                .pickRandomOnShow(this)
+        }
+    }
+
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        maybeRandomizeThemeOnShow(info, restarting)
         // 语音的输入结束作废（纠错沉淀观察/待就绪整句/撤销账本/
         // 输入框纪元）的 FINISH 口径不在此投递（S1，判定见
         // advancesEditorEpoch：START_INPUT_VIEW 恒不推进）：同框
@@ -607,8 +524,6 @@ class ImeInputMethodService : InputMethodService() {
             "wo12reset",
             "start_input_view",
             mapOf(
-                "pkg" to info.packageName,
-                "fieldId" to info.fieldId,
                 "inputType" to "0x%08x".format(info.inputType),
                 "imeOptions" to "0x%08x".format(info.imeOptions),
                 "restarting" to restarting,
@@ -625,6 +540,10 @@ class ImeInputMethodService : InputMethodService() {
     }
 
     override fun onFinishInput() {
+        // 内联自动填充：会话结束即作废在途膨胀并清胶囊，不等下一次
+        // onStartInput 兜底（跨字段残留即账号标识暴露）。
+        inlineAutofillGeneration++
+        keyboardWindow?.view?.showInlineAutofill(emptyList(), emptyList())
         // 输入会话结束：待投递的复位标志同步清零（WO32）——
         // onStartInput 置位后若视图未弹出，会话结束时 pending 残留，
         // 下一会话同框重启会在 onStartInputView 误消费、误触发新窗
@@ -685,6 +604,8 @@ class ImeInputMethodService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        inlineAutofillGeneration++
+        keyboardWindow?.view?.showInlineAutofill(emptyList(), emptyList())
         showingDialog?.dismiss()
         // 录音中切换输入框：立即丢弃本次录音。否则识别结果会经
         // activeInputConnection() 写进新输入框，且待定文字会残留在旧框。
@@ -714,17 +635,69 @@ class ImeInputMethodService : InputMethodService() {
 
     /**
      * 内联自动填充（Android 11+）：向密码管理器声明可接受的胶囊规格。
-     * 样式只声明 v1 版本（空 Style＝渲染细节交密码管理器自带样式），
-     * 尺寸上限＝条区（全宽×条高），数量上限 6。API 30 以下框架不调用。
-     * 与 HIME 已有「内联建议」（幽灵文本）无关，是另一功能。
+     * 前提是 ime_input_method.xml 已声明 supportsInlineSuggestions，
+     * 否则平台回退系统菜单、本回调永不被调用（2026-12-17 修复的断环）。
+     * 样式按当前键盘主题构造（胶囊底/主副文字/图标色/字号，映射见
+     * inlineAutofillChipStyle，深浅随主题），不再交空 Style 给密码
+     * 管理器自带样式；尺寸上限＝条区（全宽×条高），数量上限 6。
+     * API 30 以下框架不调用。与 HIME 已有「内联建议」（幽灵文本）无关。
      */
+    // 样式 Builder 的公开 setter 在 lint 眼里属受限基类，官方示例同款抑制。
+    @android.annotation.SuppressLint("RestrictedApi")
     @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.R)
     override fun onCreateInlineSuggestionsRequest(
         extras: android.os.Bundle,
     ): android.view.inputmethod.InlineSuggestionsRequest? {
         val metrics = resources.displayMetrics
+        val chip = com.jobeen.hime.input.keyboard.window.inlineAutofillChipStyle(
+            com.jobeen.hime.data.keyboard.theme.KeyboardColors.resolve(this),
+        )
+        val chipViewStyle = androidx.autofill.inline.common.ViewStyle.Builder()
+            .setBackground(
+                android.graphics.drawable.Icon.createWithResource(
+                    this,
+                    R.drawable.autofill_chip_background,
+                ).setTint(chip.chipBackground),
+            )
+            .setPadding(
+                (10 * metrics.density).roundToInt(), 0,
+                (10 * metrics.density).roundToInt(), 0,
+            )
+            .build()
+        val iconStyle = androidx.autofill.inline.common.ImageViewStyle.Builder()
+            .setTintList(android.content.res.ColorStateList.valueOf(chip.iconTint))
+            .build()
+        val style = androidx.autofill.inline.v1.InlineSuggestionUi.newStyleBuilder()
+            // 单图标胶囊（pinned 归属 chip）透明零 padding，照来源仓同构段。
+            .setSingleIconChipStyle(
+                androidx.autofill.inline.common.ViewStyle.Builder()
+                    .setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    .setPadding(0, 0, 0, 0)
+                    .build(),
+            )
+            .setSingleIconChipIconStyle(iconStyle)
+            .setChipStyle(chipViewStyle)
+            .setStartIconStyle(iconStyle)
+            .setEndIconStyle(iconStyle)
+            .setTitleStyle(
+                androidx.autofill.inline.common.TextViewStyle.Builder()
+                    .setLayoutMargin(
+                        (4 * metrics.density).roundToInt(), 0,
+                        (4 * metrics.density).roundToInt(), 0,
+                    )
+                    .setTextColor(chip.titleText)
+                    .setTextSize(chip.titleTextSizeSp)
+                    .build(),
+            )
+            .setSubtitleStyle(
+                androidx.autofill.inline.common.TextViewStyle.Builder()
+                    .setTextColor(chip.subtitleText)
+                    .setTextSize(chip.subtitleTextSizeSp)
+                    .build(),
+            )
+            .build()
         val styles = androidx.autofill.inline.UiVersions.newStylesBuilder()
-            .addStyle(androidx.autofill.inline.v1.InlineSuggestionUi.newStyleBuilder().build())
+            .addStyle(style)
             .build()
         val spec = android.widget.inline.InlinePresentationSpec.Builder(
             android.util.Size(0, 0),
@@ -749,38 +722,55 @@ class ImeInputMethodService : InputMethodService() {
     override fun onInlineSuggestionsResponse(
         response: android.view.inputmethod.InlineSuggestionsResponse,
     ): Boolean {
-        val view = keyboardWindow?.view ?: return true
         val suggestions = response.inlineSuggestions
         if (suggestions.isEmpty()) {
+            // 空响应先递增代次（view 为空也一样）：在途的非空膨胀回调
+            // 随后到达时已过期，不会把已撤回的建议贴到旧 view 上。
+            inlineAutofillGeneration++
             // R-2 边角：空响应也走 showInlineAutofill（空到达 → HIDE 分支先清
             // 待重放缓存再隐藏），不直接 hide——组字中缓存的建议若不
             // 在此清掉，组字结束时会重放一次服务已撤回的过期建议。
-            mainHandler.post { view.showInlineAutofill(emptyList(), emptyList()) }
+            keyboardWindow?.view?.let { view ->
+                mainHandler.post { view.showInlineAutofill(emptyList(), emptyList()) }
+            }
             return true
         }
+        val view = keyboardWindow?.view ?: return true
         val generation = ++inlineAutofillGeneration
-        val pinnedViews =
-            java.util.Collections.synchronizedList(mutableListOf<android.view.View>())
-        val scrollViews =
-            java.util.Collections.synchronizedList(mutableListOf<android.view.View>())
+        // 按下标入槽保序：膨胀回调完成顺序不定，胶囊次序须与服务
+        // 给定的次序一致，不按完成先后排。
+        val slots = java.util.concurrent.atomic.AtomicReferenceArray<android.view.View>(suggestions.size)
+        val pinnedFlags = BooleanArray(suggestions.size) {
+            suggestions[it].info?.isPinned == true
+        }
         val remaining = java.util.concurrent.atomic.AtomicInteger(suggestions.size)
+        val delivered = java.util.concurrent.atomic.AtomicBoolean(false)
+        var timeoutRunnable: Runnable? = null
+        fun deliver() {
+            if (!delivered.compareAndSet(false, true)) return
+            timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+            mainHandler.post {
+                if (generation == inlineAutofillGeneration) {
+                    val pinnedViews = (0 until slots.length())
+                        .mapNotNull { i -> slots.get(i)?.takeIf { pinnedFlags[i] } }
+                    val scrollViews = (0 until slots.length())
+                        .mapNotNull { i -> slots.get(i)?.takeIf { !pinnedFlags[i] } }
+                    view.showInlineAutofill(pinnedViews, scrollViews)
+                }
+            }
+        }
+        // 全有或全无的兜底：任一膨胀永不回调时，2 秒后按已到齐的
+        // 部分上屏，不让整批胶囊无声消失；迟到回调只填槽不再投递。
+        timeoutRunnable = Runnable { deliver() }
+        mainHandler.postDelayed(timeoutRunnable, INLINE_AUTOFILL_INFLATE_TIMEOUT_MS)
         val size = android.util.Size(
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
         )
-        for (suggestion in suggestions) {
-            val pinned = suggestion.info?.isPinned == true
+        suggestions.forEachIndexed { index, suggestion ->
             suggestion.inflate(this, size, inlineAutofillExecutor) { contentView ->
-                if (contentView != null) {
-                    (if (pinned) pinnedViews else scrollViews).add(contentView)
-                }
-                if (remaining.decrementAndGet() == 0) {
-                    mainHandler.post {
-                        if (generation == inlineAutofillGeneration) {
-                            view.showInlineAutofill(pinnedViews.toList(), scrollViews.toList())
-                        }
-                    }
-                }
+                slots.set(index, contentView)
+                if (remaining.decrementAndGet() == 0) deliver()
             }
         }
         return true
@@ -873,6 +863,8 @@ class ImeInputMethodService : InputMethodService() {
         // 销毁残留——SharedPreferences 强持有监听、监听持有 keyboardWindow。
         skinColorPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         appearancePrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        themeBindingPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        iconThemePrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         // 销毁时若有弹窗在展示必须主动关掉，否则窗口泄漏（WindowLeaked）。
         // 先置空字段再 dismiss：弹窗自带的 onDismiss 回调见字段已空即 no-op，
         // 销毁路径不会因此再跑一次用户回调。
@@ -889,6 +881,9 @@ class ImeInputMethodService : InputMethodService() {
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    // 恒显示软键盘视图：super 照调（框架/lint 契约），但不采纳其
+    // 默认判断（如接硬件键盘时框架可能判定不显示）——输入法本体
+    // 即软键盘，隐藏等于无键盘可用。
     override fun onEvaluateInputViewShown(): Boolean {
         super.onEvaluateInputViewShown()
         return true

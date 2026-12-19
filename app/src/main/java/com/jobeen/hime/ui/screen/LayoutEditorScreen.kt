@@ -14,13 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +44,12 @@ import com.jobeen.hime.skin.layout.LayoutEditorDraft
 import com.jobeen.hime.skin.layout.LayoutEditorValidator
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.pack.LayoutPackStore
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -279,11 +280,18 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         title = stringResource(R.string.layout_editor_title),
         onBack = onBack,
         actions = {
-            TextButton(onClick = { importLauncher.launch(arrayOf("application/yaml", "text/yaml", "text/plain", "application/json", "*/*")) }) {
-                Text(stringResource(R.string.layout_editor_import))
-            }
+            PrismTextButton(
+                text = stringResource(R.string.layout_editor_import),
+                onClick = { importLauncher.launch(arrayOf("application/yaml", "text/yaml", "text/plain", "application/json", "*/*")) },
+            )
         },
     ) {
+        PrismWideButton(
+            text = stringResource(R.string.layout_editor_new),
+            onClick = { showCreate = true },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(12.dp))
         if (noticeText != null) {
             ScreenComponent.WarningCard {
                 Text(noticeText)
@@ -295,38 +303,50 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         val myIds = myEntries.map { it.id }.toSet()
         ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_my_layouts)) {
             if (loading) {
-                Text(stringResource(R.string.layout_editor_loading))
+                Text(
+                    stringResource(R.string.layout_editor_loading),
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
             } else if (myEntries.isEmpty()) {
-                Text(stringResource(R.string.layout_editor_empty))
+                Text(
+                    stringResource(R.string.layout_editor_empty),
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
             } else {
-                myEntries.forEach { entry ->
-                    ScreenComponent.NavRow(
+                myEntries.forEachIndexed { index, entry ->
+                    PrismRow(
+                        horizontalPadding = 0.dp,
                         title = entry.name,
+                        modifier = Modifier.rowAnchor(entry.name),
                         subtitle = stringResource(
                             R.string.layout_editor_meta,
                             entry.rows,
                             entry.keys,
-                        ) + if (entry.id == activeId) " · " + stringResource(R.string.layout_editor_in_use) else "" +
-                            if (entry.issues.isNotEmpty()) " · " + stringResource(
+                        ) + (if (entry.id == activeId) " · " + stringResource(R.string.layout_editor_in_use) else "") +
+                            (if (entry.issues.isNotEmpty()) " · " + stringResource(
                                 R.string.layout_editor_file_issues,
                                 entry.issues.size,
-                            ) else "",
+                            ) else ""),
                         onClick = { entryMenu = entry },
                     )
+                    if (index < myEntries.lastIndex) ScreenComponent.GroupDivider()
                 }
             }
         }
         // G06：按方案生成布局（按方案入口：每方案一行，点行开“添加键盘”
         // 对话框，列出该方案可配的全部档位；不要顶部孤立按钮）。
         ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_generate_title)) {
-            SchemePresets.all.forEach { preset ->
+            SchemePresets.all.forEachIndexed { index, preset ->
                 // 已添加数只按生成布局 id 算（纯字符串拼接，不建 LayoutModel）：
                 // 生成 id 由方案 id 唯一确定（auto.<schema>.keys26／.strokes／
                 // .folded9／14／18），未生成的档位不可能已安装，故不调 optionsFor。
                 val addedCount = AutoLayoutGenerator.generatedIdsForPreset(preset.id)
                     .count { it in myIds }
-                ScreenComponent.NavRow(
+                PrismRow(
+                    horizontalPadding = 0.dp,
                     title = preset.name,
+                    modifier = Modifier.rowAnchor(preset.name),
                     subtitle = stringResource(
                         R.string.layout_generate_added_count,
                         addedCount,
@@ -334,13 +354,16 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                     ),
                     onClick = { generateScheme = preset },
                 )
+                if (index < SchemePresets.all.lastIndex) ScreenComponent.GroupDivider()
             }
         }
         if (presetEntries.isNotEmpty()) {
             ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_preset_layouts)) {
-                presetEntries.forEach { entry ->
-                    ScreenComponent.NavRow(
+                presetEntries.forEachIndexed { index, entry ->
+                    PrismRow(
+                        horizontalPadding = 0.dp,
                         title = entry.name,
+                        modifier = Modifier.rowAnchor(entry.name),
                         subtitle = stringResource(
                             R.string.layout_editor_meta,
                             entry.rows,
@@ -349,6 +372,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             if (entry.id == activeId) " · " + stringResource(R.string.layout_editor_in_use) else "",
                         onClick = { entryMenu = entry },
                     )
+                    if (index < presetEntries.lastIndex) ScreenComponent.GroupDivider()
                 }
             }
         }
@@ -356,9 +380,11 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
             if (loading) {
                 Text(stringResource(R.string.layout_editor_loading))
             } else {
-                extraEntries.forEach { entry ->
-                    ScreenComponent.NavRow(
+                extraEntries.forEachIndexed { index, entry ->
+                    PrismRow(
+                        horizontalPadding = 0.dp,
                         title = entry.name,
+                        modifier = Modifier.rowAnchor(entry.name),
                         subtitle = stringResource(
                             R.string.layout_editor_meta,
                             entry.rows,
@@ -366,21 +392,21 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                         ) + if (entry.id == activeId) " · " + stringResource(R.string.layout_editor_in_use) else "",
                         onClick = { extraMenu = entry },
                     )
+                    if (index < extraEntries.lastIndex) ScreenComponent.GroupDivider()
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.layout_editor_extra_hint))
         Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = { showCreate = true },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.layout_editor_new))
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.layout_editor_active_hint))
+        Text(
+            stringResource(R.string.layout_editor_active_hint),
+            color = prismColors.secondaryLabel,
+            style = MaterialTheme.typography.bodySmall,
+        )
         // 布局导入（原合并页分流）：门控＋YAML/INI 解析与应用＋BDS／皮肤导入＋模糊音补丁。
+        // 分段首卡不自带上间距，补齐本页 12dp 节奏，防与上一行贴死。
+        Spacer(Modifier.height(12.dp))
         MergedLayoutImportSection()
     }
 
@@ -496,9 +522,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                                     },
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = if (available) {
-                                        MaterialTheme.colorScheme.onSurface
+                                        prismColors.label
                                     } else {
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        prismColors.label.copy(alpha = 0.38f)
                                     },
                                 )
                                 val reason = when {
@@ -524,7 +550,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                                         color = if (option.model == null) {
                                             MaterialTheme.colorScheme.error
                                         } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                            prismColors.secondaryLabel
                                         },
                                     )
                                 }
@@ -565,12 +591,15 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     }
 
     deleteTarget?.let { target ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(stringResource(R.string.layout_editor_delete)) },
             text = { Text(stringResource(R.string.layout_editor_delete_confirm, target.name)) },
             confirmButton = {
-                TextButton(onClick = {
+                PrismTextButton(
+                    text = stringResource(R.string.layout_editor_delete),
+                    contentColor = MaterialTheme.colorScheme.error,
+                    onClick = {
                     deleteTarget = null
                     scope.launch {
                         withContext(Dispatchers.IO) {
@@ -581,10 +610,10 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                         }
                         reload()
                     }
-                }) { Text(stringResource(R.string.layout_editor_delete)) }
+                })
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text(stringResource(android.R.string.cancel)) }
+                PrismTextButton(text = stringResource(android.R.string.cancel), onClick = { deleteTarget = null })
             },
         )
     }
@@ -615,13 +644,13 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             pending.keyCount,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                     pendingIssues.take(5).forEach { issue ->
                         Text(
                             text = "· $issue",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                     if (overwrites) {
@@ -696,10 +725,11 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
 
     entryMenu?.let { target ->
         val isActive = target.id == activeId
-        AlertDialog(
+        SettingsDialog(
             onDismissRequest = { entryMenu = null },
-            title = { Text(target.name) },
-            text = {
+            title = target.name,
+            description = stringResource(R.string.layout_editor_meta, target.rows, target.keys),
+            body = {
                 Column {
                     if (target.issues.isNotEmpty()) {
                         Text(stringResource(R.string.layout_editor_file_issues_title))
@@ -708,64 +738,68 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                         }
                         Spacer(Modifier.height(8.dp))
                     }
-                    Text(stringResource(R.string.layout_editor_meta, target.rows, target.keys))
+                    if (!target.isPreset) {
+                        ScreenComponent.NavRow(
+                            title = stringResource(R.string.layout_editor_edit),
+                            onClick = { entryMenu = null; onEdit(target.id) },
+                        )
+                        ScreenComponent.GroupDivider()
+                    }
+                    ScreenComponent.NavRow(
+                        title = stringResource(
+                            if (isActive) R.string.layout_editor_deactivate
+                            else R.string.layout_editor_activate,
+                        ),
+                        onClick = {
+                            entryMenu = null
+                            KeyboardManager.Keyboard.setActiveCustomLayoutId(
+                                context,
+                                if (isActive) null else target.id,
+                            )
+                            activeId = if (isActive) "" else target.id
+                            notice = if (isActive) EditorNotice.Deactivated
+                            else EditorNotice.Activated(target.name)
+                            noticeSeq++
+                        },
+                    )
+                    if (!target.isPreset) {
+                        ScreenComponent.GroupDivider()
+                        ScreenComponent.NavRow(
+                            title = stringResource(R.string.layout_editor_export_yaml),
+                            onClick = { exportLauncher.launch(target.name + ".yaml") },
+                        )
+                        ScreenComponent.GroupDivider()
+                        ScreenComponent.NavRow(
+                            title = stringResource(R.string.layout_editor_export_cross_device),
+                            onClick = { crossDeviceExportLauncher.launch(target.name + ".json") },
+                        )
+                        ScreenComponent.GroupDivider()
+                        ScreenComponent.NavRow(
+                            title = stringResource(R.string.layout_editor_rename),
+                            onClick = { renameTarget = target; entryMenu = null },
+                        )
+                        ScreenComponent.GroupDivider()
+                        ScreenComponent.NavRow(
+                            title = stringResource(R.string.layout_editor_delete),
+                            titleColor = MaterialTheme.colorScheme.error,
+                            onClick = { deleteTarget = target; entryMenu = null },
+                        )
+                    }
                 }
             },
-            confirmButton = {
-                Column {
-                    // 预置包只读：只留设为当前／取消，不给编辑／导出／重命名／删除。
-                    if (!target.isPreset) {
-                        TextButton(onClick = { entryMenu = null; onEdit(target.id) }) {
-                            Text(stringResource(R.string.layout_editor_edit))
-                        }
-                    }
-                    TextButton(onClick = {
-                        entryMenu = null
-                        KeyboardManager.Keyboard.setActiveCustomLayoutId(
-                            context,
-                            if (isActive) null else target.id,
-                        )
-                        activeId = if (isActive) "" else target.id
-                        notice = if (isActive) EditorNotice.Deactivated
-                        else EditorNotice.Activated(target.name)
-                        noticeSeq++
-                    }) {
-                        Text(
-                            if (isActive) stringResource(R.string.layout_editor_deactivate)
-                            else stringResource(R.string.layout_editor_activate),
-                        )
-                    }
-                    if (!target.isPreset) {
-                        TextButton(onClick = {
-                            exportLauncher.launch("${target.name}.yaml")
-                        }) {
-                            Text(stringResource(R.string.layout_editor_export_yaml))
-                        }
-                        // G11：导出跨端 JSON（与导出 YAML 并列）。
-                        TextButton(onClick = {
-                            crossDeviceExportLauncher.launch("${target.name}.json")
-                        }) {
-                            Text(stringResource(R.string.layout_editor_export_cross_device))
-                        }
-                        TextButton(onClick = { renameTarget = target; entryMenu = null }) {
-                            Text(stringResource(R.string.layout_editor_rename))
-                        }
-                        TextButton(onClick = { deleteTarget = target; entryMenu = null }) {
-                            Text(stringResource(R.string.layout_editor_delete))
-                        }
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { entryMenu = null }) { Text(stringResource(android.R.string.cancel)) }
-            },
+            actions = listOf(
+                SettingsDialogAction(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = { entryMenu = null },
+                ),
+            ),
         )
     }
     // C21 附加布局预设菜单：只有设为当前／取消使用。预设不可编辑、
     // 重命名、删除或导出，故不复用 entryMenu 的对话框。
     extraMenu?.let { target ->
         val isActive = target.id == activeId
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { extraMenu = null },
             title = { Text(target.name) },
             text = {
@@ -776,7 +810,10 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                PrismTextButton(
+                    text = if (isActive) stringResource(R.string.layout_editor_deactivate)
+                    else stringResource(R.string.layout_editor_activate),
+                    onClick = {
                     extraMenu = null
                     KeyboardManager.Keyboard.setActiveCustomLayoutId(
                         context,
@@ -786,15 +823,10 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                     notice = if (isActive) EditorNotice.Deactivated
                     else EditorNotice.Activated(target.name)
                     noticeSeq++
-                }) {
-                    Text(
-                        if (isActive) stringResource(R.string.layout_editor_deactivate)
-                        else stringResource(R.string.layout_editor_activate),
-                    )
-                }
+                })
             },
             dismissButton = {
-                TextButton(onClick = { extraMenu = null }) { Text(stringResource(android.R.string.cancel)) }
+                PrismTextButton(text = stringResource(android.R.string.cancel), onClick = { extraMenu = null })
             },
         )
     }
@@ -904,12 +936,12 @@ private fun importLayoutText(context: android.content.Context, uri: Uri, text: S
 private fun CreateLayoutDialog(onDismiss: () -> Unit, onCreate: (String, Boolean) -> Unit) {
     var name by remember { mutableStateOf("") }
     var seed26 by remember { mutableStateOf(true) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.layout_editor_new)) },
         text = {
             Column {
-                OutlinedTextField(
+                PrismTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.layout_editor_name_hint)) },
@@ -921,31 +953,30 @@ private fun CreateLayoutDialog(onDismiss: () -> Unit, onCreate: (String, Boolean
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                 ) {
-                    OutlinedButton(onClick = { seed26 = true }) {
-                        Text(
-                            stringResource(R.string.layout_editor_seed_26) +
-                                if (seed26) " ✓" else "",
-                        )
-                    }
-                    OutlinedButton(onClick = { seed26 = false }) {
-                        Text(
-                            stringResource(R.string.layout_editor_seed_blank) +
-                                if (!seed26) " ✓" else "",
-                        )
-                    }
+                    PrismSmallButton(
+                        text = stringResource(R.string.layout_editor_seed_26),
+                        selected = seed26,
+                        onClick = { seed26 = true },
+                    )
+                    PrismSmallButton(
+                        text = stringResource(R.string.layout_editor_seed_blank),
+                        selected = !seed26,
+                        onClick = { seed26 = false },
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.layout_editor_seed_hint))
             }
         },
         confirmButton = {
-            TextButton(
+            PrismTextButton(
+                text = stringResource(android.R.string.ok),
                 enabled = name.trim().isNotEmpty(),
                 onClick = { onCreate(name.trim(), seed26) },
-            ) { Text(stringResource(android.R.string.ok)) }
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+            PrismTextButton(text = stringResource(android.R.string.cancel), onClick = onDismiss)
         },
     )
 }
@@ -953,11 +984,11 @@ private fun CreateLayoutDialog(onDismiss: () -> Unit, onCreate: (String, Boolean
 @Composable
 private fun RenameLayoutDialog(oldName: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var name by remember { mutableStateOf(oldName) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.layout_editor_rename)) },
         text = {
-            OutlinedTextField(
+            PrismTextField(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text(stringResource(R.string.layout_editor_name_hint)) },
@@ -966,13 +997,14 @@ private fun RenameLayoutDialog(oldName: String, onDismiss: () -> Unit, onConfirm
             )
         },
         confirmButton = {
-            TextButton(
+            PrismTextButton(
+                text = stringResource(android.R.string.ok),
                 enabled = name.trim().isNotEmpty(),
                 onClick = { onConfirm(name.trim()) },
-            ) { Text(stringResource(android.R.string.ok)) }
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+            PrismTextButton(text = stringResource(android.R.string.cancel), onClick = onDismiss)
         },
     )
 }

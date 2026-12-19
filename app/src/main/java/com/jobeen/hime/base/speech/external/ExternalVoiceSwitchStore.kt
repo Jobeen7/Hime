@@ -26,13 +26,31 @@ class ExternalVoiceSwitchStore(file: File) {
 
     private val delegate = BooleanFileSwitch(file, defaultOpen = false, parse = { it == "1" })
 
+    private val onDisabledListeners =
+        java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
     val enabled: Boolean get() = delegate.enabled
+
+    /**
+     * 注册「开关被关掉」监听：关开关必须立即停掉在途的外部
+     * 会话（撤销即时生效），不能只拦新会话。服务层注册后调
+     * 管理器的 cancelAllSessions。监听异常隔离，不拖垮开关写入。
+     */
+    fun addOnDisabledListener(listener: () -> Unit) {
+        onDisabledListeners.add(listener)
+    }
 
     /**
      * 请求值写入成功（或已是当前值、无需写盘）返回 true；写盘失败
      * 返回 false，内存保持旧值。返回值即“最终值是否等于请求值”。
      */
-    fun setEnabled(value: Boolean): Boolean = delegate.setEnabled(value)
+    fun setEnabled(value: Boolean): Boolean {
+        val ok = delegate.setEnabled(value)
+        if (ok && !value) {
+            onDisabledListeners.forEach { runCatching { it() } }
+        }
+        return ok
+    }
 
     companion object {
         private val sharedByPath = HashMap<String, ExternalVoiceSwitchStore>()

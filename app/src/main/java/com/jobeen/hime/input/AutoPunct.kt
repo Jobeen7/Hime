@@ -101,7 +101,9 @@ object AutoPunct {
             try {
                 val out = runCatching { PunctModel.punctuate(segment.text) }.getOrNull()
                 val fixed = out?.trim().orEmpty()
-                if (fixed.isEmpty() || fixed == segment.text) {
+                if (fixed.isEmpty() || fixed == segment.text ||
+                    !isPunctuationOnlyChange(segment.text, fixed)
+                ) {
                     // 模型没改动（或没结果）→ 原样保留，连用户手打的那个标点也不动。
                     lastHash = hash
                     busy.set(false)
@@ -159,6 +161,12 @@ object AutoPunct {
      * 模型输出 + （必要时补一个句末标点）+ 用户手打的右引号／右括号。
      * 纯函数，供单测。
      */
+    /** 模型输出只许改标点/空白，非标点字符序列必须与原文一致。 */
+    internal fun isPunctuationOnlyChange(original: String, fixed: String): Boolean {
+        fun core(s: String) = s.filter { it.isLetterOrDigit() }
+        return core(original) == core(fixed) && fixed.length <= original.length + 32
+    }
+
     internal fun assemble(
         segment: AutoPunctParser.Segment,
         fixed: String,

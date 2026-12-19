@@ -9,6 +9,7 @@
               "const": "candidateContains"
             },
             "value": {
+              "maxLength": 4096,
               "minLength": 1,
               "type": "string"
             }
@@ -23,6 +24,7 @@
           "additionalProperties": false,
           "properties": {
             "index": {
+              "maximum": 100000,
               "minimum": 0,
               "type": "integer"
             },
@@ -30,6 +32,7 @@
               "const": "candidateAtIndex"
             },
             "value": {
+              "maxLength": 4096,
               "type": "string"
             }
           },
@@ -47,6 +50,7 @@
               "const": "candidateCommentContains"
             },
             "value": {
+              "maxLength": 4096,
               "minLength": 1,
               "type": "string"
             }
@@ -61,6 +65,7 @@
           "additionalProperties": false,
           "properties": {
             "index": {
+              "maximum": 100000,
               "minimum": 0,
               "type": "integer"
             },
@@ -68,6 +73,7 @@
               "const": "candidateCommentAtIndex"
             },
             "value": {
+              "maxLength": 4096,
               "type": "string"
             }
           },
@@ -129,6 +135,7 @@
               "const": "preeditEquals"
             },
             "value": {
+              "maxLength": 4096,
               "type": "string"
             }
           },
@@ -145,6 +152,7 @@
               "const": "commitEquals"
             },
             "value": {
+              "maxLength": 4096,
               "type": "string"
             }
           },
@@ -212,6 +220,7 @@
               "const": "propertyEquals"
             },
             "value": {
+              "maxLength": 4096,
               "type": [
                 "string",
                 "null"
@@ -235,6 +244,7 @@
               "const": "statusEquals"
             },
             "value": {
+              "maxLength": 4096,
               "type": [
                 "string",
                 "boolean"
@@ -285,6 +295,7 @@
           "items": {
             "$ref": "#/$defs/assertion"
           },
+          "maxItems": 100,
           "minItems": 1,
           "type": "array"
         },
@@ -300,12 +311,15 @@
           "additionalProperties": {
             "type": "boolean"
           },
+          "maxProperties": 64,
           "type": "object"
         },
         "properties": {
           "additionalProperties": {
+            "maxLength": 4096,
             "type": "string"
           },
+          "maxProperties": 64,
           "type": "object"
         },
         "schemaId": {
@@ -346,6 +360,7 @@
           "items": {
             "$ref": "#/$defs/id"
           },
+          "maxItems": 64,
           "minItems": 1,
           "type": "array",
           "uniqueItems": true
@@ -364,6 +379,7 @@
           "items": {
             "$ref": "#/$defs/assertion"
           },
+          "maxItems": 100,
           "minItems": 1,
           "type": "array"
         },

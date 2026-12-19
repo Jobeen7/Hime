@@ -7,6 +7,8 @@ set(RIME_JNI_SOURCES
   rime_levers.cc
   rime_config.cc
   rime_opencc.cc
+  nnlm_scorer.cc
+  nnlm_jni.cc
 )
 
 add_library(rime_jni SHARED ${RIME_JNI_SOURCES})

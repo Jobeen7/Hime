@@ -3,10 +3,10 @@
 package com.jobeen.hime.skin.appearance
 
 import com.jobeen.hime.base.util.JsonUtil
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.editor.SkinOverrides
 import com.jobeen.hime.skin.model.SkinStyle
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import java.io.File
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -27,7 +27,7 @@ import kotlinx.serialization.json.JsonObject
  *
  * 分工（N2，勿合一）：本文件是设置页外观（C26）的覆盖层——全局外观预设
  * + 壁纸取色。写路径唯一调用方是
- * `AppearanceEditorScreen.applyWallpaperDraft`，只写
+ * 外观编辑页（已删）曾写
  * `("wallpaper", "wallpaper")`，即
  * `skins/wallpaper/overrides/wallpaper.json`；读路径
  * `AppearanceStore.resolveActiveStyle` 按激活 id 读（预设 id 或
@@ -48,13 +48,16 @@ object SkinOverlayStore {
 
     private val json = JsonUtil.lenient
 
+    /** 覆盖层上限与 SkinOverrides 同口径（2 MiB），读前先判长。 */
+    const val MAX_OVERLAY_BYTES = 2L * 1024 * 1024
+
     private fun overlayFile(libraryDir: File, skinId: String, themeId: String): File =
         File(File(File(libraryDir, "skins"), skinId), "overrides/$themeId.json")
 
     /** 读覆盖层 JSON；不存在或损坏返回 null（调用方回落基线）。 */
     fun readOverlayJson(libraryDir: File, skinId: String, themeId: String): JsonObject? {
         val file = overlayFile(libraryDir, skinId, themeId)
-        if (!file.isFile) return null
+        if (!file.isFile || file.length() > MAX_OVERLAY_BYTES) return null
         return runCatching {
             val parsed = json.parseToJsonElement(file.readText())
             parsed as? JsonObject
@@ -86,6 +89,7 @@ object SkinOverlayStore {
             AppearanceJsonMerge.encodeStyle(patch),
         )
         val text = json.encodeToString(JsonObject.serializer(), merged)
+        check(text.toByteArray(Charsets.UTF_8).size <= MAX_OVERLAY_BYTES) { "overlay oversize" }
         AtomicFiles.writeAtomically(dir, file.name, text)
         file.lastModified()
     }

@@ -790,7 +790,13 @@ object UserDictMergeSafety {
      * 引擎自己导出的文件本应全是干净行，脏行说明导出已坏，备份
      * 不能建立在脏数据上。
      */
+    internal const val MAX_BACKUP_BYTES = 128L * 1024 * 1024
+    internal const val MAX_BACKUP_ENTRIES = 2_000_000
+
     fun parseExportFile(file: File): List<Entry> {
+        if (file.length() > MAX_BACKUP_BYTES) {
+            throw IllegalStateException("导出文件过大，拒绝建立备份")
+        }
         val entries = ArrayList<Entry>()
         strictUtf8Reader(file).useLines { lines ->
             var lineNumber = 0
@@ -809,6 +815,10 @@ object UserDictMergeSafety {
                     ?: throw IllegalStateException("导出文件第 $lineNumber 行权重不是整数")
                 if (commits < 0) {
                     throw IllegalStateException("导出文件第 $lineNumber 行权重为负")
+                }
+                if (raw.length > 65_536) throw IllegalStateException("导出文件行过长")
+                if (entries.size >= MAX_BACKUP_ENTRIES) {
+                    throw IllegalStateException("词条数超上限，拒绝建立备份")
                 }
                 entries += Entry(cols[0], cols[1].trim(), commits)
             }
@@ -832,7 +842,21 @@ object UserDictMergeSafety {
         target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, "$BACKUP_FILE_NAME.tmp-${System.nanoTime()}")
         try {
-            tmp.writeText(buildBackupJson(snapshot), Charsets.UTF_8)
+            tmp.bufferedWriter(Charsets.UTF_8).use { w ->
+                w.write("{\"version\":"); w.write(BACKUP_FORMAT_VERSION.toString())
+                w.write(",\"dict\":"); w.write(jsonString(snapshot.dictName))
+                w.write(",\"source\":"); w.write(jsonString(snapshot.sourceLabel))
+                w.write(",\"createdAtMs\":"); w.write(snapshot.createdAtMs.toString())
+                w.write(",\"entries\":[")
+                snapshot.entries.forEachIndexed { index, entry ->
+                    if (index > 0) w.write(",")
+                    w.write("{\"p\":"); w.write(jsonString(entry.phrase))
+                    w.write(",\"c\":"); w.write(jsonString(entry.code))
+                    if (entry.commits != null) { w.write(",\"w\":"); w.write(entry.commits.toString()) }
+                    w.write("}")
+                }
+                w.write("]}")
+            }
             if (!tmp.renameTo(target)) {
                 // 同目录改名失败多半是旧备份占位：删旧再改名，仍失败才报错。
                 target.delete()
@@ -849,6 +873,9 @@ object UserDictMergeSafety {
 
     /** 读安全副本：格式不对（版本/字段/类型）一律抛错，不读半截数据。 */
     fun readBeforeMergeBackup(file: File): BackupSnapshot {
+        if (file.length() > MAX_BACKUP_BYTES) {
+            throw IllegalStateException("备份文件过大，拒绝读取")
+        }
         val root = JsonParser(file.readText(Charsets.UTF_8)).parse()
             as? Map<*, *> ?: throw IllegalStateException("备份文件损坏：顶层不是对象")
         val version = (root["version"] as? Number)?.toLong()
@@ -864,6 +891,9 @@ object UserDictMergeSafety {
             ?: throw IllegalStateException("备份文件损坏：缺少 createdAtMs")
         val rawEntries = root["entries"] as? List<*>
             ?: throw IllegalStateException("备份文件损坏：缺少 entries")
+        if (rawEntries.size > MAX_BACKUP_ENTRIES) {
+            throw IllegalStateException("备份词条数超上限")
+        }
         val entries = rawEntries.map { raw ->
             val obj = raw as? Map<*, *>
                 ?: throw IllegalStateException("备份文件损坏：词条不是对象")
@@ -898,6 +928,7 @@ object UserDictMergeSafety {
     /** 只够读本文件写出的 JSON 的最小解析器（不引入新依赖；平台 org.json 在单测里不可用）。 */
     internal class JsonParser(private val text: String) {
         private var pos = 0
+        private var depth = 0
 
         fun parse(): Any? {
             val value = parseValue()
@@ -907,6 +938,15 @@ object UserDictMergeSafety {
         }
 
         private fun parseValue(): Any? {
+            if (++depth > 32) throw IllegalStateException("备份文件嵌套过深")
+            try {
+                return parseValueInner()
+            } finally {
+                depth--
+            }
+        }
+
+        private fun parseValueInner(): Any? {
             skipWs()
             if (pos >= text.length) throw IllegalStateException("备份文件损坏：意外结束")
             return when (text[pos]) {

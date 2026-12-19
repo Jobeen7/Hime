@@ -37,16 +37,33 @@ class BuiltinThemeScreenStringsTest {
 
     @Test fun hardcodedStringsReplacedByStringResources() {
         val source = builtinThemeScreenSource()
-        assertTrue(source.contains("R.string.icon_theme_apply_failed"))
-        assertTrue(source.contains("R.string.icon_theme_system_default"))
-        assertTrue(source.contains("R.string.icon_theme_default_icon"))
-        assertTrue(source.contains("R.string.icon_theme_count_no_preview"))
+        // 图标主题组在皮肤页（D 组挪回），三条文案随组在 IconThemeSection。
+        assertFalse(source.contains("R.string.icon_theme_apply_failed"))
+        // 父页可用相同资源作为图标库分类入口，实际预览由 Section 渲染。
+        val section = java.io.File(
+            resolveModuleRoot(),
+            "src/main/java/com/jobeen/hime/ui/screen/IconThemeSection.kt",
+        ).readText()
+        assertTrue(section.contains("R.string.icon_theme_apply_failed"))
+        assertTrue(section.contains("R.string.icon_theme_system_default"))
+        assertTrue(section.contains("R.string.icon_theme_default_icon"))
+        assertTrue(section.contains("R.string.icon_theme_count"))
+        assertTrue(section.contains("pack.previewSvg"))
+        // 预览解码走统一加载口（SVG/PNG 同路），不再直连 SVG 渲染器。
+        assertTrue(section.contains("decodeIconPreview"))
+        assertFalse(section.contains("AndroidSvgRenderer"))
+        // 图标主题组唯一入口在皮肤页，工具栏页不得再挂。
+        assertTrue(source.contains("IconThemeSection("))
+        val toolbar = java.io.File(
+            resolveModuleRoot(),
+            "src/main/java/com/jobeen/hime/ui/screen/ToolbarScreen.kt",
+        ).readText()
+        assertFalse(toolbar.contains("IconThemeSection("))
     }
 
     @Test fun addThemeRowUsesStringResources() {
         val source = builtinThemeScreenSource()
         assertTrue(source.contains("R.string.theme_add_new"))
-        assertTrue(source.contains("R.string.theme_add_new_subtitle"))
         assertTrue(source.contains("R.string.theme_add_new_done"))
         assertTrue(source.contains("R.string.theme_add_new_failed"))
         assertFalse(

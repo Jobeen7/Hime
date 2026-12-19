@@ -3,6 +3,7 @@ package com.jobeen.hime.skin.pack
 
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.base.feedback.KeySoundKind
+import com.jobeen.hime.base.feedback.ThemeSoundActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -64,6 +65,51 @@ class ThemeKeySoundsTest {
         assertEquals("sounds/modifier.wav", pack.keySounds.modifier)
     }
 
+    @Test fun perActionSoundsParsePersistAndResolveBeforeTierFallback() {
+        val pack = parseOk(
+            """{"click":"sounds/click.wav","actions":{"space":"sounds/space.wav","character:1":"sounds/one.wav"}}""",
+        )
+        assertEquals(
+            mapOf("space" to "sounds/space.wav", "character:1" to "sounds/one.wav"),
+            pack.keySounds.actions,
+        )
+        assertEquals(
+            "pack:x/sounds/space.wav",
+            InputFeedbacks.resolveThemeKeySoundAssetId(
+                KeySoundKind.Click,
+                com.jobeen.hime.input.keyboard.key.KeyboardAction.SpaceAction,
+                pack.keySounds.actionAssetIds(pack.skinId),
+                pack.keySounds.assetIds(pack.skinId),
+            ),
+        )
+        assertEquals(
+            "pack:x/sounds/click.wav",
+            InputFeedbacks.resolveThemeKeySoundAssetId(
+                KeySoundKind.Click,
+                com.jobeen.hime.input.keyboard.key.KeyboardAction.KeySequenceAction("q"),
+                pack.keySounds.actionAssetIds(pack.skinId),
+                pack.keySounds.assetIds(pack.skinId),
+            ),
+        )
+        val back = ThemePackParser.parse(
+            UserThemePack.encode(pack), pack.skinId, pack.assetPath,
+        ) as ThemePackResult.Ok
+        assertEquals(pack.keySounds, back.pack.keySounds)
+    }
+
+    @Test fun perActionSelectorsAndSoundPathsAreValidated() {
+        assertEquals("invalid_key_sounds", parseFailedReason("""{"actions":{"unsupported":"sounds/x.wav"}}"""))
+        assertEquals("invalid_key_sounds", parseFailedReason("""{"actions":{"space":"../x.wav"}}"""))
+        assertEquals("unsupported_sound_format", parseFailedReason("""{"actions":{"enter":"sounds/a.caf"}}"""))
+        assertEquals("invalid_key_sounds", parseFailedReason("""{"actions":[]}"""))
+        assertEquals("character:1", ThemeSoundActions.selectors(
+            com.jobeen.hime.input.keyboard.key.KeyboardAction.KeySequenceAction("1"),
+        ).first())
+        assertEquals(listOf("enter", "character:\n"), ThemeSoundActions.selectors(
+            com.jobeen.hime.input.keyboard.key.KeyboardAction.ReturnAction(),
+        ))
+    }
+
     @Test fun keySoundsPartialParseKeepsOnlyWrittenKinds() {
         val pack = parseOk("""{"click": "sounds/click.wav"}""")
         assertEquals("sounds/click.wav", pack.keySounds.click)
@@ -98,6 +144,10 @@ class ThemeKeySoundsTest {
         assertEquals("invalid_key_sounds", parseFailedReason("""{"click": "../evil.wav"}"""))
         assertEquals("invalid_key_sounds", parseFailedReason("""{"click": "sounds/../../evil.wav"}"""))
         assertEquals("invalid_key_sounds", parseFailedReason("""{"click": "/etc/evil.wav"}"""))
+        assertEquals("invalid_key_sounds", parseFailedReason("""{"click": "sounds\\evil.wav"}"""))
+        assertEquals("invalid_key_sounds", parseFailedReason("""{"click": "C:/sounds/evil.wav"}"""))
+        assertEquals("invalid_key_sounds", parseFailedReason("""{"click": "sounds//evil.wav"}"""))
+        assertEquals("invalid_key_sounds", parseFailedReason("""{"click": "sounds/./evil.wav"}"""))
     }
 
     @Test fun assetIdsArePackScopedAndStable() {
@@ -121,15 +171,20 @@ class ThemeKeySoundsTest {
             File(dir, "sounds").mkdirs()
             File(dir, "sounds/click.wav").writeBytes(byteArrayOf(1, 2, 3))
             File(dir, "sounds/modifier.wav").writeBytes(byteArrayOf(4, 5))
+            File(dir, "sounds/space.wav").writeBytes(byteArrayOf(6, 7))
             // delete.wav 故意不建：缺失文件不进安装表，播放时回退出厂音。
             val sounds = ThemeKeySounds(
                 click = "sounds/click.wav",
                 delete = "sounds/delete.wav",
                 modifier = "sounds/modifier.wav",
+                actions = mapOf("space" to "sounds/space.wav", "enter" to "sounds/enter.wav"),
             )
             val files = sounds.installFiles("pack:x", dir)
             assertEquals(
-                setOf("pack:x/sounds/click.wav", "pack:x/sounds/modifier.wav"),
+                setOf(
+                    "pack:x/sounds/click.wav", "pack:x/sounds/modifier.wav",
+                    "pack:x/sounds/space.wav",
+                ),
                 files.keys,
             )
             assertEquals(File(dir, "sounds/click.wav"), files["pack:x/sounds/click.wav"])
