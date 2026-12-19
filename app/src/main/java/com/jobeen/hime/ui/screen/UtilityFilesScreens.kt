@@ -237,6 +237,10 @@ private fun clearDirContents(dir: File) {
 @Composable
 fun FileCleanupScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val labelCache = stringResource(R.string.file_cleanup_label_cache)
+    val labelCodeCache = stringResource(R.string.file_cleanup_label_code_cache)
+    val labelLogs = stringResource(R.string.file_cleanup_label_logs)
+    val labelExternal = stringResource(R.string.file_cleanup_label_external)
     val scope = rememberCoroutineScope()
     var targets by remember { mutableStateOf<List<CleanTarget>>(emptyList()) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -246,15 +250,15 @@ fun FileCleanupScreen(onBack: () -> Unit) {
     suspend fun rescan() {
         val list = withContext(Dispatchers.IO) {
             buildList {
-                add(CleanTarget(context.getString(R.string.file_cleanup_label_cache), context.cacheDir, 0L))
+                add(CleanTarget(labelCache, context.cacheDir, 0L))
                 context.codeCacheDir?.let {
-                    add(CleanTarget(context.getString(R.string.file_cleanup_label_code_cache), it, 0L))
+                    add(CleanTarget(labelCodeCache, it, 0L))
                 }
                 File(context.filesDir, "logs").takeIf { it.isDirectory }?.let {
-                    add(CleanTarget(context.getString(R.string.file_cleanup_label_logs), it, 0L))
+                    add(CleanTarget(labelLogs, it, 0L))
                 }
                 context.externalCacheDir?.let {
-                    add(CleanTarget(context.getString(R.string.file_cleanup_label_external), it, 0L))
+                    add(CleanTarget(labelExternal, it, 0L))
                 }
             }.map { it.copy(size = dirSize(it.dir)) }
         }
