@@ -54,6 +54,7 @@ import com.jobeen.hime.skin.image.UserBackgroundStoreLogic
 object AppearanceJsonReader {
 
     const val MAX_LAYOUT_BYTES = 1024 * 1024
+    private const val SNIFF_PARSE_LIMIT = 2 * 1024 * 1024
     const val MAX_APPEARANCE_BYTES = 256 * 1024
     const val MAX_APPEARANCE_BYTES_WITH_IMAGE = 2 * 1024 * 1024
     private const val MAX_ROWS = 16
@@ -212,6 +213,15 @@ object AppearanceJsonReader {
     fun sniff(text: String): Sniffed {
         val t = text.trimStart()
         if (!t.startsWith("{")) return Sniffed.OTHER
+        // 嗅探先限大小：超大文本不整棵解析，只扫顶层键名特征。
+        if (t.length > SNIFF_PARSE_LIMIT) {
+            return when {
+                "\"skin\"" in t -> Sniffed.APPEARANCE
+                "\"rows\"" in t && "\"input\"" in t -> Sniffed.LAYOUT
+                "\"variants\"" in t && "\"id\"" in t -> Sniffed.SKIN
+                else -> Sniffed.OTHER
+            }
+        }
         val tree = runCatching { json.parseToJsonElement(t) as? JsonObject }
             .getOrNull() ?: return Sniffed.OTHER
         return sniff(tree)

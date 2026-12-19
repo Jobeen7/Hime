@@ -107,15 +107,33 @@ object ExternalSkinPackConverter {
 
     private fun entryNames(bytes: ByteArray): List<String>? {
         val names = ArrayList<String>()
+        var drainedTotal = 0L
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
                 if (names.size >= MAX_ENTRIES) return null
                 names += entry.name.replace('\\', '/')
+                // 有界排空：nextEntry 会无界解压丢弃上一条目，高压缩比
+                // 条目可挂死嗅探；逐条限长 + 总量预算，超限整包拒绝。
+                val drained = drainCapped(zip, MAX_ENTRY_BYTES) ?: return null
+                drainedTotal += drained
+                if (drainedTotal > MAX_TOTAL_BYTES) return null
                 entry = zip.nextEntry
             }
         }
         return names
+    }
+
+    /** 有界排空当前条目：返回排空字节数，超 cap 返回 null（不继续读）。 */
+    private fun drainCapped(zip: ZipInputStream, cap: Int): Long? {
+        val buf = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val n = zip.read(buf)
+            if (n < 0) return total
+            total += n
+            if (total > cap) return null
+        }
     }
 
     /** config.yaml 所在根（"" 或 "顶层目录/"）；多份取最浅。 */
@@ -159,16 +177,20 @@ object ExternalSkinPackConverter {
                     if (!entry.isDirectory && isSafeEntryName(name)) {
                         val data = readCapped(zip, MAX_ENTRY_BYTES)
                         if (data == null) {
-                            issues.add("条目超限跳过：$name")
-                        } else {
-                            total += data.size
-                            if (total > MAX_TOTAL_BYTES) return@use false
-                            // 只留转换要用的小文件；大图/字体不整读进内存表。
-                            if (shouldKeep(name, data.size)) files[name] = data
+                            // 超限即整包拒绝：无界排空是解压炸弹面。
+                            issues.add("条目超限拒绝整包：$name")
+                            return@use false
                         }
+                        total += data.size
+                        if (total > MAX_TOTAL_BYTES) return@use false
+                        // 只留转换要用的小文件；大图/字体不整读进内存表。
+                        if (shouldKeep(name, data.size)) files[name] = data
                     } else if (!entry.isDirectory) {
-                        issues.add("不安全条目名跳过：$name")
-                        readCapped(zip, MAX_ENTRY_BYTES)
+                        issues.add("不安全条目名拒绝整包：$name")
+                        return@use false
+                    } else if (drainCapped(zip, MAX_ENTRY_BYTES) == null) {
+                        issues.add("目录条目数据超限拒绝整包：$name")
+                        return@use false
                     }
                     entry = zip.nextEntry
                 }
@@ -214,12 +236,7 @@ object ExternalSkinPackConverter {
             val n = zip.read(buf)
             if (n < 0) break
             total += n
-            if (total > cap) {
-                // 读完剩余以便继续下一条目，但不保留。
-                var m = zip.read(buf)
-                while (m >= 0) m = zip.read(buf)
-                return null
-            }
+            if (total > cap) return null // 超限即停，绝不无界排空。
             out.write(buf, 0, n)
         }
         return out.toByteArray()

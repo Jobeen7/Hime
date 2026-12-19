@@ -1099,9 +1099,18 @@ fun BuiltinThemeScreen(
             } else {
                 val result = MergeWiring.importSkin(context, bytes, fileName)
                 val skinId = result.skinId
-                val ok = skinId != null && result.snapshot != null &&
-                    MergeWiring.activateSkin(context, skinId)
-                if (ok) fileName else null
+                // 敏感动作披露不得丢弃：含语音/剪贴板/打开链接/直送
+                // 按键等动作的皮肤不自动激活，披露后由用户手动激活。
+                val sensitive = result.issues.firstOrNull {
+                    it.code == "sensitive_actions_present"
+                }
+                if (skinId != null && result.snapshot != null && sensitive != null) {
+                    "$fileName（含敏感动作 ${sensitive.detail}，未自动激活，请确认后在皮肤库手动激活）"
+                } else {
+                    val ok = skinId != null && result.snapshot != null &&
+                        MergeWiring.activateSkin(context, skinId)
+                    if (ok) fileName else null
+                }
             }
         }
         if (outcome != null) activeSkin = MergeWiring.activeSkin()
@@ -1125,7 +1134,7 @@ fun BuiltinThemeScreen(
                 val uri = uris.first()
                 val bytes = readImportBytes(uri, SkinBundleArchive.MAX_ARCHIVE_BYTES)
                 when {
-                    bytes != null && SkinBundleArchive.isBundle(bytes) -> {
+                    bytes != null && withContext(Dispatchers.IO) { SkinBundleArchive.isBundle(bytes) } -> {
                         val name = importBundleBytes(bytes)
                         if (name == null) {
                             dialogText = archiveInvalidTitleText to archiveInvalidBodyText
@@ -1135,7 +1144,7 @@ fun BuiltinThemeScreen(
                         }
                     }
                     bytes != null &&
-                        ExternalSkinPackConverter.isExternalPack(bytes) -> {
+                        withContext(Dispatchers.IO) { ExternalSkinPackConverter.isExternalPack(bytes) } -> {
                         val name = importExternalPackBytes(bytes)
                         if (name == null) {
                             dialogText = archiveInvalidTitleText to archiveInvalidBodyText
@@ -1204,8 +1213,8 @@ fun BuiltinThemeScreen(
                 val bytes = readImportBytes(uri, SkinBundleArchive.MAX_ARCHIVE_BYTES)
                 val name = when {
                     bytes == null -> null
-                    SkinBundleArchive.isBundle(bytes) -> importBundleBytes(bytes)
-                    ExternalSkinPackConverter.isExternalPack(bytes) ->
+                    withContext(Dispatchers.IO) { SkinBundleArchive.isBundle(bytes) } -> importBundleBytes(bytes)
+                    withContext(Dispatchers.IO) { ExternalSkinPackConverter.isExternalPack(bytes) } ->
                         importExternalPackBytes(bytes)
                     withContext(Dispatchers.IO) { ThemeBundleArchiveConverter.isCandidate(bytes) } -> importThemeBundleBytes(bytes)?.let { it.first + it.second }
                     withContext(Dispatchers.IO) { TypedThemeArchiveConverter.isCandidate(bytes) } -> importTypedThemeBytes(bytes)?.let { it.first + it.second }

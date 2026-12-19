@@ -239,7 +239,8 @@ object ThemeBundleArchiveConverter {
             issue(IssueCode.FAMILY_SPLIT, name)
             variants.map { variant ->
                 val independentName = name + if (variant.dark) "（深色背景）" else "（浅色背景）"
-                val variantBytes = JsonObject(parse(variant.bytes)!! + ("name" to JsonPrimitive(independentName))).toString().toByteArray()
+                val parsedVariant = parse(variant.bytes) ?: return null
+                val variantBytes = JsonObject(parsedVariant + ("name" to JsonPrimitive(independentName))).toString().toByteArray()
                 SkinBundleArchive.Components(
                     name = independentName,
                     lightThemeJson = variantBytes.takeUnless { variant.dark }, darkThemeJson = variantBytes.takeIf { variant.dark },
