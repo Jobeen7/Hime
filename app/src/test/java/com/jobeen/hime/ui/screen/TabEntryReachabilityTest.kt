@@ -84,8 +84,8 @@ class TabEntryReachabilityTest {
             ),
             pageKeysForTab(HimeTab.TOOLS),
         )
-        // 页签键总数 29（文件页补 4 个、工具页补 2 个外部皮肤对齐条目后：23＋6；跟打练习已按要求移除）。
-        assertEquals(29, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
+        // 页签键总数 28（Wi-Fi 占位入口 2026-12-20 删除后 29－1）。
+        assertEquals(28, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
     }
 
     @Test

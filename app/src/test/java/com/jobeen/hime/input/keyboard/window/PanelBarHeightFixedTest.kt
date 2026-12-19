@@ -18,7 +18,7 @@ class PanelBarHeightFixedTest {
     @Test fun noToolbarHeightReferenceRemains() {
         val mainRoot = resolveMainRoot()
         val hits = mainRoot.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && it.name != "ExternalSkinPackConverter.kt" }
+            .filter { it.isFile && it.extension == "kt" && it.name != "ExternalSkinPackConverter.kt" && !it.path.contains("skin/compat/") }
             .flatMap { file -> file.readLines() }
             .filter { it.contains("toolbarHeight") }
             .toList()

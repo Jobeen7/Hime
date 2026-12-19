@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -49,6 +48,10 @@ import com.jobeen.hime.skin.diag.DiagPrefs
 import com.jobeen.hime.skin.perf.PerfMonitor
 import com.jobeen.hime.skin.diag.DiagExporter
 import com.jobeen.hime.base.log.DiagLog
+import com.jobeen.hime.ui.theme.LauncherIcon
+import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
+import com.jobeen.hime.ui.theme.LauncherIcon
+import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
 import timber.log.Timber
@@ -366,7 +369,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
             ) {
                 // 应用图标和名称
                 Icon(
-                    painter = painterResource(R.mipmap.ic_launcher),
+                    painter = rememberLauncherIconPainter(LauncherIcon.getSelected(LocalContext.current), 64.dp),
                     contentDescription = "Hime Input Method",
                     modifier = Modifier.size(64.dp),
                     tint = MaterialTheme.colorScheme.primary
@@ -374,15 +377,15 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = "Hime 输入法",
-                    fontSize = 20.sp,
+                    style = prismType.title3,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.about_version_value, versionName, versionCode),
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel
                 )
             }
         }
@@ -397,7 +400,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                     Text(
                         text = stringResource(R.string.about_rime_version_bundled),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 },
             )
@@ -458,7 +461,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                             downloading -> Text(
                                 stringResource(R.string.update_downloading, downloadPercent),
                                 fontSize = rowSubFontSize,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                             downloadedFile != null -> PrismSmallButton(
                                 text = stringResource(R.string.update_install_now),
@@ -509,7 +512,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
             Text(
                 text = stringResource(R.string.about_reset_busy),
                 fontSize = rowSubFontSize,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }

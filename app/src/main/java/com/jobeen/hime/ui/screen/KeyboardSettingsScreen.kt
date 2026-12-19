@@ -571,7 +571,7 @@ private fun KeyboardHeightDialog(
                         singleLine = true,
                         textStyle = TextStyle(
                             color = prismColors.label,
-                            fontSize = 16.sp,
+                            fontSize = prismType.body.fontSize,
                             textAlign = TextAlign.End,
                         ),
                         cursorBrush = SolidColor(accent),

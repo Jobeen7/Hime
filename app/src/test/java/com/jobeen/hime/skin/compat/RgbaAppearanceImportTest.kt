@@ -58,20 +58,20 @@ class RgbaAppearanceImportTest {
     @Test fun explicitSourceAndImageSurviveCatalogReloadAndLayoutPairing() {
         val root = Files.createTempDirectory("外观-reload").toFile()
         try {
-            val imported = SkinImporter.import(root, imageSkin().toByteArray(), "theme.song" + "yanskin.json", "外观")
-            assertEquals("外观", imported.skinId)
-            assertEquals("rgba-appearance-v2", SkinCatalog.get(root, "外观")!!.styleFormat)
+            val imported = SkinImporter.import(root, imageSkin().toByteArray(), "theme.song" + "yanskin.json", "appearance-fixture")
+            assertEquals("appearance-fixture", imported.skinId)
+            assertEquals("rgba-appearance-v2", SkinCatalog.get(root, "appearance-fixture")!!.styleFormat)
             // Use the real public layout fixture, not a second layout schema guessed for this test.
             val realLayout = javaClass.classLoader!!.getResourceAsStream("layout-qwerty26.json")!!.readBytes()
-            val paired = SkinImporter.import(root, realLayout, "layout.json", "外观")
+            val paired = SkinImporter.import(root, realLayout, "layout.json", "appearance-fixture")
             assertNotNull(paired.snapshot)
             SkinSnapshotFactory.invalidateAll()
             SkinCatalog.invalidate(root)
-            assertEquals("rgba-appearance-v2", SkinCatalog.get(root, "外观")!!.styleFormat)
-            val rebuilt = SkinSnapshotFactory.peek("外观")!!
+            assertEquals("rgba-appearance-v2", SkinCatalog.get(root, "appearance-fixture")!!.styleFormat)
+            val rebuilt = SkinSnapshotFactory.peek("appearance-fixture")!!
             assertEquals("#80112233", rebuilt.style.colors["key"])
             val image = rebuilt.style.backgroundImage!!
-            assertTrue(java.io.File(SkinCatalog.assetDir(root, "外观"), image).isFile)
+            assertTrue(java.io.File(SkinCatalog.assetDir(root, "appearance-fixture"), image).isFile)
             assertEquals("top", rebuilt.style.backgroundImageAlignFor(false))
         } finally { root.deleteRecursively() }
     }
@@ -80,12 +80,12 @@ class RgbaAppearanceImportTest {
         val root = Files.createTempDirectory("外观-rollback").toFile()
         try {
             val decoded = AppearanceJsonReader.decodeRgbaAppearance(imageSkin())!!
-            assertFalse(AppearanceBackgroundAssets.install(root, "外观", decoded) { false })
-            val target = java.io.File(SkinCatalog.assetDir(root, "外观"), decoded.embeddedAssets.keys.single())
+            assertFalse(AppearanceBackgroundAssets.install(root, "appearance-fixture", decoded) { false })
+            val target = java.io.File(SkinCatalog.assetDir(root, "appearance-fixture"), decoded.embeddedAssets.keys.single())
             assertFalse(target.exists())
-            assertTrue(AppearanceBackgroundAssets.install(root, "外观", decoded))
+            assertTrue(AppearanceBackgroundAssets.install(root, "appearance-fixture", decoded))
             val original = target.readBytes()
-            assertFalse(AppearanceBackgroundAssets.install(root, "外观", decoded) { false })
+            assertFalse(AppearanceBackgroundAssets.install(root, "appearance-fixture", decoded) { false })
             assertArrayEquals(original, target.readBytes())
         } finally { root.deleteRecursively() }
     }
