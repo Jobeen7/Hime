@@ -216,6 +216,8 @@ fun MainScreen(    /**
     var resetting by remember { mutableStateOf(false) }
     val moreScope = rememberCoroutineScope()
     val moreContext = LocalContext.current
+    val resetIconDoneText = stringResource(R.string.main_more_reset_icon_done)
+    val resetFailedText = stringResource(R.string.about_reset_failed)
     val settingsCategory = remember(settingsCategoryKey) {
         (settingsCategories() + symbolBarSettingsCategory()).firstOrNull { it.key == settingsCategoryKey }
     }
@@ -1269,7 +1271,7 @@ fun MainScreen(    /**
                 )
                 android.widget.Toast.makeText(
                     moreContext,
-                    moreContext.getString(R.string.main_more_reset_icon_done),
+                    resetIconDoneText,
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()
             },
@@ -1294,7 +1296,7 @@ fun MainScreen(    /**
                     }.onFailure {
                         android.widget.Toast.makeText(
                             moreContext,
-                            moreContext.getString(R.string.about_reset_failed),
+                            resetFailedText,
                             android.widget.Toast.LENGTH_SHORT,
                         ).show()
                     }
