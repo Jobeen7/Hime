@@ -72,7 +72,7 @@ class TabEntryReachabilityTest {
         )
         assertEquals(
             listOf(
-                "files", "wifi_transfer", "net_storage", "scheme_update",
+                "files", "net_storage", "scheme_update",
                 "leveldb", "backup", "file_cleanup", "userdict",
             ),
             pageKeysForTab(HimeTab.FILES),

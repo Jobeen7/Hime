@@ -447,12 +447,6 @@ fun MainScreen(    /**
         "stats" to onOpenInputStats,
         "backup" to onOpenBackup,
         "files" to onOpenFiles,
-        "wifi_transfer" to {
-            context.startActivity(
-                Intent(context, com.jobeen.hime.ui.UtilityFilesActivity::class.java)
-                    .putExtra(com.jobeen.hime.ui.UtilityFilesActivity.EXTRA_SECTION, "wifi_transfer"),
-            )
-        },
         "net_storage" to {
             context.startActivity(
                 Intent(context, com.jobeen.hime.ui.UtilityFilesActivity::class.java)
@@ -497,7 +491,7 @@ fun MainScreen(    /**
 
     // 搜索页解析：目录页＋行一次解析成字符串，纯搜索函数在其上跑；
     // 行定位标题：缺省行标题，键盘行定位到所在分类行。目录口径不变：
-    // 21 页＋137 行，搜索只读目录，不新增入口。
+    // 22 页＋行表，搜索只读目录，不新增入口。
     val categoryDestinations = remember {
         settingsCategories().flatMap { it.entries }.associateBy { it.key }
     }
@@ -926,6 +920,22 @@ fun MainScreen(    /**
                         Spacer(Modifier.height(12.dp))
                         GroupCard {
                             NavRow(
+                                title = stringResource(R.string.catalog_candidates_title),
+                                subtitle = stringResource(R.string.entry_candidates_desc),
+                                icon = Icons.Outlined.Spellcheck,
+                                iconTint = prismColors.secondaryLabel,
+                                onClick = { rowClicks.getValue("candidates")() },
+                            )
+                            GroupDivider(startInset = 40.dp)
+                            NavRow(
+                                title = stringResource(R.string.layout_editor_title),
+                                subtitle = stringResource(R.string.entry_layout_editor_desc),
+                                icon = Icons.Outlined.Dashboard,
+                                iconTint = prismColors.secondaryLabel,
+                                onClick = { rowClicks.getValue("layout_editor")() },
+                            )
+                            GroupDivider(startInset = 40.dp)
+                            NavRow(
                                 title = stringResource(R.string.kb_extra_title),
                                 subtitle = stringResource(R.string.settings_extra_entry_desc),
                                 icon = Icons.Outlined.Tune,
@@ -986,7 +996,7 @@ fun MainScreen(    /**
                 } else if (selectedTab == HimeTab.FILES) {
                     // 文件页签按参考分为「文件与传输」「数据管理」两组卡片，
                     // 每组带组标题，行内图标＋标题＋副标题＋›，与设置分类页同形。
-                    val transferKeys = setOf("files", "wifi_transfer", "net_storage", "scheme_update")
+                    val transferKeys = setOf("files", "net_storage", "scheme_update")
                     val transfer = visiblePages.filter { it.key in transferKeys }
                     val data = visiblePages.filter { it.key !in transferKeys }
                     if (transfer.isNotEmpty()) {

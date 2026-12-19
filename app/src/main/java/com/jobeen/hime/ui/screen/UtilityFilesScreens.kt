@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +53,6 @@ import java.io.File
 
 /**
  * 文件页的外部皮肤对齐页面（分类归「文件与传输」/「数据管理」）：
- * - Wi-Fi 文件传输：Hime 暂无内置实现，如实说明，不放假控件。
  * - 网络存储：指向 Hime 真实存在的 WebDAV 同步入口（用户词库 / 剪贴板）。
  * - LevelDB：Hime 用 SQLite，不使用 LevelDB；列出真实数据库文件与大小。
  * - 文件清理：统计并清理应用缓存 / 日志等安全目录，真实可用。
@@ -101,21 +99,6 @@ private fun FilesNoticeState(
             color = prismColors.secondaryLabel,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 24.dp),
-        )
-    }
-}
-
-/** Wi-Fi 文件传输（外部皮肤有、Hime 暂无对应功能）：如实说明。 */
-@Composable
-fun WifiTransferScreen(onBack: () -> Unit) {
-    SettingsPageScaffold(
-        title = stringResource(R.string.wifi_transfer_title),
-        onBack = onBack,
-    ) {
-        FilesNoticeState(
-            icon = Icons.Outlined.Wifi,
-            title = stringResource(R.string.wifi_transfer_unavailable_title),
-            hint = stringResource(R.string.wifi_transfer_unavailable_hint),
         )
     }
 }

@@ -33,7 +33,7 @@ enum class HimeTab(val icon: ImageVector) {
 }
 
 /**
- * 页签 → 该页签卡里按顺序列出的设置页键。入口总数 23，
+ * 页签 → 该页签卡里按顺序列出的设置页键。入口总数以守门测试为准，
  * 只挪分类（2026-12-12 分类合并，出处为参考截图图号）：
  * - 主页（图1）：输入方案／RIME 部署（方案卡按钮直达分段）／键盘皮肤
  * - 设置（图2 顺序）：键盘设置→候选与预测（参考「输入行为」，
@@ -48,7 +48,7 @@ enum class HimeTab(val icon: ImageVector) {
  * - 关于（图25）：外观与主题（主题）／运行日志／第三方组件与许可证
  *
  * 入口可达性由 TabEntryReachabilityTest 守卫（目录每页必有入口、
- * 五页签键表逐字钉死、总数 23）。
+ * 五页签键表逐字钉死、总数以守门测试为准）。
  */
 fun pageKeysForTab(tab: HimeTab): List<String> = when (tab) {
     HimeTab.HOME -> listOf("schema", "rime", "skin")
@@ -57,7 +57,7 @@ fun pageKeysForTab(tab: HimeTab): List<String> = when (tab) {
         "layout_editor",
     )
     HimeTab.FILES -> listOf(
-        "files", "wifi_transfer", "net_storage", "scheme_update",
+        "files", "net_storage", "scheme_update",
         "leveldb", "backup", "file_cleanup", "userdict",
     )
     HimeTab.TOOLS -> listOf(
@@ -172,7 +172,7 @@ val LocalDockTabSelect = staticCompositionLocalOf<((HimeTab) -> Unit)?> { null }
 val SettingsDockReserve = 104.dp
 
 /**
- * 页签直达键的行数据：这 6 键不在目录页集（目录现有 21 个页面键
+ * 页签直达键的行数据：这 6 键不在目录页集（目录现有 22 个页面键
  * 口径，守门测试钉死），只在页签卡里出现。分组与所在页签一致。
  * 原 diag_export/reset 两行从未渲染（不在任何页签键表），
  * 2026-12-12 分类合并时删除；功能真入口在关于页签页内行。
@@ -184,8 +184,7 @@ val tabDirectPages: Map<String, CatalogPage> = listOf(
     CatalogPage("theme", com.jobeen.hime.R.string.about_theme_entry, R.string.entry_theme_desc, MainSettingGroup.ABOUT, Icons.Outlined.DarkMode),
     CatalogPage("logs", com.jobeen.hime.R.string.app_logs, R.string.entry_logs_desc, MainSettingGroup.ABOUT, Icons.Outlined.Article),
     CatalogPage("licenses", com.jobeen.hime.R.string.licenses_index, R.string.entry_licenses_desc, MainSettingGroup.ABOUT, Icons.Outlined.Gavel),
-    // 文件页的外部皮肤对齐条目（2026-12-20）：Wi-Fi 文件传输 / 网络存储 / LevelDB / 文件清理。
-    CatalogPage("wifi_transfer", R.string.wifi_transfer_title, R.string.entry_wifi_transfer_desc, MainSettingGroup.FILES, Icons.Outlined.Wifi),
+    // 文件页的外部皮肤对齐条目（2026-12-20）：网络存储 / LevelDB / 文件清理。
     CatalogPage("net_storage", R.string.net_storage_title, R.string.entry_net_storage_desc, MainSettingGroup.FILES, Icons.Outlined.Cloud),
     CatalogPage("leveldb", R.string.leveldb_title, R.string.entry_leveldb_desc, MainSettingGroup.FILES, Icons.Outlined.Storage),
     CatalogPage("file_cleanup", R.string.file_cleanup_title, R.string.entry_file_cleanup_desc, MainSettingGroup.FILES, Icons.Outlined.CleaningServices),
