@@ -121,6 +121,8 @@ import com.jobeen.hime.data.manager.SchemeDirs
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.stats.InputStats
 import com.jobeen.hime.skin.library.MiniPreviewPalette
+import com.jobeen.hime.skin.library.SkinColorMode
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.library.SkinMiniPreview
 import com.jobeen.hime.skin.library.miniPreviewPalette
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
@@ -1507,7 +1509,13 @@ private fun HomeDashboard(
         today = loaded.first
         streakDays = loaded.second
     }
-    val palette = miniPreviewPalette(KeyboardColors.resolve(context))
+    // 主页深浅切换与皮肤页颜色模式同一落盘键（skin_library/color_mode）：
+    // 太阳=LIGHT、月亮=DARK，选中态随实际深浅，预览调色板随模式重算。
+    var colorMode by remember { mutableStateOf(SkinLibraryPrefs.getColorMode(context)) }
+    val palette = remember(colorMode) { miniPreviewPalette(KeyboardColors.resolve(context)) }
+    val keyboardDark = remember(colorMode) {
+        com.jobeen.hime.skin.runtime.SkinColorMode.isDark(context)
+    }
 
     // 1) 方案卡（对齐参考主页首卡）：左图标＋方案名/目录，右侧两枚胶囊按钮。
     GroupCard {
@@ -1707,21 +1715,44 @@ private fun HomeDashboard(
                 Box(
                     modifier = Modifier
                         .size(30.dp)
-                        .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(50)),
+                        .background(
+                            if (!keyboardDark) Color.White.copy(alpha = 0.18f)
+                            else Color.Transparent,
+                            RoundedCornerShape(50),
+                        )
+                        .clickable {
+                            SkinLibraryPrefs.setColorMode(context, SkinColorMode.LIGHT)
+                            colorMode = SkinColorMode.LIGHT
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Outlined.LightMode,
-                        contentDescription = null,
-                        tint = prismColors.label,
+                        contentDescription = stringResource(R.string.color_mode_light),
+                        tint = if (!keyboardDark) prismColors.label
+                        else prismColors.secondaryLabel,
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .background(
+                            if (keyboardDark) Color.White.copy(alpha = 0.18f)
+                            else Color.Transparent,
+                            RoundedCornerShape(50),
+                        )
+                        .clickable {
+                            SkinLibraryPrefs.setColorMode(context, SkinColorMode.DARK)
+                            colorMode = SkinColorMode.DARK
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         Icons.Outlined.DarkMode,
-                        contentDescription = null,
-                        tint = prismColors.secondaryLabel,
+                        contentDescription = stringResource(R.string.color_mode_dark),
+                        tint = if (keyboardDark) prismColors.label
+                        else prismColors.secondaryLabel,
                         modifier = Modifier.size(18.dp),
                     )
                 }
