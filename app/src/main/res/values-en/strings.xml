@@ -86,11 +86,14 @@
     <string name="settings_symbols">Symbol bars</string>
     <string name="settings_symbols_desc">Edit symbols for the nine-key and number keyboards</string>
     <string name="about_diag_export">Export diagnostic logs</string>
+    <string name="about_diag_export_desc">Export app logs and crash info for technical support</string>
+    <string name="about_diag_export_action">Export</string>
     <string name="about_diag_failed">Export failed. Please try again.</string>
     <string name="about_diag_mode">Diagnostic mode</string>
     <string name="about_diag_mode_desc">When enabled, records the time from key press to commit on screen to help diagnose input lag.</string>
     <string name="about_diag_share">Export diagnostic logs</string>
     <string name="about_reset">Reset app settings</string>
+    <string name="about_reset_desc">Clear all settings and restore the initial state</string>
     <string name="about_reset_action">Reset</string>
     <string name="about_reset_busy">Resetting…</string>
     <string name="about_reset_confirm">Confirm reset</string>
@@ -267,6 +270,7 @@
     <string name="app_appearance_monet_note">Monet colors follow your wallpaper (requires Android 12 or later; older versions show plain light/dark). Independent of skin colors; affects settings pages only.</string>
     <string name="app_language">App language</string>
     <string name="app_logs">Runtime logs</string>
+    <string name="app_logs_desc">View app runtime logs and crash info</string>
     <string name="appearance_export_cross_device">Export cross-device JSON</string>
     <string name="appearance_export_cross_device_action">Export</string>
     <string name="appearance_export_cross_device_empty">Pick a preset or extract wallpaper colors first, then export cross-device JSON</string>
