@@ -24,7 +24,7 @@ import com.jobeen.hime.base.util.appContext
  * 改 base-config 为 false（见 network_security_config.xml 注释）。
  */
 object CleartextPrefs {
-    // 与 WebDAV 配置外部件（user_dict_sync，设备本地状态、不随备份走）：
+    // 与 WebDAV 配置同文件（user_dict_sync，设备本地状态、不随备份走）：
     // 键沿用 WebDAV 明文开关的旧键 webdav_allow_http，已开启的用户无需
     // 重新确认，旧值直接沿用。
     private const val PREFS_NAME = "user_dict_sync"

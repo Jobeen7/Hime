@@ -1653,7 +1653,7 @@ object WebDavSync {
         return remoteLastModifiedMs > localFile.lastModified()
     }
 
-    /** 暂存目录名前缀（位于方案根的父目录下，与根外部件系统，换位 rename 可直达）。 */
+    /** 暂存目录名前缀（位于方案根的父目录下，与根同文件系统，换位 rename 可直达）。 */
     internal const val SCHEME_STAGING_PREFIX = ".schemes-download-staging-"
 
     /** 换位中途失败时已换位清单的落盘名（位于暂存父目录下，供下次同步读回）。 */
@@ -1719,7 +1719,7 @@ object WebDavSync {
     }
 
     /**
-     * 把暂存树换位到活目录：逐文件 rename（外部件系统时原子替换，
+     * 把暂存树换位到活目录：逐文件 rename（同文件系统时原子替换，
      * rename 失败时退回“拷到同目录 tmp 再 rename”）；换位不删除活目录
      * 里任何文件——暂存树没有的文件（受保护条目、本地独有文件、
      * 远端已删而本地仍保留的文件）原样不动。
@@ -1852,7 +1852,7 @@ object WebDavSync {
                     }
                 }
                 collect("", 0)
-                // 暂存树与根外部件系统（根的父目录下）；上轮崩溃残留的
+                // 暂存树与根同文件系统（根的父目录下）；上轮崩溃残留的
                 // 同名前缀暂存目录尽力清掉（换位未完成的部分下次重下即可）。
                 val stagingParent = root.parentFile ?: appContext.cacheDir
                 runCatching {

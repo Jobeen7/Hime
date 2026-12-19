@@ -437,7 +437,7 @@ object InputStats {
     const val STATS_FILE = "stats.json"
     const val FLUSH_DEBOUNCE_MS = 5000L
 
-    /** 输入统计总开关偏好键（与键盘设置外部件，键名自带 input_stats 前缀隔离）。 */
+    /** 输入统计总开关偏好键（与键盘设置同文件，键名自带 input_stats 前缀隔离）。 */
     internal const val KEY_STATS_ENABLED = "input_stats.enabled"
 
     /**

@@ -81,7 +81,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
         private set
 
     // 长按计时走 Handler + 复用 Runnable：旧实现每次按键都 launch 一个协程
-    // 只为 delay 后触发长按（外部件连发路径早已证明 Handler 足够）
+    // 只为 delay 后触发长按（同文件连发路径早已证明 Handler 足够）
     private val longPressRunnable = Runnable {
         if (longPressFeedbackEnabled) {
             InputFeedbacks.hapticFeedback(this, true)

@@ -130,7 +130,7 @@ object KeyboardStateManager {
     private const val KEY_SCHEME_KEYBOARD_PREFIX = "scheme_keyboard."
     /**
      * 诊断“最后已知状态”键（审计第 2 项）：切方案／切键盘时写进
-     * keyboard_settings（与 KeyboardManager 偏好外部件）；导出快照节
+     * keyboard_settings（与 KeyboardManager 偏好同文件）；导出快照节
      * （工人 A）读此三键，从未写过时读不到、导出写“未知”。键名已与
      * 导出侧定死，不得擅自改名。只记 id／名，不记用户数据。
      */

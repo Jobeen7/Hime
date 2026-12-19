@@ -255,7 +255,7 @@ class HimeIconThemeTest {
     }
 
     @Test fun safeFileName_asciiName() {
-        // 精确名哈希后缀防 slug 碰撞外部件：slug + 8 位十六进制哈希。
+        // 精确名哈希后缀防 slug 碰撞同文件：slug + 8 位十六进制哈希。
         assertTrue(
             IconThemeStore.safeFileName("test").matches(Regex("test-[0-9a-f]{8}\\.json")),
         )

@@ -43,7 +43,7 @@ object IconThemeStore {
             .map { c -> if (c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '_') c else '-' }
             .joinToString("").trim('-')
             .take(39).trim('-')
-        // 精确名哈希后缀：slug 碰撞（大小写/标点/截断）的不同主题不再外部件。
+        // 精确名哈希后缀：slug 碰撞（大小写/标点/截断）的不同主题不再同文件。
         val hash = "%08x".format(name.trim().hashCode().toLong() and 0xffffffffL)
         return if (slug.isNotBlank()) "$slug-$hash.json" else "theme-$hash.json"
     }

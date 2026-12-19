@@ -12,7 +12,7 @@ import com.jobeen.hime.skin.model.SkinStyle
  *
  * 存储分两层：
  * - 偏好文件 `skin_library` 的键 [KEY_ACTIVE_ID]：只存激活 id（null = 未激活，
- *   走内置主题）。与颜色模式外部件，输入法服务已监听该文件，id 变化即经
+ *   走内置主题）。与颜色模式同文件，输入法服务已监听该文件，id 变化即经
  *   `onConfigChanged` 触发键盘配色刷新（见 KeyboardWindowView）。
  * - 覆盖层文件（见 SkinOverlayStore）：激活样式的实际内容。预设的基线在代码里，
  *   壁纸样式以完整样式写进 `skins/wallpaper/overrides/wallpaper.json`。

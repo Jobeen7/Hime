@@ -517,17 +517,17 @@ object ClipboardManager {
     }
 
     /**
-     * S26 单行入库：外部本重入（再次复制）会删旧行重插，置顶状态与
+     * S26 单行入库：同文本重入（再次复制）会删旧行重插，置顶状态与
      * 分组归属要保留下来。返回该行是否全新（之前不存在）。
      */
     private suspend fun insertSingleRow(dao: ClipboardDao, text: String, now: Long): Boolean {
         val existed = dao.existsByText(text)
-        // 外部本重入（再次复制）会删旧行重插，置顶状态与分组归属要保留下来
+        // 同文本重入（再次复制）会删旧行重插，置顶状态与分组归属要保留下来
         val existing = dao.getByText(text)
         val wasPinned = existing?.pinned ?: false
         val wasFavorite = existing?.isFavorite ?: false
         val wasGroupId = existing?.groupId ?: 0L
-        // F13：外部本重入保留类型/URI/远端标记（远端条目被本机重抄
+        // F13：同文本重入保留类型/URI/远端标记（远端条目被本机重抄
         // 不丢来源）；全新条目按正文推断类型（纯 URL 记 LINK）。
         val kind = existing?.kind ?: ClipSyncPrefs.kindOf(text).name
         val localUri = existing?.localUri ?: ""
@@ -549,7 +549,7 @@ object ClipboardManager {
 
     /**
      * F13 同步入库：远端条目写入历史（remoteSource＝1）。
-     * 外部本已存在时保留置顶/收藏/分组，只刷新类型/URI/来源与时间；
+     * 同文本已存在时保留置顶/收藏/分组，只刷新类型/URI/来源与时间；
      * 图片/文件正文为空时用 URI 文件名作显示名（text 唯一索引要求非空唯一）。
      * 入库不触发 onNewEntry（不弹提示条），不触发快捷同步（避免自循环）。
      */
@@ -568,7 +568,7 @@ object ClipboardManager {
             db.withTransaction {
                 val dao = db.clipboardDao()
                 val existing = dao.getByText(displayText)
-                // 外部本同类型已在本地（且附件本体相同或远端无本体）：
+                // 同文本同类型已在本地（且附件本体相同或远端无本体）：
                 // 不删旧重插刷新时间/顺序，避免每轮同步 churn 与计数虚高。
                 if (existing != null && existing.kind == item.kind.name &&
                     (item.localUri.isEmpty() || existing.localUri == item.localUri)
@@ -788,7 +788,7 @@ object ClipboardManager {
 
     /**
      * 编辑条目文本：改写后刷新时间戳排到最前，置顶状态随行保留。
-     * 新文本若已存在另一条记录，先删那条再改写，避免外部本两行；
+     * 新文本若已存在另一条记录，先删那条再改写，避免同文本两行；
      * 合并口径为任一行置顶则结果置顶——删目标行前先读其置顶状态（同 addEntry
      * 的先读后恢复），改写后恢复，避免目标行置顶在合并时静默丢失。
      * 事务保证检查与改写不被并发插入打断。

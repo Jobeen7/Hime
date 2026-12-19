@@ -47,7 +47,7 @@ object ClipboardSync {
         val r = prepare(remote, rejected)
         val lMap = l.associateBy { it.id }
         val rMap = r.associateBy { it.id }
-        // 本地 id（c<rowId>）与远端 id（服务端 hash）口径不同：外部本
+        // 本地 id（c<rowId>）与远端 id（服务端 hash）口径不同：同文本
         // 异 id 是同一条内容，不得每轮判新增重插（顺序/时间 churn、
         // pulled 虚高）。文本是剪贴板逻辑唯一键（库内 text 唯一索引）。
         val localTexts = l.mapTo(HashSet()) { it.text }
@@ -63,7 +63,7 @@ object ClipboardSync {
                     val local = l.first { it.text == e.text }
                     if (keep.none { it.id == local.id }) keep.add(local)
                 }
-                // 远端外部本多条（异 id）只加一条，不挤占 256 上限。
+                // 远端同文本多条（异 id）只加一条，不挤占 256 上限。
                 old == null && !addedTexts.add(e.text) -> Unit
                 old == null -> add.add(e)
                 e.version > old.version -> add.add(e)

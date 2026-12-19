@@ -15,7 +15,7 @@ import org.junit.Test
 
 /**
  * 诊断“最后已知状态”持久化（审计第 2 项）：切方案／切键盘时把最后
- * 已知值写进 prefs（与 KeyboardManager 偏好外部件 keyboard_settings），
+ * 已知值写进 prefs（与 KeyboardManager 偏好同文件 keyboard_settings），
  * 导出快照节读此三键；从未写过时读不到，导出侧写“未知”（工人 A）。
  *
  * JVM 单测（无 Robolectric）：只测 Context 入参的写／读函数；对象内

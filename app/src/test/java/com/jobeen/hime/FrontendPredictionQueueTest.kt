@@ -51,7 +51,7 @@ class FrontendPredictionQueueTest {
     @Test
     fun fieldChangeClearDropsOldEntries() {
         // 换框推进代次时整队清空（RimeEngine 在推进点调
-        // clear）：旧框条目不被新框的外部本 Commit 认领
+        // clear）：旧框条目不被新框的同文本 Commit 认领
         val queue = FrontendPredictionQueue()
         runBlocking {
             queue.offerAndEmit("旧框粘贴", fieldGen = 3L) { }

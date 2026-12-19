@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 同步 diff：本地/远端 id 口径不同时，外部本不得每轮判新增重插。 */
+/** 同步 diff：本地/远端 id 口径不同时，同文本不得每轮判新增重插。 */
 class ClipboardSyncDiffTest {
 
     @Test

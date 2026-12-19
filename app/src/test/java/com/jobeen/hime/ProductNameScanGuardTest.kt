@@ -25,7 +25,7 @@ import org.junit.Test
  * emoji-search.json 表情关键词，词条是
  * 通用词；豁免锚定资产路径，同名源码包照扫）、长句重排模型
  * 上游直链下载 URL 一处（Lee 2026-12-13 16:52 定长句重排模型
- * 改上游直链；只豁免该 URL 本身且锚定模型包单文件，外部件
+ * 改上游直链；只豁免该 URL 本身且锚定模型包单文件，同文件
  * 其余行与其它文件照扫）、licenses 全文
  * （根 licenses/ 与 assets/licenses/）、gitignored 厂商源码目录
  * app/src/main/cpp/deps（不在仓库跟踪范围，与既有扫查口径一致）。

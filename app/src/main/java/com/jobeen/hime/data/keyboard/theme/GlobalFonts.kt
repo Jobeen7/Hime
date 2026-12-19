@@ -337,7 +337,7 @@ object GlobalFonts {
      * 系统字体种类有限，64 恒不触发；文件缓存键含长度＋mtime，
      * 同名文件被替换即产生新键、旧键必须淘汰，32 够用。
      * 日志集合只记前 N 个——缺失文件／未知族名是长尾，记满即停，
-     * 不再随不外部件名无界增长。
+     * 不再随不同文件名无界增长。
      */
     internal const val SYSTEM_FONT_CACHE_CAP = 64
     internal const val FILE_FONT_CACHE_CAP = 32

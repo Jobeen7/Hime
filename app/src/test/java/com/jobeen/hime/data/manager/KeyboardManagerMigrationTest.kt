@@ -187,7 +187,7 @@ class KeyboardManagerMigrationTest {
 
     // 内存版 SharedPreferences（JUnit-only、无 Robolectric/Mockito）。
     // 生产侧的 prefs.edit{} 走 FakeEditor.apply() → commit() 写 values，
-    // 与真机 apply 语义一致（外部件写回、监听器不触发——迁移不注册监听）。
+    // 与真机 apply 语义一致（同文件写回、监听器不触发——迁移不注册监听）。
     // .21 偏好种子：三槽分别存绿 ID（主=浅绿、浅槽=浅绿、深槽=深绿），跟随关。
     private fun greenSeed(): FakePrefs {
         val prefs = FakePrefs()

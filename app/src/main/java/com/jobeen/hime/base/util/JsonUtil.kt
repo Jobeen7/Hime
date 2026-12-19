@@ -11,7 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * 共享的宽容 JSON 解码器：未知键一律忽略，服务端/包格式演进不炸旧版。
  *
  * 原先各处 `Json { ignoreUnknownKeys = true }` 各建一份（20 余处），
- * 外部件甚至建两份；新代码直接用这里的单例，旧处随手边改动逐步收敛。
+ * 同文件甚至建两份；新代码直接用这里的单例，旧处随手边改动逐步收敛。
  * （第六遍 w6-g2b C7：main 树 24 处已收敛到这里的 4 个实例；配置
  * 不同的 4 处保留本地实例，见各文件 KDoc：ClipSyncWire 传输口径、
  * CrossDeviceJson/ShuangpinHints 的 2 空格缩进、IconThemeQrCodec 的
