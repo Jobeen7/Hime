@@ -97,6 +97,7 @@ object SkinLibraryPrefs {
                     ThemePackStore.bindingForFamily(context, id, isDark)
                 },
                 iconPackOf = { id -> ThemePackStore.iconPackFor(context, id) },
+                clearManualIcon = true,
             )
             return
         }

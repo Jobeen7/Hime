@@ -198,12 +198,10 @@ object ThemeBindingApplier {
                 customSoundPath = binding.sound?.customSoundPath,
             ),
         )
-        if (iconName != null) {
-            // 主题优先、切主题全跟变（Lee 2026-12-15）：切到带
-            // 绑定图标的主题时清显式自选标志，绑定图标胜出；
-            // 自选主题保留，切走绑定后仍可恢复。
-            IconThemeStore.setManualSelection(context, false)
-        }
+        // 主题优先、切主题全跟变（Lee 2026-12-15）：切主题一律清
+        // 显式自选标志——带绑定时绑定图标胜出，无图标绑定时也不
+        // 留旧手动图标跨主题残留（复测 B）；自选主题本体保留。
+        IconThemeStore.setManualSelection(context, false)
         IconThemeManager.invalidate()
         SkinLibraryPrefs.bumpIconThemeRevision(context)
         GlobalFonts.clearCaches()
@@ -276,6 +274,9 @@ object ThemeBindingApplier {
         bindingOf: (String) -> ThemeBinding?,
         iconPackOf: (String) -> IconThemePack?,
         iconThemeBytesOf: ((IconThemePack) -> ByteArray?)? = null,
+        // 同家族重选（用户当场再选同一皮肤）须清手动图标回绑定；
+        // 启动重同步不清（手动选择跨重启保留）。
+        clearManualIcon: Boolean = false,
     ): Boolean {
         val familyId = SkinLibraryPrefs.getActivePackFamily(context)
         val overrideFamily = BoundThemeOverrides.familyId(context)
@@ -304,7 +305,18 @@ object ThemeBindingApplier {
             val loadable = boundName != null && runCatching {
                 com.jobeen.hime.skin.icon.IconThemeStore.load(context, boundName)
             }.getOrNull() != null
-            if (boundId == expectedId && loadable) return false
+            if (boundId == expectedId && loadable) {
+                if (clearManualIcon &&
+                    com.jobeen.hime.skin.icon.IconThemeStore.hasManualSelection(context)
+                ) {
+                    com.jobeen.hime.skin.icon.IconThemeStore
+                        .setManualSelection(context, false)
+                    IconThemeManager.invalidate()
+                    SkinLibraryPrefs.bumpIconThemeRevision(context)
+                    return true
+                }
+                return false
+            }
             return runCatching {
                 if (iconThemeBytesOf != null) {
                     applyBinding(context, familyId, binding, iconPackOf, iconThemeBytesOf)
@@ -384,8 +396,13 @@ object ThemeBindingApplier {
         }
         if (lookupFailed) return
         if (newFamilyId == null || binding == null || binding.isEmpty) {
-            // 无覆盖时不写盘不刷新（同值切换去重口径不被绑定层打破）。
-            if (BoundThemeOverrides.hasAny(context)) {
+            // 切无绑定主题清手动残留（切主题全跟变，复测 B）。
+            val hadManual =
+                com.jobeen.hime.skin.icon.IconThemeStore.hasManualSelection(context)
+            if (hadManual) {
+                com.jobeen.hime.skin.icon.IconThemeStore.setManualSelection(context, false)
+            }
+            if (BoundThemeOverrides.hasAny(context) || hadManual) {
                 BoundThemeOverrides.clear(context)
                 IconThemeManager.invalidate()
                 SkinLibraryPrefs.bumpIconThemeRevision(context)

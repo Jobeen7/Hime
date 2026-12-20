@@ -390,6 +390,37 @@ class ThemeBindingTest {
         assertEquals("wuti", IconThemeManager.activeTheme(context).name)
     }
 
+    @Test fun reselectSameFamilyClearsManualIconBackToBinding() {
+        setUserGlobals()
+        switchToBound()
+        context.getSharedPreferences(SkinLibraryPrefs.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(SkinLibraryPrefs.KEY_ACTIVE_PACK_FAMILY, "fam-a").apply()
+        IconThemeStore.setManualSelection(context, true)
+        // 启动重同步不清手动；同家族重选清手动回绑定（复测 B）。
+        ThemeBindingApplier.resyncCurrentBinding(
+            context, bindingOf = { boundBinding }, iconPackOf = { wutiPack },
+        )
+        assertTrue(IconThemeStore.hasManualSelection(context))
+        ThemeBindingApplier.resyncCurrentBinding(
+            context, bindingOf = { boundBinding }, iconPackOf = { wutiPack },
+            clearManualIcon = true,
+        )
+        assertFalse(IconThemeStore.hasManualSelection(context))
+        assertEquals("icon:wuti", SkinLibraryPrefs.getEffectiveIconTheme(context))
+    }
+
+    @Test fun switchToUnboundThemeClearsManualIcon() {
+        setUserGlobals()
+        switchToBound()
+        IconThemeStore.setManualSelection(context, true)
+        ThemeBindingApplier.onThemeSwitch(
+            context, "fam-unbound",
+            bindingOf = { ThemeBinding() },
+            iconPackOf = { null },
+        )
+        assertFalse(IconThemeStore.hasManualSelection(context))
+    }
+
     @Test fun switchBackRestoresUserGlobals() {
         setUserGlobals()
         switchToBound()
