@@ -19,6 +19,7 @@ object CskinConfigParser {
     private const val MAX_BYTES = 2 * 1024 * 1024
     private const val MAX_DEPTH = 64
     private const val MAX_ALIASES = 200
+    const val MAX_LAYOUT_NODES = 8192
 
     private fun newYaml(): Yaml {
         val options = LoaderOptions().apply {
@@ -215,25 +216,32 @@ object CskinConfigParser {
     }
 
     @Suppress("UNCHECKED_CAST")
-    fun parseLayoutTree(raw: Any?, depth: Int = 0): List<CskinLayoutNode> {
-        // 节点/深度预算：别名展开的畸形布局不无限递归。
-        if (depth > 32) return emptyList()
+    fun parseLayoutTree(
+        raw: Any?,
+        depth: Int = 0,
+        // S5 总量预算：全树共享计数（此前每层 take(512)，深度 32
+        // 下总量无界）；真实布局远小于此，畸形展开到顶即截断。
+        budget: IntArray = intArrayOf(MAX_LAYOUT_NODES),
+    ): List<CskinLayoutNode> {
+        if (depth > 32 || budget[0] <= 0) return emptyList()
         val list = (raw as? List<*>)?.take(512) ?: return emptyList()
         return list.mapNotNull { item ->
+            if (budget[0] <= 0) return@mapNotNull null
+            budget[0]--
             val m = item as? Map<String, Any?> ?: return@mapNotNull null
             when {
                 m.containsKey("HStack") -> {
                     val body = m["HStack"] as? Map<String, Any?> ?: emptyMap()
                     CskinLayoutNode.HStack(
                         styleName = body["style"]?.toString(),
-                        subviews = parseLayoutTree(body["subviews"], depth + 1),
+                        subviews = parseLayoutTree(body["subviews"], depth + 1, budget),
                     )
                 }
                 m.containsKey("VStack") -> {
                     val body = m["VStack"] as? Map<String, Any?> ?: emptyMap()
                     CskinLayoutNode.VStack(
                         styleName = body["style"]?.toString(),
-                        subviews = parseLayoutTree(body["subviews"], depth + 1),
+                        subviews = parseLayoutTree(body["subviews"], depth + 1, budget),
                     )
                 }
                 m.containsKey("Cell") -> {
