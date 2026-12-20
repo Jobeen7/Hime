@@ -187,9 +187,14 @@ class PreeditPinnerView(context: Context) : View(context) {
         pillPadDp = 10f
         pillCornerRadiusDp = 8f
         if (style == null) return
-        style.background?.let { bgPaint.color = it }
-        style.textColor?.let { textPaint.color = it }
-        style.secondaryTextColor?.let { secondaryTextPaint.color = it }
+        // 近透明色（alpha<0x10）是「未指定」残值：覆盖药丸底会
+        // 画成黑块（真机 dt15），逐项忽略、保留令牌配色。
+        style.background?.takeIf { ((it ushr 24) and 0xFF) >= 0x10 }
+            ?.let { bgPaint.color = it }
+        style.textColor?.takeIf { ((it ushr 24) and 0xFF) >= 0x10 }
+            ?.let { textPaint.color = it }
+        style.secondaryTextColor?.takeIf { ((it ushr 24) and 0xFF) >= 0x10 }
+            ?.let { secondaryTextPaint.color = it }
         style.fontSizeDp?.let {
             textPaint.textSize = it * density * fontScale
             // 副字号未单独指定时跟随主字号 -2dp（与 applyTheme 同口径）。

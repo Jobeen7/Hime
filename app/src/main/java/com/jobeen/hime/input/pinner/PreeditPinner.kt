@@ -46,7 +46,8 @@ class PreeditPinner(private val context: Context) : IPinner {
     }
 
     override fun refreshTheme(context: Context) {
-        val pinner = panelColorScheme(context, panelType).pinner
+        val raw = panelColorScheme(context, panelType).pinner
+        val pinner = guardPinnerColors(raw.background, raw.textColor, raw.secondaryTextColor)
         // 预编辑字号比例：真实百分比 30–100，默认 100。
         val preeditPct = com.jobeen.hime.input.KeyboardPagePrefs.preeditFontPercent(context)
         view.fontScale = (preeditPct / 100f).coerceIn(0.3f, 1f)
@@ -210,5 +211,44 @@ class PreeditPinner(private val context: Context) : IPinner {
         lastW = Int.MIN_VALUE
         lastH = Int.MIN_VALUE
         lastToken = null
+    }
+}
+
+
+/**
+ * 组字药丸配色守卫（真机 dt15：组字区黑块、字看不见）。
+ * 底色近透明（alpha<0x40）时窗口表面呈黑、文字压黑不可见；
+ * 底/字对比 <3 时同样不可读。命中任一时按文字明暗回落
+ * 深底白字/浅底深字，保证组字串始终可读；正常配色原样。
+ */
+internal fun guardPinnerColors(
+    background: Int,
+    textColor: Int,
+    secondaryTextColor: Int,
+): com.jobeen.hime.data.keyboard.theme.KeyboardColors.ColorScheme.PinnerColors {
+    fun lum(argb: Int): Double {
+        fun lin(c: Int): Double {
+            val v = c / 255.0
+            return if (v <= 0.03928) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * lin((argb shr 16) and 0xFF) +
+            0.7152 * lin((argb shr 8) and 0xFF) + 0.0722 * lin(argb and 0xFF)
+    }
+    val alpha = (background ushr 24) and 0xFF
+    val bgLum = lum(background)
+    val textLum = lum(textColor)
+    val contrast = (maxOf(bgLum, textLum) + 0.05) / (minOf(bgLum, textLum) + 0.05)
+    if (alpha >= 0x40 && contrast >= 3.0) {
+        return com.jobeen.hime.data.keyboard.theme.KeyboardColors
+            .ColorScheme.PinnerColors(background, textColor, secondaryTextColor)
+    }
+    return if (textLum > 0.35) {
+        com.jobeen.hime.data.keyboard.theme.KeyboardColors.ColorScheme.PinnerColors(
+            0xE61C1418.toInt(), 0xFFFFFFFF.toInt(), 0xFFD6DEEC.toInt(),
+        )
+    } else {
+        com.jobeen.hime.data.keyboard.theme.KeyboardColors.ColorScheme.PinnerColors(
+            0xE6FFFFFF.toInt(), 0xFF192D50.toInt(), 0xFF6482AA.toInt(),
+        )
     }
 }
