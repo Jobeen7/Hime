@@ -344,49 +344,41 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
                     KeyboardPagePrefs.setDisplayVertical(context, true)
                 },
                 left = {
+                    // 水平=候选横条（真实行为）。
                     HcPreviewBox {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "1",
-                                style = prismType.footnote,
-                                color = prismColors.secondaryLabel,
-                            )
+                            Text(text = "1", style = prismType.footnote, color = prismColors.secondaryLabel)
                             Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = candidateText,
-                                style = prismType.callout,
-                                color = Color.White,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "comment",
-                                style = prismType.footnote,
-                                color = prismColors.secondaryLabel,
-                            )
+                            Text(text = candidateText, style = prismType.callout, color = Color.White)
+                            Spacer(Modifier.width(12.dp))
+                            Text(text = "2", style = prismType.footnote, color = prismColors.secondaryLabel)
+                            Spacer(Modifier.width(6.dp))
+                            Text(text = candidateText, style = prismType.callout, color = Color.White)
                         }
                     }
                 },
                 right = {
+                    // 纵向=展开网格（真实行为），非单候选上下排。
                     HcPreviewBox {
-                        Row(verticalAlignment = Alignment.Top) {
-                            Text(
-                                text = "1",
-                                style = prismType.footnote,
-                                color = prismColors.secondaryLabel,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Column {
-                                Text(
-                                    text = "comment",
-                                    style = prismType.footnote,
-                                    color = prismColors.secondaryLabel,
-                                )
-                                Text(
-                                    text = candidateText,
-                                    style = prismType.callout,
-                                    color = Color.White,
-                                )
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(text = "1", style = prismType.footnote, color = prismColors.secondaryLabel)
+                                Spacer(Modifier.width(6.dp))
+                                Text(text = candidateText, style = prismType.callout, color = Color.White)
+                                Spacer(Modifier.width(12.dp))
+                                Text(text = "2", style = prismType.footnote, color = prismColors.secondaryLabel)
+                                Spacer(Modifier.width(6.dp))
+                                Text(text = candidateText, style = prismType.callout, color = Color.White)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(text = "3", style = prismType.footnote, color = prismColors.secondaryLabel)
+                                Spacer(Modifier.width(6.dp))
+                                Text(text = candidateText, style = prismType.callout, color = Color.White)
+                                Spacer(Modifier.width(12.dp))
+                                Text(text = "4", style = prismType.footnote, color = prismColors.secondaryLabel)
+                                Spacer(Modifier.width(6.dp))
+                                Text(text = candidateText, style = prismType.callout, color = Color.White)
                             }
                         }
                     }

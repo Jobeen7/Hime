@@ -63,6 +63,28 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
+/** 显示模式展开/收起动作（纯决策）。 */
+internal enum class DisplayModeAction { NONE, EXPAND, COLLAPSE }
+
+/**
+ * 候选显示模式策略（纯函数）：纵向=组字自动展开网格，手动收起
+ * 后本轮组字不强制展开；切回水平只收模式自动展开的，不收用户
+ * 手动展开的；预测候选不触碰。
+ */
+internal object CandidateDisplayModePolicy {
+    fun decide(
+        vertical: Boolean,
+        predictions: Boolean,
+        expandedByMode: Boolean,
+        userCollapsed: Boolean,
+    ): DisplayModeAction = when {
+        predictions -> DisplayModeAction.NONE
+        vertical && !userCollapsed -> DisplayModeAction.EXPAND
+        !vertical && expandedByMode -> DisplayModeAction.COLLAPSE
+        else -> DisplayModeAction.NONE
+    }
+}
+
 class KawaiiPanel(
     val context: Context,
     var listener: PanelListener? = null,
@@ -78,6 +100,12 @@ class KawaiiPanel(
      * 新表。窗口层的 revision 门只拦直接调用，拦不住这条旁路。
      */
     private var candidateGeneration: Int = 0
+
+    /** 当前展开是否由显示模式自动展开（切回水平时只收这类）。 */
+    private var expandedByDisplayMode: Boolean = false
+
+    /** 纵向模式下用户手动收起：本轮组字内不强制展开，空列表复位。 */
+    private var userCollapsedThisSession: Boolean = false
 
     sealed class TouchResult {
         data class ToolbarAction(
@@ -1743,8 +1771,16 @@ class KawaiiPanel(
                     view.invalidate()
                 }
 
-                is TouchResult.ExpandCandidates -> v.setExpanded(true)
-                is TouchResult.CollapseCandidates -> v.setExpanded(false)
+                is TouchResult.ExpandCandidates -> {
+                    expandedByDisplayMode = false
+                    userCollapsedThisSession = false
+                    v.setExpanded(true)
+                }
+                is TouchResult.CollapseCandidates -> {
+                    expandedByDisplayMode = false
+                    userCollapsedThisSession = true
+                    v.setExpanded(false)
+                }
                 is TouchResult.LongPressExpand -> {
                     if (state is State.Prediction) {
                         val candidates = (state as State.Prediction).candidates
@@ -2204,6 +2240,8 @@ class KawaiiPanel(
         }
         val list = displayList
         if (list.isEmpty()) {
+            expandedByDisplayMode = false
+            userCollapsedThisSession = false
             view.setExpanded(false)
             view.scrollX = 0f
             if (state !is State.Menu) state = State.Idle
@@ -2227,12 +2265,25 @@ class KawaiiPanel(
             } else {
                 State.Composing(list, visibleHighlighted, generation.toLong())
             }
-            // 外部皮肤「键盘设置 · 候选字显示模式」：纵向显示时组字候选自动
-            // 展开为多行网格（等同手动展开候选栏），横向显示保持条带。
-            if (!predictions &&
-                com.jobeen.hime.input.KeyboardPagePrefs.isDisplayVertical(context)
-            ) {
-                view.setExpanded(true)
+            // 候选字显示模式：纵向自动展开网格、切回水平主动收起
+            // 模式展开、纵向手动收起不被下一键强制展开（策略见
+            // CandidateDisplayModePolicy）。
+            when (CandidateDisplayModePolicy.decide(
+                vertical = com.jobeen.hime.input.KeyboardPagePrefs
+                    .isDisplayVertical(context),
+                predictions = predictions,
+                expandedByMode = expandedByDisplayMode,
+                userCollapsed = userCollapsedThisSession,
+            )) {
+                DisplayModeAction.EXPAND -> {
+                    expandedByDisplayMode = true
+                    view.setExpanded(true)
+                }
+                DisplayModeAction.COLLAPSE -> {
+                    expandedByDisplayMode = false
+                    view.setExpanded(false)
+                }
+                DisplayModeAction.NONE -> Unit
             }
             // 展开态的网格更新已由 state setter 的同态复用分支（或跨态时
             // applyStateRender 的 showExpand）完成，此处再调一次是每键全量

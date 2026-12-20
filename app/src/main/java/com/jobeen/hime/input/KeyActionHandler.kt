@@ -161,9 +161,12 @@ class KeyActionHandler(
         }
         // F02：先做删后重打学习观测（用原始键序，纠错归一化之前）。
         noteTypingForCorrection(action)
-        // 外部皮肤「键盘设置 · 键盘日志」：开启时记按键动作类型（不记文本内容）。
+        // 键盘日志：本项开即落盘。走 INFO 不受诊断模式 DEBUG
+        // 门控二次拦截——单开关名实相符，不联动改用户诊断状态；
+        // 只记动作类型不记文本，无隐私面。量级为每键一行短日志，
+        // DiagLog 队列有界丢弃。
         if (KeyboardPagePrefs.isKeyboardLogEnabled(service)) {
-            DiagLog.d("keylog", "key_action", mapOf("type" to action.javaClass.simpleName))
+            DiagLog.i("keylog", "key_action", mapOf("type" to action.javaClass.simpleName))
         }
         // P4 分段探针（分发段）：起点标记；门控关时 stageStart 返回 -1，
         // 末尾 noteStage 即 no-op。早返回路径（MultiReturnAction 取不到
