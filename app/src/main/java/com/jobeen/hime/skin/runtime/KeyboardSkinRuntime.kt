@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.data.App
+import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
 import com.jobeen.hime.input.keyboard.key.KeyDef
@@ -148,6 +149,7 @@ object KeyboardSkinRuntime {
         val dark: Boolean,
         val landscape: Boolean = false,
         val device: String = "phone",
+        val floating: Boolean = false,
     )
 
     private data class SnapshotKey(
@@ -177,11 +179,12 @@ object KeyboardSkinRuntime {
         val device = if (config.smallestScreenWidthDp >= 600) "tablet" else "phone"
         // Q3：按 (family,dark,landscape,device,skinId,bound) 缓存，
         // 避免每次同步 stat/读盘解码；invalidate 清缓存。
-        val cacheKey = "$familyId|$dark|$landscape|$device|${pack.skinId}|$bound|${KeyboardSkinStore.generation}"
+        val floating = MergeWiring.isFloatingOn(context)
+        val cacheKey = "$familyId|$dark|$landscape|$device|$floating|${pack.skinId}|$bound|${KeyboardSkinStore.generation}"
         cachedActive?.takeIf { cachedActiveKey == cacheKey }?.let { return it }
         val document = KeyboardSkinStore.load(App.skinLibraryDir, pack.skinId) ?: return null
         ActiveSkin(
-            pack.skinId, pack.name, bound, document, dark, landscape, device,
+            pack.skinId, pack.name, bound, document, dark, landscape, device, floating,
         ).also {
             cachedActive = it
             cachedActiveKey = cacheKey
@@ -193,7 +196,7 @@ object KeyboardSkinRuntime {
         runCatching { active(appContext)?.let { resolveType(it, type) } }.getOrNull()
 
     internal fun resolveType(active: ActiveSkin, type: String): String? {
-        val pageId = pageForType(active.document, type, active.landscape, active.device) ?: return null
+        val pageId = pageForType(active.document, type, active.landscape, active.device, active.floating) ?: return null
         return nameForPage(active, pageId, type)
     }
 
@@ -203,6 +206,7 @@ object KeyboardSkinRuntime {
         type: String,
         landscape: Boolean = false,
         device: String = "phone",
+        floating: Boolean = false,
     ): String? {
         val aliases = when (type) {
             KeyboardTypes.NUMERIC -> listOf(KeyboardTypes.NUMERIC, KeyboardTypes.NUMBER_PAD)
@@ -211,7 +215,9 @@ object KeyboardSkinRuntime {
         }
         val orientation = if (landscape) "landscape" else "portrait"
         for (alias in aliases) {
-            val candidates = listOf(
+            val candidates = (if (floating) listOf(
+                "$device:floating:$alias", "phone:floating:$alias",
+            ) else emptyList()) + listOf(
                 "$device:$orientation:$alias", "phone:$orientation:$alias",
                 "$device:portrait:$alias", "phone:portrait:$alias",
             )
@@ -379,6 +385,12 @@ object KeyboardSkinRuntime {
             darkBackgroundImage = style.darkBackgroundImage?.let { assetId(skinId, it) },
             candidateSurfaceImage = style.candidateSurfaceImage?.let { assetId(skinId, it) },
             floatingSurfaceImage = style.floatingSurfaceImage?.let { assetId(skinId, it) },
+            decorations = style.decorations.map { layer ->
+                layer.copy(
+                    normalImage = image(layer.normalImage),
+                    highlightImage = image(layer.highlightImage),
+                )
+            },
             keyStyles = style.keyStyles.mapValues { (_, face) ->
                 face.copy(
                     normalImage = image(face.normalImage), pressedImage = image(face.pressedImage),

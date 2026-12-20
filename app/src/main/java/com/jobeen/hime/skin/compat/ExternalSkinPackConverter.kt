@@ -332,7 +332,6 @@ object ExternalSkinPackConverter {
                     if (orientation !in setOf("portrait", "landscape", "floating")) continue
                     val stem = value.scalar() ?: continue
                     declaredStems += stem
-                    if (orientation == "floating") continue
                     val targetType = when (type) {
                         "pinyin26" -> "pinyin"
                         "symbolics" -> "symbolic"

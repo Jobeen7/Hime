@@ -497,6 +497,7 @@ class KeyboardWindowView(
 
     /** 当前是否悬浮形态；由设置开关在挂载/每次输入开始时重读。 */
     private var floatingOn: Boolean = false
+    private var floatingLockedBySkin: Boolean = false
     /** F07 单手/横屏放置：键盘卡在根内的左缘 x（onMeasure 算、onLayout 用；默认 0）。 */
     private var kbPlacementX: Int = 0
 
@@ -2046,7 +2047,39 @@ class KeyboardWindowView(
      * 开则按比例存取算悬浮帧并占满全屏根，关则回普通全宽键盘。
      * 状态无变化时不触发重排；异常回普通形态，绝不拖垮输入进程。
      */
+    private var decorationsView: android.view.View? = null
+    private var decorationsKey: List<com.jobeen.hime.skin.model.CskinSkinLayer>? = null
+
+    /** Keyboard-level decoration layers from the active skin page, over the keys. */
+    private fun refreshDecorations() {
+        val snapshot = com.jobeen.hime.input.panel.panelSkinSnapshot(
+            context, keyboardStateManager.currentKeyboardType,
+        )
+        val layers = snapshot?.style?.decorations.orEmpty()
+        if (layers == decorationsKey) return
+        decorationsKey = layers
+        decorationsView?.let { kbHost.removeView(it) }
+        decorationsView = null
+        if (layers.isEmpty()) return
+        val view = com.jobeen.hime.input.keyboard.key.CskinLayersView(
+            context, layers,
+            { ref, _, onDrawable ->
+                SkinImageStore.request(context, ref.file, 512, 512) { bitmap ->
+                    onDrawable(bitmap?.let {
+                        android.graphics.drawable.BitmapDrawable(resources, it)
+                    })
+                }
+            },
+            snapshot,
+        )
+        decorationsView = view
+        kbHost.addView(view, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
+    }
+
     private fun applyFloatingMode() {
+        refreshDecorations()
         val on = runCatching { MergeWiring.isFloatingOn(context) }.getOrDefault(false)
         var frame: FloatingKeyboard.Frame? = null
         if (on) {
@@ -2076,6 +2109,24 @@ class KeyboardWindowView(
                     f
                 }
             }
+        }
+        val skinPanel = com.jobeen.hime.input.panel.panelSkinSnapshot(
+            context, keyboardStateManager.currentKeyboardType,
+        )?.style?.externalPanel
+        if (on && frame != null && (skinPanel?.floatingScaleX != null || skinPanel?.floatingScaleY != null)) {
+            val rootW = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+            val rootH = fullScreenHeight()
+            val w = (rootW * (skinPanel.floatingScaleX ?: 1f)).toInt().coerceAtLeast(1)
+            val h = (frame.height * (skinPanel.floatingScaleY ?: 1f)).toInt().coerceAtLeast(1)
+            frame = FloatingKeyboard.clamp(frame.x, frame.y, w, h, rootW, rootH)
+        }
+        kbHost.alpha = if (on) skinPanel?.floatingAlpha ?: 1f else 1f
+        val locked = on && skinPanel?.floatingLocked == true
+        floatingLockedBySkin = locked
+        if (locked) {
+            moveHandle.visibility = View.GONE
+            resizeRightHandle.visibility = View.GONE
+            resizeBottomHandle.visibility = View.GONE
         }
         val changed = on != floatingOn || frame != floatingFrame
         floatingOn = on
@@ -2119,7 +2170,7 @@ class KeyboardWindowView(
 
     /** 把手布局（根坐标，沿卡片边走；顶空不足时移动条翻到卡下沿）。 */
     private fun layoutHandles(frame: FloatingKeyboard.Frame, kbW: Int, kbH: Int) {
-        if (!floatingOn) {
+        if (!floatingOn || floatingLockedBySkin) {
             moveHandle.visibility = View.GONE
             resizeRightHandle.visibility = View.GONE
             resizeBottomHandle.visibility = View.GONE
@@ -2821,8 +2872,13 @@ class KeyboardWindowView(
     }
 
     /** 底部安全间距生效值：皮肤 presence 指定时取皮肤值，否则全局偏好（定稿四.3）。 */
+    private fun skinOuterInsets() = com.jobeen.hime.input.panel.panelSkinSnapshot(
+        context, keyboardStateManager.currentKeyboardType,
+    )?.style?.externalPanel?.outerInsets
+
     private fun effectiveBottomInsetDp(): Int {
-        return KeyboardManager.Keyboard.Padding.getBottomDp(context)
+        return skinOuterInsets()?.bottom?.toInt()
+            ?: KeyboardManager.Keyboard.Padding.getBottomDp(context)
     }
 
     /**
@@ -2830,15 +2886,17 @@ class KeyboardWindowView(
      * 否则左右沿用全局水平边距、顶部为 0（无皮肤值时布局与旧版一致）。
      */
     private fun effectiveTopInsetDp(): Int {
-        return 0
+        return skinOuterInsets()?.top?.toInt() ?: 0
     }
 
     private fun effectiveLeftInsetDp(): Int {
-        return KeyboardManager.Keyboard.Padding.getHorizontalDp(context)
+        return skinOuterInsets()?.left?.toInt()
+            ?: KeyboardManager.Keyboard.Padding.getHorizontalDp(context)
     }
 
     private fun effectiveRightInsetDp(): Int {
-        return KeyboardManager.Keyboard.Padding.getHorizontalDp(context)
+        return skinOuterInsets()?.right?.toInt()
+            ?: KeyboardManager.Keyboard.Padding.getHorizontalDp(context)
     }
 
     /** Measurement and layout share the bounded imported strip height; ordinary Hime stays 48dp. */

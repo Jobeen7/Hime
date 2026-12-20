@@ -205,6 +205,8 @@ data class SkinStyle(
     val spaceAnimation: KeyAnimationSpec? = null,
     @Transient
     val animations: Map<String, KeyAnimationDef> = emptyMap(),
+    /** Keyboard-level decoration layers (keyboardStyle decorations), drawn over the card. */
+    val decorations: List<CskinSkinLayer> = emptyList(),
 ) {
     @Serializable
     data class Typography(
@@ -383,6 +385,7 @@ data class SkinStyle(
         keyAnimation = keyAnimation ?: base.keyAnimation,
         spaceAnimation = spaceAnimation ?: base.spaceAnimation,
         animations = base.animations + animations,
+        decorations = decorations.ifEmpty { base.decorations },
     )
 
     /** 校验：返回全部问题（空 = 合法）。非法色值只记问题，不静默丢弃；null 字段 = 未指定，不校验。 */

@@ -42,9 +42,12 @@ data class KeyboardSkinDocument(
     }
 
     /** Exact route, phone variant, portrait variant, named page, then the declared default. */
-    fun resolvePage(type: String, landscape: Boolean = false, device: String = "phone"): String {
+    fun resolvePage(
+        type: String, landscape: Boolean = false, device: String = "phone",
+        floating: Boolean = false,
+    ): String {
         val orientation = if (landscape) "landscape" else "portrait"
-        val candidates = listOf(
+        val candidates = (if (floating) listOf("$device:floating:$type", "phone:floating:$type") else emptyList()) + listOf(
             "$device:$orientation:$type", "phone:$orientation:$type",
             "$device:portrait:$type", "phone:portrait:$type",
         )
@@ -62,6 +65,9 @@ data class KeyboardSkinDocument(
                 style.backgroundImage, style.darkBackgroundImage,
                 style.candidateSurfaceImage, style.floatingSurfaceImage,
             ))
+            for (layer in style.decorations) {
+                addAll(listOfNotNull(layer.normalImage, layer.highlightImage).map { it.file })
+            }
             for (face in style.keyStyles.values) {
                 addAll(listOfNotNull(
                     face.normalImage, face.pressedImage,
@@ -144,7 +150,7 @@ data class KeyboardSkinDocument(
         const val MAX_PAGES = 64
         const val MAX_ROUTES = 512
         private val PAGE_ID = Regex("[A-Za-z0-9_:-][A-Za-z0-9_.:-]{0,127}")
-        private val ROUTE = Regex("[A-Za-z0-9_-]{1,32}:(portrait|landscape):[A-Za-z0-9_-]{1,64}")
+        private val ROUTE = Regex("[A-Za-z0-9_-]{1,32}:(portrait|landscape|floating):[A-Za-z0-9_-]{1,64}")
         private val PNG = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
 
         fun decode(bytes: ByteArray): KeyboardSkinDocument? {

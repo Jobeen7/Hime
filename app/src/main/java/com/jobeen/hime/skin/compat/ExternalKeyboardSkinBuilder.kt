@@ -187,10 +187,15 @@ internal class ExternalKeyboardSkinBuilder(
                 conditionalVariants = conditionalVariants(doc, mode, button, backgroundStyles, foregrounds),
             )
         }
+        val keyboardStyle = doc["keyboardStyle"].map()
+        val decorations = names(keyboardStyle["decorations"]).mapNotNull { name ->
+            doc[name].map().takeIf { it.isNotEmpty() }?.let { layer(it, mode, "foreground") }
+        }
         return SkinStyle(
             keyStyles = faces,
             typography = SkinStyle.Typography(family = docFamily),
             externalPanel = ExternalSkinPanels.parse(doc, issue),
+            decorations = decorations,
         )
     }
 

@@ -31,6 +31,13 @@ data class ExternalPanelStyle(
     val expandedRowSpacingDp: Float? = null,
     val expandedColumnSpacingDp: Float? = null,
     val expandedFullRowTextLength: Int? = null,
+    /** Theme-level outer margin from keyboardStyle insets; null keeps user padding. */
+    val outerInsets: AreaInsets? = null,
+    /** Floating face target scale/alpha/lock declared by the skin page. */
+    val floatingScaleX: Float? = null,
+    val floatingScaleY: Float? = null,
+    val floatingAlpha: Float? = null,
+    val floatingLocked: Boolean? = null,
 ) {
     /** Also validate serialized bundles; converter bounds alone are insufficient. */
     fun validate(): List<String> = buildList {
@@ -78,6 +85,10 @@ data class ExternalPanelStyle(
         number("expandedRowSpacingDp", expandedRowSpacingDp, 0f, 16f)
         number("expandedColumnSpacingDp", expandedColumnSpacingDp, 0f, 16f)
         if (expandedFullRowTextLength != null && expandedFullRowTextLength !in 1..40) add("expandedFullRowTextLength: out of range")
+        outerInsets?.let { insets("outerInsets", it) }
+        number("floatingScaleX", floatingScaleX, 0.1f, 1f)
+        number("floatingScaleY", floatingScaleY, 0.1f, 1f)
+        number("floatingAlpha", floatingAlpha, 0.1f, 1f)
     }
 }
 

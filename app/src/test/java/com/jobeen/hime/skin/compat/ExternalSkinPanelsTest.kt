@@ -111,6 +111,22 @@ class ExternalSkinPanelsTest {
         assertEquals(listOf("symbol", "emoji", "schema_settings", "clipboard", "emoji", "performance"), panel.toolbarIds)
     }
 
+    @Test fun keyboardStyleInsetsAndFloatingParamsParse() {
+        val panel = parse("""
+            keyboardStyle: {backgroundStyle: bg, insets: {left: 12, top: 10, right: 12, bottom: 10}}
+            bg: {buttonStyleType: geometry, normalColor: '#FFFFFF'}
+            floatTargetScale: {x: 0.8, y: 0.6}
+            floatKeyboardAlpha: 0.9
+            floatKeyboardLocked: true
+        """)!!
+        assertEquals(AreaInsets(12f, 10f, 12f, 10f), panel.outerInsets)
+        assertEquals(0.8f, panel.floatingScaleX)
+        assertEquals(0.6f, panel.floatingScaleY)
+        assertEquals(0.9f, panel.floatingAlpha)
+        assertEquals(true, panel.floatingLocked)
+        assertTrue(SkinStyle(externalPanel = panel).validate().isEmpty())
+    }
+
     @Test fun toolbarDoesNotRunUnknownActionsOrFlattenSeveralRows() {
         assertNull(parse("""
             toolbarLayout:

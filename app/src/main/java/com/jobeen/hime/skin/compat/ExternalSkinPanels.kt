@@ -180,8 +180,19 @@ internal object ExternalSkinPanels {
         fun count(name: String, max: Int) = vCollection[name].text()?.toIntOrNull()?.takeIf { it in 1..max }
         val maxRows = count("maxRows", 16)
         val maxColumns = count("maxColumns", 16)
+        val keyboardStyle = resolve(doc["keyboardStyle"])
+        val outer = keyboardStyle["insets"].takeIf { it.map().isNotEmpty() }?.let { insets(it) }
+        val scaleMap = doc["floatTargetScale"].map()
+        val scaleNum = doc["floatTargetScale"].number(0.1f, 1f)
+        val floatingScaleX = scaleNum ?: scaleMap["x"].number(0.1f, 1f)
+        val floatingScaleY = scaleNum ?: scaleMap["y"].number(0.1f, 1f)
+        val floatingAlpha = doc["floatKeyboardAlpha"].number(0.1f, 1f)
+        val floatingLocked = doc["floatKeyboardLocked"].text()?.toBooleanStrictOrNull()
         return ExternalPanelStyle(preedit, horizontal, vertical, hText, vText, expandLeft,
-            bottom, toolbarIds, toolbarSlots, menuAction, maxRows, maxColumns)
-            .takeIf { preedit != null || horizontal != null || vertical != null || hText != null || vText != null || expandLeft || bottom != null || toolbarIds != null || maxRows != null || maxColumns != null }
+            bottom, toolbarIds, toolbarSlots, menuAction, maxRows, maxColumns,
+            outerInsets = outer, floatingScaleX = floatingScaleX,
+            floatingScaleY = floatingScaleY, floatingAlpha = floatingAlpha,
+            floatingLocked = floatingLocked)
+            .takeIf { preedit != null || horizontal != null || vertical != null || hText != null || vText != null || expandLeft || bottom != null || toolbarIds != null || maxRows != null || maxColumns != null || outer != null || floatingScaleX != null || floatingAlpha != null || floatingLocked != null }
     }
 }
