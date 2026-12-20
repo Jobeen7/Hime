@@ -21,12 +21,14 @@ object CandidateManager {
     const val KEY_SWIPE_PAGING_ENABLED = "swipe_paging_enabled"
     /** 手动翻页按钮开关（WO52 1.1）：默认 true；关则内嵌栏翻页钮全隐。 */
     const val KEY_MANUAL_PAGING_BUTTON_ENABLED = "manual_paging_button_enabled"
-    private const val KEY_CANDIDATE_SPACING = "candidate.spacing_dp"
-    private const val KEY_CANDIDATE_SCALE = "candidate.scale"
+    const val KEY_CANDIDATE_SPACING = "candidate.spacing_dp"
+    const val KEY_CANDIDATE_SCALE = "candidate.scale"
     /** 候选间距范围（dp）与滑块中位值（= 竖网格旧写死默认值 8dp）。 */
     const val CANDIDATE_SPACING_MIN_DP = 0f
     const val CANDIDATE_SPACING_MAX_DP = 24f
     const val CANDIDATE_SPACING_DEFAULT_DP = 8f
+    /** 横条未设定间距时的实际默认（dp）；设置页未设定显示须与此一致。 */
+    const val CANDIDATE_SPACING_BAR_DEFAULT_DP = 6f
     /** 候选栏缩放范围（倍率）与默认值（1.0 = 旧行为）。 */
     const val CANDIDATE_SCALE_MIN = 0.8f
     const val CANDIDATE_SCALE_MAX = 1.5f
@@ -269,6 +271,13 @@ object CandidateManager {
                 KEY_CANDIDATE_SPACING,
                 dp.coerceIn(CANDIDATE_SPACING_MIN_DP, CANDIDATE_SPACING_MAX_DP),
             )
+        }
+    }
+
+    /** 删除显式间距设定，回到皮肤/各面默认（重置用，不写显式值）。 */
+    fun clearCandidateSpacingDp(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            remove(KEY_CANDIDATE_SPACING)
         }
     }
 

@@ -248,10 +248,9 @@ class Paints(private val context: Context) {
     fun applyDensity(density: Float) {
         dividerPaint.strokeWidth = 1f * density
         toolbarTextPaint.textSize = 16f * density
-        // 外部皮肤「键盘设置 · 候选索引字号／候选 Comment 字号」：0% = 跟随默认
-        // （不缩放），其余按百分比乘到基准字号上（30%~200% 钳制）。
-        val indexPct = com.jobeen.hime.input.KeyboardPagePrefs.indexOpacity(context)
-        val commentPct = com.jobeen.hime.input.KeyboardPagePrefs.commentOpacity(context)
+        // 候选索引/Comment 字号比例：真实百分比 30–100，默认 100。
+        val indexPct = com.jobeen.hime.input.KeyboardPagePrefs.indexFontPercent(context)
+        val commentPct = com.jobeen.hime.input.KeyboardPagePrefs.commentFontPercent(context)
         // 候选栏缩放（H2-3）：三角色字号同乘倍率；纯函数钳范围，
         // 1.0 时与旧行为逐值一致。
         candidateTextPaint.textSize = CandidateSpacingPolicy.scaledTextSizeDp(
@@ -268,7 +267,6 @@ class Paints(private val context: Context) {
         ) * density
     }
 
-    /** 百分比偏好换算倍率：0（默认）→ 1.0，其余 0.30~2.0。 */
-    private fun pctScale(pct: Int): Float =
-        if (pct <= 0) 1f else (pct / 100f).coerceIn(0.3f, 2f)
+    /** 真实百分比换算倍率：30–100 → 0.30–1.00，单调。 */
+    private fun pctScale(pct: Int): Float = (pct / 100f).coerceIn(0.3f, 1f)
 }

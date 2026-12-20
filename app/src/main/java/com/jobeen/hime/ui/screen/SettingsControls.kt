@@ -231,9 +231,10 @@ fun HcSliderBlock(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (startLabel.isNotEmpty()) {
+                // 两端「字」小→大，示意字号比例方向。
                 Text(
                     text = startLabel,
-                    style = prismType.footnote,
+                    style = prismType.caption2,
                     color = accent,
                     modifier = Modifier.width(20.dp),
                 )
@@ -248,7 +249,7 @@ fun HcSliderBlock(
             if (endLabel.isNotEmpty()) {
                 Text(
                     text = endLabel,
-                    style = prismType.footnote,
+                    style = prismType.title3,
                     color = accent,
                     textAlign = TextAlign.End,
                     modifier = Modifier.width(20.dp),
@@ -410,7 +411,7 @@ fun HcPreviewBox(
 
 /** 预览里的候选词块：浅色圆角底＋白字。 */
 @Composable
-fun HcCandidateChip(text: String, modifier: Modifier = Modifier) {
+fun HcCandidateChip(text: String, modifier: Modifier = Modifier, fontScale: Float = 1f) {
     Box(
         modifier = modifier
             .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
@@ -418,7 +419,9 @@ fun HcCandidateChip(text: String, modifier: Modifier = Modifier) {
     ) {
         Text(
             text = text,
-            style = prismType.callout,
+            style = prismType.callout.copy(
+                fontSize = prismType.callout.fontSize * fontScale,
+            ),
             color = prismColors.label,
             maxLines = 1,
         )

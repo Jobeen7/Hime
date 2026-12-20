@@ -11,34 +11,74 @@ import com.jobeen.hime.data.manager.KeyboardManager
  * 预编辑字符/候选索引/候选 Comment 字号百分比、候选字显示模式（水平/纵向）、
  * 脱字符、划动调整预编辑光标位置、按键气泡、Shift 状态锁定、键盘日志。
  */
+/**
+ * 旧三滑杆存量迁移（纯函数）：旧语义 0=100%（跟随默认）、1–29
+ * 消费时钳到 30%、30–100 原值，非单调。新语义存真实百分比
+ * 30–100、默认 100，滑杆位置与百分比单调对应；迁移按原消费值
+ * 保留，旧 0→100、旧 1–29→30、旧 30–100→原值。
+ */
+internal fun migrateLegacyFontPercent(legacy: Int?): Int = when {
+    legacy == null || legacy <= 0 -> 100
+    legacy < 30 -> 30
+    else -> legacy.coerceAtMost(100)
+}
+
 object KeyboardPagePrefs {
+    const val KEY_PREEDIT_FONT_PERCENT = "kb_page.preedit_font_percent"
+    const val KEY_INDEX_FONT_PERCENT = "kb_page.index_font_percent"
+    const val KEY_COMMENT_FONT_PERCENT = "kb_page.comment_font_percent"
     private const val KEY_PREEDIT_OPACITY = "kb_page.preedit_opacity"
     private const val KEY_INDEX_OPACITY = "kb_page.index_opacity"
     private const val KEY_COMMENT_OPACITY = "kb_page.comment_opacity"
-    private const val KEY_DISPLAY_VERTICAL = "kb_page.candidate_display_vertical"
-    private const val KEY_CARET = "kb_page.caret"
-    private const val KEY_SWIPE_PREEDIT_CURSOR = "kb_page.swipe_preedit_cursor"
-    private const val KEY_KEY_BUBBLE = "kb_page.key_bubble"
-    private const val KEY_SHIFT_LOCK = "kb_page.shift_lock"
-    private const val KEY_KEYBOARD_LOG = "kb_page.keyboard_log"
+    const val FONT_PERCENT_MIN = 30
+    const val FONT_PERCENT_MAX = 100
+    const val FONT_PERCENT_DEFAULT = 100
+    const val KEY_DISPLAY_VERTICAL = "kb_page.candidate_display_vertical"
+    const val KEY_CARET = "kb_page.caret"
+    const val KEY_SWIPE_PREEDIT_CURSOR = "kb_page.swipe_preedit_cursor"
+    const val KEY_KEY_BUBBLE = "kb_page.key_bubble"
+    const val KEY_SHIFT_LOCK = "kb_page.shift_lock"
+    const val KEY_KEYBOARD_LOG = "kb_page.keyboard_log"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun preeditOpacity(context: Context): Int = prefs(context).getInt(KEY_PREEDIT_OPACITY, 0)
-    fun setPreeditOpacity(context: Context, value: Int) {
-        prefs(context).edit { putInt(KEY_PREEDIT_OPACITY, value.coerceIn(0, 100)) }
+    private fun fontPercent(context: Context, key: String, legacyKey: String): Int {
+        val p = prefs(context)
+        if (p.contains(key)) {
+            return p.getInt(key, FONT_PERCENT_DEFAULT)
+                .coerceIn(FONT_PERCENT_MIN, FONT_PERCENT_MAX)
+        }
+        val migrated = migrateLegacyFontPercent(
+            if (p.contains(legacyKey)) p.getInt(legacyKey, 0) else null,
+        )
+        p.edit {
+            putInt(key, migrated)
+            remove(legacyKey)
+        }
+        return migrated
     }
 
-    fun indexOpacity(context: Context): Int = prefs(context).getInt(KEY_INDEX_OPACITY, 0)
-    fun setIndexOpacity(context: Context, value: Int) {
-        prefs(context).edit { putInt(KEY_INDEX_OPACITY, value.coerceIn(0, 100)) }
+    private fun setFontPercent(context: Context, key: String, value: Int) {
+        prefs(context).edit {
+            putInt(key, value.coerceIn(FONT_PERCENT_MIN, FONT_PERCENT_MAX))
+        }
     }
 
-    fun commentOpacity(context: Context): Int = prefs(context).getInt(KEY_COMMENT_OPACITY, 0)
-    fun setCommentOpacity(context: Context, value: Int) {
-        prefs(context).edit { putInt(KEY_COMMENT_OPACITY, value.coerceIn(0, 100)) }
-    }
+    fun preeditFontPercent(context: Context): Int =
+        fontPercent(context, KEY_PREEDIT_FONT_PERCENT, KEY_PREEDIT_OPACITY)
+    fun setPreeditFontPercent(context: Context, value: Int) =
+        setFontPercent(context, KEY_PREEDIT_FONT_PERCENT, value)
+
+    fun indexFontPercent(context: Context): Int =
+        fontPercent(context, KEY_INDEX_FONT_PERCENT, KEY_INDEX_OPACITY)
+    fun setIndexFontPercent(context: Context, value: Int) =
+        setFontPercent(context, KEY_INDEX_FONT_PERCENT, value)
+
+    fun commentFontPercent(context: Context): Int =
+        fontPercent(context, KEY_COMMENT_FONT_PERCENT, KEY_COMMENT_OPACITY)
+    fun setCommentFontPercent(context: Context, value: Int) =
+        setFontPercent(context, KEY_COMMENT_FONT_PERCENT, value)
 
     fun isDisplayVertical(context: Context): Boolean =
         prefs(context).getBoolean(KEY_DISPLAY_VERTICAL, false)

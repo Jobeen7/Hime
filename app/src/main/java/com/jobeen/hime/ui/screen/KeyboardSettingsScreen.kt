@@ -69,14 +69,14 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
     var spacing by remember {
         mutableFloatStateOf(
             CandidateManager.getCandidateSpacingDp(context)
-                ?: CandidateManager.CANDIDATE_SPACING_DEFAULT_DP,
+                ?: CandidateManager.CANDIDATE_SPACING_BAR_DEFAULT_DP,
         )
     }
     var candidateScale by remember { mutableFloatStateOf(CandidateManager.getCandidateScale(context)) }
     var swipePaging by remember { mutableStateOf(CandidateManager.isSwipePagingEnabled(context)) }
-    var preeditOpacity by remember { mutableIntStateOf(KeyboardPagePrefs.preeditOpacity(context)) }
-    var indexOpacity by remember { mutableIntStateOf(KeyboardPagePrefs.indexOpacity(context)) }
-    var commentOpacity by remember { mutableIntStateOf(KeyboardPagePrefs.commentOpacity(context)) }
+    var preeditPercent by remember { mutableIntStateOf(KeyboardPagePrefs.preeditFontPercent(context)) }
+    var indexPercent by remember { mutableIntStateOf(KeyboardPagePrefs.indexFontPercent(context)) }
+    var commentPercent by remember { mutableIntStateOf(KeyboardPagePrefs.commentFontPercent(context)) }
     var displayVertical by remember { mutableStateOf(KeyboardPagePrefs.isDisplayVertical(context)) }
     var caretEnabled by remember { mutableStateOf(KeyboardPagePrefs.isCaretEnabled(context)) }
     var swipePreeditCursor by remember {
@@ -118,35 +118,73 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
                         text = stringResource(R.string.about_reset_action),
                         icon = Icons.Filled.Refresh,
                         onClick = {
-                            candidateScale = 1f
-                            CandidateManager.setCandidateScale(context, 1f)
-                            spacing = CandidateManager.CANDIDATE_SPACING_DEFAULT_DP
-                            CandidateManager.setCandidateSpacingDp(
-                                context,
-                                CandidateManager.CANDIDATE_SPACING_DEFAULT_DP,
-                            )
+                            // 重置补全 7 项：三字号比例、索引/Comment
+                            // 显隐、候选缩放、间距（删键回默认，不
+                            // 写显式值压皮肤/横条默认）。
+                            preeditPercent = KeyboardPagePrefs.FONT_PERCENT_DEFAULT
+                            KeyboardPagePrefs.setPreeditFontPercent(context, preeditPercent)
+                            indexPercent = KeyboardPagePrefs.FONT_PERCENT_DEFAULT
+                            KeyboardPagePrefs.setIndexFontPercent(context, indexPercent)
+                            commentPercent = KeyboardPagePrefs.FONT_PERCENT_DEFAULT
+                            KeyboardPagePrefs.setCommentFontPercent(context, commentPercent)
+                            showIndex = true
+                            CandidateManager.setShowIndex(context, true)
+                            showComment = false
+                            CandidateManager.setShowComment(context, false)
+                            candidateScale = CandidateManager.CANDIDATE_SCALE_DEFAULT
+                            CandidateManager.setCandidateScale(context, candidateScale)
+                            spacing = CandidateManager.CANDIDATE_SPACING_BAR_DEFAULT_DP
+                            CandidateManager.clearCandidateSpacingDp(context)
                         },
                     )
                 },
             )
             Spacer(Modifier.height(8.dp))
             HcPreviewBox {
+                // 预览按当前状态渲染：预编辑比例、索引/Comment
+                // 显隐与比例、候选缩放、间距。
                 Text(
                     text = "hime shu ru fa‸",
-                    style = prismType.footnote,
+                    style = prismType.footnote.copy(
+                        fontSize = prismType.footnote.fontSize * (preeditPercent / 100f),
+                    ),
                     color = prismColors.secondaryLabel,
                 )
                 Spacer(Modifier.height(6.dp))
-                HcCandidateChip(text = candidateText)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showIndex) {
+                        Text(
+                            text = "1",
+                            style = prismType.footnote.copy(
+                                fontSize = prismType.footnote.fontSize *
+                                    (indexPercent / 100f) * candidateScale,
+                            ),
+                            color = prismColors.secondaryLabel,
+                        )
+                        Spacer(Modifier.width(spacing.dp))
+                    }
+                    HcCandidateChip(text = candidateText, fontScale = candidateScale)
+                    if (showComment) {
+                        Spacer(Modifier.width(spacing.dp))
+                        Text(
+                            text = "comment",
+                            style = prismType.footnote.copy(
+                                fontSize = prismType.footnote.fontSize *
+                                    (commentPercent / 100f) * candidateScale,
+                            ),
+                            color = prismColors.secondaryLabel,
+                        )
+                    }
+                }
             }
             HcSliderBlock(
                 title = stringResource(R.string.kb_page_preedit_char),
-                value = preeditOpacity.toFloat(),
-                range = 0f..100f,
-                steps = 9,
+                value = preeditPercent.toFloat(),
+                range = 30f..100f,
+                steps = 6,
                 onValueChange = {
-                    preeditOpacity = it.toInt()
-                    KeyboardPagePrefs.setPreeditOpacity(context, it.toInt())
+                    preeditPercent = it.toInt()
+                    KeyboardPagePrefs.setPreeditFontPercent(context, it.toInt())
                 },
             )
             HcSwitchRow(
@@ -159,12 +197,12 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
             )
             HcSliderBlock(
                 title = null,
-                value = indexOpacity.toFloat(),
-                range = 0f..100f,
-                steps = 9,
+                value = indexPercent.toFloat(),
+                range = 30f..100f,
+                steps = 6,
                 onValueChange = {
-                    indexOpacity = it.toInt()
-                    KeyboardPagePrefs.setIndexOpacity(context, it.toInt())
+                    indexPercent = it.toInt()
+                    KeyboardPagePrefs.setIndexFontPercent(context, it.toInt())
                 },
             )
             HcSwitchRow(
@@ -177,12 +215,12 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
             )
             HcSliderBlock(
                 title = null,
-                value = commentOpacity.toFloat(),
-                range = 0f..100f,
-                steps = 9,
+                value = commentPercent.toFloat(),
+                range = 30f..100f,
+                steps = 6,
                 onValueChange = {
-                    commentOpacity = it.toInt()
-                    KeyboardPagePrefs.setCommentOpacity(context, it.toInt())
+                    commentPercent = it.toInt()
+                    KeyboardPagePrefs.setCommentFontPercent(context, it.toInt())
                 },
             )
             HcSliderBlock(

@@ -854,7 +854,7 @@
     <string name="font_manage_used_by">In use: %1$s</string>
     <string name="font_mono">System Mono</string>
     <string name="font_role_candidate">Candidate text</string>
-    <string name="font_role_comment">Candidate comment</string>
+    <string name="font_role_comment">Candidate comment font size ratio</string>
     <string name="font_role_index">Candidate number</string>
     <string name="font_role_key">Key text</string>
     <string name="font_role_popup">Popup preview</string>
@@ -1116,10 +1116,10 @@
     <string name="key_y_gap">Y gap</string>
     <string name="kb_page_font_size">Font size</string>
     <string name="kb_page_candidate_text">Candidate text</string>
-    <string name="kb_page_preedit_char">Preedit characters (only when inline input is off)</string>
-    <string name="kb_page_candidate_index">Candidate index</string>
+    <string name="kb_page_preedit_char">Preedit font size ratio (only when inline input is off)</string>
+    <string name="kb_page_candidate_index">Candidate index font size ratio</string>
     <string name="kb_page_candidate_comment">Candidate comment</string>
-    <string name="kb_page_candidate_word">Candidates</string>
+    <string name="kb_page_candidate_word">Candidate font size ratio</string>
     <string name="kb_page_candidate_spacing">Candidate spacing</string>
     <string name="kb_page_display_mode">Candidate display mode</string>
     <string name="kb_page_display_horizontal">Horizontal</string>

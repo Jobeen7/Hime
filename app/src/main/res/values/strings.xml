@@ -452,10 +452,10 @@
     <string name="keyboard_layout">键盘布局</string>
     <string name="kb_page_font_size">字号</string>
     <string name="kb_page_candidate_text">候选文字</string>
-    <string name="kb_page_preedit_char">预编辑字符（仅在关闭内嵌时有效）</string>
-    <string name="kb_page_candidate_index">候选索引</string>
-    <string name="kb_page_candidate_comment">候选 Comment</string>
-    <string name="kb_page_candidate_word">候选字</string>
+    <string name="kb_page_preedit_char">预编辑字号比例（仅在关闭内嵌时有效）</string>
+    <string name="kb_page_candidate_index">候选索引字号比例</string>
+    <string name="kb_page_candidate_comment">候选 Comment 字号比例</string>
+    <string name="kb_page_candidate_word">候选字号比例</string>
     <string name="kb_page_candidate_spacing">候选文字间距</string>
     <string name="kb_page_display_mode">候选字显示模式</string>
     <string name="kb_page_display_horizontal">水平显示</string>

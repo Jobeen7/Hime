@@ -47,9 +47,9 @@ class PreeditPinner(private val context: Context) : IPinner {
 
     override fun refreshTheme(context: Context) {
         val pinner = panelColorScheme(context, panelType).pinner
-        // 外部皮肤「键盘设置 · 预编辑字符」：0% = 跟随默认，其余按百分比缩放字号。
-        val preeditPct = com.jobeen.hime.input.KeyboardPagePrefs.preeditOpacity(context)
-        view.fontScale = if (preeditPct <= 0) 1f else (preeditPct / 100f).coerceIn(0.3f, 2f)
+        // 预编辑字号比例：真实百分比 30–100，默认 100。
+        val preeditPct = com.jobeen.hime.input.KeyboardPagePrefs.preeditFontPercent(context)
+        view.fontScale = (preeditPct / 100f).coerceIn(0.3f, 1f)
         val textSize = 15f * context.resources.displayMetrics.density
         view.applyTheme(pinner.background, pinner.textColor, pinner.secondaryTextColor, textSize)
         // 药丸高度（审计 B 项）：顶层 preeditHeight 优先（vh 按
