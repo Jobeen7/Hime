@@ -758,15 +758,14 @@ private fun KeyboardHeightDialog(
                     enabled = overridePercent == null,
                     range = if (landscape) 30f..70f else 20f..50f,
                     onValueChange = { v ->
+                        // 真机 dt07–dt10：拖动即落盘、返回取消不回滚。
+                        // 滑杆只改草稿（预览随草稿变高），确定才落盘；
+                        // 取消/返回直接丢弃草稿，真实高度不变。
                         val value = v.toInt()
                         if (landscape) {
                             landscapePercent = value
-                            KeyboardManager.Keyboard
-                                .setHeightPercentLandscape(context, value)
                         } else {
                             portrait = value
-                            onPortraitChanged(value)
-                            KeyboardManager.Keyboard.setHeightPercent(context, value)
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -783,19 +782,24 @@ private fun KeyboardHeightDialog(
                 text = stringResource(R.string.about_reset_action),
                 enabled = overridePercent == null,
                 onClick = {
+                    // 重置同样只改草稿，确定才落盘（取消可回滚）。
                     if (landscape) {
                         landscapePercent = 44
-                        KeyboardManager.Keyboard.setHeightPercentLandscape(context, 44)
                     } else {
                         portrait = 24
-                        onPortraitChanged(24)
-                        KeyboardManager.Keyboard.setHeightPercent(context, 24)
                     }
                 },
             ),
             SettingsDialogAction(
                 text = stringResource(R.string.kb_page_confirm),
-                onClick = onDismiss,
+                onClick = {
+                    // 确定才落盘竖/横两档草稿（confirmHeight）。
+                    KeyboardManager.Keyboard.setHeightPercent(context, portrait)
+                    KeyboardManager.Keyboard
+                        .setHeightPercentLandscape(context, landscapePercent)
+                    onPortraitChanged(portrait)
+                    onDismiss()
+                },
             ),
         ),
     )
