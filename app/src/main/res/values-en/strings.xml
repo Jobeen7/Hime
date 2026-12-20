@@ -186,7 +186,7 @@
     <string name="action_undo">Undo</string>
     <string name="action_voice_input">Voice input</string>
     <string name="action_voice_to_ai">Send voice to AI</string>
-    <string name="ai_base_url_scheme_error">Only https or LAN http is supported</string>
+    <string name="ai_base_url_scheme_error">Only https, or LAN http after enabling Allow HTTP cleartext</string>
     <string name="ai_copy_result">Copy result</string>
     <string name="ai_edit_apply">Apply</string>
     <string name="ai_edit_dismiss">Close</string>

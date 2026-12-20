@@ -1046,7 +1046,7 @@
     <string name="ai_provider_edit">编辑服务商</string>
     <string name="ai_provider_name">名称</string>
     <string name="ai_provider_base_url">服务地址（baseURL）</string>
-    <string name="ai_base_url_scheme_error">仅支持 https 或局域网 http</string>
+    <string name="ai_base_url_scheme_error">仅支持 https，或开启「允许 HTTP 明文传输」后的局域网 http</string>
     <string name="ai_provider_api_path">接口路径（apiPath）</string>
     <string name="ai_provider_token">API Token</string>
     <string name="ai_provider_token_hint">在此填写 API Token（仅保存在本机）</string>

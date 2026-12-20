@@ -488,7 +488,8 @@ fun AiSettingsScreen(
                         onClick = {
                         // C-L-15：保存时校验 scheme——https 放行，http
                         // 只放行局域网；不合规则拒存并在地址框下标红提示。
-                        if (!isAllowedBaseUrl(baseUrl.trim())) {
+                        // 保存只查形态；局域网 http 发送时走明文总开关。
+                        if (!isAllowedBaseUrl(baseUrl.trim(), cleartextAllowed = true)) {
                             baseUrlError = true
                             return@PrismWideButton
                         }

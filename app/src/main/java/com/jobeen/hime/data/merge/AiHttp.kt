@@ -39,18 +39,24 @@ object AiHttp {
      *
      * w5-http G2-D7：唯一实现在 data.ai，这里只委托，不再留第二份逐字相同的体。
      */
-    fun isAllowedBaseUrl(raw: String): Boolean =
-        com.jobeen.hime.data.ai.isAllowedBaseUrl(raw)
+    fun isAllowedBaseUrl(raw: String, cleartextAllowed: Boolean = false): Boolean =
+        com.jobeen.hime.data.ai.isAllowedBaseUrl(raw, cleartextAllowed)
 
-    fun validate(r: Request): String? {
-        validateTransport(r)?.let { return it }
+    fun validate(
+        r: Request,
+        cleartextAllowed: Boolean = false,
+    ): String? {
+        validateTransport(r, cleartextAllowed)?.let { return it }
         if (r.prompt.isBlank() || r.prompt.length > MAX_BODY) return "prompt invalid"
         return null
     }
 
     /** 传输准入：只校验地址与 token 数（非流式窄链用，prompt 长度另由调用方限）。 */
-    fun validateTransport(r: Request): String? {
-        if (!isAllowedBaseUrl(r.endpoint)) return "base url not allowed"
+    fun validateTransport(
+        r: Request,
+        cleartextAllowed: Boolean = false,
+    ): String? {
+        if (!isAllowedBaseUrl(r.endpoint, cleartextAllowed)) return "base url not allowed"
         // 结构校验：host 必须存在，userinfo/query/fragment 一律拒绝——
         // 否则 Bearer 会发到与表面不同的 host（trusted@evil 形）。
         val uri = runCatching { java.net.URI(r.endpoint.trim()) }.getOrNull()

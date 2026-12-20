@@ -11,10 +11,14 @@ class AiHttpTest {
     @Test fun lanAllowed() {
         assertNull(AiHttp.validate(AiHttp.Request("http://localhost:8000", "hi", 64)))
         assertNull(AiHttp.validate(AiHttp.Request("http://127.0.0.1:11434", "hi", 64)))
-        assertNull(AiHttp.validate(AiHttp.Request("http://192.168.1.8/v1", "hi", 64)))
-        assertNull(AiHttp.validate(AiHttp.Request("http://10.0.0.5", "hi", 64)))
-        assertNull(AiHttp.validate(AiHttp.Request("http://172.16.9.9", "hi", 64)))
-        assertNull(AiHttp.validate(AiHttp.Request("http://172.31.255.1", "hi", 64)))
+        assertNull(AiHttp.validate(AiHttp.Request("http://192.168.1.8/v1", "hi", 64), cleartextAllowed = true))
+        assertNotNull(AiHttp.validate(AiHttp.Request("http://192.168.1.8/v1", "hi", 64)))
+        assertNull(AiHttp.validate(AiHttp.Request("http://10.0.0.5", "hi", 64), cleartextAllowed = true))
+        assertNotNull(AiHttp.validate(AiHttp.Request("http://10.0.0.5", "hi", 64)))
+        assertNull(AiHttp.validate(AiHttp.Request("http://172.16.9.9", "hi", 64), cleartextAllowed = true))
+        assertNotNull(AiHttp.validate(AiHttp.Request("http://172.16.9.9", "hi", 64)))
+        assertNull(AiHttp.validate(AiHttp.Request("http://172.31.255.1", "hi", 64), cleartextAllowed = true))
+        assertNotNull(AiHttp.validate(AiHttp.Request("http://172.31.255.1", "hi", 64)))
     }
     @Test fun lanRejected() {
         assertNotNull(AiHttp.validate(AiHttp.Request("http://172.32.0.1", "hi", 64)))
