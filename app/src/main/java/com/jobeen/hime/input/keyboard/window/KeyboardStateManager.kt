@@ -137,6 +137,8 @@ object KeyboardStateManager {
     const val KEY_DIAG_LAST_SCHEMA_ID = "diag_last_schema_id"
     const val KEY_DIAG_LAST_KEYBOARD_NAME = "diag_last_keyboard_name"
     const val KEY_DIAG_LAST_KEYBOARD_TYPE = "diag_last_keyboard_type"
+    /** 类型落盘键（进程重建首挂恢复；临时类型不写）。 */
+    const val KEY_PERSISTED_KEYBOARD_TYPE = "persisted_keyboard_type"
     private val schemeKeyboardMemory: MutableMap<String, String> = hashMapOf()
 
     /** 内置主键盘名（可用性校验：内置名恒可建，见 createKeyboard 回退链）。 */
@@ -369,7 +371,11 @@ object KeyboardStateManager {
             // alphabetic）。factory 未注入时 switchKeyboardType
             // 不提交类型，View 建好后再次 onAttach 会重走本分支。
             // 皮肤 v3 死壳删除后快照恒为 null，无存过的皮肤隔离类型。
-            val stored: String? = null
+            val stored: String? = runCatching {
+                appContext.getSharedPreferences(
+                    KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE,
+                ).getString(KEY_PERSISTED_KEYBOARD_TYPE, null)
+            }.getOrNull()
             // 偏好与 Rime ascii_mode 极性相反（见 asciiModeFromPreference）：
             // 偏好 true＝中文，Rime ascii_mode true＝英文；出错默认中文。
             val asciiMode = runCatching {
@@ -823,10 +829,25 @@ object KeyboardStateManager {
         updateReturnKeyIfNeeded()
     }
 
-    /** 类型持久化：皮肤 v3 死壳删除后快照恒为 null，只留内存态，不写盘。 */
+    /** 类型持久化：非临时类型落盘，进程重建首挂恢复（只认主类型）。 */
     private fun persistType(type: String) {
         if (!shouldPersistType(type)) return
-        return
+        runCatching {
+            appContext.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit { putString(KEY_PERSISTED_KEYBOARD_TYPE, type) }
+        }
+    }
+
+    /**
+     * 按名直达键盘并同步类型（布局切换板拼音五钮）：目标名不得
+     * 被类型解析丢弃——T9/T14/T15/T17/T18 同属 pinyin 类型，
+     * 只切类型会全塌缩到方案默认面。皮肤页命名经
+     * resolveSwitchTarget 兼容（命名页优先）。
+     */
+    fun switchToNamedKeyboard(name: String, type: String) {
+        val main = currentSchema?.layout ?: defaultKeyboardName
+        val target = LayoutTypeRouting.resolveSwitchTarget(name, main)
+        switchToResolvedWithType(target, type)
     }
 
     private fun attachNew(name: String) {

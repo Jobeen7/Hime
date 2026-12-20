@@ -776,7 +776,9 @@ class KeyboardWindowView(
                 // 语义与旧路径一致）。
                 val type = LayoutTypeRouting.typeForLayoutName(action.target)
                 if (type != null) {
-                    keyboardStateManager.switchKeyboardType(type)
+                    // 按名直达+同步类型：拼音五钮同属 pinyin，
+                    // 只切类型会丢弃目标名全回方案默认面。
+                    keyboardStateManager.switchToNamedKeyboard(action.target, type)
                 } else {
                     keyboardStateManager.switchTo(action.target)
                 }
@@ -1126,7 +1128,15 @@ class KeyboardWindowView(
                     ReturnPathKeyboard.NAME -> ReturnPathKeyboard(context, cachedColors)
                     FloatPanelKeyboard.NAME -> FloatPanelKeyboard(context, cachedColors)
                     PanelKeyboard.NAME -> PanelKeyboard(context, cachedColors)
-                    else -> QwertyKeyboard(context, cachedColors)
+                    QwertyKeyboard.NAME -> QwertyKeyboard(context, cachedColors)
+                    else -> {
+                        // 未知键盘名不静默变 26 键：记日志再回退。
+                        DiagLog.w(
+                            "layout", "unknown_keyboard_name",
+                            mapOf("layout" to name),
+                        )
+                        QwertyKeyboard(context, cachedColors)
+                    }
                 }
             }
         } catch (e: CancellationException) {

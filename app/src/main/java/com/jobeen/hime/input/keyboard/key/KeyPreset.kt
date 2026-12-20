@@ -265,6 +265,8 @@ fun spaceKey(percentWidth: Float = 0.23333f, id: String? = null): KeyDef = KeyDe
     ),
     behaviors = setOf(
         KeyDef.Behavior.Press(KeyboardAction.SpaceAction),
+        // 双击空格上句号：DoubleTap 生产者，双击超时设置由此消费。
+        KeyDef.Behavior.DoubleTap(KeyboardAction.CommitAction("。")),
         // E10：出厂空格长按改为语音发 AI（与纯语音同一条按住录音链路，
         // 松手后识别结果直交当前 AI 模式）；旧皮肤绑 voice_input 时
         // 仍是 VoiceInputAction、只录音不交 AI。
@@ -476,6 +478,7 @@ fun miniSpaceKey(percentWidth: Float = 0.15f, id: String? = null): KeyDef = KeyD
     // C20 空格滑行移光标：数字键盘的小空格同款横滑移光标。
     behaviors = setOf(
         KeyDef.Behavior.Press(KeyboardAction.SpaceAction),
+        KeyDef.Behavior.DoubleTap(KeyboardAction.CommitAction("。")),
         KeyDef.Behavior.SwipeMoveCursor,
     ),
 )
