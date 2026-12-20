@@ -61,6 +61,16 @@ class TextContrastGuardTest {
     }
 
     @Test
+    fun pillAction_onAccentUsesOnPrimary_notHardWhite() {
+        val body = functionBody(
+            "app/src/main/java/com/jobeen/hime/ui/screen/SettingsControls.kt",
+            "fun HcPillAction(",
+        )
+        assertFalse(body.contains("Color.White"))
+        assertTrue(body.contains("onPrimary"))
+    }
+
+    @Test
     fun progressButton_textNotHardWhite_usesFootnoteToken() {
         val body = functionBody(
             "app/src/main/java/com/jobeen/hime/ui/screen/ScreenComponent.kt",

@@ -145,7 +145,7 @@ fun HcPillAction(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = Color.White,
+                tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(14.dp),
             )
             Spacer(Modifier.width(4.dp))
@@ -154,7 +154,7 @@ fun HcPillAction(
             text = text,
             style = prismType.footnote,
             fontWeight = FontWeight.SemiBold,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onPrimary,
             maxLines = 1,
         )
     }
