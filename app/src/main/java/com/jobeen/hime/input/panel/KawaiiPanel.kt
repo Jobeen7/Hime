@@ -608,12 +608,15 @@ class KawaiiPanel(
                     menuGridView.refreshPredictionState()
                 }
                 PanelAction.ToggleAsciiMode -> {
-                    // 纠正 2：菜单中英 = ascii_mode 翻转（与键盘中英键
-                    // 同款逻辑），不切键盘类型；类型切换走独立动作。
-                    CandidateManager.setAsciiModeEnabled(
-                        context,
-                        !CandidateManager.isAsciiModeEnabled(context),
-                    )
+                    // 菜单中英与键盘中英键同款：翻偏好并同步切主
+                    // 键盘类型，只翻偏好面停旧面（2026-12-20 真机）。
+                    val chinese = !CandidateManager.isAsciiModeEnabled(context)
+                    CandidateManager.setAsciiModeEnabled(context, chinese)
+                    com.jobeen.hime.input.keyboard.window.KeyboardStateManager
+                        .switchKeyboardType(
+                            com.jobeen.hime.input.keyboard.window
+                                .mainTypeForChineseMode(chinese),
+                        )
                     menuGridView.refreshPredictionState()
                 }
                 else -> {

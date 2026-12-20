@@ -229,6 +229,7 @@ object KeyboardStateManager {
             explicitKeyboardId = explicitName,
             isForcedField = isForcedField,
             memoryEnabled = isSchemeKeyboardMemoryEnabled(),
+            explicitSchemeSwitch = explicitSchemeSwitch,
         )) {
             is SchemeKeyboardMemoryAction.Remember -> rememberKeyboardForScheme(schemeId, action.keyboardId)
             SchemeKeyboardMemoryAction.Forget -> forgetKeyboardForScheme(schemeId)
@@ -537,7 +538,7 @@ object KeyboardStateManager {
         }
         val index = schemas.indexOf(currentSchema)
         updateCurrentSchema(if (index >= 0) schemas[(index + 1) % schemas.size] else schemas.first())
-        switchTo(schemaLayoutName(currentSchema))
+        switchTo(schemaLayoutName(currentSchema), explicitSchemeSwitch = true)
         return currentSchema?.id.orEmpty()
     }
 
@@ -552,7 +553,7 @@ object KeyboardStateManager {
         if (currentSchema?.id == schemaId) return schemaId
         updateCurrentSchema(schema)
         EngineFactory.current()?.selectSchema(schema.id)
-        switchTo(schemaLayoutName(schema))
+        switchTo(schemaLayoutName(schema), explicitSchemeSwitch = true)
         return schema.id
     }
 
@@ -695,7 +696,7 @@ object KeyboardStateManager {
      * 重建经 rebuild → switchTo(当前名) 走同一分支，横竖切换
      * 自动往返（竖屏回内置布局，横屏进横屏专属布局）。
      */
-    fun switchTo(name: String) {
+    fun switchTo(name: String, explicitSchemeSwitch: Boolean = false) {
         // F06：主键盘位请求（方案布局名或默认键盘名）且用户在布局
         // 编辑器里“设为当前布局”时，改指该自创布局（`custom:<id>`），
         // 下次进键盘即生效；文件被删／损坏时 buildCustomKeyboard 走
@@ -736,7 +737,11 @@ object KeyboardStateManager {
         )
         // 记忆/全局层带回类型：按名直达不改类型，恢复的键盘会在下次
         // onAttach 被对账翻回；显式与默认层沿用旧行为（类型不动）。
-        val targetType = if (target == explicitName || target == main) {
+        val targetType = if (explicitSchemeSwitch && target == main) {
+            // 显式切方案落方案布局时类型同步到布局家族，避免面是
+            // t9 而类型停 alphabetic、下次重挂被对账翻回。
+            LayoutTypeRouting.typeForLayoutName(target)
+        } else if (target == explicitName || target == main) {
             null
         } else {
             LayoutTypeRouting.typeForLayoutName(target)
@@ -1242,6 +1247,23 @@ internal fun returnKeyNeedsRefresh(prev: ReturnKeyRefreshKey?, next: ReturnKeyRe
 internal fun asciiModeFromPreference(preferenceEnabled: Boolean): Boolean =
     !preferenceEnabled
 
+/**
+ * 中英模式 ↔ 主键盘类型映射（纯函数，可单测）：偏好 true＝中文
+ * → pinyin 面；false＝英文 → alphabetic 面。中/英键、菜单开关、
+ * 皮肤 keyboardType 中/英键三条入口共用本映射同步偏好与类型，
+ * 不得只动其一（2026-12-20 真机：只翻偏好面停 26 键英文面、
+ * 只切类型引擎模式停旧值，方案与键盘面不一致）。
+ */
+internal fun mainTypeForChineseMode(chineseMode: Boolean): String =
+    if (chineseMode) KeyboardTypes.PINYIN else KeyboardTypes.ALPHABETIC
+
+/** 主类型 → 中文模式；非主类型返回 null（不动偏好）。 */
+internal fun chineseModeForMainType(type: String?): Boolean? = when (type) {
+    KeyboardTypes.PINYIN -> true
+    KeyboardTypes.ALPHABETIC -> false
+    else -> null
+}
+
 /** 类型是否写持久化（纯决策，可单测）：临时类型永不写盘。 */
 internal fun shouldPersistType(type: String): Boolean = !KeyboardTypes.isTemp(type)
 
@@ -1326,12 +1348,18 @@ internal fun resolveSchemeKeyboardTarget(
     globalType: String?,
     asciiMode: Boolean,
     memoryEnabled: Boolean,
+    explicitSchemeSwitch: Boolean = false,
 ): String {
     if (!explicitKeyboardId.isNullOrBlank()) return explicitKeyboardId
     if (memoryEnabled && !rememberedKeyboardId.isNullOrBlank() && rememberedUsable) {
         return rememberedKeyboardId
     }
-    if (globalType != null && globalType in KeyboardTypes.MAIN && (globalType == KeyboardTypes.PINYIN || asciiMode)) {
+    // 显式切方案（rotate/select）是用户当场选择：全局类型层不得
+    // 否决方案布局（来源仓切方案直接 switchTo(方案布局)）。此前
+    // t9 方案 + alphabetic 全局 + 英文偏好解析出 Qwerty，方案与
+    // 键盘面不一致、一直 26 键（2026-12-20 诊断包）。重开/恢复
+    // 非显式路径保持全局层（主动英文保留）。
+    if (!explicitSchemeSwitch && globalType != null && globalType in KeyboardTypes.MAIN && (globalType == KeyboardTypes.PINYIN || asciiMode)) {
         return LayoutTypeRouting.resolveTypeTarget(globalType, schemeLayout)
     }
     return schemeLayout

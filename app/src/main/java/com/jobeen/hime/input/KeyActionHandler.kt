@@ -20,6 +20,8 @@ import com.jobeen.hime.engine.event.KeyModifiers
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.KeyActionListener
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
+import com.jobeen.hime.input.keyboard.window.chineseModeForMainType
+import com.jobeen.hime.input.keyboard.window.mainTypeForChineseMode
 import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.R
 import com.jobeen.hime.base.speech.SherpaSpeechClient
@@ -335,23 +337,23 @@ class KeyActionHandler(
                 @SuppressLint("NewApi") service.switchToNextInputMethod(false)
             }
 
-            // 中英切换（纠正 2，2026-11-01 定）：#中英切换 =
-            // RIME ascii_mode 翻转，与菜单 ascii 开关同款逻辑——
-            // 只翻偏好（引擎侧经偏好应用跟随），绝不切键盘类型。
-            // 布局切换是另一机制（keyboardType 动作，见
-            // SwitchKeyboardTypeAction），两者并存、互不替代。
+            // 中英切换：翻偏好（引擎 ascii_mode 经偏好应用跟随）
+            // 并同步切主键盘类型——只翻偏好时面停在 alphabetic
+            // 26 键、方案与键盘面不一致（2026-12-20 真机录屏+
+            // 诊断包），纠正 2 的「绝不切类型」口径就此撤销。
             is KeyboardAction.ToggleAsciiModeAction -> {
-                CandidateManager.setAsciiModeEnabled(
-                    service,
-                    !CandidateManager.isAsciiModeEnabled(service),
-                )
+                val chinese = !CandidateManager.isAsciiModeEnabled(service)
+                CandidateManager.setAsciiModeEnabled(service, chinese)
+                KeyboardStateManager.switchKeyboardType(mainTypeForChineseMode(chinese))
             }
 
-            // 键盘类型切换（纠正 2 新增，与中英切换并存的独立
-            // 机制）：皮肤绑定 keyboardType 时切类型（含自定义名），
-            // 经类型状态入口（含内置回退，永不空白）；窗口层
-            // transformed 直通至此，不拦截。
+            // 键盘类型切换：皮肤 keyboardType 中/英键切主类型时
+            // 同步翻偏好，引擎模式与面一致；工具/自定义类型不动
+            // 偏好。经类型状态入口（含内置回退，永不空白）。
             is KeyboardAction.SwitchKeyboardTypeAction -> {
+                chineseModeForMainType(action.type)?.let { chinese ->
+                    CandidateManager.setAsciiModeEnabled(service, chinese)
+                }
                 KeyboardStateManager.switchKeyboardType(action.type)
             }
 
