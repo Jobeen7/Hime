@@ -473,6 +473,10 @@
     <string name="kb_page_on">开启</string>
     <string name="kb_page_off">关闭</string>
     <string name="kb_page_height_dialog_title">键盘高度</string>
+    <string name="kb_page_height_portrait">竖屏</string>
+    <string name="kb_page_height_landscape">横屏</string>
+    <string name="kb_page_height_percent">占屏幕高度 %1$d%%</string>
+    <string name="kb_page_height_skin_decides">当前由皮肤决定（%1$d%%），本设置暂不生效</string>
     <string name="kb_page_preview_preedit">ni hao‸</string>
     <string name="kb_page_preview_no_caret">ni hao</string>
     <string name="kb_page_preview_candidate">你好</string>

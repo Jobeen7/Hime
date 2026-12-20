@@ -514,6 +514,7 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
         Spacer(Modifier.height(10.dp))
         HcSingleRowCard(
             title = stringResource(R.string.kb_page_height_setting),
+            onClick = { showHeightDialog = true },
             trailing = {
                 HcPillAction(
                     text = stringResource(R.string.input_behavior_settings),
@@ -524,6 +525,7 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
         Spacer(Modifier.height(10.dp))
         HcSingleRowCard(
             title = stringResource(R.string.kb_page_swipe_setting),
+            onClick = { swipePage = true },
             trailing = {
                 HcPillAction(
                     text = stringResource(R.string.input_behavior_settings),
@@ -541,136 +543,157 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
                 KeyboardPagePrefs.setKeyboardLogEnabled(context, it)
             },
         )
+        Spacer(Modifier.height(10.dp))
+        HcSingleRowCard(
+            title = stringResource(R.string.kb_extra_title),
+            onClick = {
+                context.startActivity(
+                    android.content.Intent(
+                        context,
+                        com.jobeen.hime.ui.ExtraKeyboardSettingsActivity::class.java,
+                    ),
+                )
+            },
+        )
         Spacer(Modifier.height(20.dp))
     }
 
     if (showHeightDialog) {
         KeyboardHeightDialog(
-            initial = keyboardHeight,
             onDismiss = { showHeightDialog = false },
-            onConfirm = { value ->
-                keyboardHeight = value
-                KeyboardManager.Keyboard.setHeightPercent(context, value)
-                showHeightDialog = false
-            },
+            onPortraitChanged = { keyboardHeight = it },
         )
     }
 }
 
-/** 外部皮肤「键盘高度」弹窗：标题＋右侧数值框，底部三枚药丸按钮（重置／取消／确定）。 */
+/**
+ * 键盘高度可视化调节：SettingsDialog 主题体系（深浅可读），
+ * 弹窗内迷你键盘预览随滑杆实时变高，竖/横两档，滑杆即时落盘
+ * （监听链即时重排真实键盘）；皮肤高度覆盖时明示由皮肤决定，
+ * 预览按皮肤百分比画。布局分档高度在窗口内私有，设置页取不
+ * 到——该层覆盖时本提示不覆盖，报告登记。
+ */
 @Composable
 private fun KeyboardHeightDialog(
-    initial: Int,
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit,
+    onPortraitChanged: (Int) -> Unit,
 ) {
-    var draft by remember { mutableStateOf(initial.toString()) }
-    val parsed = draft.toIntOrNull()
-    val accent = MaterialTheme.colorScheme.primary
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFF1B2233).copy(alpha = 0.96f), RoundedCornerShape(24.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(24.dp))
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.kb_page_height_dialog_title),
-                    style = prismType.body,
-                    fontWeight = FontWeight.Medium,
-                    color = prismColors.label,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    modifier = Modifier
-                        .width(84.dp)
-                        .height(38.dp)
-                        .background(accent.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
-                        .border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    BasicTextField(
-                        value = draft,
-                        onValueChange = { text ->
-                            draft = text.filter { it.isDigit() }.take(3)
-                        },
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = prismColors.label,
-                            fontSize = prismType.body.fontSize,
-                            textAlign = TextAlign.End,
-                        ),
-                        cursorBrush = SolidColor(accent),
-                        modifier = Modifier.fillMaxWidth(),
+    val context = LocalContext.current
+    var landscape by remember { mutableStateOf(false) }
+    var portrait by remember {
+        mutableIntStateOf(KeyboardManager.Keyboard.getHeightPercent(context))
+    }
+    var landscapePercent by remember {
+        mutableIntStateOf(KeyboardManager.Keyboard.getHeightPercentLandscape(context))
+    }
+    val skinPercent = remember(landscape) {
+        runCatching {
+            com.jobeen.hime.data.keyboard.theme.KeyboardColors.resolve(context)
+                .keyboardHeight?.percentFor(isTablet = false, isLandscape = landscape)
+        }.getOrNull()
+    }
+    val percent = if (landscape) landscapePercent else portrait
+    val shownPercent = skinPercent?.toInt() ?: percent
+    val previewHeight by androidx.compose.animation.core.animateDpAsState(
+        targetValue = (shownPercent * 4).dp,
+        label = "kbHeightPreview",
+    )
+    SettingsDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.kb_page_height_dialog_title),
+        description = if (skinPercent != null) {
+            stringResource(R.string.kb_page_height_skin_decides, skinPercent.toInt())
+        } else {
+            stringResource(R.string.kb_page_height_percent, percent)
+        },
+        body = {
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HcPillAction(
+                        text = stringResource(R.string.kb_page_height_portrait),
+                        onClick = { landscape = false },
+                    )
+                    HcPillAction(
+                        text = stringResource(R.string.kb_page_height_landscape),
+                        onClick = { landscape = true },
                     )
                 }
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HcDialogPill(
-                    text = stringResource(R.string.about_reset_action),
-                    container = Color(0xFF5A2A3A).copy(alpha = 0.85f),
-                    content = Color(0xFFFF9DB0),
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        draft = "24"
-                        onConfirm(24)
+                Spacer(Modifier.height(12.dp))
+                // 迷你键盘预览：四行键，高度随百分比实时变。
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(previewHeight)
+                        .background(prismColors.card, RoundedCornerShape(12.dp))
+                        .border(0.6.dp, prismColors.separator, RoundedCornerShape(12.dp))
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    repeat(4) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            repeat(10) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .height(24.dp)
+                                        .background(
+                                            prismColors.block,
+                                            RoundedCornerShape(6.dp),
+                                        ),
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                HcSlider(
+                    value = percent.toFloat(),
+                    range = if (landscape) 30f..70f else 20f..50f,
+                    onValueChange = { v ->
+                        val value = v.toInt()
+                        if (landscape) {
+                            landscapePercent = value
+                            KeyboardManager.Keyboard
+                                .setHeightPercentLandscape(context, value)
+                        } else {
+                            portrait = value
+                            onPortraitChanged(value)
+                            KeyboardManager.Keyboard.setHeightPercent(context, value)
+                        }
                     },
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                HcDialogPill(
-                    text = stringResource(R.string.cancel),
-                    container = Color.White.copy(alpha = 0.10f),
-                    content = prismColors.label,
-                    modifier = Modifier.weight(1f),
-                    onClick = onDismiss,
-                )
-                HcDialogPill(
-                    text = stringResource(R.string.kb_page_confirm),
-                    container = accent,
-                    content = Color.White,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        val v = (parsed ?: initial).coerceIn(20, 50)
-                        onConfirm(v)
-                    },
+                Text(
+                    text = stringResource(R.string.kb_page_height_percent, percent),
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun HcDialogPill(
-    text: String,
-    container: Color,
-    content: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .height(38.dp)
-            .background(container, RoundedCornerShape(50))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            style = prismType.subheadline,
-            fontWeight = FontWeight.SemiBold,
-            color = content,
-            maxLines = 1,
-        )
-    }
+        },
+        actions = listOf(
+            SettingsDialogAction(
+                text = stringResource(R.string.about_reset_action),
+                onClick = {
+                    if (landscape) {
+                        landscapePercent = 44
+                        KeyboardManager.Keyboard.setHeightPercentLandscape(context, 44)
+                    } else {
+                        portrait = 24
+                        onPortraitChanged(24)
+                        KeyboardManager.Keyboard.setHeightPercent(context, 24)
+                    }
+                },
+            ),
+            SettingsDialogAction(
+                text = stringResource(R.string.kb_page_confirm),
+                onClick = onDismiss,
+            ),
+        ),
+    )
 }
 
 /** 外部皮肤「滑动参数设置」页：按键滑动手势设置卡（重置＋滑动最小距离/滑动最小速度＋说明）。 */
