@@ -164,7 +164,7 @@ object LayoutKeyDefBuilder {
                 spanCol = key.spanCol,
                 spanColEnd = key.spanColEnd,
                 spanStart = key.spanStart?.toFloat(),
-            )
+            ).also { it.skinAltTextFromSkin = true }
         } else {
             KeyDef.Appearance.Text(
                 displayText = variantLabel,

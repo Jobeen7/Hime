@@ -217,6 +217,7 @@ object KeyPatchApplier {
         copy.skinFaceContentMode = source.skinFaceContentMode
         copy.skinFaceSpriteRef = source.skinFaceSpriteRef
         copy.skinTopText = source.skinTopText
+        copy.skinAltTextFromSkin = source.skinAltTextFromSkin
         copy.skinKeyAnimation = source.skinKeyAnimation
         copy.skinContentBiasX = source.skinContentBiasX
         copy.skinContentBiasY = source.skinContentBiasY

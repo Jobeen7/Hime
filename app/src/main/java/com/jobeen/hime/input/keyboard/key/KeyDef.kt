@@ -173,6 +173,8 @@ open class KeyDef(
          * 无顶部小字（出厂外观恒为 null，行为不变）。
          */
         var skinTopText: String? = null
+        /** 副标来自皮肤布局（secondaryLabel）；助记关时压制，出厂副显不受影响。 */
+        var skinAltTextFromSkin: Boolean = false
         /**
          * 按键动效（2026-10-29 item-1）：只由覆写装配器写在它生成
          * 的外观副本上（空格键取空格专属规格、其余键取通用规格；

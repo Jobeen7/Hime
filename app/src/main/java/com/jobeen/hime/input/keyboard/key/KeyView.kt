@@ -720,6 +720,9 @@ abstract class KeyView(
     fun attachForegroundLayers() {
         if (foregroundAttached) return
         foregroundAttached = true
+        // 装饰关：前景层不挂（含图片异步回填与动态刷新登记），
+        // 与阴影压制同口径——此前只清阴影，前景层照常显示。
+        if (!KeyboardManager.Keyboard.Decoration.isEnabled(context)) return
         val layers = def.skinForegroundLayers?.take(16) ?: return
         for (layer in layers) {
             when (layer.type) {
@@ -1895,7 +1898,8 @@ class AltTextKeyView(
         // 皮肤副标（带皮肤副标样式者）隐藏；出厂副显不受影响。
         if (!KeyboardManager.Keyboard.Mnemonic.isEnabled(ctx)) {
             topText.visibility = android.view.View.GONE
-            if (def.skinAltTextColor != null || def.skinAltTextSize != null ||
+            if (def.skinAltTextFromSkin || def.skinAltTextColor != null ||
+                def.skinAltTextSize != null ||
                 def.skinAltFontFamily != null || def.skinTopText != null
             ) {
                 altText.visibility = android.view.View.INVISIBLE
