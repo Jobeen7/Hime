@@ -607,6 +607,34 @@ class KeyboardWindowView(
                 }
             }
         }
+        // 底栏系统导航区点击转发（v0.0.1.32 真机：右下收起、
+        // 左下切换输入法点击无反应）：键盘卡含 bottomInset、
+        // 底图铺进导航区，点击落进 IME 窗口被吞；区内左右两端
+        // 抬手转回系统动作（决议见 bottomNavAction）。系统若
+        // 已处理该点击，本分支根本收不到事件，无双触发。
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
+            val navAction = bottomNavAction(
+                x = ev.x,
+                y = ev.y,
+                width = width,
+                height = height,
+                bottomInset = resolveBottomInset(),
+                ignoreInsets = KeyboardManager.Keyboard.getIgnoreInsets(context),
+            )
+            when (navAction) {
+                BottomNavAction.Hide -> {
+                    transformed(KeyboardAction.HideKeyboardAction)
+                    return true
+                }
+                BottomNavAction.SwitchIme -> {
+                    // 与 KeyActionHandler 的 LangSwitchAction 同落点。
+                    @SuppressLint("NewApi")
+                    (context as ImeInputMethodService).switchToNextInputMethod(false)
+                    return true
+                }
+                BottomNavAction.None -> Unit
+            }
+        }
         return super.dispatchTouchEvent(ev)
     }
 

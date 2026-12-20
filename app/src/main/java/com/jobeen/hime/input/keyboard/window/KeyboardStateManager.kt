@@ -543,6 +543,7 @@ object KeyboardStateManager {
         }
         val index = schemas.indexOf(currentSchema)
         updateCurrentSchema(if (index >= 0) schemas[(index + 1) % schemas.size] else schemas.first())
+        syncChineseModeOnSchemeSwitch()
         switchTo(schemaLayoutName(currentSchema), explicitSchemeSwitch = true)
         return currentSchema?.id.orEmpty()
     }
@@ -558,8 +559,22 @@ object KeyboardStateManager {
         if (currentSchema?.id == schemaId) return schemaId
         updateCurrentSchema(schema)
         EngineFactory.current()?.selectSchema(schema.id)
+        syncChineseModeOnSchemeSwitch()
         switchTo(schemaLayoutName(schema), explicitSchemeSwitch = true)
         return schema.id
+    }
+
+    /**
+     * 切方案同步中文模式（中英同步）：方案是中文输入方案，
+     * 落方案布局面时偏好须回中文，否则引擎 ascii_mode 停英文、
+     * 面与模式不一致且重挂对账翻回英文面。偏好极性见
+     * asciiModeFromPreference（true=中文）。
+     */
+    private fun syncChineseModeOnSchemeSwitch() {
+        runCatching {
+            com.jobeen.hime.data.manager.CandidateManager
+                .setAsciiModeEnabled(appContext, true)
+        }
     }
 
     // 部署完成的方案刷新只剩 handleEngineMessage 一条触发通道（清点
@@ -1045,15 +1060,25 @@ object KeyboardStateManager {
                     schemas, message, currentKeyboardName, defaultKeyboardName,
                     runCatching { CustomLayoutStore.listIds(appContext) }.getOrDefault(emptyList()),
                 )
+                // 防振荡：同方案回声不切布局（见 engineSchemaSwitchAction）；
+                // 引擎内真切新方案按显式切方案落布局面并同步中文模式。
+                val switchAction = engineSchemaSwitchAction(currentSchema?.id, resolved.id)
                 updateCurrentSchema(resolved)
+                if (switchAction == EngineSchemaSwitchAction.ExplicitSwitch) {
+                    syncChineseModeOnSchemeSwitch()
+                }
                 // 启动时序保护：键盘窗口尚未建立（factory 未注入，
                 // 唯一设置点是窗口建视图时）时，switchTo 经 create
                 // 取 factory 会抛错（切输入法回来进程重建、消息先到
                 // 即闪退）。此时只推进 currentSchema、不切换；视图
                 // 建立后 onAttach 会按 currentSchema 布局切到正确
                 // 键盘，方案不丢失。未挂载时记一条元数据日志。
-                if (keyboardAttached) {
-                    switchTo(target)
+                if (keyboardAttached &&
+                    switchAction == EngineSchemaSwitchAction.ExplicitSwitch
+                ) {
+                    switchTo(target, explicitSchemeSwitch = true)
+                } else if (keyboardAttached) {
+                    // 回声：只推进方案记录，不动键盘面。
                 } else {
                     Timber.w("engine_schema_switch_deferred: keyboard not attached")
                 }
@@ -1128,6 +1153,54 @@ internal fun resolveEngineSchemaTarget(
             ?.let { LayoutTypeRouting.nameFor(it) } ?: resolved.layout
     }
     return resolved to target
+}
+
+/** 引擎 Schema 消息决议：回声（同方案）不切布局，新方案显式切。 */
+internal enum class EngineSchemaSwitchAction { EchoSkip, ExplicitSwitch }
+
+/**
+ * 引擎方案消息防振荡决议（v0.0.1.32 真机：T9↔Qwerty 横跳）：
+ * 本机显式切方案落 T9 后引擎回声同方案消息，旧路径走非显式
+ * switchTo，全局 alphabetic+英文偏好把方案布局否决回 Qwerty。
+ * 同方案回声一律不切；引擎内真切新方案按显式切方案处理，
+ * 方案布局不得被全局类型否决。
+ */
+internal fun engineSchemaSwitchAction(
+    currentSchemaId: String?,
+    messageSchemaId: String?,
+): EngineSchemaSwitchAction =
+    if (currentSchemaId != null && currentSchemaId == messageSchemaId) {
+        EngineSchemaSwitchAction.EchoSkip
+    } else {
+        EngineSchemaSwitchAction.ExplicitSwitch
+    }
+
+/** 底栏系统导航区点击决议（左切换输入法/右收起/其余无动作）。 */
+internal enum class BottomNavAction { Hide, SwitchIme, None }
+
+/**
+ * 底栏导航区点击（v0.0.1.32 真机：右下收起/左下切换无反应）：
+ * 键盘卡高度含 bottomInset、底图铺进系统导航区，点击落进
+ * IME 窗口被吞。区内左右两端点击转回系统动作；忽略 insets
+ * 设置开着时该区是键盘本体，不拦截；区外不拦截。
+ */
+internal fun bottomNavAction(
+    x: Float,
+    y: Float,
+    width: Int,
+    height: Int,
+    bottomInset: Int,
+    ignoreInsets: Boolean,
+): BottomNavAction {
+    if (ignoreInsets || bottomInset <= 0 || width <= 0 || height <= 0) {
+        return BottomNavAction.None
+    }
+    if (y < height - bottomInset) return BottomNavAction.None
+    return when {
+        x >= width * 0.75f -> BottomNavAction.Hide
+        x <= width * 0.25f -> BottomNavAction.SwitchIme
+        else -> BottomNavAction.None
+    }
 }
 
 internal class DeployRefreshPolicy {
