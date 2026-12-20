@@ -33,7 +33,9 @@ object SceneryKeycaps {
             .filterIsInstance<KeyDef.Behavior.Press>()
             .firstOrNull()?.action
         when (action) {
-            is KeyboardAction.SpaceAction -> return "space.png"
+            // 窄空格（数字面右栏 miniSpace）不贴宽空格键帽图，否则图错位压邻键。
+            is KeyboardAction.SpaceAction ->
+                return if (def.appearance.percentWidth >= 0.3f) "space.png" else null
             is KeyboardAction.BackspaceAction -> return "delete.png"
             is KeyboardAction.ReturnAction -> return "enter.png"
             is KeyboardAction.CapsAction,

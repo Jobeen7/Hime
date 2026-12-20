@@ -135,7 +135,7 @@ object KeyboardThemePresets {
             accentKeyPressed = 0xFF376EB4.toInt(),
             accentKeyBorderStroke = 0x00000000.toInt(),
             keyText = 0xFF192D50.toInt(),
-            specialKeyText = 0xFF28466E.toInt(),
+            specialKeyText = 0xFF1E3250.toInt(),
             accentKeyText = 0xFFFFFFFF.toInt(),
             altText = 0xFF6482AA.toInt(),
             background = 0xFF78A0D2.toInt(),
@@ -323,10 +323,11 @@ object KeyboardThemePresets {
             accentKeyBackground = 0xDC5AA0E6.toInt(),
             accentKeyPressed = 0xEB468CD7.toInt(),
             accentKeyBorderStroke = 0x00000000.toInt(),
-            keyText = 0xFFF5FAFF.toInt(),
-            specialKeyText = 0xFFE6F2FF.toInt(),
+            // 玻璃键面为半透明白叠深底，合成后偏亮，白字对比不足，取深蓝字。
+            keyText = 0xFF1E3250.toInt(),
+            specialKeyText = 0xFF1E3250.toInt(),
             accentKeyText = 0xFFFFFFFF.toInt(),
-            altText = 0xAADCEBFF.toInt(),
+            altText = 0xAA3C5A82.toInt(),
             background = 0xFF233755.toInt(),
             glassEnabled = true,
             panel = KeyboardColors.ColorScheme.PanelColors(
