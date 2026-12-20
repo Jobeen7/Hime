@@ -587,13 +587,15 @@ private fun KeyboardHeightDialog(
     var landscapePercent by remember {
         mutableIntStateOf(KeyboardManager.Keyboard.getHeightPercentLandscape(context))
     }
-    val skinPercent = remember(landscape) {
+    val isTablet = androidx.compose.ui.platform.LocalConfiguration.current
+        .smallestScreenWidthDp >= 600
+    val skinPercent = remember(landscape, isTablet) {
         runCatching {
             com.jobeen.hime.data.keyboard.theme.KeyboardColors.resolve(context)
                 // isTablet 真值（与 KeyboardWindowView 同口径 smallestScreenWidthDp>=600），
                 // 写死 false 时平板取错皮肤高度档。
                 .keyboardHeight?.percentFor(
-                    isTablet = context.resources.configuration.smallestScreenWidthDp >= 600,
+                    isTablet = isTablet,
                     isLandscape = landscape,
                 )
         }.getOrNull()
