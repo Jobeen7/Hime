@@ -58,6 +58,15 @@ import com.jobeen.hime.skin.symbol.SymbolGridResolver
 import com.jobeen.hime.skin.symbol.SymbolGridSpec
 import kotlin.math.abs
 import splitties.dimensions.dp
+
+/**
+ * 按键气泡触发决策（纯函数）：开关开且键面有文字才弹。
+ * 来源对照：PressBubbleLayer.isPlainPress（按下、非滑动、非
+ * 长按、有文字才画气泡，松手清除）；此前 Hime 只有长按
+ * Popup.Preview 一路且无生产者构造它，气泡永不触发。
+ */
+internal fun shouldShowKeyBubble(enabled: Boolean, displayText: String?): Boolean =
+    enabled && !displayText.isNullOrBlank()
 import splitties.views.dsl.constraintlayout.above
 import splitties.views.dsl.constraintlayout.below
 import splitties.views.dsl.constraintlayout.bottomOfParent
@@ -855,6 +864,21 @@ abstract class BaseKeyboard(
             onPressedChanged = { key ->
                 val pressAction = def.behaviors
                     .filterIsInstance<KeyDef.Behavior.Press>().firstOrNull()?.action
+                // 按键气泡：按下即弹（开关门控在 showPreview 内
+                // 再查一次），松手清除；长按弹窗接管后由其路径
+                // 覆盖。功能键（无文字）不弹。
+                if (key.isPressed) {
+                    if (shouldShowKeyBubble(
+                            com.jobeen.hime.input.KeyboardPagePrefs
+                                .isKeyBubbleEnabled(context),
+                            key.displayText,
+                        )
+                    ) {
+                        showPreview(key)
+                    }
+                } else {
+                    previewPopup.dismiss()
+                }
                 if (key.isPressed) {
                     val isSwitchAction = def.behaviors.any { b ->
                         b is KeyDef.Behavior.Press && (b.action is KeyboardAction.LayoutSwitchAction || b.action is KeyboardAction.RotateSchema || b.action is KeyboardAction.ResumeAction)
