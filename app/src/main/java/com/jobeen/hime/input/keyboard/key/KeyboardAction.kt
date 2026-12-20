@@ -202,6 +202,9 @@ sealed class KeyboardAction {
 
     /** 打开链接（审计 E：openURL）：仅 http/https 由分发层放行。 */
     data class OpenUrlAction(val url: String) : KeyboardAction()
+    data object ToggleFloatingAction : KeyboardAction()
+    data object ToggleSplitAction : KeyboardAction()
+    data class SetSkinStateAction(val value: String) : KeyboardAction()
 
     /** 刻意空操作（审计 E：none）：分发层显式吞掉，不回退出厂行为。 */
     data object NoOpAction : KeyboardAction()

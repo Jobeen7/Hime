@@ -174,6 +174,9 @@ enum class WhitelistAction(
     RIME_OPTION("rime_option", ValueRule.REQUIRED),
     DELAY("delay", ValueRule.REQUIRED),
     SNIPPET("snippet", ValueRule.REQUIRED),
+    TOGGLE_FLOATING("toggle_floating", ValueRule.FORBIDDEN),
+    TOGGLE_SPLIT("toggle_split", ValueRule.FORBIDDEN),
+    SET_SKIN_STATE("set_skin_state", ValueRule.REQUIRED),
     ;
 
     enum class ValueRule { REQUIRED, FORBIDDEN }

@@ -81,6 +81,8 @@ data class LayoutKeyModel(
      * 与 widthWeight 同口径永不归一化回写。
      */
     val landscapeWidthWeight: Double? = null,
+    /** Split-mode width fraction from the skin page split size; null follows widthWeight. */
+    val splitWidthWeight: Double? = null,
     /** 单键样式引用（2026-10-27 并入项）：keyStyles 表中的样式名；null = 不引用。 */
     val styleRef: String? = null,
     /** 单键样式覆盖（2026-10-27 并入项）：逐角色取值，优先于引用样式。 */

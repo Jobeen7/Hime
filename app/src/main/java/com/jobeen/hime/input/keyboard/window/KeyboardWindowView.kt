@@ -1188,6 +1188,11 @@ class KeyboardWindowView(
             asciiMode = lastKnownOptionValues["ascii_mode"] == true,
             options = lastKnownOptionValues.filterValues { it }.keys,
             returnKeyType = keyboardStateManager.currentReturnKeyType(),
+            skinStates = com.jobeen.hime.skin.runtime.SkinStateStore.snapshot(),
+            splitActive = runCatching {
+                com.jobeen.hime.data.merge.MergeWiring.splitConfiguration(context).activation !=
+                    com.jobeen.hime.skin.layout.SplitConfiguration.Activation.OFF
+            }.getOrDefault(false),
         )
 
     private fun buildCustomKeyboard(name: String): IKeyboard {
@@ -2076,6 +2081,12 @@ class KeyboardWindowView(
         kbHost.addView(view, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
         ))
+    }
+
+    fun onFloatingToggled() {
+        applyFloatingMode()
+        refreshColors()
+        requestLayout()
     }
 
     private fun applyFloatingMode() {

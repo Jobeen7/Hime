@@ -580,6 +580,28 @@ class KeyActionHandler(
             }
 
             // 刻意空操作（审计 E：none）：显式吞掉，不回退出厂行为。
+            is KeyboardAction.ToggleFloatingAction -> {
+                val on = !com.jobeen.hime.data.merge.MergeWiring.isFloatingOn(service)
+                com.jobeen.hime.data.merge.MergeWiring.setFloatingOn(service, on)
+                (service as? ImeInputMethodService)?.keyboardWindow?.view?.onFloatingToggled()
+            }
+
+            is KeyboardAction.ToggleSplitAction -> {
+                val current = com.jobeen.hime.data.merge.MergeWiring.splitConfiguration(service).activation
+                val next = if (current == com.jobeen.hime.skin.layout.SplitConfiguration.Activation.OFF) {
+                    com.jobeen.hime.skin.layout.SplitConfiguration.Activation.ALWAYS
+                } else {
+                    com.jobeen.hime.skin.layout.SplitConfiguration.Activation.OFF
+                }
+                com.jobeen.hime.data.merge.MergeWiring.setSplitActivation(service, next)
+                (service as? ImeInputMethodService)?.keyboardWindow?.view?.refreshColors()
+            }
+
+            is KeyboardAction.SetSkinStateAction -> {
+                com.jobeen.hime.skin.runtime.SkinStateStore.apply(action.value)
+                (service as? ImeInputMethodService)?.keyboardWindow?.view?.refreshColors()
+            }
+
             is KeyboardAction.NoOpAction -> Unit
 
             // 瞬时上档（审计 E：shift）：直接分发无按下/抬起上下文，

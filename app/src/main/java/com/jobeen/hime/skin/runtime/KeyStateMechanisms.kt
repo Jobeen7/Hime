@@ -53,6 +53,8 @@ data class InputStateSnapshot(
     val options: Set<String> = emptySet(),
     /** Current editor return key token (ENTER/GO/SEARCH/NEXT/SEND/DONE...). */
     val returnKeyType: String? = null,
+    val skinStates: Map<String, String> = emptyMap(),
+    val splitActive: Boolean = false,
 )
 
 /**

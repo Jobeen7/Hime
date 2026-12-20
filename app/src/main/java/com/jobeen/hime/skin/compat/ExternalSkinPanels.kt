@@ -187,7 +187,7 @@ internal object ExternalSkinPanels {
         val floatingScaleX = scaleNum ?: scaleMap["x"].number(0.1f, 1f)
         val floatingScaleY = scaleNum ?: scaleMap["y"].number(0.1f, 1f)
         val floatingAlpha = doc["floatKeyboardAlpha"].number(0.1f, 1f)
-        val floatingLocked = doc["floatKeyboardLocked"].text()?.toBooleanStrictOrNull()
+        val floatingLocked = (doc["floatKeyboardLocked"].text() ?: doc["floatKeyboardLockedState"].text())?.toBooleanStrictOrNull()
         return ExternalPanelStyle(preedit, horizontal, vertical, hText, vText, expandLeft,
             bottom, toolbarIds, toolbarSlots, menuAction, maxRows, maxColumns,
             outerInsets = outer, floatingScaleX = floatingScaleX,

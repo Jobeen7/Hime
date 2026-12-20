@@ -379,6 +379,8 @@ object LayoutModelJson {
             uppercasedTap = action("uppercasedTap"),
             repeat = action("repeat"),
             landscapeWidthWeight = keyObj["landscapeWidthWeight"]?.asSafePrimitive()?.doubleOrNull,
+            splitWidthWeight = keyObj["splitWidthWeight"]?.asSafePrimitive()?.doubleOrNull
+                ?.takeIf { it.isFinite() && it in 0.001..1.0 },
             styleRef = keyObj["styleRef"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() },
             iconSlot = keyObj["iconSlot"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() },
             secondaryLabel = keyObj["secondaryLabel"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() },
@@ -508,7 +510,7 @@ object LayoutModelJson {
             "swipeLeft", "swipeRight", "longPress", "preeditTap", "preeditSwipeUp",
             "preeditSwipeDown", "preeditSwipeLeft", "preeditSwipeRight",
             "uppercasedTap", "repeat", "rowSpan", "alignSpanEnd", "spanCol",
-            "spanColEnd", "spanStart", "landscapeWidthWeight", "styleRef", "styleOverrides", "iconSlot", "variants",
+            "spanColEnd", "spanStart", "landscapeWidthWeight", "splitWidthWeight", "styleRef", "styleOverrides", "iconSlot", "variants",
             "secondaryLabel",
         )
         val out = (base?.filterKeys { it !in known } ?: emptyMap()).toMutableMap()
@@ -547,6 +549,8 @@ object LayoutModelJson {
             ?.let { out["spanStart"] = JsonPrimitive(it) } ?: out.remove("spanStart")
         key.landscapeWidthWeight?.let { out["landscapeWidthWeight"] = JsonPrimitive(it) }
             ?: out.remove("landscapeWidthWeight")
+        key.splitWidthWeight?.let { out["splitWidthWeight"] = JsonPrimitive(it) }
+            ?: out.remove("splitWidthWeight")
         key.styleRef?.let { out["styleRef"] = JsonPrimitive(it) } ?: out.remove("styleRef")
         key.iconSlot?.let { out["iconSlot"] = JsonPrimitive(it) } ?: out.remove("iconSlot")
         key.secondaryLabel?.let { out["secondaryLabel"] = JsonPrimitive(it) }

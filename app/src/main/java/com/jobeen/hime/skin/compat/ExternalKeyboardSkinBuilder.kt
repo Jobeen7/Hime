@@ -271,8 +271,24 @@ internal class ExternalKeyboardSkinBuilder(
     ): List<KeyFaceVariant> {
         val bgNode = button["backgroundStyle"]
         val fgNode = button["foregroundStyle"]
-        val bgBranches = conditionalBranches(bgNode)
-        val fgBranches = conditionalBranches(fgNode)
+        val stateBranches = button["states"].list().mapNotNull { item ->
+            val map = item.map()
+            val whenMap = map["when"].map()
+            val key = whenMap["skinState"].text()?.trim()?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val values = when (val v = whenMap["value"]) {
+                is LayoutImport.ListNode -> v.items.mapNotNull { it.text() }.toSet()
+                else -> setOfNotNull(v.text())
+            }
+            val bgNames = names(map["backgroundStyle"])
+            val fgNames = names(map["foregroundStyle"])
+            if (bgNames.isEmpty() && fgNames.isEmpty()) null
+            else Triple(SkinFaceCondition(skinStateKey = key, skinStateValues = values), bgNames, fgNames)
+        }
+        val bgBranches = conditionalBranches(bgNode) +
+            stateBranches.filter { it.second.isNotEmpty() }.map { ConditionalBranch(it.first, it.second) }
+        val fgBranches = conditionalBranches(fgNode) +
+            stateBranches.filter { it.third.isNotEmpty() }.map { ConditionalBranch(it.first, it.third) }
         val branches = bgBranches + fgBranches
         if (branches.isEmpty()) return emptyList()
         val optionNames = branches.mapNotNull { it.condition.option }.distinct()
@@ -285,13 +301,22 @@ internal class ExternalKeyboardSkinBuilder(
         val returnTypes = if (hasReturnType) (0..11).mapNotNull(::returnKeyName) + "PREVIOUS"
             else listOf<String?>(null)
         val optionValues = if (option != null) listOf(false, true) else listOf<Boolean?>(null)
-        val states = optionValues.flatMap { enabled -> returnTypes.map { returnType ->
-            val state = com.jobeen.hime.skin.runtime.InputStateSnapshot(
-                asciiMode = option == "ascii_mode" && enabled == true,
-                options = if (option != null && enabled == true) setOf(option) else emptySet(),
-                returnKeyType = returnType,
-            )
-            Triple(enabled, returnType, state)
+        val skinConditions = branches.mapNotNull { it.condition.skinStateKey?.let { k -> k to it.condition.skinStateValues } }
+            .distinct()
+        val skinStateMaps: List<Map<String, String>> = if (skinConditions.isEmpty()) listOf(emptyMap())
+            else skinConditions.flatMap { (key, values) ->
+                (values.ifEmpty { setOf("true") }).map { mapOf(key to it) }
+            }.distinct()
+        val states = optionValues.flatMap { enabled -> returnTypes.flatMap { returnType ->
+            skinStateMaps.map { skinStates ->
+                val state = com.jobeen.hime.skin.runtime.InputStateSnapshot(
+                    asciiMode = option == "ascii_mode" && enabled == true,
+                    options = if (option != null && enabled == true) setOf(option) else emptySet(),
+                    returnKeyType = returnType,
+                    skinStates = skinStates,
+                )
+                Triple(enabled, returnType, state)
+            }
         } }
         return states.mapNotNull { (enabled, returnType, state) ->
             val bgBranch = bgBranches.lastOrNull { it.condition.matches(state) }
@@ -360,6 +385,8 @@ internal class ExternalKeyboardSkinBuilder(
                     option = option,
                     optionValue = enabled,
                     returnKeyTypes = returnType?.let(::setOf).orEmpty(),
+                    skinStateKey = state.skinStates.keys.singleOrNull(),
+                    skinStateValues = state.skinStates.values.toSet(),
                 ), values = values,
                 normalImage = normal, pressedImage = pressed, layers = layers,
                 normalImageContentMode = normal?.let { ImageContentMode.byJsonName(bg["contentMode"].text()) },

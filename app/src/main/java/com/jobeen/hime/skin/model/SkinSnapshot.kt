@@ -52,6 +52,8 @@ data class SkinFaceCondition(
     val option: String? = null,
     val optionValue: Boolean? = null,
     val returnKeyTypes: Set<String> = emptySet(),
+    val skinStateKey: String? = null,
+    val skinStateValues: Set<String> = emptySet(),
 ) {
     fun matches(state: com.jobeen.hime.skin.runtime.InputStateSnapshot): Boolean {
         if (option != null) {
@@ -60,7 +62,13 @@ data class SkinFaceCondition(
             if (actual != (optionValue ?: true)) return false
         }
         if (returnKeyTypes.isNotEmpty() && state.returnKeyType?.uppercase() !in returnKeyTypes) return false
-        return option != null || returnKeyTypes.isNotEmpty()
+        if (skinStateKey != null) {
+            val actual = state.skinStates[skinStateKey]
+            if (skinStateValues.isEmpty()) {
+                if (actual == null) return false
+            } else if (actual !in skinStateValues) return false
+        }
+        return option != null || returnKeyTypes.isNotEmpty() || skinStateKey != null
     }
 }
 

@@ -204,6 +204,10 @@ object KeyActionMapping {
                 )
             WhitelistAction.SNIPPET ->
                 KeyboardAction.SnippetAction(requireNotNull(action.value))
+            WhitelistAction.TOGGLE_FLOATING -> KeyboardAction.ToggleFloatingAction
+            WhitelistAction.TOGGLE_SPLIT -> KeyboardAction.ToggleSplitAction
+            WhitelistAction.SET_SKIN_STATE ->
+                KeyboardAction.SetSkinStateAction(requireNotNull(action.value))
         }
         SkinAction.SequencePlaceholder ->
             error("sequence 占位不得转运行时动作（详设 §3.6）")

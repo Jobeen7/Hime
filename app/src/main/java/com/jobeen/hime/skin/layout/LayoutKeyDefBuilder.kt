@@ -52,7 +52,8 @@ object LayoutKeyDefBuilder {
             val row = rawRow.take(minOf(MAX_KEYS_PER_ROW, remaining))
             remaining -= row.size
             val weights = row.map { key ->
-                key.widthWeight.takeIf { it.isFinite() && it > 0.0 } ?: 0.1
+                val raw = if (state.splitActive) key.splitWidthWeight ?: key.widthWeight else key.widthWeight
+                raw.takeIf { it.isFinite() && it > 0.0 } ?: 0.1
             }
             val divisor = weights.sum().coerceAtLeast(1.0)
             row.mapIndexed { index, key ->

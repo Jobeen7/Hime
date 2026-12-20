@@ -1733,6 +1733,9 @@ object ExternalSkinPackConverter {
             secondaryLabel = secondary,
             iconSlot = iconSlot,
             variants = variants,
+            splitWidthWeight = sizeFraction(
+                button.get("split").asMap().get("size").asMap(), "width",
+            )?.coerceIn(0.001, 1.0),
         )
     }
 
@@ -1890,10 +1893,14 @@ object ExternalSkinPackConverter {
             "switchRimeSchema" -> value?.let {
                 SkinAction.Command(WhitelistAction.SWITCH_SCHEMA, it)
             }
-            "floatKeyboardType" -> {
-                issues.add("floatKeyboardType 浮动面板无消费，剔除登记：$value")
-                SkinAction.Command(WhitelistAction.NONE)
+            "floatKeyboardType" -> when (value) {
+                "panel" -> SkinAction.Command(WhitelistAction.HASH_KEYBOARD_MENU)
+                else -> SkinAction.Command(WhitelistAction.TOGGLE_FLOATING)
             }
+            "toggleFloatingKeyboard", "floatingKeyboardToggle" ->
+                SkinAction.Command(WhitelistAction.TOGGLE_FLOATING)
+            "toggleSplitKeyboard", "splitKeyboardToggle" ->
+                SkinAction.Command(WhitelistAction.TOGGLE_SPLIT)
             "phrase" -> {
                 issues.add("phrase 短语名引用无短语库对应，剔除登记：$value")
                 SkinAction.Command(WhitelistAction.NONE)
@@ -1902,9 +1909,23 @@ object ExternalSkinPackConverter {
                 issues.add("runScriptSilently 脚本名引用无对应，剔除登记：$value")
                 SkinAction.Command(WhitelistAction.NONE)
             }
-            "setSkinState" -> {
-                issues.add("setSkinState 皮肤自有状态无对应，剔除登记")
-                SkinAction.Command(WhitelistAction.NONE)
+            "setSkinState", "toggleSkinState" -> {
+                val stateValue = when {
+                    value != null -> value
+                    valueNode.asMap() != null -> {
+                        val m = valueNode.asMap()!!
+                        val key = m.get("key").scalar() ?: m.get("name").scalar()
+                        val v = m.get("value").scalar()
+                        if (key == null) null else if (v == null) key else "$key=$v"
+                    }
+                    else -> null
+                }
+                if (stateValue.isNullOrBlank()) {
+                    issues.add("setSkinState 缺状态名，剔除登记")
+                    SkinAction.Command(WhitelistAction.NONE)
+                } else {
+                    SkinAction.Command(WhitelistAction.SET_SKIN_STATE, stateValue.take(128))
+                }
             }
             "delay" -> value?.toIntOrNull()?.let {
                 SkinAction.Delay(it.coerceIn(0, 1000))

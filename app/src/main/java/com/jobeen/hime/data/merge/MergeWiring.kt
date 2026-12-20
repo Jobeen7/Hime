@@ -366,6 +366,13 @@ object MergeWiring {
         prefs(context).getBoolean(MergePrefs.KEY_FLOATING_ON, false)
     }.getOrDefault(false)
 
+    fun setFloatingOn(context: Context, on: Boolean) {
+        runCatching {
+            prefs(context).edit().putBoolean(MergePrefs.KEY_FLOATING_ON, on).apply()
+            MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.FLOATING, on)
+        }
+    }
+
     /** 悬浮位置/尺寸的比例存取（-1 未设时视图走默认起伏）。 */
     fun floatingStore(context: Context): FloatingGeometry.Store = runCatching {
         val p = prefs(context)
