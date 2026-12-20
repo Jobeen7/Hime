@@ -1494,7 +1494,7 @@ fun BuiltinThemeScreen(
             }
         }
         // 键盘皮肤页排版（2026-12-12 Jobeen 令重排）：按重要性五组——
-        // 颜色模式／皮肤／背景／自定义／随机主题（图标主题已挪工具栏设置）。原内置主题与
+        // 颜色模式／皮肤／背景／自定义／随机主题（图标主题在本页图标组）。原内置主题与
         // 内置主题包同为选皮肤，合为一组连续卡片；风景背景与自选背景图
         // 同为背景，合为一组；编辑／新增／删除同为自定义，收一组置后。
         // 颜色模式不套分组卡：分段轨道本身就是框，再套 26dp 圆角玻璃卡
@@ -1561,6 +1561,14 @@ fun BuiltinThemeScreen(
         }
         if (librarySection == "skins") {
         Spacer(Modifier.height(16.dp))
+        // 随包主题包 backgroundImage 全为 null：明示无背景，
+        // 不暗示选包带背景图。
+        Text(
+            text = stringResource(R.string.skin_pack_no_background_note),
+            style = prismType.footnote,
+            color = prismColors.secondaryLabel,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
         GroupCard {
             // B3：已激活导入皮肤时给出停用入口（清激活态＋属于该皮肤的
             // 当前布局）；无激活皮肤时不占位。切包／风景／内置卡／重置
