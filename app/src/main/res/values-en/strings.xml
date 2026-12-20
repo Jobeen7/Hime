@@ -2401,6 +2401,7 @@
     <string name="toolbar_edit_current_hint">Edit the current toolbar buttons</string>
     <string name="toolbar_edit_named">Edit: %1$s</string>
     <string name="toolbar_empty_note">When the list is empty, the skin or default toolbar is used.</string>
+    <string name="toolbar_fixed_slots_note">The keyboard toolbar has %1$d icons: the first and last (%2$s / %3$s) are fixed slots not in this list; the %4$d items below are the center area and can be added, removed and reordered.</string>
     <string name="toolbar_font_follow_icon">Follow icon size</string>
     <string name="toolbar_font_size">Font size</string>
     <string name="toolbar_full_note">Full (%1$d); cannot add more.</string>
