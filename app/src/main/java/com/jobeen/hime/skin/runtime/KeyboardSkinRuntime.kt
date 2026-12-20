@@ -177,7 +177,7 @@ object KeyboardSkinRuntime {
         val device = if (config.smallestScreenWidthDp >= 600) "tablet" else "phone"
         // Q3：按 (family,dark,landscape,device,skinId,bound) 缓存，
         // 避免每次同步 stat/读盘解码；invalidate 清缓存。
-        val cacheKey = "$familyId|$dark|$landscape|$device|${pack.skinId}|$bound"
+        val cacheKey = "$familyId|$dark|$landscape|$device|${pack.skinId}|$bound|${KeyboardSkinStore.generation}"
         cachedActive?.takeIf { cachedActiveKey == cacheKey }?.let { return it }
         val document = KeyboardSkinStore.load(App.skinLibraryDir, pack.skinId) ?: return null
         ActiveSkin(

@@ -18,6 +18,12 @@ object KeyboardSkinStore {
     private data class AssetCache(val stamp: List<AssetFileStamp>, val value: Map<String, ByteArray>)
 
     private val lock = Any()
+
+    /** 文档世代：save/invalidate 后 +1，运行时缓存键带世代，
+     * 同 skinId 覆盖更新后旧 active 缓存自动失效（Q3）。 */
+    @Volatile
+    var generation: Long = 0L
+        private set
     private val documents = mutableMapOf<String, DocumentCache>()
     private val assetCache = mutableMapOf<String, AssetCache>()
 
@@ -166,6 +172,7 @@ object KeyboardSkinStore {
         val key = cacheKey(root, skinId)
         documents.remove(key)
         assetCache.remove(key)
+        generation++
     }
 
     private fun skinDir(root: File, skinId: String): File {

@@ -44,4 +44,16 @@ class ArchifyRetestGuardTest {
         assertTrue(dialog.contains("smallestScreenWidthDp >= 600"))
         assertFalse(dialog.contains("isTablet = false"))
     }
+
+    @Test
+    fun skinCacheInvalidateHasCallSiteAndGenerationKey() {
+        val installer = source(
+            "src/main/java/com/jobeen/hime/skin/pack/SkinBundleInstaller.kt",
+        )
+        assertTrue(installer.contains("KeyboardSkinRuntime.invalidate()"))
+        val runtime = source(
+            "src/main/java/com/jobeen/hime/skin/runtime/KeyboardSkinRuntime.kt",
+        )
+        assertTrue(runtime.contains("KeyboardSkinStore.generation"))
+    }
 }

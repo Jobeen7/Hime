@@ -164,6 +164,8 @@ object SkinBundleInstaller {
                     if (!KeyboardSkinStore.save(root, skinId, document, bundle.keyboardSkinAssets)) {
                         error("keyboard_skin_save_failed")
                     }
+                    // Q3：同 skinId 覆盖后运行时 active/snapshot 缓存失效。
+                    com.jobeen.hime.skin.runtime.KeyboardSkinRuntime.invalidate()
                 }
                 // keySounds 音频落进包目录（引用相对路径不变，
                 // installFiles 按新 skinId 解析）；失败整包回滚。
