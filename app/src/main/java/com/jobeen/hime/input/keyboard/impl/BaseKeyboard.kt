@@ -59,14 +59,6 @@ import com.jobeen.hime.skin.symbol.SymbolGridSpec
 import kotlin.math.abs
 import splitties.dimensions.dp
 
-/**
- * 按键气泡触发决策（纯函数）：开关开且键面有文字才弹。
- * 来源对照：PressBubbleLayer.isPlainPress（按下、非滑动、非
- * 长按、有文字才画气泡，松手清除）；此前 Hime 只有长按
- * Popup.Preview 一路且无生产者构造它，气泡永不触发。
- */
-internal fun shouldShowKeyBubble(enabled: Boolean, displayText: String?): Boolean =
-    enabled && !displayText.isNullOrBlank()
 import splitties.views.dsl.constraintlayout.above
 import splitties.views.dsl.constraintlayout.below
 import splitties.views.dsl.constraintlayout.bottomOfParent
@@ -81,6 +73,16 @@ import splitties.views.dsl.constraintlayout.topOfParent
 import splitties.views.dsl.core.add
 import splitties.views.imageResource
 import timber.log.Timber
+
+/**
+ * 按键气泡触发决策（纯函数）：开关开且键面有文字才弹。
+ * 来源对照：PressBubbleLayer.isPlainPress（按下、非滑动、非
+ * 长按、有文字才画气泡，松手清除）；此前 Hime 只有长按
+ * Popup.Preview 一路且无生产者构造它，气泡永不触发。
+ */
+internal fun shouldShowKeyBubble(enabled: Boolean, displayText: String?): Boolean =
+    enabled && !displayText.isNullOrBlank()
+
 
 // 长按弹窗选中条目的高亮蓝（新定值；全仓无现行选中蓝可复用）
 private const val LONG_PRESS_HIGHLIGHT_BLUE: Int = 0xFF0A84FF.toInt()

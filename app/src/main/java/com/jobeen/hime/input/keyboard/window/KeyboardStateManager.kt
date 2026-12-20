@@ -231,7 +231,6 @@ object KeyboardStateManager {
             explicitKeyboardId = explicitName,
             isForcedField = isForcedField,
             memoryEnabled = isSchemeKeyboardMemoryEnabled(),
-            explicitSchemeSwitch = explicitSchemeSwitch,
         )) {
             is SchemeKeyboardMemoryAction.Remember -> rememberKeyboardForScheme(schemeId, action.keyboardId)
             SchemeKeyboardMemoryAction.Forget -> forgetKeyboardForScheme(schemeId)
@@ -740,6 +739,7 @@ object KeyboardStateManager {
                 asciiModeFromPreference(CandidateManager.isAsciiModeEnabled(appContext))
             }.getOrDefault(false),
             memoryEnabled = isSchemeKeyboardMemoryEnabled(),
+            explicitSchemeSwitch = explicitSchemeSwitch,
         )
         // 记忆/全局层带回类型：按名直达不改类型，恢复的键盘会在下次
         // onAttach 被对账翻回；显式与默认层沿用旧行为（类型不动）。
