@@ -119,6 +119,18 @@ fun ClipboardScreen(
         null
     }
     val copiedText = stringResource(R.string.clipboard_copied)
+    val pinLimitText = stringResource(R.string.clipboard_pin_limit)
+    val opFailedText = stringResource(R.string.clipboard_op_failed)
+    val entryNotFoundText = stringResource(R.string.clipboard_entry_not_found)
+    var deepLinkNotified by remember { mutableStateOf(false) }
+    LaunchedEffect(entries, initialClipboardId) {
+        if (!deepLinkNotified && initialClipboardId > 0 && entries.isNotEmpty() &&
+            targetIndex < 0
+        ) {
+            deepLinkNotified = true
+            Toast.makeText(context, entryNotFoundText, Toast.LENGTH_LONG).show()
+        }
+    }
 
     var maxEntries by remember { mutableFloatStateOf(ClipboardManager.getMaxEntries(context).toFloat()) }
     var retentionDays by remember { mutableFloatStateOf(ClipboardManager.getRetentionDays(context).toFloat()) }
@@ -234,7 +246,15 @@ fun ClipboardScreen(
                         menuEntry = null
                         if (menuTarget != null) {
                             scope.launch {
-                                ClipboardManager.setPinned(context, menuTarget.text, !menuTarget.pinned)
+                                when (ClipboardManager.setPinned(
+                                    context, menuTarget.text, !menuTarget.pinned,
+                                )) {
+                                    ClipboardManager.PinResult.Limit ->
+                                        Toast.makeText(context, pinLimitText, Toast.LENGTH_SHORT).show()
+                                    ClipboardManager.PinResult.Error ->
+                                        Toast.makeText(context, opFailedText, Toast.LENGTH_SHORT).show()
+                                    ClipboardManager.PinResult.Ok -> Unit
+                                }
                                 refreshTick++
                             }
                         }
@@ -250,7 +270,9 @@ fun ClipboardScreen(
                         menuEntry = null
                         if (menuTarget != null) {
                             scope.launch {
-                                ClipboardManager.removeEntry(context, menuTarget.text)
+                                if (!ClipboardManager.removeEntry(context, menuTarget.text)) {
+                                    Toast.makeText(context, opFailedText, Toast.LENGTH_SHORT).show()
+                                }
                                 refreshTick++
                             }
                         }
@@ -390,7 +412,9 @@ fun ClipboardScreen(
                             val toRemove = selectedTexts
                             selectedTexts = emptySet()
                             scope.launch {
-                                ClipboardManager.removeEntries(context, toRemove)
+                                if (!ClipboardManager.removeEntries(context, toRemove)) {
+                                    Toast.makeText(context, opFailedText, Toast.LENGTH_SHORT).show()
+                                }
                                 refreshTick++
                             }
                         },
@@ -720,7 +744,9 @@ fun ClipboardScreen(
             onConfirm = {
                 clearConfirm = false
                 scope.launch {
-                    ClipboardManager.clearAll(context)
+                    if (!ClipboardManager.clearAll(context)) {
+                        Toast.makeText(context, opFailedText, Toast.LENGTH_SHORT).show()
+                    }
                     selectedTexts = emptySet()
                     refreshTick++
                 }

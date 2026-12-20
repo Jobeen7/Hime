@@ -2895,6 +2895,9 @@
     <string name="bg_studio_video_unsupported">不支持的视频格式，未设置</string>
     <string name="bg_studio_mirror_group">镜像延伸</string>
     <string name="bg_studio_effect_group">背景效果</string>
+    <string name="clipboard_pin_limit">置顶已达上限，先取消一些置顶再试</string>
+    <string name="clipboard_op_failed">操作失败，请重试</string>
+    <string name="clipboard_entry_not_found">未找到该条剪贴板记录，可能已被删除或被筛选挡住</string>
     <string name="skin_pack_no_background_note">随包主题包只含配色，不带背景图；背景图来自风景主题、导入皮肤或自选背景。</string>
     <string name="bg_studio_blur">背景模糊</string>
     <string name="bg_studio_brightness">背景亮度</string>

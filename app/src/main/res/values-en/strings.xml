@@ -2828,6 +2828,9 @@
     <string name="bg_studio_video_unsupported">Unsupported video format, not set</string>
     <string name="bg_studio_mirror_group">Mirror fill</string>
     <string name="bg_studio_effect_group">Background effect</string>
+    <string name="clipboard_pin_limit">Pin limit reached; unpin some entries first</string>
+    <string name="clipboard_op_failed">Operation failed, please retry</string>
+    <string name="clipboard_entry_not_found">Clipboard entry not found; it may have been deleted or filtered out</string>
     <string name="skin_pack_no_background_note">Bundled theme packs contain colors only, no background image; backgrounds come from scenery themes, imported skins, or your own image.</string>
     <string name="bg_studio_blur">Background blur</string>
     <string name="bg_studio_brightness">Background brightness</string>
