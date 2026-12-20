@@ -1035,30 +1035,16 @@ private fun ToolbarEditPage(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        // ✓ 启用／停用（外部皮肤行内勾选态）
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clickable {
-                                    val next = list.toMutableList()
-                                    next[index] = entry.copy(enabled = !entry.enabled)
-                                    onListChange(next)
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = stringResource(
-                                    if (entry.enabled) R.string.toolbar_disable else R.string.toolbar_enable,
-                                ),
-                                tint = if (entry.enabled) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    prismColors.secondaryLabel.copy(alpha = 0.35f)
-                                },
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        // 真开关启用／停用：关即工具栏图标隐藏（resolveEntries 过滤），
+                        // 行点击仍进图标选择，两者不混。
+                        PrismSwitch(
+                            checked = entry.enabled,
+                            onCheckedChange = { on ->
+                                val next = list.toMutableList()
+                                next[index] = entry.copy(enabled = on)
+                                onListChange(next)
+                            },
+                        )
                         // 外部皮肤行尾：✓ ＋ 复制图标 ＋ ›（复制＝在下方插入同一按钮副本）
                         Box(
                             modifier = Modifier
