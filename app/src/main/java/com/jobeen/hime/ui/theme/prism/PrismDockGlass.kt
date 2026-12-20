@@ -359,14 +359,10 @@ internal class PrismDockDragAnimation(
     }
 
     fun release() {
+        // 松手即收回按压态，不等旅行接近目标：等待期间胶囊保持
+        // pressedScale 胀大且井层淡出，呈灰白溢出底栏（2026-12-20
+        // 录屏白块）。旅行本身不依赖 press 态。
         animationScope.launch {
-            awaitFrame()
-            if (value != targetValue) {
-                val threshold = (valueRange.endInclusive - valueRange.start) * 0.025f
-                snapshotValue()
-                    .filter { abs(it - valueAnimation.targetValue) < threshold }
-                    .first()
-            }
             launch { pressProgressAnimation.animateTo(0f, releaseProgressAnimationSpec) }
             launch { pressAlphaAnimation.animateTo(0f, releaseAlphaAnimationSpec) }
             launch { scaleXAnimation.animateTo(initialScale, releaseScaleAnimationSpec) }
@@ -391,14 +387,14 @@ internal class PrismDockDragAnimation(
                     velocityAnimation.snapTo(0f)
                     return@mutate
                 }
-                press()
+                // 拖动结束手指已离开：只旅行，不进 press 态（白块根因）。
+                release()
                 // I2：拖动结束落点与点按共用旅行弹簧（过冲果冻），不用跟手的
                 // 临界阻尼规格——同是“胶囊到新格子”，手感只有一种。
                 launch { valueAnimation.animateTo(targetValue, travelAnimationSpec) }
                 if (velocity != 0f) {
                     launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
                 }
-                release()
             }
         }
     }
@@ -426,21 +422,13 @@ internal class PrismDockDragAnimation(
                         // G-RM：直接落到目标格，不滑、不放大。
                         valueAnimation.snapTo(target)
                     } else {
-                        press()
-                        // 用 _travelSpring 而不是 valueAnimationSpec：见 travelAnimationSpec 注释。
+                        // 无手指按压的跨页旅行不进 press 态：press 会把
+                        // 胶囊胀到 78/56 并淡出井层，呈灰白白块溢出
+                        // 底栏（2026-12-20 录屏）。press 只属拖动跟手。
                         launch { valueAnimation.animateTo(target, travelAnimationSpec) }
-                        release()
                     }
                 }
             }
-        }
-    }
-
-    /** 原版是 `snapshotFlow { valueAnimation.value }`，这里用等价的 flow 避免额外导入。 */
-    private fun snapshotValue() = kotlinx.coroutines.flow.flow {
-        while (true) {
-            emit(valueAnimation.value)
-            withFrameNanos { }
         }
     }
 
