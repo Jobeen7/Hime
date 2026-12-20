@@ -305,12 +305,14 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
                     HcCandidateChip(text = candidateText)
                 },
                 right = {
-                    Text(
-                        text = preeditPreview,
-                        style = prismType.footnote,
-                        color = prismColors.secondaryLabel,
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
+                    HcPreviewBox {
+                        Text(
+                            text = preeditPreview,
+                            style = prismType.footnote,
+                            color = prismColors.secondaryLabel,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
                     HcCandidateChip(text = candidateText)
                 },
             )

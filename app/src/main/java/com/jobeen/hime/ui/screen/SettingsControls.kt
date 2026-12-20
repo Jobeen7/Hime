@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -428,7 +430,7 @@ fun HcCandidateChip(text: String, modifier: Modifier = Modifier, fontScale: Floa
     }
 }
 
-/** 两栏预览选择：选中栏强调色描边、标签强调色；未选栏浅描边、标签次级色。 */
+/** 两栏预览选择：两栏等高、标签独立行居中对齐；选中强调色描边，未选主题分隔色描边。 */
 @Composable
 fun HcTwoPanels(
     leftLabel: String,
@@ -441,32 +443,53 @@ fun HcTwoPanels(
     right: @Composable ColumnScope.() -> Unit,
 ) {
     val accent = MaterialTheme.colorScheme.primary
-    Row(
-        modifier = modifier.fillMaxWidth().padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        HcPreviewPanel(
-            label = leftLabel,
-            selected = selectedLeft,
-            accent = accent,
-            modifier = Modifier.weight(1f),
-            onClick = onSelectLeft,
-            content = left,
-        )
-        HcPreviewPanel(
-            label = rightLabel,
-            selected = !selectedLeft,
-            accent = accent,
-            modifier = Modifier.weight(1f),
-            onClick = onSelectRight,
-            content = right,
-        )
+    Column(modifier = modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            HcPreviewPanel(
+                selected = selectedLeft,
+                accent = accent,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                onClick = onSelectLeft,
+                content = left,
+            )
+            HcPreviewPanel(
+                selected = !selectedLeft,
+                accent = accent,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                onClick = onSelectRight,
+                content = right,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = leftLabel,
+                style = prismType.footnote,
+                color = if (selectedLeft) accent else prismColors.secondaryLabel,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+                    .then(if (onSelectLeft != null) Modifier.clickable(onClick = onSelectLeft) else Modifier),
+            )
+            Text(
+                text = rightLabel,
+                style = prismType.footnote,
+                color = if (!selectedLeft) accent else prismColors.secondaryLabel,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+                    .then(if (onSelectRight != null) Modifier.clickable(onClick = onSelectRight) else Modifier),
+            )
+        }
     }
 }
 
 @Composable
 private fun HcPreviewPanel(
-    label: String,
     selected: Boolean,
     accent: Color,
     modifier: Modifier = Modifier,
@@ -474,33 +497,21 @@ private fun HcPreviewPanel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier = modifier.then(
-            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
-        ),
+        modifier = modifier
+            .background(
+                color = Color.White.copy(alpha = if (selected) 0.04f else 0.02f),
+                shape = RoundedCornerShape(12.dp),
+            )
+            .border(
+                width = if (selected) 1.2.dp else 0.6.dp,
+                color = if (selected) accent else prismColors.separator,
+                shape = RoundedCornerShape(12.dp),
+            )
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    color = Color.White.copy(alpha = if (selected) 0.04f else 0.02f),
-                    shape = RoundedCornerShape(12.dp),
-                )
-                .border(
-                    width = if (selected) 1.2.dp else 0.6.dp,
-                    color = if (selected) accent else Color.White.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(12.dp),
-                )
-                .padding(10.dp),
-            content = content,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = label,
-            style = prismType.footnote,
-            color = if (selected) accent else prismColors.secondaryLabel,
-        )
-    }
+        content = content,
+    )
 }
 
 /** 独立单行卡（按键气泡／Shift 状态锁定／键盘高度设置／滑动参数设置／键盘日志）。 */
@@ -511,6 +522,7 @@ fun HcSingleRowCard(
     icon: ImageVector? = null,
     checked: Boolean? = null,
     onCheckedChange: ((Boolean) -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     PrismCard(modifier = modifier, cornerRadius = 22.dp) {
@@ -519,12 +531,14 @@ fun HcSingleRowCard(
                 .fillMaxWidth()
                 .heightIn(min = 54.dp)
                 .then(
-                    if (checked != null && onCheckedChange != null) {
-                        Modifier
+                    when {
+                        checked != null && onCheckedChange != null -> Modifier
                             .rowAnchor(title)
                             .clickable { onCheckedChange(!checked) }
-                    } else {
-                        Modifier.rowAnchor(title)
+                        onClick != null -> Modifier
+                            .rowAnchor(title)
+                            .clickable(onClick = onClick)
+                        else -> Modifier.rowAnchor(title)
                     },
                 )
                 .padding(horizontal = 20.dp, vertical = 10.dp),
