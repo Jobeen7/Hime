@@ -1698,7 +1698,19 @@ class TextKeyView(
             return
         }
         themeIconAppliedTint = appliedTint
-        mainText.visibility = android.view.View.GONE
+        // 真机 dt14：?123 菜单键被主题图标盖住文字、认不出。
+        // 空格键方案名照旧藏（装饰图）；其余文字键保留标签
+        // 移到键面下部，图标居中偏上。
+        val keepLabelWithThemeIcon = def.viewId != button_space &&
+            mainText.text.toString().isNotBlank() && !def.skinHidePrimaryText
+        if (keepLabelWithThemeIcon) {
+            mainText.visibility = android.view.View.VISIBLE
+            mainText.gravity = android.view.Gravity.BOTTOM or
+                android.view.Gravity.CENTER_HORIZONTAL
+            mainText.setPadding(0, 0, 0, dp(3))
+        } else {
+            mainText.visibility = android.view.View.GONE
+        }
         if (img.parent == null) {
             // M-H3：lParams 须在 appearanceView.apply {} 内取
             // ConstraintLayout 参数（与 ImageKeyView 同款写法），
@@ -1729,6 +1741,8 @@ class TextKeyView(
             themeIconAddedImg = false
         }
         mainText.visibility = android.view.View.VISIBLE
+        mainText.gravity = android.view.Gravity.CENTER
+        mainText.setPadding(0, 0, 0, 0)
     }
 }
 

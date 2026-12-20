@@ -291,11 +291,12 @@ fun peroidKey(
         viewId = KeyView.button_peroid
     ),
     behaviors = setOfNotNull(
-        KeyDef.Behavior.Press(KeyboardAction.KeySequenceAction(".")),
-        // 弹窗在位时不另挂长按（与 layoutSwitchKey 同口径：弹窗接管
-        // 长按槽）；无弹窗时长按进符号板（SymbolKeyboard）。
+        // 真机 dt30：键面图标是 !?#，点按却上屏「。」不进符号面。
+        // 点按进符号板、长按句号，与键面标识一致；弹窗在位时
+        // 长按槽归弹窗（与 layoutSwitchKey 同口径），不另挂句号。
+        KeyDef.Behavior.Press(KeyboardAction.LayoutSwitchAction(SymbolKeyboard.NAME)),
         if (popup == null) {
-            KeyDef.Behavior.LongPress(KeyboardAction.LayoutSwitchAction(SymbolKeyboard.NAME))
+            KeyDef.Behavior.LongPress(KeyboardAction.KeySequenceAction("."))
         } else {
             null
         },
@@ -311,12 +312,16 @@ fun schemaSwitchKey(
     iconSizeDp: Float? = null,
 ): KeyDef = KeyDef(
     id = id,
-    appearance = KeyDef.Appearance.Image(
+    // 真机 dt14：中英键只有星球图标无文字、认不出。图文键：
+    // 图标在上、「中/英」在下（与句号键同排布）；主题图标替换
+    // 图标时文字保留（ImageTextKeyView.applyThemeIcon）。
+    appearance = KeyDef.Appearance.ImageText(
+        displayText = "中/英",
+        textSize = 11f,
         src = src,
         viewId = KeyView.button_lang,
         percentWidth = percentWidth,
         variant = variant,
-        iconSizeDp = iconSizeDp,
     ),
     behaviors = setOf(
         KeyDef.Behavior.Press(KeyboardAction.RotateSchema),
