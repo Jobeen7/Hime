@@ -55,6 +55,14 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
 
     var config by remember { mutableStateOf(ClipSyncPrefs.loadConfig(context)) }
     var rules by remember { mutableStateOf(ClipSyncPrefs.loadFilterRules(context)) }
+    // 过滤字段本地草稿：清空/尾随分隔符等中间态可编辑，不被
+    // 已存规则反推渲染拒绝；合法值才落盘。
+    var extDraft by remember { mutableStateOf(rules.blockedExtensions.joinToString(", ")) }
+    var maxFileDraft by remember {
+        mutableStateOf((rules.maxFileSizeBytes?.let { it / (1024 * 1024) } ?: 0L).toString())
+    }
+    var minTextDraft by remember { mutableStateOf((rules.minTextChars ?: 0).toString()) }
+    var maxTextDraft by remember { mutableStateOf((rules.maxTextChars ?: 0).toString()) }
     var quickSync by remember { mutableStateOf(ClipSyncPrefs.isQuickSyncEnabled(context)) }
     var imagesSync by remember { mutableStateOf(ClipSyncPrefs.isAttachmentSyncEnabled(context)) }
     // 结果只存原始值，文案在组合期取（回调里调 context.getString 会被 lint 拦，
@@ -283,8 +291,9 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
 
         SettingsGroup(title = stringResource(R.string.clipboard_sync_filter)) {
             PrismTextField(
-                value = rules.blockedExtensions.joinToString(", "),
+                value = extDraft,
                 onValueChange = { text ->
+                    extDraft = text
                     val exts = text.split(',', ' ', ';')
                         .map { it.trim().removePrefix(".").lowercase() }
                         .filter { it.isNotEmpty() }.toSet()
@@ -297,9 +306,10 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             PrismTextField(
-                value = (rules.maxFileSizeBytes?.let { it / (1024 * 1024) } ?: 0L).toString(),
+                value = maxFileDraft,
                 onValueChange = { text ->
-                    val mb = text.toLongOrNull()?.coerceIn(0, 1024) ?: return@PrismTextField
+                    maxFileDraft = text.filter { it.isDigit() }
+                    val mb = maxFileDraft.toLongOrNull()?.coerceIn(0, 1024) ?: 0L
                     saveRules(
                         rules.copy(
                             maxFileSizeBytes = if (mb <= 0) null else mb * 1024 * 1024,
@@ -314,10 +324,14 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
                 PrismTextField(
-                    value = (rules.minTextChars ?: 0).toString(),
+                    value = minTextDraft,
                     onValueChange = { text ->
-                        val v = text.toIntOrNull()?.coerceIn(0, 100_000) ?: return@PrismTextField
-                        saveRules(rules.copy(minTextChars = if (v <= 0) null else v))
+                        minTextDraft = text.filter { it.isDigit() }
+                        val v = minTextDraft.toIntOrNull()?.coerceIn(0, 100_000) ?: 0
+                        val maxV = rules.maxTextChars
+                        if (maxV == null || v <= maxV) {
+                            saveRules(rules.copy(minTextChars = if (v <= 0) null else v))
+                        }
                     },
                     label = { Text(stringResource(R.string.clipboard_sync_min_text)) },
                     singleLine = true,
@@ -326,10 +340,14 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 PrismTextField(
-                    value = (rules.maxTextChars ?: 0).toString(),
+                    value = maxTextDraft,
                     onValueChange = { text ->
-                        val v = text.toIntOrNull()?.coerceIn(0, 100_000) ?: return@PrismTextField
-                        saveRules(rules.copy(maxTextChars = if (v <= 0) null else v))
+                        maxTextDraft = text.filter { it.isDigit() }
+                        val v = maxTextDraft.toIntOrNull()?.coerceIn(0, 100_000) ?: 0
+                        val minV = rules.minTextChars
+                        if (v <= 0 || minV == null || v >= minV) {
+                            saveRules(rules.copy(maxTextChars = if (v <= 0) null else v))
+                        }
                     },
                     label = { Text(stringResource(R.string.clipboard_sync_max_text)) },
                     singleLine = true,

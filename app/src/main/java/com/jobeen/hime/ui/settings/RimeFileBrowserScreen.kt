@@ -287,19 +287,20 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                             showChevron = false,
                             subtitleMaxLines = Int.MAX_VALUE,
                             trailing = {
-                                if (!entry.isDirectory) {
-                                    Row {
+                                Row {
+                                    if (!entry.isDirectory) {
                                         PrismIconButton(
                                             icon = Icons.Default.IosShare,
                                             contentDescription = stringResource(R.string.dict_manage_share),
                                             onClick = { shareFile(entry.file) },
                                         )
-                                        PrismIconButton(
-                                            icon = Icons.Default.Delete,
-                                            contentDescription = stringResource(R.string.dict_manage_delete),
-                                            onClick = { showDeleteDialog = entry.file },
-                                        )
                                     }
+                                    // 目录行也有删除入口（删目录分支可达）。
+                                    PrismIconButton(
+                                        icon = Icons.Default.Delete,
+                                        contentDescription = stringResource(R.string.dict_manage_delete),
+                                        onClick = { showDeleteDialog = entry.file },
+                                    )
                                 }
                             },
                         )
@@ -367,6 +368,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
 @Composable
 internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
     var text by remember(file) { mutableStateOf<String?>(null) }
+    var loadFailed by remember(file) { mutableStateOf(false) }
     var truncated by remember(file) { mutableStateOf(false) }
     LaunchedEffect(file) {
         val loaded = withContext(Dispatchers.IO) {
@@ -393,6 +395,7 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
             }.getOrNull()
         }
         text = loaded
+        loadFailed = loaded == null
     }
     SettingsPageLazyScaffold(
         title = file.name,
@@ -428,7 +431,10 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
             GroupCard {
                 SelectionContainer {
                     Text(
-                        text = text ?: stringResource(R.string.dict_manage_view_loading),
+                        text = text ?: stringResource(
+                            if (loadFailed) R.string.clipboard_op_failed
+                            else R.string.dict_manage_view_loading,
+                        ),
                         style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                         color = prismColors.label,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
