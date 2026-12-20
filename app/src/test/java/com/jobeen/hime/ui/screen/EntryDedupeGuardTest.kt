@@ -32,8 +32,20 @@ class EntryDedupeGuardTest {
         )) {
             assertFalse("候选页仍双写 $marker", candidate.contains(marker))
         }
+        // 保留入口在键盘设置页（50a8640 删候选页双写）：六项 setter 与
+        // 序号标题串都在该页；邻键纠错保留在输入行为页。旧断言找的
+        // "candidate_show_index" 字面量从不存在（标题串是
+        // kb_page_candidate_index），CI 红是断言标记写错、非入口丢失。
         val keyboard = src(base + "KeyboardSettingsScreen.kt")
-        assertTrue(keyboard.contains("candidate_show_index"))
+        for (marker in listOf(
+            "setShowIndex", "setShowComment", "setInlineInputModeEnabled",
+            "setCandidateSpacingDp", "setCandidateScale", "setSwipePagingEnabled",
+            "R.string.kb_page_candidate_index",
+        )) {
+            assertTrue("键盘设置页丢失保留入口 $marker", keyboard.contains(marker))
+        }
+        val behavior = src(base + "InputBehaviorScreen.kt")
+        assertTrue("输入行为页丢失邻键纠错保留入口", behavior.contains("setNeighborCorrectEnabled"))
     }
 
     @Test
