@@ -1561,9 +1561,11 @@ object ExternalSkinPackConverter {
         val mainText = textStyles.maxByOrNull {
             it.get("fontSize").scalar()?.toDoubleOrNull() ?: 0.0
         }
+        // 下角标多文本不丢：其余 text 按字号升序拼接进单槽。
         val secondary = textStyles.filter { it !== mainText }
-            .minByOrNull { it.get("fontSize").scalar()?.toDoubleOrNull() ?: 99.0 }
-            ?.get("text").scalar()
+            .sortedBy { it.get("fontSize").scalar()?.toDoubleOrNull() ?: 99.0 }
+            .mapNotNull { it.get("text").scalar()?.takeIf { t -> t.isNotBlank() } }
+            .distinct().joinToString(" ").ifBlank { null }
         val tap = convertAction(button.get("action"), issues)
             ?: SkinAction.Command(WhitelistAction.NONE)
         var label = mainText?.get("text").scalar() ?: ""
