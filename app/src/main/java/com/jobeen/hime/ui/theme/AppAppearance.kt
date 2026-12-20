@@ -7,13 +7,15 @@ import android.content.res.Configuration
 import android.os.Build
 import androidx.core.content.edit
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.library.SkinColorMode
 
 /**
  * 应用外观（设置页主题，2026-10-29 外观轮第 4 项）。
  *
- * 与库页皮肤颜色模式严格独立：本偏好只决定设置页的 Compose
- * 主题（亮／暗／动态取色），绝不影响键盘服务上下文，也绝不
- * 另设键盘昼夜开关（键盘深浅由皮肤颜色模式管）。
+ * 与皮肤颜色模式整链同步（2026-12-21 真机：皮肤选浅色而 App
+ * 界面仍深色）：任一入口改模式，另一侧同值落盘，App 界面与
+ * 皮肤变体深浅一致。莫奈色是 App 专属取色，同步到皮肤侧按
+ * 跟随系统；皮肤侧选跟随系统时保留既有莫奈色不覆盖。
  * 偏好文件 `appearance_settings` 与全局字体共用，
  * 键名前缀区分（`app.*`／`font.*`）。
  */
@@ -93,6 +95,23 @@ object AppAppearance {
      */
     fun appearanceModeChanged(recorded: AppAppearanceMode, current: AppAppearanceMode): Boolean =
         recorded != current
+
+    /** App 模式→皮肤颜色模式（纯函数）：莫奈/跟随系统→SYSTEM。 */
+    fun skinModeFor(mode: AppAppearanceMode): SkinColorMode = when (mode) {
+        AppAppearanceMode.LIGHT -> SkinColorMode.LIGHT
+        AppAppearanceMode.DARK -> SkinColorMode.DARK
+        AppAppearanceMode.MONET, AppAppearanceMode.FOLLOW_SYSTEM -> SkinColorMode.SYSTEM
+    }
+
+    /** 皮肤颜色模式→App 模式（纯函数）：SYSTEM 时保留莫奈色，其余跟随系统。 */
+    fun appModeFor(skin: SkinColorMode, current: AppAppearanceMode): AppAppearanceMode =
+        when (skin) {
+            SkinColorMode.LIGHT -> AppAppearanceMode.LIGHT
+            SkinColorMode.DARK -> AppAppearanceMode.DARK
+            SkinColorMode.SYSTEM ->
+                if (current == AppAppearanceMode.MONET) AppAppearanceMode.MONET
+                else AppAppearanceMode.FOLLOW_SYSTEM
+        }
 
     /** 当前主题模式（含系统深浅判定）。 */
     fun themeMode(context: Context): Int {

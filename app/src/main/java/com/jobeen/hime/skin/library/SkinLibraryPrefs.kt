@@ -67,6 +67,13 @@ object SkinLibraryPrefs {
     }
 
     fun setColorMode(context: Context, mode: SkinColorMode) {
+        setColorModeRaw(context, mode)
+        // 整链同步 App 界面深浅（主页太阳/月亮、皮肤页三段共用此入口）。
+        com.jobeen.hime.ui.theme.AppAppearanceState.setModeFromSkin(context, mode)
+    }
+
+    /** 只写皮肤侧（App 侧同步调用，防递归）。 */
+    fun setColorModeRaw(context: Context, mode: SkinColorMode) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putString(KEY_COLOR_MODE, mode.stored)
         }

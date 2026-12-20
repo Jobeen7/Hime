@@ -37,9 +37,20 @@ object AppAppearanceState {
         return AppAppearance.useDynamicColor(context)
     }
 
-    /** 写盘并通知：不重建 Activity。 */
+    /** 写盘并通知：不重建 Activity。同步皮肤颜色模式（整链一致）。 */
     fun setMode(context: Context, mode: AppAppearanceMode) {
         AppAppearance.setMode(context, mode)
+        com.jobeen.hime.skin.library.SkinLibraryPrefs.setColorModeRaw(
+            context, AppAppearance.skinModeFor(mode),
+        )
+        revision++
+    }
+
+    /** 皮肤侧改颜色模式时同步 App 模式（不回写皮肤侧，防递归）。 */
+    fun setModeFromSkin(context: Context, skin: com.jobeen.hime.skin.library.SkinColorMode) {
+        AppAppearance.setMode(
+            context, AppAppearance.appModeFor(skin, AppAppearance.getMode(context)),
+        )
         revision++
     }
 }
