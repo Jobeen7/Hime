@@ -191,7 +191,7 @@ fun HcSwitchRow(
                 Text(
                     text = subtitle,
                     style = prismType.footnote,
-                    color = prismColors.secondaryLabel,
+                    color = if (enabled) prismColors.secondaryLabel else prismColors.tertiaryLabel,
                 )
             }
         }
