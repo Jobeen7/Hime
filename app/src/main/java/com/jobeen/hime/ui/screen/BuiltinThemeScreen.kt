@@ -108,6 +108,7 @@ import com.jobeen.hime.skin.compat.ColorSchemeYamlConverter
 import com.jobeen.hime.skin.compat.TypedThemeArchiveConverter
 import com.jobeen.hime.skin.compat.ThemeBundleArchiveConverter
 import com.jobeen.hime.skin.compat.PresetKeyboardsYamlConverter
+import com.jobeen.hime.skin.compat.SkinArchiveSniffer
 import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.image.SceneryBackgrounds
 import com.jobeen.hime.skin.image.SkinImageStoreLogic
@@ -1128,8 +1129,14 @@ fun BuiltinThemeScreen(
             if (uris.size == 1) {
                 val uri = uris.first()
                 val bytes = readImportBytes(uri, SkinBundleArchive.MAX_ARCHIVE_BYTES)
+                // S3：中央目录嗅探一次分流，命中只解一遍；UNKNOWN 回落旧链。
+                val sniffKind = bytes?.let {
+                    withContext(Dispatchers.IO) { SkinArchiveSniffer.sniff(it) }
+                } ?: SkinArchiveSniffer.Kind.UNKNOWN
                 when {
-                    bytes != null && withContext(Dispatchers.IO) { SkinBundleArchive.isBundle(bytes) } -> {
+                    bytes != null && (sniffKind == SkinArchiveSniffer.Kind.BUNDLE ||
+                        (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN &&
+                            withContext(Dispatchers.IO) { SkinBundleArchive.isBundle(bytes) })) -> {
                         val name = importBundleBytes(bytes)
                         if (name == null) {
                             dialogText = archiveInvalidTitleText to archiveInvalidBodyText
@@ -1139,7 +1146,7 @@ fun BuiltinThemeScreen(
                         }
                     }
                     bytes != null &&
-                        withContext(Dispatchers.IO) { ExternalSkinPackConverter.isExternalPack(bytes) } -> {
+                        (sniffKind == SkinArchiveSniffer.Kind.EXTERNAL_PACK || (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN && withContext(Dispatchers.IO) { ExternalSkinPackConverter.isExternalPack(bytes) })) -> {
                         val name = importExternalPackBytes(bytes)
                         if (name == null) {
                             dialogText = archiveInvalidTitleText to archiveInvalidBodyText
@@ -1148,17 +1155,17 @@ fun BuiltinThemeScreen(
                                 String.format(bundleImportedFormat, name)
                         }
                     }
-                    bytes != null && withContext(Dispatchers.IO) { ThemeBundleArchiveConverter.isCandidate(bytes) } -> {
+                    bytes != null && (sniffKind == SkinArchiveSniffer.Kind.THEME_BUNDLE || (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN && withContext(Dispatchers.IO) { ThemeBundleArchiveConverter.isCandidate(bytes) })) -> {
                         val imported = importThemeBundleBytes(bytes)
                         dialogText = if (imported == null) archiveInvalidTitleText to archiveInvalidBodyText
                         else archiveImportedTitleText to (String.format(bundleImportedFormat, imported.first) + imported.second)
                     }
-                    bytes != null && withContext(Dispatchers.IO) { TypedThemeArchiveConverter.isCandidate(bytes) } -> {
+                    bytes != null && (sniffKind == SkinArchiveSniffer.Kind.TYPED_THEME || (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN && withContext(Dispatchers.IO) { TypedThemeArchiveConverter.isCandidate(bytes) })) -> {
                         val imported = importTypedThemeBytes(bytes)
                         dialogText = if (imported == null) archiveInvalidTitleText to archiveInvalidBodyText
                         else archiveImportedTitleText to (String.format(bundleImportedFormat, imported.first) + imported.second)
                     }
-                    bytes != null && withContext(Dispatchers.IO) { CustomThemeArchiveConverter.isCandidate(bytes) } -> {
+                    bytes != null && (sniffKind == SkinArchiveSniffer.Kind.CUSTOM_THEME || (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN && withContext(Dispatchers.IO) { CustomThemeArchiveConverter.isCandidate(bytes) })) -> {
                         val imported = importCustomThemeBytes(bytes)
                         dialogText = if (imported == null) archiveInvalidTitleText to archiveInvalidBodyText
                         else archiveImportedTitleText to (String.format(bundleImportedFormat, imported.first) + imported.second)
@@ -1206,14 +1213,31 @@ fun BuiltinThemeScreen(
                 val fileName = uri.lastPathSegment?.substringAfterLast('/')
                     ?.takeIf { it.isNotBlank() } ?: "?"
                 val bytes = readImportBytes(uri, SkinBundleArchive.MAX_ARCHIVE_BYTES)
+                val sniffKind = bytes?.let {
+                    withContext(Dispatchers.IO) { SkinArchiveSniffer.sniff(it) }
+                } ?: SkinArchiveSniffer.Kind.UNKNOWN
                 val name = when {
                     bytes == null -> null
-                    withContext(Dispatchers.IO) { SkinBundleArchive.isBundle(bytes) } -> importBundleBytes(bytes)
-                    withContext(Dispatchers.IO) { ExternalSkinPackConverter.isExternalPack(bytes) } ->
+                    sniffKind == SkinArchiveSniffer.Kind.BUNDLE ||
+                        (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN &&
+                            withContext(Dispatchers.IO) { SkinBundleArchive.isBundle(bytes) }) ->
+                        importBundleBytes(bytes)
+                    sniffKind == SkinArchiveSniffer.Kind.EXTERNAL_PACK ||
+                        (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN &&
+                            withContext(Dispatchers.IO) { ExternalSkinPackConverter.isExternalPack(bytes) }) ->
                         importExternalPackBytes(bytes)
-                    withContext(Dispatchers.IO) { ThemeBundleArchiveConverter.isCandidate(bytes) } -> importThemeBundleBytes(bytes)?.let { it.first + it.second }
-                    withContext(Dispatchers.IO) { TypedThemeArchiveConverter.isCandidate(bytes) } -> importTypedThemeBytes(bytes)?.let { it.first + it.second }
-                    withContext(Dispatchers.IO) { CustomThemeArchiveConverter.isCandidate(bytes) } -> importCustomThemeBytes(bytes)?.let { it.first + it.second }
+                    sniffKind == SkinArchiveSniffer.Kind.THEME_BUNDLE ||
+                        (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN &&
+                            withContext(Dispatchers.IO) { ThemeBundleArchiveConverter.isCandidate(bytes) }) ->
+                        importThemeBundleBytes(bytes)?.let { it.first + it.second }
+                    sniffKind == SkinArchiveSniffer.Kind.TYPED_THEME ||
+                        (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN &&
+                            withContext(Dispatchers.IO) { TypedThemeArchiveConverter.isCandidate(bytes) }) ->
+                        importTypedThemeBytes(bytes)?.let { it.first + it.second }
+                    sniffKind == SkinArchiveSniffer.Kind.CUSTOM_THEME ||
+                        (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN &&
+                            withContext(Dispatchers.IO) { CustomThemeArchiveConverter.isCandidate(bytes) }) ->
+                        importCustomThemeBytes(bytes)?.let { it.first + it.second }
                     withContext(Dispatchers.IO) { ColorSchemeYamlConverter.isCandidate(bytes) } -> importColorSchemeBytes(bytes)?.let { it.first + it.second }
                     withContext(Dispatchers.IO) { PresetKeyboardsYamlConverter.isCandidate(bytes) } -> importPresetKeyboardsBytes(bytes)?.let { it.first + it.second }
                     CompactPaletteThemeJson.isThemeJson(bytes) -> importCompactPaletteBytes(bytes)?.let {
