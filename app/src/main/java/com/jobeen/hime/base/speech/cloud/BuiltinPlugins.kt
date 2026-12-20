@@ -46,15 +46,38 @@ object BuiltinPlugins {
      * 永不抛异常（调用点在 UI／路由路径上）。
      * [readAsset] 由调用方提供（生产读 assets，单测读内存）。
      */
+    // 进程内种子缓存（C-1）：按插件目录记上次成功种子的资产
+    // 摘要；摘要未变且六项都在装时直接返回 Unchanged，不再逐个
+    // 跑 Rhino 元数据脚本。资产变化（应用升级/单测换脚本）摘要
+    // 必变，照常重种；进程重启缓存清空，首调照常全量种子。
+    private val ensuredDigestByDir = HashMap<String, String>()
+
+    @Synchronized
     fun ensure(
         store: PluginStore,
         readAsset: (String) -> ByteArray?,
         secrets: SecretStore? = null,
     ): List<PluginStore.SeedResult> {
         pruneRemoved(store, secrets)
+        val assets = SPECS.map { spec ->
+            spec to runCatching { readAsset(spec.assetPath) }.getOrNull()
+        }
+        val digest = runCatching {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            for ((spec, bytes) in assets) {
+                md.update(spec.id.toByteArray(Charsets.UTF_8))
+                md.update(bytes ?: ByteArray(0))
+            }
+            md.digest().joinToString("") { "%02x".format(it) }
+        }.getOrNull()
+        val dirKey = store.pluginsDir().absolutePath
+        if (digest != null && ensuredDigestByDir[dirKey] == digest &&
+            SPECS.all { store.get(it.id) != null }
+        ) {
+            return SPECS.map { PluginStore.SeedResult.Unchanged }
+        }
         val out = ArrayList<PluginStore.SeedResult>()
-        for (spec in SPECS) {
-            val bytes = runCatching { readAsset(spec.assetPath) }.getOrNull()
+        for ((spec, bytes) in assets) {
             if (bytes == null) {
                 Timber.w("cloudVoice builtin asset missing id=%s", spec.id)
                 continue
@@ -65,6 +88,11 @@ object BuiltinPlugins {
                 continue
             }
             out.add(result)
+        }
+        if (digest != null && out.size == SPECS.size &&
+            out.none { it is PluginStore.SeedResult.Failed }
+        ) {
+            ensuredDigestByDir[dirKey] = digest
         }
         return out
     }

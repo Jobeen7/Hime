@@ -804,6 +804,20 @@ class BuiltinPluginsTest {
     }
 
     @Test
+    fun ensure_cachedDigestSkipsReseed() {
+        val store = PluginStore(tempDir(), MapPrefsStore())
+        val assets = allBuiltinAssets()
+        BuiltinPlugins.ensure(store, { assets[it] })
+        // 摘要未变的二次 ensure 走进程缓存：不重跑种子（已装脚本
+        // 被改也不在本进程修复，重启或资产变化时全量重种）。
+        val script = store.get("builtin.nls")!!.scriptFile
+        script.writeText("corrupted")
+        val second = BuiltinPlugins.ensure(store, { assets[it] })
+        assertTrue(second.all { it is PluginStore.SeedResult.Unchanged })
+        assertEquals("corrupted", script.readText())
+    }
+
+    @Test
     fun ensure_upgradeClearsPreferredOnlyOnMetaChange() {
         val store = PluginStore(tempDir(), MapPrefsStore())
         val nls = assetBytes("builtin.nls")

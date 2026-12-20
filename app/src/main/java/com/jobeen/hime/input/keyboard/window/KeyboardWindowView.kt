@@ -3503,14 +3503,15 @@ class KeyboardWindowView(
         val prefs = SharedPrefsStore(context, PluginStore.PREFS_NAME)
         val store = PluginStore(context.filesDir, prefs)
         val secrets = KeystoreSecretStore(prefs)
+        // opt-in 前置（C-1）：未开启云端时语音键不付种子安装成本。
+        if (!store.isOptIn()) return false
         // 内置插件路由前种子安装（缺失即补，失败不阻塞路由判定；
-        // 已下架内置一并清除，含其密钥）。
+        // 已下架内置一并清除，含其密钥；进程内摘要缓存后近零成本）。
         runCatching {
             BuiltinPlugins.ensure(store, { name ->
                 context.assets.open(name).use { it.readBytes() }
             }, secrets)
         }
-        if (!store.isOptIn()) return false
         val preferred = store.getPreferred() ?: return false
         val installed = store.get(preferred)
         val secretsMissing = installed?.meta?.authHeaders
