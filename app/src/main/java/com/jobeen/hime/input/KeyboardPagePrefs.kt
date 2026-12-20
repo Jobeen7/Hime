@@ -102,7 +102,7 @@ object KeyboardPagePrefs {
         prefs(context).edit { putBoolean(KEY_KEY_BUBBLE, enabled) }
     }
 
-    fun isShiftLockEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SHIFT_LOCK, false)
+    fun isShiftLockEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SHIFT_LOCK, true)
     fun setShiftLockEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit { putBoolean(KEY_SHIFT_LOCK, enabled) }
     }

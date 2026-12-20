@@ -84,12 +84,12 @@ class QwertyKeyboard(
             action: KeyboardAction,
             capsState: CapsState,
             fullWidthPunctuation: Boolean,
-            /** 外部皮肤「键盘设置 · Shift 状态锁定」：开时按 Shift 直接进 Lock（跳过 Once）。 */
-            shiftLock: Boolean = false,
+            /** Shift 状态锁定：开时双击 Shift 锁定大写（单击 Once、再点 Lock、再点解除）；关时双击不锁定。 */
+            shiftLock: Boolean = true,
         ): Pair<KeyboardAction?, CapsState?> = when (action) {
             is KeyboardAction.CapsAction -> null to when (capsState) {
-                CapsState.None -> if (shiftLock) CapsState.Lock else CapsState.Once
-                CapsState.Once -> CapsState.Lock
+                CapsState.None -> CapsState.Once
+                CapsState.Once -> if (shiftLock) CapsState.Lock else CapsState.None
                 CapsState.Lock -> CapsState.None
                 // 按住期间 caps 键不改状态（Momentary 只由抬手结束）。
                 CapsState.Momentary -> CapsState.Momentary

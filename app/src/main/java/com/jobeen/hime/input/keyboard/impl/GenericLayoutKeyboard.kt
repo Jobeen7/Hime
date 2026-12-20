@@ -322,6 +322,7 @@ class GenericLayoutKeyboard(
     override fun onAction(action: KeyboardAction) {
         val (transformed, capsTarget) = QwertyKeyboard.transformAction(
             action, capsState, punctuationState == PunctuationMode.FullWidth,
+            com.jobeen.hime.input.KeyboardPagePrefs.isShiftLockEnabled(context),
         )
         if (capsTarget != null) switchCapsState(capsTarget)
         if (transformed == null) return
