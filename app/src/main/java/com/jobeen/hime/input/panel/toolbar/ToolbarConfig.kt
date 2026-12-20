@@ -65,6 +65,13 @@ object ToolbarConfig {
             spec.apps.map { app -> PanelAction.JsPluginApp(spec.providerId, app.id) }
         }.take(room.coerceAtLeast(0))
 
+    /**
+     * 固定槽（真机 dt37/dt14：键盘上 7 图标、设置列表只有中央
+     * 5 项对不上）：首尾菜单/收起不在中央区编辑列表内，设置页
+     * 须明示这两槽，7 = 菜单 + 中央项 + 收起。
+     */
+    val FIXED_SLOT_LABELS: List<String> = listOf("菜单", "收起")
+
     /** 出厂默认 = 固定五项，顺序不变。 */
     val DEFAULT_IDS: List<String> =
         listOf("emoji", "select_all", "copy", "paste", "clipboard")

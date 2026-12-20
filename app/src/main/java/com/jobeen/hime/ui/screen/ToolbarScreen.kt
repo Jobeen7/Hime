@@ -510,6 +510,20 @@ fun ToolbarScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         when (tab) {
             0 -> if (editReady) {
+                // 真机 dt37/dt14：设置列表 5 项 vs 键盘 7 图标。
+                // 明示首尾固定槽（菜单/收起），总数对齐。
+                Text(
+                    text = stringResource(
+                        R.string.toolbar_fixed_slots_note,
+                        editDraft.size + ToolbarConfig.FIXED_SLOT_LABELS.size,
+                        ToolbarConfig.FIXED_SLOT_LABELS[0],
+                        ToolbarConfig.FIXED_SLOT_LABELS[1],
+                        editDraft.size,
+                    ),
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+                )
                 ToolbarEditPage(
                     title = editTitle(),
                     list = editDraft,
