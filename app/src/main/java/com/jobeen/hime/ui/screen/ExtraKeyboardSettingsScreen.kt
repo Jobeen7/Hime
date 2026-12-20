@@ -82,9 +82,6 @@ fun ExtraKeyboardSettingsScreen(onBack: () -> Unit) {
     var schemeMemory by remember { mutableStateOf(KeyboardStateManager.isSchemeKeyboardMemoryEnabled()) }
     var gapX by remember { mutableFloatStateOf(KeyboardManager.Keyboard.Gap.getHorizontalDp(context).toFloat()) }
     var gapY by remember { mutableFloatStateOf(KeyboardManager.Keyboard.Gap.getVerticalDp(context).toFloat()) }
-    var heightLandscape by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.getHeightPercentLandscape(context).toFloat())
-    }
     var paddingH by remember { mutableFloatStateOf(KeyboardManager.Keyboard.Padding.getHorizontalDp(context).toFloat()) }
     var paddingB by remember { mutableFloatStateOf(KeyboardManager.Keyboard.Padding.getBottomDp(context).toFloat()) }
     var ignoreInsets by remember { mutableStateOf(KeyboardManager.Keyboard.getIgnoreInsets(context)) }
@@ -319,18 +316,6 @@ fun ExtraKeyboardSettingsScreen(onBack: () -> Unit) {
                 onValueChange = {
                     gapY = it
                     KeyboardManager.Keyboard.Gap.setVerticalDp(context, it.toInt())
-                },
-            )
-            HcSliderBlock(
-                title = "${stringResource(R.string.keyboard_height_landscape)} · ${heightLandscape.toInt()}%",
-                value = heightLandscape,
-                range = 30f..70f,
-                steps = 39,
-                startLabel = "",
-                endLabel = "",
-                onValueChange = {
-                    heightLandscape = it
-                    KeyboardManager.Keyboard.setHeightPercentLandscape(context, it.toInt())
                 },
             )
             HcSliderBlock(

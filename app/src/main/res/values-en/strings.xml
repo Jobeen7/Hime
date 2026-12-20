@@ -1141,6 +1141,8 @@
     <string name="kb_page_height_landscape">Landscape</string>
     <string name="kb_page_height_percent">%1$d%% of screen height</string>
     <string name="kb_page_height_skin_decides">Currently set by the skin (%1$d%%); this setting has no effect for now</string>
+    <string name="kb_page_height_layout_decides">Currently set by the layout tier (%1$d%%); this setting has no effect for now</string>
+    <string name="kb_page_caret_desc">Only affects the floating composing pill; hidden in inline input mode</string>
     <string name="kb_page_preview_preedit">ni hao‸</string>
     <string name="kb_page_preview_no_caret">ni hao</string>
     <string name="kb_page_preview_candidate">你好</string>

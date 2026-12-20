@@ -477,6 +477,8 @@
     <string name="kb_page_height_landscape">横屏</string>
     <string name="kb_page_height_percent">占屏幕高度 %1$d%%</string>
     <string name="kb_page_height_skin_decides">当前由皮肤决定（%1$d%%），本设置暂不生效</string>
+    <string name="kb_page_height_layout_decides">当前由布局分档决定（%1$d%%），本设置暂不生效</string>
+    <string name="kb_page_caret_desc">仅作用于悬浮组字药丸；内嵌输入模式下不可见</string>
     <string name="kb_page_preview_preedit">ni hao‸</string>
     <string name="kb_page_preview_no_caret">ni hao</string>
     <string name="kb_page_preview_candidate">你好</string>

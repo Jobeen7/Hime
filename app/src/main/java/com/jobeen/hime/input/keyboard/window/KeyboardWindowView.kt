@@ -3431,6 +3431,9 @@ class KeyboardWindowView(
             KeyboardManager.Keyboard.getHeightPercent(context),
             KeyboardManager.Keyboard.getHeightPercentLandscape(context),
         )
+        HeightDecision.last = HeightDecision.Snapshot(
+            isLandscape, isTablet, layoutPercent, themePercent, percent,
+        )
         val fullHeight = fullScreenHeight()
         return (fullHeight * percent / 100).coerceAtLeast(minimumHeight)
     }
