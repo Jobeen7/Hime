@@ -438,19 +438,14 @@ fun BuiltinThemeScreen(
     fun activateSceneryTheme(theme: KeyboardTheme) {
         if (!deactivateImportedSkin()) return
         clearPackFamily()
-        val activation = KeyboardManager.Keyboard.resolveSingleThemeActivation(
-            colorMode, theme.id, themeLightId, themeDarkId,
-        )
-        KeyboardManager.Keyboard.setThemeId(context, activation.themeId)
-        if (activation.lightThemeId != themeLightId) {
-            KeyboardManager.Keyboard.setLightThemeId(context, activation.lightThemeId)
-        }
-        if (activation.darkThemeId != themeDarkId) {
-            KeyboardManager.Keyboard.setDarkThemeId(context, activation.darkThemeId)
-        }
-        themeId = activation.themeId
-        themeLightId = activation.lightThemeId
-        themeDarkId = activation.darkThemeId
+        // 风景双槽同写：只写当前模式槽时切深色/跟随系统到夜间
+        // 主题变 monet、背景消失。选了背景皮肤即两档都用它。
+        KeyboardManager.Keyboard.setThemeId(context, theme.id)
+        KeyboardManager.Keyboard.setLightThemeId(context, theme.id)
+        KeyboardManager.Keyboard.setDarkThemeId(context, theme.id)
+        themeId = theme.id
+        themeLightId = theme.id
+        themeDarkId = theme.id
         // m-11：风景激活口进诊断日志（只记主题 id 元数据）。
         DiagLog.i("library", "scenery_apply", mapOf("id" to theme.id))
         toast(String.format(skinSwitchedFormat, theme.displayName()))

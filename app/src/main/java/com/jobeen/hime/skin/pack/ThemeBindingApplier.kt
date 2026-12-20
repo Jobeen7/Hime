@@ -198,6 +198,12 @@ object ThemeBindingApplier {
                 customSoundPath = binding.sound?.customSoundPath,
             ),
         )
+        if (iconName != null) {
+            // 主题优先、切主题全跟变（Lee 2026-12-15）：切到带
+            // 绑定图标的主题时清显式自选标志，绑定图标胜出；
+            // 自选主题保留，切走绑定后仍可恢复。
+            IconThemeStore.setManualSelection(context, false)
+        }
         IconThemeManager.invalidate()
         SkinLibraryPrefs.bumpIconThemeRevision(context)
         GlobalFonts.clearCaches()
