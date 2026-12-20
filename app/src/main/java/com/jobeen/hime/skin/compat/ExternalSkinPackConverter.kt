@@ -333,9 +333,11 @@ object ExternalSkinPackConverter {
                     val stem = value.scalar() ?: continue
                     declaredStems += stem
                     val targetType = when (type) {
-                        "pinyin26" -> "pinyin"
-                        "symbolics" -> "symbolic"
-                        "emoji" -> "emojis"
+                        "pinyin26", "pinyin_fixed26", "pinyin9" -> "pinyin"
+                        "symbolics", "fuhao" -> "symbolic"
+                        "emoji", "kaomoji" -> "emojis"
+                        "calculator" -> "numeric"
+                        "alphabetic26" -> "alphabetic"
                         else -> type
                     }
                     if (!Regex("[A-Za-z0-9_-]{1,64}").matches(targetType)) continue
@@ -397,37 +399,6 @@ object ExternalSkinPackConverter {
             }
         }
         return null
-    }
-
-    private val KNOWN_TYPES = setOf(
-        "pinyin", "pinyin26", "alphabetic", "numeric", "symbolic",
-        "symbolics", "emoji", "emojis", "kaomoji", "panel",
-    )
-
-    private fun registerUnboundFaces(config: YMap, issues: Issues) {
-        for ((type, v) in config) {
-            val byDevice = v.asMap() ?: continue
-            if (type in setOf("name", "author", "description", "schemaVersion", "fontFace", "keySound")) {
-                continue
-            }
-            val stems = LinkedHashSet<String>()
-            for ((device, dv) in byDevice) {
-                for ((orientation, stemNode) in dv.asMap().orEmpty()) {
-                    val stem = stemNode.scalar() ?: continue
-                    stems += "$device/$orientation=$stem"
-                }
-            }
-            if (stems.isNotEmpty()) {
-                val note = if (type in KNOWN_TYPES) {
-                    "键盘面未绑定（一期只绑主面）：$type（${stems.joinToString()}）"
-                } else {
-                    "自定义键盘面无对应类型，未绑定：$type（${stems.joinToString()}）"
-                }
-                issues.add(note)
-            }
-        }
-        issues.add("工具栏按钮集/顺序走固定池，声明的图标与图标色已映射到工具栏槽位")
-        issues.add("主字号/按键动画无对应消费，未生效（圆角/边框/键距已进主题几何）")
     }
 
     private fun registerExtras(pack: Pack, config: YMap, issues: Issues) {
@@ -1756,7 +1727,7 @@ object ExternalSkinPackConverter {
             }
         }
         if (button.get("animation") != null) {
-            issues.add("基础按压缩放进入页面样式；目标图层/逐帧/粒子动画暂不支持")
+            issues.add("按键动画进入页面样式（缩放/变换/逐帧/粒子）")
         }
         if (button.get("hintStyle") != null || button.get("hintSymbolsGridStyle") != null) {
             issues.add("长按气泡样式无对应，登记（动作面已转 longPress）")
