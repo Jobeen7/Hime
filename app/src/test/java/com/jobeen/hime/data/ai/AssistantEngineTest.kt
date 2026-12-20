@@ -156,54 +156,8 @@ class AssistantEngineTest {
         assertEquals(EngineResult.Fail("empty_result", "没有生成结果"), engine.complete("sys", "hi"))
     }
 
-    // ── 本地引擎与模型目录 ──────────────────────────────────────
-
-    @Test
-    fun `local engine is honestly unavailable`() = runBlocking {
-        val engine = LocalLlmEngine(null)
-        assertTrue(engine.availability() is EngineAvailability.Unavailable)
-        val result = engine.complete("sys", "hi")
-        assertEquals(
-            EngineResult.Fail("local_engine_missing", "本机构建未含本地 LLM 推理库，本地模型暂不可用，请用云端服务商"),
-            result,
-        )
-    }
-
-    @Test
-    fun `local model catalog scans gguf only`() {
-        val dir = Files.createTempDirectory("f12-gguf").toFile()
-        try {
-            File(dir, "model.gguf").writeBytes(ByteArray(16))
-            File(dir, "notes.txt").writeText("nope")
-            File(dir, "empty.gguf").createNewFile()
-            File(dir, "Qwen2-0.5B.GGUF").writeBytes(ByteArray(8))
-            val found = LocalModelCatalog.scan(dir)
-            assertEquals(listOf("model.gguf", "Qwen2-0.5B.GGUF"), found.map { it.name })
-            assertTrue(LocalModelCatalog.hasModel(dir))
-        } finally {
-            dir.deleteRecursively()
-        }
-    }
-
-    @Test
-    fun `local model catalog empty dir and missing dir`() {
-        val dir = Files.createTempDirectory("f12-empty").toFile()
-        try {
-            assertTrue(LocalModelCatalog.scan(dir).isEmpty())
-            assertFalse(LocalModelCatalog.hasModel(dir))
-            assertTrue(LocalModelCatalog.scan(File(dir, "nope")).isEmpty())
-            assertTrue(LocalModelCatalog.scan(null).isEmpty())
-        } finally {
-            dir.deleteRecursively()
-        }
-    }
-
-    // ── 选择决策 ────────────────────────────────────────────────
-
-    private class StubEngine(
-        override val kind: EngineKind,
-        private val available: Boolean,
-    ) : AssistantEngine {
+    private class StubEngine(private val available: Boolean) : AssistantEngine {
+        override val kind: EngineKind = EngineKind.BYOK_CLOUD
         override suspend fun availability(): EngineAvailability =
             if (available) EngineAvailability.Available
             else EngineAvailability.Unavailable("stub_missing")
@@ -212,30 +166,10 @@ class AssistantEngineTest {
     }
 
     @Test
-    fun `selector cloud prefers byok then local`() = runBlocking {
-        val byok = StubEngine(EngineKind.BYOK_CLOUD, true)
-        val local = StubEngine(EngineKind.LOCAL_LLM, true)
-        assertEquals(byok, AssistantEngineSelector.select(EnginePreference.CLOUD, byok, local))
-        val byokOff = StubEngine(EngineKind.BYOK_CLOUD, false)
-        assertEquals(local, AssistantEngineSelector.select(EnginePreference.CLOUD, byokOff, local))
-        assertEquals(
-            null,
-            AssistantEngineSelector.select(
-                EnginePreference.CLOUD, byokOff, StubEngine(EngineKind.LOCAL_LLM, false),
-            ),
-        )
-    }
-
-    @Test
-    fun `selector local prefers local then byok`() = runBlocking {
-        val byok = StubEngine(EngineKind.BYOK_CLOUD, true)
-        val local = StubEngine(EngineKind.LOCAL_LLM, true)
-        assertEquals(local, AssistantEngineSelector.select(EnginePreference.LOCAL, byok, local))
-        assertEquals(
-            byok,
-            AssistantEngineSelector.select(
-                EnginePreference.LOCAL, byok, StubEngine(EngineKind.LOCAL_LLM, false),
-            ),
-        )
+    fun `selector returns cloud only when available`() = runBlocking {
+        val byok = StubEngine(true)
+        assertEquals(byok, AssistantEngineSelector.select(byok))
+        assertEquals(null, AssistantEngineSelector.select(StubEngine(false)))
+        assertEquals("stub_missing", AssistantEngineSelector.unavailableCode(StubEngine(false)))
     }
 }

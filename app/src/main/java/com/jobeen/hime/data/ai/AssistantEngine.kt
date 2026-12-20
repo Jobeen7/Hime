@@ -5,21 +5,12 @@ package com.jobeen.hime.data.ai
 import com.jobeen.hime.data.merge.Assistant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
-import java.io.File
 
 /**
- * F12 助手引擎层：BYOK 云端（连接只认服务商一份）＋本地 LLM（接口与模型目录已接通，
- * 原生引擎缺失时诚实不可用）。
+ * F12 助手引擎层：BYOK 云端（连接只认服务商一份）。
  *
- * 本地引擎前置核实（2026-12-01）：Hime 构建内无 llama.cpp 相关依赖与接线——
- * 唯一本地 AAR 是 sherpa-onnx（F11 离线语音），无 GGUF 推理库、无 JNI 桥。
- * 按任务要求不新增外部依赖、不随包带模型（用户自带导入／下载，与 E07 模型规则一致），
- * 因此本地引擎以“模型目录扫描＋诚实不可用”落地：[LocalLlmEngine] 能发现用户已导入的
- * `.gguf`，但 [LocalLlmEngine.availability] 恒为不可用，调用直接返回
- * `local_engine_missing`，绝不假装本地推理；有可用引擎时面板走 BYOK 云端。
- * 何时能真本地跑：待后续单独立项引入 llama.cpp 原生库并接 [LocalLlmEngine] 的推理后端。
  */
-enum class EngineKind { BYOK_CLOUD, LOCAL_LLM }
+enum class EngineKind { BYOK_CLOUD }
 
 /** 引擎调用结果：成功带清洗后正文；失败带稳定错误码（供面板映射文案），不抛异常。 */
 sealed interface EngineResult {
@@ -116,91 +107,14 @@ class ByokCloudEngine(
     }
 }
 
-/** 本地模型目录扫描（纯文件逻辑，可单测）：只认用户自带导入的 `.gguf`，不下载、不随包。 */
-object LocalModelCatalog {
-    data class ModelFile(val name: String, val sizeBytes: Long)
-
-    /** 扫描目录直属的 `.gguf` 文件（不递归子目录）；目录不存在／不是目录返回空表。 */
-    fun scan(modelDir: File?): List<ModelFile> {
-        val dir = modelDir ?: return emptyList()
-        if (!dir.isDirectory) return emptyList()
-        return (dir.listFiles() ?: emptyArray())
-            .filter { it.isFile && it.name.lowercase().endsWith(".gguf") && it.length() > 0 }
-            .sortedBy { it.name.lowercase() }
-            .map { ModelFile(it.name, it.length()) }
-    }
-
-    /** 模型目录是否至少含一个可用权重文件。 */
-    fun hasModel(modelDir: File?): Boolean = scan(modelDir).isNotEmpty()
-}
-
 /**
- * 本地 LLM 引擎（PREVIEW 门控，占位实现）：
- * 模型目录扫描已接通（[LocalModelCatalog]），但 Hime 构建内无 llama.cpp
- * 原生推理库，故 [availability] 恒为不可用、[complete] 恒返回
- * `local_engine_missing`，面板据此诚实提示“本地引擎未接入，请用云端”，
- * 绝不假装本地推理、绝不静默回落到编造文本。
- */
-class LocalLlmEngine(
-    private val modelDir: File?,
-) : AssistantEngine {
-    override val kind: EngineKind = EngineKind.LOCAL_LLM
-
-    override suspend fun availability(): EngineAvailability = EngineAvailability.Unavailable(
-        "local_engine_missing",
-        "本机构建未含本地 LLM 推理库，本地模型暂不可用，请用云端服务商",
-    )
-
-    override suspend fun complete(systemPrompt: String, userText: String): EngineResult =
-        EngineResult.Fail("local_engine_missing", "本机构建未含本地 LLM 推理库，本地模型暂不可用，请用云端服务商")
-
-    /** 面板展示用：用户已导入的本地模型（只读目录，不联网）。 */
-    fun importedModels(): List<LocalModelCatalog.ModelFile> = LocalModelCatalog.scan(modelDir)
-}
-
-/** 引擎偏好：云端优先／本地优先（本地不可用时面板诚实提示，不自动改偏好）。 */
-enum class EnginePreference { CLOUD, LOCAL }
-
-/**
- * 引擎选择（纯决策，可单测；不发起网络）：
- * - 偏好本地：本地可用则本地，否则云端可用则云端，否则不可用。
- * - 偏好云端：云端可用则云端，否则本地（本地恒不可用，
- *   仅作提示口径），否则不可用。
+ * 引擎选择：构建内无本地 LLM 推理库，不再保留恒不可用的本地占位引擎；
+ * 只按云端可用性选择，不可用时返回稳定错误码。
  */
 object AssistantEngineSelector {
-    suspend fun select(
-        preference: EnginePreference,
-        byok: AssistantEngine,
-        local: AssistantEngine,
-    ): AssistantEngine? {
-        val byokOk = byok.availability() is EngineAvailability.Available
-        val localOk = local.availability() is EngineAvailability.Available
-        return when (preference) {
-            EnginePreference.LOCAL -> when {
-                localOk -> local
-                byokOk -> byok
-                else -> null
-            }
-            EnginePreference.CLOUD -> when {
-                byokOk -> byok
-                localOk -> local
-                else -> null
-            }
-        }
-    }
+    suspend fun select(byok: AssistantEngine): AssistantEngine? =
+        byok.takeIf { it.availability() is EngineAvailability.Available }
 
-    /**
-     * 无可用引擎时的稳定错误码（供面板映射文案）：按 BYOK → 本地
-     * 的顺序取第一个不可用原因——未配服务商时优先提示配服务商，
-     * 而不是用本地引擎缺失掩盖未配置。
-     */
-    suspend fun unavailableCode(
-        byok: AssistantEngine,
-        local: AssistantEngine,
-    ): String {
-        val codes = listOf(byok, local).mapNotNull {
-            (it.availability() as? EngineAvailability.Unavailable)?.code
-        }
-        return codes.firstOrNull() ?: "no_provider"
-    }
+    suspend fun unavailableCode(byok: AssistantEngine): String =
+        (byok.availability() as? EngineAvailability.Unavailable)?.code ?: "no_provider"
 }

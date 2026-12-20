@@ -28,7 +28,6 @@ import com.jobeen.hime.data.ai.edit.BUILTIN_POLISH_PRESETS
 import com.jobeen.hime.ui.aiedit.AiEditPanel
 import com.jobeen.hime.data.ai.ByokCloudEngine
 import com.jobeen.hime.data.ai.EngineResult
-import com.jobeen.hime.data.ai.LocalLlmEngine
 import com.jobeen.hime.data.ai.OnlineTranslator
 import com.jobeen.hime.data.ai.OkHttpTranslationHttp
 import com.jobeen.hime.data.ai.TranslationResult
@@ -477,17 +476,11 @@ class AssistantPanelController(
     }
 
     private suspend fun selectEngine(): com.jobeen.hime.data.ai.AssistantEngine? {
-        val byok = ByokCloudEngine(repository)
-        val local = LocalLlmEngine(AssistantPrefs.getLocalModelDir(service))
-        val preference = runCatching { AssistantPrefs.getEnginePreference(service) }
-            .getOrDefault(com.jobeen.hime.data.ai.EnginePreference.CLOUD)
-        return AssistantEngineSelector.select(preference, byok, local)
+        return AssistantEngineSelector.select(ByokCloudEngine(repository))
     }
 
     private suspend fun unavailableCode(): String {
-        val byok = ByokCloudEngine(repository)
-        val local = LocalLlmEngine(AssistantPrefs.getLocalModelDir(service))
-        return AssistantEngineSelector.unavailableCode(byok, local)
+        return AssistantEngineSelector.unavailableCode(ByokCloudEngine(repository))
     }
 
     /** execute 的返回：引擎结果与翻译结果二选一。 */

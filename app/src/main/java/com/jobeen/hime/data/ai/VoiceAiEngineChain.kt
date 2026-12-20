@@ -63,11 +63,7 @@ object VoiceAiEngineChain {
     suspend fun selectEngine(context: Context, timeoutMs: Int): AssistantEngine? {
         val repository = runCatching { AiRepository.get(context) }.getOrNull()
             ?: return null
-        val byok = ByokCloudEngine(repository)
-        val local = LocalLlmEngine(AssistantPrefs.getLocalModelDir(context))
-        val preference = runCatching { AssistantPrefs.getEnginePreference(context) }
-            .getOrDefault(EnginePreference.CLOUD)
-        return AssistantEngineSelector.select(preference, byok, local)
+        return AssistantEngineSelector.select(ByokCloudEngine(repository))
     }
 
     /**
