@@ -171,8 +171,8 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.bottom_padding, "keyboard_extra", R.string.kb_extra_layout, R.string.bottom_padding),
     CatalogRow(R.string.ignore_system_insets, "keyboard_extra", R.string.kb_extra_layout, R.string.ignore_system_insets),
     CatalogRow(R.string.input_behavior_symbol_pairing, "input_behavior", R.string.kb_cat_behavior, R.string.input_behavior_symbol_pairing),
-    CatalogRow(R.string.symbol_bar_number_title, "symbol_bar_number"),
-    CatalogRow(R.string.symbol_bar_t9_title, "symbol_bar_t9"),
+    // 符号栏只留专属分类入口（C4）：搜索目录不再另设直达行，
+    // 免与分类入口构成重复入口（复测 B）。
     // 风景背景（G07）：皮肤页风景分组标题行，搜得到、定得到位。
     CatalogRow(R.string.scenery_theme_section, "skin"),
     // 候选：内容组／窗口组。

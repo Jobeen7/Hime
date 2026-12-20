@@ -55,6 +55,9 @@ class EntryDedupeGuardTest {
         assertEquals(1, Regex("SettingsDestination\\(\"symbol_bar_number\"").findAll(dock).count())
         val behavior = src(base + "InputBehaviorScreen.kt")
         assertFalse(behavior.contains("SymbolBarSettingsScreen"))
+        val catalog = src(base + "MainSettingsCatalog.kt")
+        assertFalse(catalog.contains("\"symbol_bar_t9\""))
+        assertFalse(catalog.contains("\"symbol_bar_number\""))
     }
 
     @Test
