@@ -199,7 +199,7 @@ class QwertyKeyboard(
                 ),
                 listOf(
                     layoutSwitchKey("?123", NumberKeyboard.NAME, percentWidth = 0.15f, id = KeyIds.Qwerty.KEY_LAYOUT_NUMBER),
-                    peroidKey(percentWidth = 0.13f, id = KeyIds.Qwerty.KEY_PERIOD),
+                    peroidKey(percentWidth = 0.13f, id = KeyIds.Qwerty.KEY_PERIOD, pressOpensSymbol = true),
                     spaceKey(percentWidth = 0.44f, id = KeyIds.Qwerty.KEY_SPACE),
                     schemaSwitchKey(0.13f, id = KeyIds.Qwerty.KEY_SCHEMA),
                     returnKey(percentWidth = 0.15f, variant = returnVariant, id = KeyIds.Qwerty.KEY_ENTER),

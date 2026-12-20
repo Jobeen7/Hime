@@ -43,7 +43,7 @@ class DeviceListFix20261220Test {
     // #5 !?# 点按进符号面、长按句号（此前点按上屏「。」dt30）
     @Test
     fun periodKey_pressOpensSymbol_longPressPeriod() {
-        val def = peroidKey(percentWidth = 0.13f)
+        val def = peroidKey(percentWidth = 0.13f, pressOpensSymbol = true)
         val press = def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single().action
         val long = def.behaviors.filterIsInstance<KeyDef.Behavior.LongPress>().single().action
         assertEquals(KeyboardAction.LayoutSwitchAction(SymbolKeyboard.NAME), press)

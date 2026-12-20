@@ -280,6 +280,9 @@ fun peroidKey(
     percentWidth: Float,
     id: String? = null,
     popup: KeyDef.Popup.Keyboard? = null,
+    // 26 键底行键面是 !?#：点按进符号面、长按句号（真机 dt30）。
+    // 九宫格等紧凑布局底行是句号键：点按句号、长按符号面（原口径）。
+    pressOpensSymbol: Boolean = false,
 ): KeyDef = KeyDef(
     id = id,
     appearance = KeyDef.Appearance.ImageText(
@@ -291,12 +294,22 @@ fun peroidKey(
         viewId = KeyView.button_peroid
     ),
     behaviors = setOfNotNull(
-        // 真机 dt30：键面图标是 !?#，点按却上屏「。」不进符号面。
-        // 点按进符号板、长按句号，与键面标识一致；弹窗在位时
-        // 长按槽归弹窗（与 layoutSwitchKey 同口径），不另挂句号。
-        KeyDef.Behavior.Press(KeyboardAction.LayoutSwitchAction(SymbolKeyboard.NAME)),
+        KeyDef.Behavior.Press(
+            if (pressOpensSymbol) {
+                KeyboardAction.LayoutSwitchAction(SymbolKeyboard.NAME)
+            } else {
+                KeyboardAction.KeySequenceAction(".")
+            },
+        ),
+        // 弹窗在位时不另挂长按（弹窗接管长按槽，同 layoutSwitchKey）。
         if (popup == null) {
-            KeyDef.Behavior.LongPress(KeyboardAction.KeySequenceAction("."))
+            KeyDef.Behavior.LongPress(
+                if (pressOpensSymbol) {
+                    KeyboardAction.KeySequenceAction(".")
+                } else {
+                    KeyboardAction.LayoutSwitchAction(SymbolKeyboard.NAME)
+                },
+            )
         } else {
             null
         },
