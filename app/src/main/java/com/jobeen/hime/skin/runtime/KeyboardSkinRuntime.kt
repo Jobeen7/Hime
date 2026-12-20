@@ -161,6 +161,9 @@ object KeyboardSkinRuntime {
     }
     private val hashes = IdentityHashMap<KeyboardSkinDocument, String>()
 
+    @Volatile private var cachedActive: ActiveSkin? = null
+    @Volatile private var cachedActiveKey: String? = null
+
     fun active(context: Context): ActiveSkin? = runCatching {
         val familyId = SkinLibraryPrefs.getActivePackFamily(context) ?: return null
         if (!ThemePackStore.isLoaded()) ThemePackStore.load(context)
@@ -169,13 +172,20 @@ object KeyboardSkinRuntime {
             ?.packFor(dark) ?: return null
         val bound = pack.binding.layoutId?.removePrefix(LayoutTypeRouting.PREFIX)
             ?.takeIf { it.isNotBlank() } ?: return null
-        val document = KeyboardSkinStore.load(App.skinLibraryDir, pack.skinId) ?: return null
         val config = context.resources.configuration
+        val landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val device = if (config.smallestScreenWidthDp >= 600) "tablet" else "phone"
+        // Q3：按 (family,dark,landscape,device,skinId,bound) 缓存，
+        // 避免每次同步 stat/读盘解码；invalidate 清缓存。
+        val cacheKey = "$familyId|$dark|$landscape|$device|${pack.skinId}|$bound"
+        cachedActive?.takeIf { cachedActiveKey == cacheKey }?.let { return it }
+        val document = KeyboardSkinStore.load(App.skinLibraryDir, pack.skinId) ?: return null
         ActiveSkin(
-            pack.skinId, pack.name, bound, document, dark,
-            config.orientation == Configuration.ORIENTATION_LANDSCAPE,
-            if (config.smallestScreenWidthDp >= 600) "tablet" else "phone",
-        )
+            pack.skinId, pack.name, bound, document, dark, landscape, device,
+        ).also {
+            cachedActive = it
+            cachedActiveKey = cacheKey
+        }
     }.getOrNull()
 
     /** Null means no page is declared, so callers keep their existing built-in fallback. */
@@ -507,5 +517,7 @@ object KeyboardSkinRuntime {
     fun invalidate() {
         snapshots.clear()
         hashes.clear()
+        cachedActive = null
+        cachedActiveKey = null
     }
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.base.util.readCapped
+
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.keyboard.theme.ThemeArchive
 import com.jobeen.hime.skin.image.UserBackgroundStoreLogic
@@ -286,17 +288,4 @@ object CustomThemeArchiveConverter {
             ThemePackParser.REQUIRED_COLOR_ROLES.count { it in root } >= 18
     }
 
-    private fun ZipInputStream.readCapped(cap: Int): ByteArray? {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        var total = 0
-        while (true) {
-            val read = read(buffer)
-            if (read < 0) break
-            total += read
-            if (total > cap) return null
-            out.write(buffer, 0, read)
-        }
-        return out.toByteArray()
-    }
 }

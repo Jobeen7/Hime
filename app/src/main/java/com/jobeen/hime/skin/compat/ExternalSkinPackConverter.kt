@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.base.util.readCapped
+
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.merge.LayoutImport
 import com.jobeen.hime.engine.event.KeyModifier
@@ -175,7 +177,7 @@ object ExternalSkinPackConverter {
                     }
                     names += name
                     if (!entry.isDirectory && isSafeEntryName(name)) {
-                        val data = readCapped(zip, MAX_ENTRY_BYTES)
+                        val data = zip.readCapped(MAX_ENTRY_BYTES)
                         if (data == null) {
                             // 超限即整包拒绝：无界排空是解压炸弹面。
                             issues.add("条目超限拒绝整包：$name")
@@ -228,19 +230,6 @@ object ExternalSkinPackConverter {
         }
     }
 
-    private fun readCapped(zip: ZipInputStream, cap: Int): ByteArray? {
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        var total = 0
-        while (true) {
-            val n = zip.read(buf)
-            if (n < 0) break
-            total += n
-            if (total > cap) return null // 超限即停，绝不无界排空。
-            out.write(buf, 0, n)
-        }
-        return out.toByteArray()
-    }
 
     // ---- YAML 节点小工具 ------------------------------------------
 

@@ -215,8 +215,10 @@ object CskinConfigParser {
     }
 
     @Suppress("UNCHECKED_CAST")
-    fun parseLayoutTree(raw: Any?): List<CskinLayoutNode> {
-        val list = raw as? List<*> ?: return emptyList()
+    fun parseLayoutTree(raw: Any?, depth: Int = 0): List<CskinLayoutNode> {
+        // 节点/深度预算：别名展开的畸形布局不无限递归。
+        if (depth > 32) return emptyList()
+        val list = (raw as? List<*>)?.take(512) ?: return emptyList()
         return list.mapNotNull { item ->
             val m = item as? Map<String, Any?> ?: return@mapNotNull null
             when {
@@ -224,14 +226,14 @@ object CskinConfigParser {
                     val body = m["HStack"] as? Map<String, Any?> ?: emptyMap()
                     CskinLayoutNode.HStack(
                         styleName = body["style"]?.toString(),
-                        subviews = parseLayoutTree(body["subviews"]),
+                        subviews = parseLayoutTree(body["subviews"], depth + 1),
                     )
                 }
                 m.containsKey("VStack") -> {
                     val body = m["VStack"] as? Map<String, Any?> ?: emptyMap()
                     CskinLayoutNode.VStack(
                         styleName = body["style"]?.toString(),
-                        subviews = parseLayoutTree(body["subviews"]),
+                        subviews = parseLayoutTree(body["subviews"], depth + 1),
                     )
                 }
                 m.containsKey("Cell") -> {

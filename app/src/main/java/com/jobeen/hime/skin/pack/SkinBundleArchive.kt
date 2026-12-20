@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.pack
 
+import com.jobeen.hime.base.util.readCapped
+
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.base.feedback.ThemeSoundActions
 import com.jobeen.hime.data.keyboard.theme.FontChoice
@@ -567,17 +569,4 @@ object SkinBundleArchive {
     )
 
     /** 限长读一条目：超限返回 null（ZipInputStream 本身不设上限）。 */
-    private fun ZipInputStream.readCapped(limit: Int): ByteArray? {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        var total = 0
-        while (true) {
-            val n = read(buf)
-            if (n < 0) break
-            total += n
-            if (total > limit) return null
-            out.write(buf, 0, n)
-        }
-        return out.toByteArray()
-    }
 }
