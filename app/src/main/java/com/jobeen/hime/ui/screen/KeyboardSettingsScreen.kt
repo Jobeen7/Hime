@@ -741,7 +741,7 @@ private fun KeyboardHeightDialog(
                                                     Color(scheme.keyText)
                                                 else -> prismColors.label
                                             },
-                                            fontSize = 13.sp,
+                                            style = prismType.subheadline,
                                             maxLines = 1,
                                         )
                                     }
