@@ -458,8 +458,8 @@
     <string name="kb_page_candidate_word">候选字号比例</string>
     <string name="kb_page_candidate_spacing">候选文字间距</string>
     <string name="kb_page_display_mode">候选字显示模式</string>
-    <string name="kb_page_display_horizontal">水平显示</string>
-    <string name="kb_page_display_vertical">纵向显示</string>
+    <string name="kb_page_display_horizontal">候选条</string>
+    <string name="kb_page_display_vertical">展开面板</string>
     <string name="kb_page_paging_mode">候选字分页模式</string>
     <string name="kb_page_paging_swipe">划动分页</string>
     <string name="kb_page_paging_native">原生分页</string>

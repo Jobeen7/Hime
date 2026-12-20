@@ -80,8 +80,24 @@ object KeyboardPagePrefs {
     fun setCommentFontPercent(context: Context, value: Int) =
         setFontPercent(context, KEY_COMMENT_FONT_PERCENT, value)
 
-    fun isDisplayVertical(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_DISPLAY_VERTICAL, false)
+    private const val KEY_DISPLAY_MODE_MIGRATED = "kb_page.candidate_display_mode_migrated_v2"
+
+    /**
+     * 存量迁移（2026-12-21）：旧名「纵向显示」实为候选整块展开遮键盘，
+     * 名实相反且真机误开后打字/删除/收起全被遮挡。改名「展开面板」后
+     * 一次性复位为候选条，用户可在设置里重新选展开面板；只迁一次。
+     */
+    fun isDisplayVertical(context: Context): Boolean {
+        val p = prefs(context)
+        if (!p.getBoolean(KEY_DISPLAY_MODE_MIGRATED, false)) {
+            p.edit {
+                putBoolean(KEY_DISPLAY_VERTICAL, false)
+                putBoolean(KEY_DISPLAY_MODE_MIGRATED, true)
+            }
+            return false
+        }
+        return p.getBoolean(KEY_DISPLAY_VERTICAL, false)
+    }
     fun setDisplayVertical(context: Context, vertical: Boolean) {
         prefs(context).edit { putBoolean(KEY_DISPLAY_VERTICAL, vertical) }
     }
