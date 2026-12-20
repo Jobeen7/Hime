@@ -857,6 +857,10 @@ object MergeWiring {
                     context, JsPluginStore.DIR_NAME,
                 )
                 JsPluginSecrets.deleteForPlugin(JsToolbarSecretStore(prefs), "js:$id")
+                // 普通字段值与收藏标记一并清，同 id 重导入不继承旧值。
+                prefs.keys()
+                    .filter { it.startsWith("v:js:$id:") || it == "favorite.$id" }
+                    .forEach { prefs.remove(it) }
                 JsPluginCatalog.invalidate()
             }
             deleted

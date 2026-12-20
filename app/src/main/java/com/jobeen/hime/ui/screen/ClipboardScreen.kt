@@ -492,7 +492,8 @@ fun ClipboardScreen(
                     onValueChangeFinished = {
                         ClipboardManager.setMaxEntries(context, maxEntries.toInt())
                     },
-                    valueRange = 20f..100f,
+                    valueRange = 20f..500f,
+                    steps = 47,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -552,9 +553,9 @@ fun ClipboardScreen(
                     defaultValue = 30f,
                     valueLabel = stringResource(R.string.clipboard_retention_days_value, retentionDays.toInt()),
                     range = 1f..365f,
-                    onValueChange = {
-                        retentionDays = it
-                        ClipboardManager.setRetentionDays(context, it.toInt())
+                    onValueChange = { retentionDays = it },
+                    onValueChangeFinished = {
+                        ClipboardManager.setRetentionDays(context, retentionDays.toInt())
                     },
                 )
             }
@@ -774,6 +775,8 @@ private fun ClipboardEntryCard(
     val density = LocalDensity.current
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val accent = MaterialTheme.colorScheme.primary
+    val pinLabel = stringResource(R.string.clipboard_pin)
+    val favLabel = stringResource(R.string.clipboard_fav_chip)
     HcCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -804,7 +807,11 @@ private fun ClipboardEntryCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = dateText,
+                    text = buildString {
+                        append(dateText)
+                        if (entry.pinned) append(" · ").append(pinLabel)
+                        if (entry.isFavorite) append(" · ").append(favLabel)
+                    },
                     style = prismType.footnote,
                     color = prismColors.secondaryLabel,
                 )

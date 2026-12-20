@@ -698,6 +698,8 @@
     <string name="external_rime_dir_current">当前目录</string>
     <string name="external_rime_dir_switch_group">切换目录</string>
     <string name="external_rime_dir_builtin">内置目录</string>
+    <string name="external_rime_dir_configured">已配置外部目录</string>
+    <string name="external_rime_dir_effective">当前生效目录</string>
     <string name="external_rime_dir_pick">选择外部目录</string>
     <string name="external_rime_dir_pick_sub">系统文件选择器授权后切换</string>
     <string name="external_rime_dir_restore">恢复内置目录</string>
@@ -836,7 +838,7 @@
     <string name="clipboard_copy_action">复制</string>
     <string name="clipboard_tab_list">剪贴板</string>
     <string name="clipboard_tab_settings">设置</string>
-    <string name="clipboard_fav_chip">收藏</string>
+    <string name="clipboard_fav_chip">置顶/收藏</string>
     <string name="clipboard_tap_to_copy_note">点按条目即可拷贝，长按可多选。</string>
     <string name="clipboard_no_match">没有匹配的记录</string>
     <string name="clipboard_watch_title">键盘监视系统剪贴板</string>
@@ -916,6 +918,7 @@
     <string name="clipboard_sync_allow_plaintext_confirm_msg">明文传输不加密：同一网络上的其他人可能截获你的账号口令与全部剪贴板内容。仅在可信的局域网自建服务器上开启。</string>
     <string name="clipboard_sync_allow_plaintext_confirm_ok">我了解风险，开启</string>
     <string name="clipboard_sync_not_configured">未配置服务端，不会联网。</string>
+    <string name="clipboard_sync_gate_off">剪贴板同步已关闭，不会联网。</string>
     <string name="clipboard_sync_test">连通性测试</string>
     <string name="clipboard_sync_test_ok">连接成功</string>
     <string name="clipboard_sync_test_fail">连接失败，请检查地址与账号</string>
@@ -1346,6 +1349,7 @@
     <string name="script_run_input">输入（剪贴板文本）</string>
     <string name="script_run_output">输出</string>
     <string name="script_run_empty_input">剪贴板为空，按空输入运行。</string>
+    <string name="script_run_confirm">将把当前剪贴板文本作为输入交给插件，插件可联网时内容可能出网。确认运行？</string>
     <string name="script_run_running">运行中…</string>
     <string name="script_run_denied">插件请求被拒：%1$s</string>
     <string name="script_run_failed">插件执行失败（%1$s）</string>
@@ -2065,6 +2069,9 @@
     <string name="action_hash_sub_collection_page_up">二级集合上页</string>
     <string name="action_hash_sub_collection_page_down">二级集合下页</string>
     <string name="action_hash_keyboard_performance">性能</string>
+    <string name="action_toggle_floating">切换悬浮键盘</string>
+    <string name="action_toggle_split">切换分体键盘</string>
+    <string name="action_set_skin_state">切换皮肤状态</string>
     <string name="slot_tap">点按</string>
     <string name="slot_long_press">长按</string>
     <string name="slot_double_tap">双击</string>

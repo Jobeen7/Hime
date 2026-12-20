@@ -149,7 +149,11 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
                 text = if (configuredPath == null) {
                     stringResource(R.string.external_rime_dir_builtin) + "\n" + effectivePath
                 } else {
-                    effectivePath
+                    // 已配置路径与生效路径都显示，回落时看得出配的是哪个。
+                    stringResource(R.string.external_rime_dir_configured) + "\n" +
+                        configuredPath + "\n" +
+                        stringResource(R.string.external_rime_dir_effective) + "\n" +
+                        effectivePath
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = prismColors.label,
@@ -236,6 +240,8 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
             onConfirm = {
                 confirmRestore = false
                 busy = true
+                status = strSwitching
+                statusIsError = false
                 scope.launch {
                     val result = withContext(Dispatchers.IO) {
                         ExternalRimeDirStore.restoreBuiltin(context)

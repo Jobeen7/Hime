@@ -148,13 +148,14 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
     var deleteTarget by remember { mutableStateOf<PluginListEntry?>(null) }
     var pendingImport by remember { mutableStateOf<PendingImport?>(null) }
     var selectField by remember { mutableStateOf<JsPluginField?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var favOnly by rememberSaveable { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var favOnly by remember { mutableStateOf(false) }
     var favorites by remember { mutableStateOf<Set<String>>(emptySet()) }
     var menuEntry by remember { mutableStateOf<PluginListEntry?>(null) }
     var menuAnchor by remember { mutableStateOf<Pair<DpOffset, Dp>?>(null) }
     var runningId by remember { mutableStateOf<String?>(null) }
     var runDisplay by remember { mutableStateOf<ScriptRunDisplay?>(null) }
+    var runConfirm by remember { mutableStateOf<PluginListEntry?>(null) }
 
     // 组合期预取的文案（lint 禁回调里调 stringResource；协程里只用此 val）。
     val gateOffText = stringResource(R.string.js_plugins_gate_off)
@@ -213,6 +214,7 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
     }
 
     fun toggleFavorite(id: String) {
+        if (!gateOn) { notice = gateOffText; return }
         val next = if (id in favorites) favorites - id else favorites + id
         prefs.putBoolean(favoriteKey(id), id in next)
         favorites = next
@@ -290,12 +292,14 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
     }
 
     fun savePlainValue(field: JsPluginField, value: String) {
+        if (!gateOn) { notice = gateOffText; return }
         val entry = detail ?: return
         JsPluginValues.setValue(prefs, entry.providerId, field.key, value.ifEmpty { null })
         detailValues = JsPluginValues.values(prefs, entry.providerId)
     }
 
     fun saveSecret(field: JsPluginField, value: String) {
+        if (!gateOn) { notice = gateOffText; return }
         val entry = detail ?: return
         // 掩码 = 未改动，不写；空 = 清除；其余 = 新密钥。
         if (value == JsPluginSecrets.MASK) return
@@ -427,6 +431,10 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                     .clip(RoundedCornerShape(18.dp))
                     .background(MaterialTheme.colorScheme.primary)
                     .clickable {
+                        if (!gateOn) {
+                            notice = gateOffText
+                            return@clickable
+                        }
                         importLauncher.launch(
                             arrayOf("text/javascript", "application/javascript", "text/plain", "*/*"),
                         )
@@ -469,6 +477,10 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                     refresh()
                 },
             )
+        }
+        if (!gateOn) {
+            Spacer(Modifier.height(12.dp))
+            ScreenComponent.WarningCard { Text(gateOffText) }
         }
         Spacer(Modifier.height(12.dp))
         if (bundledFailures.isNotEmpty()) {
@@ -539,7 +551,7 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                         },
                         running = runningId == entry.providerId,
                         onClick = { openDetail(entry) },
-                        onRun = { runEntry(entry) },
+                        onRun = { if (gateOn) runConfirm = entry else notice = gateOffText },
                         onMore = { anchor, top ->
                             menuAnchor = anchor to top
                             menuEntry = entry
@@ -869,6 +881,19 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                     },
                 ),
             ),
+        )
+    }
+    runConfirm?.let { entry ->
+        SettingsConfirmDialog(
+            onDismissRequest = { runConfirm = null },
+            title = stringResource(R.string.script_run_title),
+            text = stringResource(R.string.script_run_confirm),
+            confirmText = stringResource(R.string.script_run),
+            onConfirm = {
+                runConfirm = null
+                runEntry(entry)
+            },
+            dismissText = stringResource(R.string.cancel),
         )
     }
     // 试运行结果：如实显示输入（剪贴板文本）与输出／失败原因。

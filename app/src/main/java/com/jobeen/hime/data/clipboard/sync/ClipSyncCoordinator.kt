@@ -52,6 +52,7 @@ object ClipSyncCoordinator {
 
     sealed interface SyncResult {
         data object NotConfigured : SyncResult
+        data object GateDisabled : SyncResult
         data class Succeeded(
             val pulled: Int,
             val pushed: Int,
@@ -141,10 +142,10 @@ object ClipSyncCoordinator {
 
     /** 一次完整同步（拉＋推），调用方在 IO 线程或协程内调用。 */
     suspend fun syncNow(context: Context): SyncResult {
-        // 门控关：不读配置、不联网、停常驻监听，按未配置口径回报。
+        // 门控关：不读配置、不联网、停常驻监听，如实回报门控关。
         if (!gateEnabled()) {
             stopOneClipLiveSync()
-            return SyncResult.NotConfigured
+            return SyncResult.GateDisabled
         }
         val app = context.applicationContext
         val config = ClipSyncPrefs.loadConfig(app)
@@ -782,6 +783,7 @@ object ClipSyncCoordinator {
 
     /** 连通性测试（设置页按钮用）：只发一次探测请求，不拉取、不推送、不改库。 */
     suspend fun testConnection(context: Context): Boolean {
+        if (!gateEnabled()) return false
         val config = ClipSyncPrefs.loadConfig(context.applicationContext)
         if (!config.isConfigured) return false
         return runCatching {

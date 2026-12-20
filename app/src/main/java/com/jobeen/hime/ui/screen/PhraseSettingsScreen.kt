@@ -104,17 +104,24 @@ fun PhraseSettingsScreen(
     var editing by phraseVm.editingState
     var creating by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<PhraseManager.Phrase?>(null) }
-    var favOnly by rememberSaveable { mutableStateOf(false) }
-    var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var favOnly by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
     var menuPhrase by remember { mutableStateOf<PhraseManager.Phrase?>(null) }
     var menuAnchor by remember { mutableStateOf<Pair<DpOffset, Dp>?>(null) }
     val pinnedLabel = stringResource(R.string.clipboard_pin)
 
     // L-37：删内层 scope.launch，reload 改 suspend 直挂 LaunchedEffect。
     // DB 调用本身已在 PhraseManager.db() 内切 Dispatchers.IO。
+    var allCategories by remember { mutableStateOf<List<String>>(emptyList()) }
     suspend fun reload() {
         phrases = if (query.isBlank()) PhraseManager.getAll(context)
         else PhraseManager.search(context, query.trim())
+        // 分类 chip 由全量派生，搜索后已选分类不消失。
+        allCategories = PhraseManager.getAll(context)
+            .map { it.category.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (selectedCategory != null && selectedCategory !in allCategories) {
+            selectedCategory = null
+        }
     }
 
     LaunchedEffect(refreshTick, query) { reload() }
@@ -239,9 +246,7 @@ fun PhraseSettingsScreen(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
-        val categories = remember(phrases) {
-            phrases.map { it.category.trim() }.filter { it.isNotEmpty() }.distinct()
-        }
+        val categories = allCategories
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -249,7 +254,7 @@ fun PhraseSettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             HcFilterChip(
-                label = stringResource(R.string.clipboard_fav_chip),
+                label = stringResource(R.string.clipboard_pin),
                 selected = favOnly,
                 star = true,
                 onClick = { favOnly = !favOnly },
@@ -279,7 +284,13 @@ fun PhraseSettingsScreen(
             ) {
                 Text(
                     text = stringResource(
-                        if (phrases.isEmpty()) R.string.phrase_empty else R.string.phrase_no_match,
+                        if (phrases.isEmpty() && query.isBlank() && !favOnly &&
+                            selectedCategory == null
+                        ) {
+                            R.string.phrase_empty
+                        } else {
+                            R.string.phrase_no_match
+                        },
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = prismColors.secondaryLabel,
@@ -356,7 +367,27 @@ private fun PhraseEditPage(
     var shortcut by rememberSaveable(editKey) { mutableStateOf(phrase?.shortcut.orEmpty()) }
     var category by rememberSaveable(editKey) { mutableStateOf(phrase?.category.orEmpty()) }
     var tags by rememberSaveable(editKey) { mutableStateOf(phrase?.tags.orEmpty()) }
-    val variables = remember {
+    val variables = rememberSaveable(
+        editKey,
+        saver = androidx.compose.runtime.saveable.listSaver(
+            save = { list: androidx.compose.runtime.snapshots.SnapshotStateList<VariableDraft> ->
+                list.map { listOf(it.key, it.value, it.isSecure.toString()) }
+            },
+            restore = { saved ->
+                mutableStateListOf<VariableDraft>().also { list ->
+                    saved.forEach { triple ->
+                        list.add(
+                            VariableDraft(
+                                triple.getOrElse(0) { "" },
+                                triple.getOrElse(1) { "" },
+                                triple.getOrElse(2) { "false" }.toBoolean(),
+                            ),
+                        )
+                    }
+                }
+            },
+        ),
+    ) {
         mutableStateListOf<VariableDraft>().also { list ->
             phrase?.variables?.forEach { list.add(VariableDraft(it.key, it.value, it.isSecure)) }
         }

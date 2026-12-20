@@ -1351,6 +1351,9 @@ internal fun whitelistActionLabel(action: WhitelistAction): String = stringResou
         WhitelistAction.HASH_SUB_COLLECTION_PAGE_UP -> R.string.action_hash_sub_collection_page_up
         WhitelistAction.HASH_SUB_COLLECTION_PAGE_DOWN -> R.string.action_hash_sub_collection_page_down
         WhitelistAction.HASH_KEYBOARD_PERFORMANCE -> R.string.action_hash_keyboard_performance
+        WhitelistAction.TOGGLE_FLOATING -> R.string.action_toggle_floating
+        WhitelistAction.TOGGLE_SPLIT -> R.string.action_toggle_split
+        WhitelistAction.SET_SKIN_STATE -> R.string.action_set_skin_state
     },
 )
 

@@ -80,6 +80,8 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
         null -> null
         ClipSyncCoordinator.SyncResult.NotConfigured ->
             stringResource(R.string.clipboard_sync_not_configured)
+        ClipSyncCoordinator.SyncResult.GateDisabled ->
+            stringResource(R.string.clipboard_sync_gate_off)
         is ClipSyncCoordinator.SyncResult.Succeeded ->
             if (r.unverifiedAttachments > 0) {
                 stringResource(
@@ -97,8 +99,13 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
     // 的主机。草稿在离页、测试、立即同步前整份提交（与原逐键保存的
     // 用户口径一致：改完离开即生效），编辑期间自动同步只用旧配置。
     var savedConfig by remember { mutableStateOf(config) }
+    var syncBusy by remember { mutableStateOf(false) }
+    var testBusy by remember { mutableStateOf(false) }
     fun saveConfig(next: ClipSyncServerConfig) {
         config = next
+        // 改配置后旧测试/同步结果失效，不挂旧结论。
+        testPassed = null
+        lastSync = null
     }
     fun commitConfig() {
         if (config != savedConfig) {
@@ -244,12 +251,14 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                         text = stringResource(R.string.clipboard_sync_test_button),
                         onClick = {
                             testPassed = null
+                            testBusy = true
                             commitConfig()
                             scope.launch {
                                 testPassed = ClipSyncCoordinator.testConnection(context)
+                                testBusy = false
                             }
                         },
-                        enabled = config.isConfigured,
+                        enabled = config.isConfigured && !testBusy && !syncBusy,
                     )
                 },
             )
@@ -261,12 +270,14 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                         text = stringResource(R.string.clipboard_sync_now_button),
                         onClick = {
                             lastSync = null
+                            syncBusy = true
                             commitConfig()
                             scope.launch {
                                 lastSync = ClipSyncCoordinator.syncNow(context)
+                                syncBusy = false
                             }
                         },
-                        enabled = config.isConfigured,
+                        enabled = config.isConfigured && !syncBusy && !testBusy,
                     )
                 },
             )
