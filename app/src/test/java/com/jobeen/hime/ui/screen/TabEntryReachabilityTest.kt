@@ -84,8 +84,10 @@ class TabEntryReachabilityTest {
             ),
             pageKeysForTab(HimeTab.TOOLS),
         )
-        // 页签键总数 28（Wi-Fi 占位入口 2026-12-20 删除后 29－1）。
-        assertEquals(29, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
+        // 页签键总数 27：基线 28，9973f37 删 net_storage/command_panel
+        // 两占位键（－2，当时漏改总数），aa03d05 SETTINGS 补 appearance
+        // （＋1）；3＋7＋6＋8＋3＝27。旧断言 29 是在过期 28 上再加一。
+        assertEquals(27, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
     }
 
     @Test
