@@ -132,7 +132,7 @@ internal object ExternalSkinPanels {
                         raw == "dismissKeyboard" -> slots += ToolbarSlot.CLOSE
                         raw in setOf(null, "none") && m.isEmpty() -> Unit
                         m["keyboardType"].text() in setOf("symbolic", "symbolics") -> center("symbol")
-                        m["keyboardType"].text() in setOf("emoji", "emojis") -> center("emoji")
+                        m["keyboardType"].text() in setOf("emoji", "emojis", "kaomoji") -> center("emoji")
                         else -> {
                             val id = when (raw) {
                                 "#copy" -> "copy"
@@ -143,7 +143,9 @@ internal object ExternalSkinPanels {
                                 "#undo" -> "undo"
                                 "#redo" -> "redo"
                                 "#简繁切换" -> "traditional_chinese"
-                                "#toggleCommandView" -> "command_panel"
+                                "#toggleCommandView", "#toggleScriptView" -> "command_panel"
+                                "#RimeSwitcher", "#方案切换" -> "schema_settings"
+                                "#keyboardPerformance" -> "performance"
                                 else -> null
                             }
                             if (id == null) issue("工具栏动作尚未映射: ${raw ?: m.keys.joinToString()}") else center(id)
@@ -152,7 +154,11 @@ internal object ExternalSkinPanels {
                 }
                 for (name in cells(doc["toolbarLayout"])) {
                     val cell = doc[name].map()
-                    val data = cell["dataSource"].list()
+                    // horizontalSymbols cells name their data source; the
+                    // entries live in a top-level list under that name.
+                    val data = cell["dataSource"].list().ifEmpty {
+                        cell["dataSource"].text()?.let { doc[it].list() }.orEmpty()
+                    }
                     if (data.isNotEmpty()) data.forEach { action(it.map()["action"]) }
                     else action(cell["action"])
                 }

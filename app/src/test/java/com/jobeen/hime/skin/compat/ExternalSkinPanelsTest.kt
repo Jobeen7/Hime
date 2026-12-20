@@ -93,6 +93,24 @@ class ExternalSkinPanelsTest {
         assertFalse(com.jobeen.hime.skin.model.ToolbarSlot.CENTER in empty.toolbarSlots.orEmpty())
     }
 
+    @Test fun horizontalSymbolsDataSourceByNameResolvesToolbarButtons() {
+        val panel = parse("""
+            toolbarLayout:
+              - HStack: {subviews: [{Cell: menu}, {Cell: slide}, {Cell: dismiss}]}
+            menu: {action: {shortcut: '#keyboardMenu'}}
+            dismiss: {action: dismissKeyboard}
+            slide: {type: horizontalSymbols, dataSource: slideData, maxColumns: 5}
+            slideData:
+              - {action: {keyboardType: symbolic}, label: sym}
+              - {action: {keyboardType: emojis}, label: emo}
+              - {action: {shortcut: '#RimeSwitcher'}, label: schema}
+              - {action: {shortcut: '#showPasteboardView'}, label: clip}
+              - {action: {keyboardType: kaomoji}, label: kao}
+              - {action: {shortcut: '#keyboardPerformance'}, label: perf}
+        """)!!
+        assertEquals(listOf("symbol", "emoji", "schema_settings", "clipboard", "emoji", "performance"), panel.toolbarIds)
+    }
+
     @Test fun toolbarDoesNotRunUnknownActionsOrFlattenSeveralRows() {
         assertNull(parse("""
             toolbarLayout:
