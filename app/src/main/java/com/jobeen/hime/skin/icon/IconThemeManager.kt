@@ -28,8 +28,40 @@ object IconThemeManager {
     @Volatile
     private var cachedName: String? = null
 
+    /**
+     * 存量手动图标残留一次性自愈（v0.0.1.32 真机：风景主题 +
+     * 手动普蓝，底行白键/工具栏蓝图标）：旧版切预设主题不清
+     * 手动标志，升级后不重选主题也须清掉。只跑一次（标记
+     * 落盘），之后用户当场自选图标不再被清。
+     */
+    private fun healManualResidualOnce(context: Context) {
+        val prefs = context.getSharedPreferences(
+            IconThemeStore.PREFS_NAME, Context.MODE_PRIVATE,
+        )
+        if (prefs.getBoolean(KEY_MANUAL_RESIDUAL_HEALED, false)) return
+        prefs.edit().putBoolean(KEY_MANUAL_RESIDUAL_HEALED, true).apply()
+        if (!IconThemeStore.hasManualSelection(context)) return
+        val asset = runCatching {
+            com.jobeen.hime.data.keyboard.theme.KeyboardColors
+                .resolve(context).backgroundImageAsset
+        }.getOrNull() ?: return
+        if (com.jobeen.hime.skin.image.SceneryKeycaps
+                .familyForBackground(asset) == null
+        ) {
+            return
+        }
+        IconThemeStore.setManualSelection(context, false)
+        IconThemeStore.setActiveName(context, null)
+        cachedTheme = null
+        cachedName = null
+        SkinLibraryPrefs.bumpIconThemeRevision(context)
+    }
+
+    private const val KEY_MANUAL_RESIDUAL_HEALED = "manual_residual_healed_v33"
+
     @Synchronized
     fun activeTheme(context: Context): HimeIconTheme {
+        healManualResidualOnce(context)
         // 默认跟随皮肤绑定；用户显式选择图标后立即采用自选。
         // 绑定信息原样保留，可通过“跟随皮肤”恢复；不再把刚应用的
         // 主题在下次读取时悄悄替换成绑定主题。

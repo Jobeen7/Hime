@@ -143,11 +143,36 @@ object KeyboardManager {
         }
 
         fun setThemeId(context: Context, themeId: String) {
+            val changed = getThemeId(context) != themeId
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putString("$PREFIX.theme", themeId)
             }
             // M-R8：主题 id 写入即主题切换，图片缓存世代失效。
             SkinImageStore.invalidate()
+            if (changed) clearManualIconOnThemeSwitch(context, themeId)
+        }
+
+        /**
+         * 切主题全跟变（Lee 2026-12-15；v0.0.1.32 真机残留）：
+         * 预设主题切换此前不清手动图标，旧图标主题（普蓝白底键）
+         * 跨主题压住风景键帽、底行两键纯白、工具栏深蓝图标。
+         * 切主题一律清手动标志（绑定图标胜出）；风景主题自带
+         * 键帽/工具栏素材，另清活动图标名回默认图标（主题本体
+         * 保留在库中，可再选）。同值重选不触发，用户当场自选
+         * 图标不受影响。
+         */
+        private fun clearManualIconOnThemeSwitch(context: Context, themeId: String) {
+            runCatching {
+                com.jobeen.hime.skin.icon.IconThemeStore
+                    .setManualSelection(context, false)
+                if (themeId.startsWith("scenery_")) {
+                    com.jobeen.hime.skin.icon.IconThemeStore
+                        .setActiveName(context, null)
+                }
+                com.jobeen.hime.skin.icon.IconThemeManager.invalidate()
+                com.jobeen.hime.skin.library.SkinLibraryPrefs
+                    .bumpIconThemeRevision(context)
+            }
         }
 
         fun getLightThemeId(context: Context): String {
@@ -158,9 +183,11 @@ object KeyboardManager {
         }
 
         fun setLightThemeId(context: Context, themeId: String) {
+            val changed = getLightThemeId(context) != themeId
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putString(KEY_LIGHT_THEME, themeId)
             }
+            if (changed) clearManualIconOnThemeSwitch(context, themeId)
         }
 
         fun getDarkThemeId(context: Context): String {
@@ -171,9 +198,11 @@ object KeyboardManager {
         }
 
         fun setDarkThemeId(context: Context, themeId: String) {
+            val changed = getDarkThemeId(context) != themeId
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putString(KEY_DARK_THEME, themeId)
             }
+            if (changed) clearManualIconOnThemeSwitch(context, themeId)
         }
 
         /**
