@@ -119,7 +119,7 @@ fun ClipboardScreen(
         null
     }
     val copiedText = stringResource(R.string.clipboard_copied)
-    val pinLimitText = stringResource(R.string.clipboard_pin_limit)
+    val pinLimitText = stringResource(R.string.clipboard_pin_limit, ClipboardManager.MAX_PINNED)
     val opFailedText = stringResource(R.string.clipboard_op_failed)
     val entryNotFoundText = stringResource(R.string.clipboard_entry_not_found)
     var deepLinkNotified by remember { mutableStateOf(false) }
