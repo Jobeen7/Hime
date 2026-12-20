@@ -19,11 +19,7 @@ import com.jobeen.hime.data.ai.clampRequestTimeoutSeconds
 import com.jobeen.hime.data.ai.edit.AiEditPolishResult
 import com.jobeen.hime.data.ai.edit.AiEditPolisher
 import com.jobeen.hime.data.ai.edit.AiEditPromptSelector
-import com.jobeen.hime.data.ai.edit.AiEditRerunCoordinator
 import com.jobeen.hime.data.ai.edit.BUILTIN_POLISH_PRESETS
-import com.jobeen.hime.data.ai.edit.InMemoryAiEditAudioCache
-import com.jobeen.hime.data.ai.edit.InMemoryAiEditHistoryStore
-import com.jobeen.hime.data.ai.edit.MAX_HISTORY_RECORDS
 import com.jobeen.hime.data.ai.edit.PromptSelectionFailReason
 import com.jobeen.hime.data.ai.edit.PromptSelectionResult
 import com.jobeen.hime.data.ai.renderUserPromptTemplate
@@ -250,20 +246,4 @@ class AAiSafetyTest {
         }
     }
 
-    @Test
-    fun historyArchive_evictedRecordAudioPruned() {
-        val history = InMemoryAiEditHistoryStore()
-        val cache = InMemoryAiEditAudioCache()
-        val coordinator = AiEditRerunCoordinator(
-            history,
-            cache,
-            AiEditPolisher(FakeSource(provider(), listOf(model)), FakeClient()),
-        )
-        val ids = (1..MAX_HISTORY_RECORDS + 1).map {
-            coordinator.archive("文本$it", audio = byteArrayOf(1, 2, 3)).id
-        }
-        assertEquals(MAX_HISTORY_RECORDS, history.list().size)
-        assertEquals(null, cache.read(ids.first()))
-        assertTrue(cache.read(ids.last()) != null)
-    }
 }

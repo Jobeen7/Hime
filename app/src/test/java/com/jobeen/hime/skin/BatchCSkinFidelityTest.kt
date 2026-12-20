@@ -7,7 +7,6 @@ import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.runtime.KeyActionMapping
 import com.jobeen.hime.skin.symbol.SubClassifiedBoardState
-import com.jobeen.hime.skin.symbol.SubClassifiedSymbolsParser
 import com.jobeen.hime.skin.symbol.SymbolItem
 import com.jobeen.hime.skin.symbol.SymbolItemActionResolver
 import kotlinx.serialization.json.Json
@@ -74,19 +73,31 @@ class BatchCSkinFidelityTest {
 
     // ---------- P1-5：二级集合翻页 ----------
 
-    private fun boardState(): SubClassifiedBoardState {
-        val (parsed, _) = SubClassifiedSymbolsParser.parse(
-            Json.parseToJsonElement(
-                """{"parents": [{"label": "数学", "subCategories": [
-                    {"label": "运算", "symbols": [${
-                    (1..30).joinToString(",") { "\"$it\"" }
-                }]},
-                    {"label": "比较", "symbols": ["<", ">"]}
-                ]}]}""",
+    private fun boardState(): SubClassifiedBoardState =
+        SubClassifiedBoardState(
+            com.jobeen.hime.skin.symbol.SubClassifiedSymbols(
+                parents = listOf(
+                    com.jobeen.hime.skin.symbol.SymbolParentCategory(
+                        label = "数学",
+                        subCategories = listOf(
+                            com.jobeen.hime.skin.symbol.SymbolSubCategory(
+                                label = "运算",
+                                items = (1..30).map {
+                                    com.jobeen.hime.skin.symbol.SymbolItem.Plain(it.toString())
+                                },
+                            ),
+                            com.jobeen.hime.skin.symbol.SymbolSubCategory(
+                                label = "比较",
+                                items = listOf("<", ">").map {
+                                    com.jobeen.hime.skin.symbol.SymbolItem.Plain(it)
+                                },
+                            ),
+                        ),
+                    ),
+                ),
             ),
+            pageSize = 25,
         )
-        return SubClassifiedBoardState(parsed!!, pageSize = 25)
-    }
 
     @Test
     fun subCollectionPaging_slicesAndStopsAtEnds() {
