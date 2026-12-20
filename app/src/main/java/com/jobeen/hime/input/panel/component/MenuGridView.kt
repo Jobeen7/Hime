@@ -358,7 +358,7 @@ class MenuGridView(
         // 菜单开着时切图标主题：先重读覆盖再重贴，否则菜单格
         // 保持旧图直到关开一次（重读口径与打开时一致）。
         iconOverrides = IconThemeManager.menuOverrides(context)
-        setBackgroundColor(newColors.background)
+        setBackgroundColor(panelBackgroundColor(newColors, newColors.background))
         for (pageIndex in 0 until pages.childCount) {
             val page = pages.getChildAt(pageIndex) as ViewGroup
             for (rowIndex in 0 until page.childCount) {

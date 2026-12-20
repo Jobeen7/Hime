@@ -168,11 +168,62 @@ object KeyboardThemePresets {
     // 登记为准（`scenery/<file>.png`，经 SkinImageStore 的 `skin/`
     // 前缀解析）；图缺失时窗口回落纯色底，7 张齐全由单测核对。----
 
-    /** 风景背景：墨金流纹。 */
+
+    /**
+     * 深色风景调色（v0.0.1.32 真机：赤焰长城键帽/底图为深红，
+     * 旧口径 7 套共用浅色 Scenic，深蓝字压深红底看不清）。
+     * 素材实测中位亮度：black_gold 0.05、crimson_wall 0.04、
+     * moon_sea 0.12（浅色四套 0.75–0.85，仍用 Scenic 浅调）。
+     * 深色三套：白字、深半透键面（无键帽键与键帽键一致，不再
+     * 出白键）、深半透面板（透出底图/玻璃，不整块实色）、
+     * 工具栏/候选白字。accent/background 按套取色。
+     */
+    private fun darkSceneryColors(
+        accent: Int,
+        accentPressed: Int,
+        background: Int,
+    ): KeyboardColors.ColorScheme = Scenic.colors.copy(
+        keyBackground = 0xB31C1418.toInt(),
+        keyPressed = 0xCC3A2A30.toInt(),
+        specialKeyBackground = 0xB3281E24.toInt(),
+        specialKeyPressed = 0xCC46363E.toInt(),
+        accentKeyBackground = accent,
+        accentKeyPressed = accentPressed,
+        keyText = 0xFFFFFFFF.toInt(),
+        specialKeyText = 0xFFF2F5FA.toInt(),
+        accentKeyText = 0xFFFFFFFF.toInt(),
+        altText = 0xFFD6DEEC.toInt(),
+        background = background,
+        panel = Scenic.colors.panel.copy(
+            background = 0xB3141016.toInt(),
+            toolbarText = 0xFFFFFFFF.toInt(),
+            toolbarActived = 0xFFFFC46B.toInt(),
+            toolbarIcon = 0xFFFFFFFF.toInt(),
+            candidateBackground = 0xCC1C1418.toInt(),
+            candidateText = 0xFFFFFFFF.toInt(),
+            candidateIndex = 0xFFD6DEEC.toInt(),
+            candidateDivider = 0x78FFFFFF.toInt(),
+            selectedCandidateText = 0xFFFFC46B.toInt(),
+            toolbarPressed = 0xFFFFFFFF.toInt(),
+        ),
+        pinner = Scenic.colors.pinner.copy(
+            background = 0xE61C1418.toInt(),
+            textColor = 0xFFFFFFFF.toInt(),
+            secondaryTextColor = 0xFFD6DEEC.toInt(),
+        ),
+        toastBackground = 0xFF241A20.toInt(),
+        toastText = 0xFFFFFFFF.toInt(),
+    )
+
+    /** 风景背景：墨金流纹（深色套）。 */
     val SceneryBlackGold = KeyboardTheme(
         id = "scenery_black_gold",
         name = "墨金流纹",
-        colors = Scenic.colors.copy(
+        colors = darkSceneryColors(
+            accent = 0xFF9C824A.toInt(),
+            accentPressed = 0xFF7E683A.toInt(),
+            background = 0xFF14100A.toInt(),
+        ).copy(
             backgroundImageAsset = requireNotNull(SceneryBackgrounds.byId("black_gold")) { "Scenery background missing for preset: black_gold" }.assetId,
             backgroundImageMode = "fill",
         ),
@@ -188,11 +239,15 @@ object KeyboardThemePresets {
         ),
     )
 
-    /** 风景背景：月海星澜。 */
+    /** 风景背景：月海星澜（深色套）。 */
     val SceneryMoonSea = KeyboardTheme(
         id = "scenery_moon_sea",
         name = "月海星澜",
-        colors = Scenic.colors.copy(
+        colors = darkSceneryColors(
+            accent = 0xFF2E5A8C.toInt(),
+            accentPressed = 0xFF23476E.toInt(),
+            background = 0xFF0E1A2A.toInt(),
+        ).copy(
             backgroundImageAsset = requireNotNull(SceneryBackgrounds.byId("moon_sea")) { "Scenery background missing for preset: moon_sea" }.assetId,
             backgroundImageMode = "fill",
         ),
@@ -228,11 +283,15 @@ object KeyboardThemePresets {
         ),
     )
 
-    /** 风景背景：赤焰长城。 */
+    /** 风景背景：赤焰长城（深色套）。 */
     val SceneryCrimsonWall = KeyboardTheme(
         id = "scenery_crimson_wall",
         name = "赤焰长城",
-        colors = Scenic.colors.copy(
+        colors = darkSceneryColors(
+            accent = 0xFFA83226.toInt(),
+            accentPressed = 0xFF8C281E.toInt(),
+            background = 0xFF1E0E0C.toInt(),
+        ).copy(
             backgroundImageAsset = requireNotNull(SceneryBackgrounds.byId("crimson_wall")) { "Scenery background missing for preset: crimson_wall" }.assetId,
             backgroundImageMode = "fill",
         ),

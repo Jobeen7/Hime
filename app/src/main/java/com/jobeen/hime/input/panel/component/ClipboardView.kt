@@ -1154,13 +1154,13 @@ class ClipboardView(
     }
 
     init {
-        setBackgroundColor(colors.background)
+        setBackgroundColor(panelBackgroundColor(colors, colors.background))
         updateColors()
     }
 
     override fun refreshTheme(newColors: KeyboardColors.ColorScheme) {
         super.refreshTheme(newColors)
-        setBackgroundColor(newColors.background)
+        setBackgroundColor(panelBackgroundColor(newColors, newColors.background))
         updateColors()
         invalidate()
     }
