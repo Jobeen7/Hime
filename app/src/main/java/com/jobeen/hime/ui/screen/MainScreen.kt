@@ -434,12 +434,6 @@ fun MainScreen(    /**
         "clipboard_sync" to { onOpenSection("clipboard", "clipboard_sync") },
         "phrase" to onOpenPhrase,
         "script" to { onOpenSection("toolbar", "js_toolbar_plugins") },
-        "command_panel" to {
-            context.startActivity(
-                Intent(context, com.jobeen.hime.ui.UtilityToolsActivity::class.java)
-                    .putExtra(com.jobeen.hime.ui.UtilityToolsActivity.EXTRA_SECTION, "command_panel"),
-            )
-        },
         "ai" to { onOpenSection("ai", "ai") },
         "assistant" to { onOpenSection("ai", "assistant") },
         "ai_theme_assistant" to { onOpenSection("ai", "ai_theme_assistant") },
@@ -449,12 +443,6 @@ fun MainScreen(    /**
         "stats" to onOpenInputStats,
         "backup" to onOpenBackup,
         "files" to onOpenFiles,
-        "net_storage" to {
-            context.startActivity(
-                Intent(context, com.jobeen.hime.ui.UtilityFilesActivity::class.java)
-                    .putExtra(com.jobeen.hime.ui.UtilityFilesActivity.EXTRA_SECTION, "net_storage"),
-            )
-        },
         "leveldb" to {
             context.startActivity(
                 Intent(context, com.jobeen.hime.ui.UtilityFilesActivity::class.java)
@@ -998,7 +986,7 @@ fun MainScreen(    /**
                 } else if (selectedTab == HimeTab.FILES) {
                     // 文件页签按参考分为「文件与传输」「数据管理」两组卡片，
                     // 每组带组标题，行内图标＋标题＋副标题＋›，与设置分类页同形。
-                    val transferKeys = setOf("files", "net_storage", "scheme_update")
+                    val transferKeys = setOf("files", "scheme_update")
                     val transfer = visiblePages.filter { it.key in transferKeys }
                     val data = visiblePages.filter { it.key !in transferKeys }
                     if (transfer.isNotEmpty()) {

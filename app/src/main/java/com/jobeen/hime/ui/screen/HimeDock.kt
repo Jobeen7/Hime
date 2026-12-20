@@ -57,11 +57,11 @@ fun pageKeysForTab(tab: HimeTab): List<String> = when (tab) {
         "layout_editor",
     )
     HimeTab.FILES -> listOf(
-        "files", "net_storage", "scheme_update",
+        "files", "scheme_update",
         "leveldb", "backup", "file_cleanup", "userdict",
     )
     HimeTab.TOOLS -> listOf(
-        "phrase", "clipboard", "script", "command_panel",
+        "phrase", "clipboard", "script",
         "ai", "voice", "voice_ai", "stats", "kb_screenshot",
     )
     // 关于页签不走列表渲染（AboutTabContent 整页）：键表只列经
@@ -185,10 +185,8 @@ val tabDirectPages: Map<String, CatalogPage> = listOf(
     CatalogPage("logs", com.jobeen.hime.R.string.app_logs, R.string.entry_logs_desc, MainSettingGroup.ABOUT, Icons.Outlined.Article),
     CatalogPage("licenses", com.jobeen.hime.R.string.licenses_index, R.string.entry_licenses_desc, MainSettingGroup.ABOUT, Icons.Outlined.Gavel),
     // 文件页的外部皮肤对齐条目（2026-12-20）：网络存储 / LevelDB / 文件清理。
-    CatalogPage("net_storage", R.string.net_storage_title, R.string.entry_net_storage_desc, MainSettingGroup.FILES, Icons.Outlined.Cloud),
     CatalogPage("leveldb", R.string.leveldb_title, R.string.entry_leveldb_desc, MainSettingGroup.FILES, Icons.Outlined.Storage),
     CatalogPage("file_cleanup", R.string.file_cleanup_title, R.string.entry_file_cleanup_desc, MainSettingGroup.FILES, Icons.Outlined.CleaningServices),
     // 工具页的外部皮肤对齐条目（2026-12-20）：脚本 / 命令面板。
     CatalogPage("script", R.string.script_manager_title, R.string.entry_script_desc, MainSettingGroup.TOOLS, Icons.Outlined.Code),
-    CatalogPage("command_panel", R.string.command_panel_title, R.string.entry_command_panel_desc, MainSettingGroup.TOOLS, Icons.Outlined.Terminal),
 ).associateBy { it.key }
