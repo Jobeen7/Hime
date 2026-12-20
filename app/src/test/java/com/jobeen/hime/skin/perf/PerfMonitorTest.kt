@@ -207,6 +207,7 @@ class PerfMonitorTest {
     @Test
     fun frameLagRecordsOnlyAboveThreshold() {
         PerfMonitor.resetForTest()
+        PerfMonitor.setDiagnosticEnabled(true)
         var now = 1000L
         PerfMonitor.clockMs = { now }
         PerfMonitor.uptimeMs = { now }
@@ -223,6 +224,7 @@ class PerfMonitorTest {
     @Test
     fun frameIntervalOverSuspendCapGoesToSuspendEvent() {
         PerfMonitor.resetForTest()
+        PerfMonitor.setDiagnosticEnabled(true)
         // 61 秒间隔是后台挂起/恢复间隙，不是掉帧：不再污染 SLOW_FRAME 最大值
         PerfMonitor.noteFrameInterval(61_000L)
         assertNull(PerfMonitor.aggregates()[PerfMonitor.Event.SLOW_FRAME])
@@ -232,6 +234,16 @@ class PerfMonitorTest {
         // 150ms 仍记 SLOW_FRAME
         PerfMonitor.noteFrameInterval(150L)
         assertEquals(1L, PerfMonitor.aggregates()[PerfMonitor.Event.SLOW_FRAME]!!.count)
+    }
+
+    @Test
+    fun frameProbesGateOffRecordNothing() {
+        PerfMonitor.resetForTest()
+        PerfMonitor.uptimeMs = { 1000L }
+        PerfMonitor.noteFrameInterval(150L)
+        PerfMonitor.noteFrameLag(900L)
+        assertNull(PerfMonitor.aggregates()[PerfMonitor.Event.SLOW_FRAME])
+        assertNull(PerfMonitor.aggregates()[PerfMonitor.Event.FRAME_LAG])
     }
 
     @Test
@@ -250,6 +262,7 @@ class PerfMonitorTest {
     @Test
     fun slowFrameThreshold() {
         PerfMonitor.resetForTest()
+        PerfMonitor.setDiagnosticEnabled(true)
         PerfMonitor.noteFrameInterval(50L)
         assertNull(PerfMonitor.aggregates()[PerfMonitor.Event.SLOW_FRAME])
         PerfMonitor.noteFrameInterval(150L)

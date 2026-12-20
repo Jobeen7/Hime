@@ -321,6 +321,8 @@ object PerfMonitor {
 
     /** 帧间隔（Choreographer 回调）：超阈值记一次掉帧；超挂起阈值另记 FRAME_SUSPEND。 */
     fun noteFrameInterval(intervalMs: Long) {
+        // C-3：帧探针同受诊断门控，关时不聚合不落盘。
+        if (!diagnosticEnabled) return
         if (intervalMs > FRAME_SUSPEND_THRESHOLD_MS) {
             // 后台挂起/恢复间隙（实测可达 20 分钟）不是掉帧：另记事件，
             // 不再污染 SLOW_FRAME 的最大值（2026-12-09 设备报告 722077ms 即此物）。
@@ -336,6 +338,7 @@ object PerfMonitor {
      * frameTimeMs 与 uptimeMs 同基（elapsedRealtime 含深睡，不可混用）。
      */
     fun noteFrameLag(frameTimeMs: Long) {
+        if (!diagnosticEnabled) return
         val lag = uptimeMs() - frameTimeMs
         if (lag > FRAME_LAG_THRESHOLD_MS) record(Event.FRAME_LAG, lag)
     }

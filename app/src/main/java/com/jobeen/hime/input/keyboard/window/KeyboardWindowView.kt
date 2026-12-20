@@ -1549,7 +1549,11 @@ class KeyboardWindowView(
         // 一次减法比较，不进热路径）。
         com.jobeen.hime.skin.perf.PerfMonitor.noteFirstFrame()
         lastFrameMs = -1L
-        Choreographer.getInstance().postFrameCallback(frameCallback)
+        // C-3：诊断关时不注册帧回调（零每帧唤醒）；开关在键盘
+        // 打开期间打开时，下次挂接起探针。
+        if (com.jobeen.hime.skin.perf.PerfMonitor.diagnosticEnabled) {
+            Choreographer.getInstance().postFrameCallback(frameCallback)
+        }
     }
 
     /**
@@ -1566,7 +1570,9 @@ class KeyboardWindowView(
         // 细化探针（2026-12-09）：vsync 迟到（主线程忙），超 16ms 才记。
         com.jobeen.hime.skin.perf.PerfMonitor.noteFrameLag(ms)
         lastFrameMs = ms
-        if (isAttachedToWindow) {
+        if (isAttachedToWindow &&
+            com.jobeen.hime.skin.perf.PerfMonitor.diagnosticEnabled
+        ) {
             Choreographer.getInstance().postFrameCallback(frameCallback)
         }
     }
