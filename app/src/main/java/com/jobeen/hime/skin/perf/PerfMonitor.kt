@@ -165,8 +165,23 @@ object PerfMonitor {
      * 诊断门控开关：开则起主线程看门狗，关则停它。
      * 看门狗只在门控开时跑——关时主线程零附加 runnable。
      */
+    private val diagnosticListeners = mutableListOf<(Boolean) -> Unit>()
+
+    fun addDiagnosticListener(listener: (Boolean) -> Unit) {
+        synchronized(diagnosticListeners) { diagnosticListeners += listener }
+    }
+
+    fun removeDiagnosticListener(listener: (Boolean) -> Unit) {
+        synchronized(diagnosticListeners) { diagnosticListeners -= listener }
+    }
+
     fun setDiagnosticEnabled(enabled: Boolean) {
+        val changed = diagnosticEnabled != enabled
         diagnosticEnabled = enabled
+        if (changed) {
+            val listeners = synchronized(diagnosticListeners) { diagnosticListeners.toList() }
+            listeners.forEach { runCatching { it(enabled) } }
+        }
         if (enabled) {
             if (watchdog == null) {
                 watchdog = watchdogFactory { lag -> record(Event.MAIN_LAG, lag) }

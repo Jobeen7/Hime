@@ -2,6 +2,7 @@
 package com.jobeen.hime.ui.screen
 
 import android.net.Uri
+import com.jobeen.hime.base.util.readCappedOrNull
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -248,21 +249,13 @@ private fun readDiskEntries(context: android.content.Context): List<CandidateDic
     }.getOrDefault(emptyList())
 }
 
-/** 带上限读文件文本：超限返回已读到的超限前缀（调用方按长度拒绝）。 */
+/** 带上限读文件文本：走全仓唯一限长读；字节超限必超字符上限，返回超限标记串供调用方拒绝。 */
 private fun readCappedText(context: android.content.Context, uri: Uri): String? {
     return runCatching {
         context.contentResolver.openInputStream(uri)?.use { input ->
-            val buffer = CharArray(8192)
-            val out = StringBuilder()
-            input.bufferedReader(Charsets.UTF_8).use { reader ->
-                while (true) {
-                    val read = reader.read(buffer)
-                    if (read < 0) break
-                    out.append(buffer, 0, read)
-                    if (out.length > MAX_IMPORT_TEXT_CHARS) break
-                }
-            }
-            out.toString()
+            val bytes = input.readCappedOrNull(MAX_IMPORT_TEXT_CHARS * 4L)
+                ?: return@use "x".repeat(MAX_IMPORT_TEXT_CHARS + 1)
+            bytes.toString(Charsets.UTF_8)
         }
     }.getOrNull()
 }

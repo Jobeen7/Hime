@@ -1555,8 +1555,8 @@ class KeyboardWindowView(
         // 一次减法比较，不进热路径）。
         com.jobeen.hime.skin.perf.PerfMonitor.noteFirstFrame()
         lastFrameMs = -1L
-        // C-3：诊断关时不注册帧回调（零每帧唤醒）；开关在键盘
-        // 打开期间打开时，下次挂接起探针。
+        // C-3：诊断关时不注册帧回调（零每帧唤醒）；开关变化即时启停。
+        com.jobeen.hime.skin.perf.PerfMonitor.addDiagnosticListener(diagnosticListener)
         if (com.jobeen.hime.skin.perf.PerfMonitor.diagnosticEnabled) {
             Choreographer.getInstance().postFrameCallback(frameCallback)
         }
@@ -1567,6 +1567,15 @@ class KeyboardWindowView(
      * detach 时注销，挂接期间每帧自续（isAttachedToWindow 门）。
      */
     private var lastFrameMs: Long = -1L
+    private val diagnosticListener: (Boolean) -> Unit = { enabled ->
+        post {
+            Choreographer.getInstance().removeFrameCallback(frameCallback)
+            lastFrameMs = -1L
+            if (enabled && isAttachedToWindow) {
+                Choreographer.getInstance().postFrameCallback(frameCallback)
+            }
+        }
+    }
     private val frameCallback: Choreographer.FrameCallback =
         Choreographer.FrameCallback { frameTimeNanos ->
         val ms = frameTimeNanos / 1_000_000L
@@ -1603,6 +1612,7 @@ class KeyboardWindowView(
         stopMotionClock()
         videoBackgroundView.releasePlayer()
         Choreographer.getInstance().removeFrameCallback(frameCallback)
+        com.jobeen.hime.skin.perf.PerfMonitor.removeDiagnosticListener(diagnosticListener)
         // 输入统计（2026-10-29 item-1 C）：窗口 detach 时落盘一次
         // （平时 5s 防抖写，detach 是兜底 flush）。
         com.jobeen.hime.input.stats.InputStats.flush()
