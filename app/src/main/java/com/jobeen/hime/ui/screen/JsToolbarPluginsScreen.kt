@@ -299,8 +299,9 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
         val entry = detail ?: return
         // 掩码 = 未改动，不写；空 = 清除；其余 = 新密钥。
         if (value == JsPluginSecrets.MASK) return
+        val cleaned = value.removePrefix(JsPluginSecrets.MASK)
         val ok = JsPluginSecrets.setSecret(
-            secretStore, entry.providerId, field.key, value.ifEmpty { null },
+            secretStore, entry.providerId, field.key, cleaned.ifEmpty { null },
         )
         if (ok) {
             detailSecretStates = detailSecretStates + (
@@ -635,10 +636,12 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                     }
                     else -> {
                         visibleFields.forEach { field ->
-                            key(field.key) {
+                            // 按插件+字段隔离状态，同名字段不串插件。
+                            key(entry.providerId, field.key) {
                                 when (field.kind) {
                                     JsPluginField.KIND_SECRET -> {
                                         FieldTextRow(
+                                            ownerKey = entry.providerId,
                                             field = field,
                                             initialValue = JsPluginSecrets.displayValue(
                                                 secretStore, entry.providerId, field.key,
@@ -691,6 +694,7 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                                     }
                                     else -> {
                                         FieldTextRow(
+                                            ownerKey = entry.providerId,
                                             field = field,
                                             initialValue = detailValues[field.key]
                                                 ?: field.defaultValue,
@@ -1040,36 +1044,36 @@ private fun DeclRow(label: String, value: String) {
 /** 文本／密钥输入行：失焦保存；密钥默认掩码显示，不回显明文。 */
 @Composable
 private fun FieldTextRow(
+    ownerKey: String,
     field: JsPluginField,
     initialValue: String,
     isSecret: Boolean,
     summary: String?,
     onSave: (String) -> Unit,
 ) {
-    var text by remember(field.key) { mutableStateOf(initialValue) }
-    var visible by remember(field.key) { mutableStateOf(false) }
+    var text by remember(ownerKey, field.key, initialValue) { mutableStateOf(initialValue) }
     Column(modifier = Modifier.fillMaxWidth()) {
         PrismTextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = { input ->
+                // 掩码后追加输入不得把掩码存成密钥：剥掉掩码前缀。
+                text = if (isSecret && input.startsWith(JsPluginSecrets.MASK) &&
+                    input.length > JsPluginSecrets.MASK.length
+                ) {
+                    input.removePrefix(JsPluginSecrets.MASK)
+                } else {
+                    input
+                }
+            },
             label = { Text(field.label) },
             singleLine = true,
-            visualTransformation = if (isSecret && !visible) {
+            visualTransformation = if (isSecret) {
                 PasswordVisualTransformation()
             } else {
                 VisualTransformation.None
             },
-            trailingIcon = if (isSecret) {
-                {
-                    PrismIconButton(
-                        icon = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                        contentDescription = null,
-                        onClick = { visible = !visible },
-                    )
-                }
-            } else {
-                null
-            },
+            // 无眼睛钮：框内是固定掩码不是真密钥，可见切换是假 affordance。
+            trailingIcon = null,
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { state ->
