@@ -70,6 +70,14 @@ object DiagPackage {
         val iconThemeRevision: Int? = null,
         /** 落盘副本清单：名/槽数/哈希前缀，逐行。 */
         val storedIconThemes: List<String> = emptyList(),
+        /** 外观层激活 id；未激活为 null。 */
+        val appearanceActiveId: String? = null,
+        /** 导入皮肤快照是否激活（皮肤 id）；未激活为 null。 */
+        val importedSnapshotSkinId: String? = null,
+        /** 背景工作室设置摘要（视频/轮播/镜像/模糊/亮度）。 */
+        val backgroundStudioSummary: String? = null,
+        /** 手动图标选择标志。 */
+        val iconManualSelection: Boolean? = null,
     )
 
     /**
@@ -140,6 +148,21 @@ object DiagPackage {
                         "${theme.name} 槽=${theme.icons.size} 哈希=$hash"
                     }
             }.getOrDefault(emptyList()),
+            appearanceActiveId = runCatching {
+                com.jobeen.hime.skin.appearance.AppearanceStore.getActiveId(appContext)
+            }.getOrNull(),
+            importedSnapshotSkinId = runCatching {
+                com.jobeen.hime.skin.store.SkinSnapshotFactory.peekActive()?.skinId
+            }.getOrNull(),
+            backgroundStudioSummary = runCatching {
+                val st = com.jobeen.hime.skin.image.BackgroundStudioStore.read(appContext)
+                "video=${st.videoAsset ?: "无"} slides=${st.slides.size} " +
+                    "mirror=${st.mirrorEnabled} blur=${st.blurRadiusDp ?: "未设"} " +
+                    "brightness=${st.brightness ?: "未设"}"
+            }.getOrNull(),
+            iconManualSelection = runCatching {
+                com.jobeen.hime.skin.icon.IconThemeStore.hasManualSelection(appContext)
+            }.getOrNull(),
         )
     }
 
@@ -196,6 +219,14 @@ object DiagPackage {
             "图标主题落盘副本：" +
                 if (s.storedIconThemes.isEmpty()) "无"
                 else s.storedIconThemes.joinToString("；"),
+        )
+        appendLine("外观层激活：${s.appearanceActiveId ?: "无"}")
+        appendLine("导入皮肤快照激活：${s.importedSnapshotSkinId ?: "无"}")
+        appendLine("背景工作室设置：${s.backgroundStudioSummary ?: "未知"}")
+        appendLine(
+            "手动图标选择：" + when (s.iconManualSelection) {
+                true -> "是"; false -> "否"; null -> "未知"
+            },
         )
     }
 

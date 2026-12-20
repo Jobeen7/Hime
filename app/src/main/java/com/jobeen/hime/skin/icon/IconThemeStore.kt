@@ -125,14 +125,31 @@ object IconThemeStore {
     fun listWithCorrupt(context: Context): Pair<List<HimeIconTheme>, List<String>> {
         val d = dir(context)
         if (!d.isDirectory) return emptyList<HimeIconTheme>() to emptyList()
-        val themes = ArrayList<HimeIconTheme>()
+        val loadedByFile = ArrayList<Pair<File, HimeIconTheme>>()
         val corrupt = ArrayList<String>()
         for (file in d.listFiles { f -> f.isFile && f.name.endsWith(".json") }
             .orEmpty().sortedBy { it.name }) {
             val loaded = runCatching {
                 loadFile(context, file, file.nameWithoutExtension)
             }.getOrNull()
-            if (loaded != null) themes.add(loaded) else corrupt.add(file.nameWithoutExtension)
+            if (loaded != null) loadedByFile.add(file to loaded)
+            else corrupt.add(file.nameWithoutExtension)
+        }
+        // 旧副本去重清理：同名多份保留槽数最多（新哈希文件优先），
+        // 槽=0 残留副本删除；活动/绑定名只保护其胜出副本不被删，
+        // 残留副本照删。列表只出胜出份，不再同名重复行。
+        val themes = ArrayList<HimeIconTheme>()
+        for ((_, copies) in loadedByFile.groupBy { it.second.name }) {
+            val winner = copies.maxWithOrNull(
+                compareBy<Pair<File, HimeIconTheme>> { it.second.icons.size }
+                    .thenBy { it.first.name == safeFileName(it.second.name) },
+            ) ?: continue
+            for (copy in copies) {
+                if (copy !== winner && copy.second.icons.isEmpty()) {
+                    runCatching { copy.first.delete() }
+                }
+            }
+            themes.add(winner.second)
         }
         return themes to corrupt
     }
