@@ -69,6 +69,9 @@ data class KeyboardSkinDocument(
                 addAll(listOfNotNull(layer.normalImage, layer.highlightImage).map { it.file })
             }
             for (face in style.keyStyles.values) {
+                for (key in listOf("cartoonImages", "physicsImages")) {
+                    face.values[key]?.split(',')?.filter { it.isNotBlank() }?.let { addAll(it) }
+                }
                 addAll(listOfNotNull(
                     face.normalImage, face.pressedImage,
                     face.leftConnectedImage, face.rightConnectedImage,

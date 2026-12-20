@@ -154,6 +154,36 @@ internal class ExternalKeyboardSkinBuilder(
                 number("animationScale", animation["scale"].number() ?: animation["endScale"].number())
                 number("pressDuration", animation["pressDuration"].number() ?: animation["duration"].number())
                 number("releaseDuration", animation["releaseDuration"].number())
+                number("animationEndX", animation["endPosition"].map()["x"].number())
+                number("animationEndY", animation["endPosition"].map()["y"].number())
+                number("animationEndAlpha", animation["endOpacity"].number())
+                animation["target"].text()?.takeIf { it.isNotBlank() }?.let { values["animationTarget"] = it }
+            }
+            for (animName in names(button["animation"])) {
+                val anim = doc[animName].map()
+                when (anim["animationType"].text()) {
+                    "cartoon" -> {
+                        val frames = anim["images"].list().mapNotNull { image(it, mode)?.file }
+                        if (frames.isNotEmpty()) {
+                            values["cartoonImages"] = frames.take(32).joinToString(",")
+                            number("cartoonFps", anim["fps"].number())
+                            number("cartoonTargetScale", anim["targetScale"].number())
+                        }
+                    }
+                    "physics" -> {
+                        val frames = anim["images"].list().mapNotNull { image(it, mode)?.file }
+                        if (frames.isNotEmpty()) {
+                            values["physicsImages"] = frames.take(32).joinToString(",")
+                            number("physicsDuration", anim["duration"].number())
+                            number("physicsStartX", anim["startPosition"].map()["x"].number())
+                            number("physicsStartY", anim["startPosition"].map()["y"].number())
+                            number("physicsEndX", anim["endPosition"].map()["x"].number())
+                            number("physicsEndY", anim["endPosition"].map()["y"].number())
+                            values["physicsOpacity"] = (anim["useOpacity"].text() == "true").toString()
+                            values["physicsRotation"] = (anim["useRotation"].text() == "true").toString()
+                        }
+                    }
+                }
             }
             val layers = layeredBackgrounds + foregrounds.mapIndexedNotNull { index, source ->
                 // The primary and secondary text are rendered by Hime labels; retain extra

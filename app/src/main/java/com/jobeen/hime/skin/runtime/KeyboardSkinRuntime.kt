@@ -393,6 +393,11 @@ object KeyboardSkinRuntime {
             },
             keyStyles = style.keyStyles.mapValues { (_, face) ->
                 face.copy(
+                    values = face.values.mapValues { (k, v) ->
+                        if (k == "cartoonImages" || k == "physicsImages") {
+                            v.split(',').joinToString(",") { assetId(skinId, it) }
+                        } else v
+                    },
                     normalImage = image(face.normalImage), pressedImage = image(face.pressedImage),
                     leftConnectedImage = image(face.leftConnectedImage),
                     rightConnectedImage = image(face.rightConnectedImage),
@@ -508,12 +513,57 @@ object KeyboardSkinRuntime {
                             heightFraction = visibleHeight,
                         )
                     }
+                    val animDefs = mutableListOf<com.jobeen.hime.skin.model.KeyAnimationDef>()
                     number("animationScale", .1f, 3f)?.let { scale ->
-                        skinAnimations = listOf(com.jobeen.hime.skin.model.KeyAnimationDef.Scale(
+                        animDefs += com.jobeen.hime.skin.model.KeyAnimationDef.Scale(
                             scale, number("pressDuration", 1f, 5000f)?.toInt() ?: 60,
                             number("releaseDuration", 1f, 5000f)?.toInt() ?: 120, true,
-                        ))
+                        )
                     }
+                    val endX = number("animationEndX", -2000f, 2000f)
+                    val endY = number("animationEndY", -2000f, 2000f)
+                    val endAlpha = number("animationEndAlpha", 0f, 1f)
+                    if (endX != null || endY != null || endAlpha != null) {
+                        animDefs += com.jobeen.hime.skin.model.KeyAnimationDef.Transform(
+                            target = face?.values?.get("animationTarget"),
+                            trigger = com.jobeen.hime.skin.model.KeyAnimationTrigger.PRESS,
+                            durationMs = number("pressDuration", 1f, 5000f)?.toInt() ?: 120,
+                            delayMs = 0, bezier = null,
+                            easing = com.jobeen.hime.skin.model.KeyAnimationEasing.EASE_OUT,
+                            repeatCount = 0, autoReverse = true, restoreOnFinish = true,
+                            holdUntilRelease = true,
+                            releaseDurationMs = number("releaseDuration", 1f, 5000f)?.toInt() ?: 120,
+                            anchorX = null, anchorY = null,
+                            positionUnit = com.jobeen.hime.skin.model.KeyAnimationPositionUnit.DP,
+                            detached = false, endScale = null,
+                            endTranslationX = endX, endTranslationY = endY,
+                            endAlpha = endAlpha, endRotationDeg = null,
+                        )
+                    }
+                    face?.values?.get("cartoonImages")?.split(',')?.filter { it.isNotBlank() }
+                        ?.takeIf { it.isNotEmpty() }?.let { frames ->
+                            animDefs += com.jobeen.hime.skin.model.KeyAnimationDef.Cartoon(
+                                frames, number("cartoonFps", 1f, 60f)?.toInt() ?: 12,
+                                number("cartoonTargetScale", .1f, 4f), null,
+                            )
+                        }
+                    face?.values?.get("physicsImages")?.split(',')?.filter { it.isNotBlank() }
+                        ?.takeIf { it.isNotEmpty() }?.let { frames ->
+                            animDefs += com.jobeen.hime.skin.model.KeyAnimationDef.Physics(
+                                frames, false,
+                                number("physicsStartX", -2000f, 2000f),
+                                number("physicsStartY", -2000f, 2000f),
+                                number("physicsEndX", -2000f, 2000f),
+                                number("physicsEndY", -2000f, 2000f),
+                                null, null,
+                                face.values["physicsOpacity"] == "true",
+                                face.values["physicsRotation"] == "true",
+                                null, null,
+                                number("physicsDuration", 50f, 2000f)?.toInt() ?: 300,
+                                com.jobeen.hime.skin.model.KeyAnimationPositionUnit.DP,
+                            )
+                        }
+                    if (animDefs.isNotEmpty()) skinAnimations = animDefs
                 }
                 KeyDef(appearance, resolved.behaviors, resolved.popups, resolved.id).also {
                     it.copyDefVarsFrom(resolved)
