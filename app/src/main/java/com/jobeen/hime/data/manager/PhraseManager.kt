@@ -117,7 +117,7 @@ object PhraseManager {
     private fun PhraseRecord.toPhrase(): Phrase =
         Phrase(
             id, text, label, createdAt, sortOrder, pinned,
-            shortcut, category, tags, PhraseVariables.decode(variables), lastUsedAt,
+            shortcut, category, tags, com.jobeen.hime.data.database.PhraseSecureStore.decodeFromStorage(variables), lastUsedAt,
         )
 
     suspend fun getAll(context: Context): List<Phrase> = db(context) { db ->
@@ -254,7 +254,7 @@ object PhraseManager {
                         shortcut = shortcut,
                         category = category.trim(),
                         tags = tags.trim(),
-                        variables = PhraseVariables.encode(variables),
+                        variables = com.jobeen.hime.data.database.PhraseSecureStore.encodeForStorage(variables),
                     )
                 )
             }
@@ -266,10 +266,10 @@ object PhraseManager {
         return id
     }
 
-    suspend fun update(context: Context, phrase: Phrase) {
+    suspend fun update(context: Context, phrase: Phrase): Boolean {
         val t = phrase.text.trim()
-        if (t.isEmpty()) return
-        if (validateShortcut(phrase.shortcut) != null) return
+        if (t.isEmpty()) return false
+        if (validateShortcut(phrase.shortcut) != null) return false
         val l = phrase.label.trim().ifEmpty { t.takeCodePoints(12) }
         // 只有真的改到行（且数据库操作没失败）才通知刷新：
         // 旧实现无条件发回调，失败/目标不存在时 UI 也照常当成功处理。
@@ -287,7 +287,7 @@ object PhraseManager {
                         shortcut = phrase.shortcut,
                         category = phrase.category.trim(),
                         tags = phrase.tags.trim(),
-                        variables = PhraseVariables.encode(phrase.variables),
+                        variables = com.jobeen.hime.data.database.PhraseSecureStore.encodeForStorage(phrase.variables),
                         lastUsedAt = existing?.lastUsedAt ?: phrase.lastUsedAt,
                     )
                 )
@@ -297,6 +297,7 @@ object PhraseManager {
             invalidateShortcutCache()
             withContext(Dispatchers.Main) { onContentChanged?.invoke() }
         }
+        return rows > 0
     }
 
     /**

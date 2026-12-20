@@ -364,30 +364,43 @@ private fun PhraseEditPage(
     var shortcutError by remember { mutableStateOf<Int?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
+    var saving by remember { mutableStateOf(false) }
     fun save() {
+        if (saving) return
         val error = PhraseManager.validateShortcut(shortcut.trim().lowercase())
         shortcutError = error
         if (error != null) return
+        saving = true
         scope.launch {
             val vars = variables.filter { it.key.isNotBlank() }
                 .map { PhraseVariable(it.key.trim(), it.value, it.isSecure) }
-            if (phrase == null) {
-                PhraseManager.insert(
-                    context, text, label,
-                    shortcut = shortcut.trim().lowercase(),
-                    category = category, tags = tags, variables = vars,
-                )
-            } else {
-                PhraseManager.update(
-                    context,
-                    phrase.copy(
-                        text = text, label = label,
+            val ok = runCatching {
+                if (phrase == null) {
+                    PhraseManager.insert(
+                        context, text, label,
                         shortcut = shortcut.trim().lowercase(),
                         category = category, tags = tags, variables = vars,
-                    ),
-                )
+                    ) > 0
+                } else {
+                    PhraseManager.update(
+                        context,
+                        phrase.copy(
+                            text = text, label = label,
+                            shortcut = shortcut.trim().lowercase(),
+                            category = category, tags = tags, variables = vars,
+                        ),
+                    )
+                }
+            }.getOrDefault(false)
+            saving = false
+            if (ok) {
+                onSaved()
+            } else {
+                android.widget.Toast.makeText(
+                    context, R.string.ai_instruction_save_failed,
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
             }
-            onSaved()
         }
     }
 
