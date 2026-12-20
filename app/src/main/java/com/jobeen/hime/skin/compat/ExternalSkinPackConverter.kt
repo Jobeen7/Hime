@@ -1055,7 +1055,8 @@ object ExternalSkinPackConverter {
         val rowHeights = ArrayList<Double?>()
         fun appendRow(cells: List<String>, rowStack: LayoutImport.YamlNode? = null) {
             if (cells.isEmpty()) return
-            rows += placedRow(doc, cells)
+            rows += rowStack?.let { measureTree(doc, it, 1.0) }?.takeIf { it.isNotEmpty() }
+                ?: placedRow(doc, cells)
             val row = rowStack.asMap()
             val hstack = row.get("HStack").asMap()
             val styleName = hstack.get("style").scalar()
@@ -1288,6 +1289,51 @@ object ExternalSkinPackConverter {
         }
         val v = s.toDoubleOrNull() ?: return null
         return v.takeIf { it.isFinite() && it > 0 && it <= 1.0 }
+    }
+
+    /**
+     * True recursive measure of a layout tree: nested stacks share their
+     * parent's width by declared size fractions, remainder split equally.
+     * Depth and node count are bounded; leaves keep absolute fractions.
+     */
+    private fun measureTree(
+        doc: YMap, node: LayoutImport.YamlNode, total: Double, depth: Int = 0,
+    ): List<Placed> {
+        if (depth > 32 || total <= 0.0) return emptyList()
+        val m = node.asMap() ?: return emptyList()
+        m.get("Cell").scalar()?.let { return listOf(Placed(it, total)) }
+        for (kind in listOf("HStack", "VStack")) {
+            val stack = m.get(kind).asMap() ?: continue
+            val subs = stack.get("subviews").asList()
+            if (subs.isEmpty()) return emptyList()
+            fun declared(sub: LayoutImport.YamlNode): Double? {
+                val sm = sub.asMap() ?: return null
+                sm.get("Cell").scalar()?.let { cell ->
+                    return sizeFraction(doc.get(cell).asMap().get("size").asMap(), "width")
+                }
+                for (k in listOf("HStack", "VStack")) {
+                    val styleName = sm.get(k).asMap().get("style").scalar()
+                    sizeFraction(styleOf(doc, styleName).get("size").asMap(), "width")
+                        ?.let { return it }
+                }
+                return null
+            }
+            val widths = subs.map(::declared)
+            val known = widths.filterNotNull().sum()
+            val unknown = widths.count { it == null }
+            val out = ArrayList<Placed>()
+            for ((i, sub) in subs.withIndex()) {
+                val share = widths[i] ?: if (unknown > 0) {
+                    (1.0 - known).coerceAtLeast(0.02) / unknown
+                } else {
+                    1.0 / subs.size
+                }
+                out += measureTree(doc, sub, total * share, depth + 1)
+                if (out.size > 128) break
+            }
+            return out.take(128)
+        }
+        return emptyList()
     }
 
     private fun placedRow(doc: YMap, cells: List<String>): List<Placed> {

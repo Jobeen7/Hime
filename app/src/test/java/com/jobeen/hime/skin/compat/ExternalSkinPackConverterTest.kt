@@ -264,6 +264,23 @@ class ExternalSkinPackConverterTest {
         return out.toByteArray()
     }
 
+    @Test fun nestedStackWidthsMeasureRecursively() {
+        val layout = """{"keyboardLayout":[{"HStack":{"subviews":[{"HStack":{"style":"halfStyle","subviews":[{"Cell":"aButton"},{"Cell":"bButton"}]}},{"Cell":"cButton"}]}}],
+          "halfStyle":{"size":{"width":{"percentage":0.5}}},
+          "aButton":{"action":{"character":"a"}},"bButton":{"action":{"character":"b"}},
+          "cButton":{"action":{"character":"c"}}}"""
+        val result = ExternalSkinPackConverter.convert(packWithLayout(
+            config = """{"name":"Nested","pinyin":{"phone":{"portrait":"pinyin_26_portrait"}}}""",
+            light = layout, dark = layout,
+        ))!!
+        val skin = com.jobeen.hime.skin.pack.KeyboardSkinDocument.decode(result.components.keyboardSkinJson!!)!!
+        val row = skin.layoutModel(skin.defaultPage)!!.rows.single()
+        assertEquals(3, row.size)
+        assertEquals(0.25, row[0].widthWeight, 0.001)
+        assertEquals(0.25, row[1].widthWeight, 0.001)
+        assertEquals(0.5, row[2].widthWeight, 0.001)
+    }
+
     @Test fun sniffByContentNotExtension() {
         assertTrue(ExternalSkinPackConverter.isExternalPack(packBytes()))
         assertFalse(ExternalSkinPackConverter.isExternalPack(byteArrayOf(1, 2, 3)))
