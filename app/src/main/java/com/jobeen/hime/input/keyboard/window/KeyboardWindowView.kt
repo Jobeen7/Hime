@@ -1018,6 +1018,28 @@ class KeyboardWindowView(
             CandidateManager.KEY_BORDER,
             CandidateManager.KEY_SHOW_INDEX,
             CandidateManager.KEY_SHOW_COMMENT,
+            // 刷新环补全：候选五键、手势/滑动、隐藏符号/提示、
+            // 空格移光标与键盘页开关——消费都在建键/画笔期取值，
+            // 不进表改完须进程重启才生效。force 路重建即时生效。
+            com.jobeen.hime.input.KeyboardPagePrefs.KEY_PREEDIT_FONT_PERCENT,
+            com.jobeen.hime.input.KeyboardPagePrefs.KEY_INDEX_FONT_PERCENT,
+            com.jobeen.hime.input.KeyboardPagePrefs.KEY_COMMENT_FONT_PERCENT,
+            com.jobeen.hime.input.KeyboardPagePrefs.KEY_CARET,
+            com.jobeen.hime.input.KeyboardPagePrefs.KEY_DISPLAY_VERTICAL,
+            com.jobeen.hime.input.KeyboardPagePrefs.KEY_KEY_BUBBLE,
+            com.jobeen.hime.input.KeyboardPagePrefs.KEY_SHIFT_LOCK,
+            com.jobeen.hime.input.KeyboardPagePrefs.KEY_SWIPE_PREEDIT_CURSOR,
+            CandidateManager.KEY_CANDIDATE_SCALE,
+            CandidateManager.KEY_CANDIDATE_SPACING,
+            KeyboardManager.Keyboard.SwipeThreshold.KEY,
+            KeyboardManager.Keyboard.Gesture.KEY_MIN_SWIPE_VELOCITY,
+            KeyboardManager.Keyboard.Gesture.KEY_LONG_PRESS_TIMEOUT,
+            KeyboardManager.Keyboard.Gesture.KEY_REPEAT_INTERVAL,
+            KeyboardManager.Keyboard.Gesture.KEY_DOUBLE_TAP_TIMEOUT,
+            KeyboardManager.Keyboard.Gesture.KEY_SLIDE_STEP_CHARS,
+            KeyboardManager.Keyboard.Display.KEY_HIDE_SYMBOL,
+            KeyboardManager.Keyboard.Display.KEY_HIDE_HINT,
+            com.jobeen.hime.data.merge.MergePrefs.KEY_SPACE_CURSOR_DRAG,
                 -> scheduleRefreshDisplaySettings()
 
             // 外观轮全局字体：版本＋1 时解析缓存已清，强制刷新

@@ -481,90 +481,97 @@ object KeyboardManager {
 
         object Gesture {
             private const val PREFIX = "keyboard.gesture"
+            const val KEY_LONG_PRESS_TIMEOUT = "$PREFIX.long_press_timeout"
+            const val KEY_REPEAT_INTERVAL = "$PREFIX.repeat_interval"
+            const val KEY_DOUBLE_TAP_TIMEOUT = "$PREFIX.double_tap_timeout"
+            const val KEY_MIN_SWIPE_VELOCITY = "$PREFIX.min_swipe_velocity"
+            const val KEY_SLIDE_STEP_CHARS = "$PREFIX.slide_step_chars"
 
             fun getLongPressTimeoutMs(context: Context): Int {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getInt("$PREFIX.long_press_timeout", 250).coerceIn(100, 1000)
+                    .getInt(KEY_LONG_PRESS_TIMEOUT, 250).coerceIn(100, 1000)
             }
 
             fun setLongPressTimeoutMs(context: Context, ms: Int) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putInt("$PREFIX.long_press_timeout", ms.coerceIn(100, 1000))
+                    putInt(KEY_LONG_PRESS_TIMEOUT, ms.coerceIn(100, 1000))
                 }
             }
 
             fun getRepeatIntervalMs(context: Context): Int {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getInt("$PREFIX.repeat_interval", 100).coerceIn(50, 500)
+                    .getInt(KEY_REPEAT_INTERVAL, 100).coerceIn(50, 500)
             }
 
             fun setRepeatIntervalMs(context: Context, ms: Int) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putInt("$PREFIX.repeat_interval", ms.coerceIn(50, 500))
+                    putInt(KEY_REPEAT_INTERVAL, ms.coerceIn(50, 500))
                 }
             }
 
             /** 双击判定窗口（默认 250ms = 旧长按复用口径，不改旧手感） */
             fun getDoubleTapTimeoutMs(context: Context): Int {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getInt("$PREFIX.double_tap_timeout", 250).coerceIn(100, 1000)
+                    .getInt(KEY_DOUBLE_TAP_TIMEOUT, 250).coerceIn(100, 1000)
             }
 
             fun setDoubleTapTimeoutMs(context: Context, ms: Int) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putInt("$PREFIX.double_tap_timeout", ms.coerceIn(100, 1000))
+                    putInt(KEY_DOUBLE_TAP_TIMEOUT, ms.coerceIn(100, 1000))
                 }
             }
 
             /** 滑动速度门限（px/s，0 = 不限制 = 旧行为）：低于此平均速度的滑动不产生步进 */
             fun getMinSwipeVelocityPxPerSec(context: Context): Int {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getInt("$PREFIX.min_swipe_velocity", 0).coerceIn(0, 5000)
+                    .getInt(KEY_MIN_SWIPE_VELOCITY, 0).coerceIn(0, 5000)
             }
 
             fun setMinSwipeVelocityPxPerSec(context: Context, pxPerSec: Int) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putInt("$PREFIX.min_swipe_velocity", pxPerSec.coerceIn(0, 5000))
+                    putInt(KEY_MIN_SWIPE_VELOCITY, pxPerSec.coerceIn(0, 5000))
                 }
             }
 
             /** 滑动步长：空格慢滑移光标时每步进移动的字符数（默认 1） */
             fun getSlideStepChars(context: Context): Int {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getInt("$PREFIX.slide_step_chars", 1).coerceIn(1, 5)
+                    .getInt(KEY_SLIDE_STEP_CHARS, 1).coerceIn(1, 5)
             }
 
             fun setSlideStepChars(context: Context, chars: Int) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putInt("$PREFIX.slide_step_chars", chars.coerceIn(1, 5))
+                    putInt(KEY_SLIDE_STEP_CHARS, chars.coerceIn(1, 5))
                 }
             }
         }
 
         object Display {
             private const val PREFIX = "keyboard.display"
+            const val KEY_HIDE_SYMBOL = "$PREFIX.hide_symbol"
+            const val KEY_HIDE_HINT = "$PREFIX.hide_hint"
 
             /** 隐藏按键符号：图标键的符号字形/工厂图标不绘制（键面空白，仍可点按） */
             fun isHideSymbol(context: Context): Boolean {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getBoolean("$PREFIX.hide_symbol", false)
+                    .getBoolean(KEY_HIDE_SYMBOL, false)
             }
 
             fun setHideSymbol(context: Context, hide: Boolean) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putBoolean("$PREFIX.hide_symbol", hide)
+                    putBoolean(KEY_HIDE_SYMBOL, hide)
                 }
             }
 
             /** 隐藏按键提示：按键上的内置副文字（如九宫格字母）不绘制 */
             fun isHideHint(context: Context): Boolean {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getBoolean("$PREFIX.hide_hint", false)
+                    .getBoolean(KEY_HIDE_HINT, false)
             }
 
             fun setHideHint(context: Context, hide: Boolean) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putBoolean("$PREFIX.hide_hint", hide)
+                    putBoolean(KEY_HIDE_HINT, hide)
                 }
             }
         }

@@ -162,6 +162,11 @@ class ImeInputMethodService : InputMethodService() {
         )
     }
 
+    /** merge_prefs：空格移光标等键在此文件，此前未注册监听。 */
+    private val mergePrefs: SharedPreferences by lazy {
+        getSharedPreferences(MergeWiring.PREFS_NAME, MODE_PRIVATE)
+    }
+
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         keyboardWindow?.onConfigChanged(key.orEmpty())
     }
@@ -231,6 +236,7 @@ class ImeInputMethodService : InputMethodService() {
         appearancePrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         themeBindingPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         iconThemePrefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        mergePrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         InputFeedbacks.initFeedbackCache(this)
     }
 
@@ -865,6 +871,7 @@ class ImeInputMethodService : InputMethodService() {
         appearancePrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         themeBindingPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         iconThemePrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        mergePrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         // 销毁时若有弹窗在展示必须主动关掉，否则窗口泄漏（WindowLeaked）。
         // 先置空字段再 dismiss：弹窗自带的 onDismiss 回调见字段已空即 no-op，
         // 销毁路径不会因此再跑一次用户回调。
