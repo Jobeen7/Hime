@@ -155,16 +155,32 @@ fun NetStorageScreen(onBack: () -> Unit) {
 fun LevelDbScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var dbs by remember { mutableStateOf<List<Pair<String, Long>>>(emptyList()) }
-    LaunchedEffect(Unit) {
+    var dbLoaded by remember { mutableStateOf(false) }
+    var dbRefresh by remember { mutableStateOf(0) }
+    LaunchedEffect(dbRefresh) {
+        dbLoaded = false
         dbs = withContext(Dispatchers.IO) {
             context.databaseList().sorted().map { name ->
-                name to File(context.getDatabasePath(name).path).length()
+                val base = context.getDatabasePath(name).path
+                // 大小含 WAL/SHM 旁文件，不偏小。
+                val size = listOf("", "-wal", "-shm", "-journal")
+                    .sumOf { suffix -> File(base + suffix).length() }
+                name to size
             }
         }
+        dbLoaded = true
     }
     SettingsPageScaffold(
         title = stringResource(R.string.leveldb_title),
         onBack = onBack,
+        actions = {
+            Text(
+                text = stringResource(R.string.dict_manage_refresh),
+                style = prismType.callout,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { dbRefresh++ }.padding(8.dp),
+            )
+        },
     ) {
         Text(
             text = stringResource(R.string.leveldb_note),
@@ -173,7 +189,14 @@ fun LevelDbScreen(onBack: () -> Unit) {
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
         )
         Spacer(Modifier.height(8.dp))
-        if (dbs.isEmpty()) {
+        if (!dbLoaded) {
+            Text(
+                text = stringResource(R.string.leveldb_loading),
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        } else if (dbs.isEmpty()) {
             FilesNoticeState(
                 icon = Icons.Outlined.Storage,
                 title = stringResource(R.string.font_files_empty),
@@ -246,6 +269,7 @@ fun FileCleanupScreen(onBack: () -> Unit) {
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var loaded by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
+    var cleaning by remember { mutableStateOf(false) }
 
     suspend fun rescan() {
         val list = withContext(Dispatchers.IO) {
@@ -263,13 +287,14 @@ fun FileCleanupScreen(onBack: () -> Unit) {
             }.map { it.copy(size = dirSize(it.dir)) }
         }
         targets = list
-        selected = selected.filter { key -> list.any { it.label == key } }.toSet()
+        // 勾选键用目录路径，标签改名不丢勾选。
+        selected = selected.filter { key -> list.any { it.dir.absolutePath == key } }.toSet()
         loaded = true
     }
 
     LaunchedEffect(Unit) { rescan() }
 
-    val selectedTargets = targets.filter { it.label in selected }
+    val selectedTargets = targets.filter { it.dir.absolutePath in selected }
     val totalBytes = selectedTargets.sumOf { it.size }
 
     SettingsPageScaffold(
@@ -291,19 +316,19 @@ fun FileCleanupScreen(onBack: () -> Unit) {
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
                             .clickable {
-                                selected = if (target.label in selected) {
-                                    selected - target.label
+                                selected = if (target.dir.absolutePath in selected) {
+                                    selected - target.dir.absolutePath
                                 } else {
-                                    selected + target.label
+                                    selected + target.dir.absolutePath
                                 }
                             }
                             .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(
-                            checked = target.label in selected,
+                            checked = target.dir.absolutePath in selected,
                             onCheckedChange = { checked ->
-                                selected = if (checked) selected + target.label else selected - target.label
+                                selected = if (checked) selected + target.dir.absolutePath else selected - target.dir.absolutePath
                             },
                         )
                         Spacer(Modifier.width(6.dp))
@@ -354,14 +379,16 @@ fun FileCleanupScreen(onBack: () -> Unit) {
                         if (selectedTargets.isEmpty()) prismColors.fill
                         else MaterialTheme.colorScheme.error,
                     )
-                    .clickable(enabled = selectedTargets.isNotEmpty()) { confirm = true },
+                    .clickable(enabled = selectedTargets.isNotEmpty() && !cleaning) { confirm = true },
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.common_delete),
+                    text = stringResource(
+                        if (cleaning) R.string.file_cleanup_cleaning else R.string.common_delete,
+                    ),
                     style = prismType.callout,
-                    color = if (selectedTargets.isEmpty()) prismColors.tertiaryLabel
+                    color = if (selectedTargets.isEmpty() || cleaning) prismColors.tertiaryLabel
                     else MaterialTheme.colorScheme.onError,
                 )
             }
@@ -372,16 +399,24 @@ fun FileCleanupScreen(onBack: () -> Unit) {
         SettingsConfirmDialog(
             onDismissRequest = { confirm = false },
             title = stringResource(R.string.file_cleanup_title),
-            text = stringResource(R.string.file_cleanup_confirm),
+            text = stringResource(R.string.file_cleanup_confirm) +
+                if (selectedTargets.any { it.dir == context.codeCacheDir }) {
+                    "\n" + stringResource(R.string.file_cleanup_code_cache_warn)
+                } else {
+                    ""
+                },
             confirmText = stringResource(R.string.common_delete),
             onConfirm = {
                 confirm = false
+                cleaning = true
                 val toClear = selectedTargets.map { it.dir }
                 scope.launch {
                     withContext(Dispatchers.IO) {
                         toClear.forEach { clearDirContents(it) }
                     }
+                    selected = emptySet()
                     rescan()
+                    cleaning = false
                 }
             },
             dismissText = stringResource(R.string.cancel),

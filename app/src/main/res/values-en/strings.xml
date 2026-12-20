@@ -1845,7 +1845,7 @@
     <string name="net_storage_clipboard_sub">Sync clipboard across devices</string>
     <string name="net_storage_note">Hime configures WebDAV sync inside each data page; tap a row above to open it.</string>
     <string name="leveldb_title">LevelDB</string>
-    <string name="entry_leveldb_desc">Browse database contents</string>
+    <string name="entry_leveldb_desc">View database files and sizes</string>
     <string name="leveldb_note">Hime stores its own data in SQLite databases; Rime user dictionaries are managed in LevelDB by librime and cannot be browsed here. These are the current database files.</string>
     <string name="leveldb_empty_hint">No database files.</string>
     <string name="file_cleanup_title">File cleanup</string>
@@ -1857,6 +1857,9 @@
     <string name="file_cleanup_selected">%1$d selected, about %2$s will be freed</string>
     <string name="file_cleanup_empty">No cache to clean</string>
     <string name="file_cleanup_confirm">Clear the selected caches? This cannot be undone.</string>
+    <string name="file_cleanup_code_cache_warn">Includes code cache: it will be rebuilt while running and may briefly slow things down.</string>
+    <string name="file_cleanup_cleaning">Cleaning…</string>
+    <string name="leveldb_loading">Loading…</string>
     <string name="script_manager_title">Script manager</string>
     <string name="entry_script_desc">Manage JavaScript scripts</string>
     <string name="command_panel_title">Command panel</string>

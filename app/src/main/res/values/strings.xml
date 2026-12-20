@@ -1164,7 +1164,7 @@
     <string name="net_storage_clipboard_sub">跨设备同步剪贴板记录</string>
     <string name="net_storage_note">Hime 的 WebDAV 同步在各数据页内配置，点按上方条目进入对应设置。</string>
     <string name="leveldb_title">LevelDB</string>
-    <string name="entry_leveldb_desc">浏览数据库内容</string>
+    <string name="entry_leveldb_desc">查看数据库文件与大小</string>
     <string name="leveldb_note">Hime 自身数据存放在 SQLite 数据库；Rime 用户词典由 librime 以 LevelDB 管理，不提供直接浏览。以下为应用当前数据库文件。</string>
     <string name="leveldb_empty_hint">当前没有数据库文件。</string>
     <string name="file_cleanup_title">文件清理</string>
@@ -1176,6 +1176,9 @@
     <string name="file_cleanup_selected">已选 %1$d 个，预计将释放 %2$s 空间</string>
     <string name="file_cleanup_empty">暂无可清理的缓存</string>
     <string name="file_cleanup_confirm">确定清理所选缓存吗？此操作不可恢复。</string>
+    <string name="file_cleanup_code_cache_warn">含代码缓存：运行中整清后系统会重建，短时可能变慢。</string>
+    <string name="file_cleanup_cleaning">清理中…</string>
+    <string name="leveldb_loading">加载中…</string>
     <string name="script_manager_title">脚本管理</string>
     <string name="entry_script_desc">JavaScript 脚本管理</string>
     <string name="command_panel_title">命令面板</string>

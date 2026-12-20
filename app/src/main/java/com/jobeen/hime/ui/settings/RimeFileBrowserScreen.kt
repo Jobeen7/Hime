@@ -103,9 +103,12 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
     val msgExported = stringResource(R.string.dict_manage_exported, exportArchiveName)
     val msgDeleteFailed = stringResource(R.string.dict_manage_share_failed)
 
+    var refreshJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun refresh() {
         val dir = currentDir
-        scope.launch {
+        // 刷新竞态：取消旧任务，旧目录结果不覆盖新目录。
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
             entries = withContext(Dispatchers.IO) {
                 dir.listFiles()
                     ?.map { RimeFileEntry(it, it.isDirectory, it.name, it.length(), it.lastModified()) }
@@ -140,7 +143,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
         runCatching {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
+                type = mimeTypeFor(file.name)
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -155,10 +158,10 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
                 val outDir = File(context.cacheDir, "shared").apply { mkdirs() }
-                outDir.listFiles { f -> f.name.startsWith("rime-config") }
-                    ?.forEach { it.delete() }
                 val outFile = File(outDir, exportArchiveName)
-                ZipOutputStream(FileOutputStream(outFile)).use { zip ->
+                // 先写临时包成功后改名，失败不删旧导出。
+                val tmpFile = File(outDir, "$exportArchiveName.tmp")
+                ZipOutputStream(FileOutputStream(tmpFile)).use { zip ->
                     rootDir.walkTopDown()
                         .filter { it.isFile && isUnderRoot(rootDir, it) }
                         .forEach { file ->
@@ -168,6 +171,10 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                         zip.closeEntry()
                     }
                 }
+                check(tmpFile.renameTo(outFile)) { "rename export failed" }
+                outDir.listFiles { f ->
+                    f.name.startsWith("rime-config") && f != outFile
+                }?.forEach { it.delete() }
                 outFile
             }
             withContext(Dispatchers.Main) {
@@ -276,9 +283,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                                     Toast.makeText(context, R.string.dict_manage_share_failed, Toast.LENGTH_SHORT).show()
                                 } else if (entry.isDirectory) {
                                     currentDir = entry.file
-                                } else if (entry.name.endsWith(".bin") || entry.name.endsWith(".gram") ||
-                                    entry.name.endsWith(".userdb") || entry.name.endsWith(".db")
-                                ) {
+                                } else if (isBinaryFile(entry.file)) {
                                     Toast.makeText(context, R.string.dict_manage_binary_not_openable, Toast.LENGTH_SHORT).show()
                                 } else {
                                     viewingFile = entry.file
@@ -451,10 +456,35 @@ private const val EXPORT_ARCHIVE_NAME = "rime-config.zip"
 fun formatFileSize(bytes: Long): String {
     return when {
         bytes < 1024 -> "$bytes B"
-        bytes < 1024 * 1024 -> "${bytes / 1024} KB"
-        else -> "%.1f MB".format(bytes.toDouble() / (1024 * 1024))
+        bytes < 1024 * 1024 -> "%.1f KB".format(bytes.toDouble() / 1024)
+        bytes < 1024L * 1024 * 1024 -> "%.1f MB".format(bytes.toDouble() / (1024 * 1024))
+        else -> "%.2f GB".format(bytes.toDouble() / (1024.0 * 1024 * 1024))
     }
 }
+
+private val BINARY_EXTENSIONS = setOf(
+    "bin", "gram", "userdb", "db", "sqlite", "sqlite3", "leveldb", "ldb",
+    "so", "dex", "apk", "zip", "gz", "xz", "7z", "rar", "png", "jpg",
+    "jpeg", "gif", "webp", "mp3", "wav", "ogg", "mp4", "ttf", "otf",
+    "woff", "woff2", "marisa", "dat", "idx", "sst",
+)
+
+/** 二进制判定：扩展名（大小写不敏感）+ 首 8KB 含 NUL 字节嗅探。 */
+internal fun isBinaryFile(file: File): Boolean {
+    if (file.extension.lowercase() in BINARY_EXTENSIONS) return true
+    return runCatching {
+        file.inputStream().use { stream ->
+            val buf = ByteArray(8192)
+            val n = stream.read(buf)
+            n > 0 && buf.copyOf(n).any { it == 0.toByte() }
+        }
+    }.getOrDefault(false)
+}
+
+internal fun mimeTypeFor(name: String): String =
+    android.webkit.MimeTypeMap.getSingleton()
+        .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+        ?: "application/octet-stream"
 
 /** canonical 路径是否在根目录内（含根自身），符号链接逃逸返回 false。 */
 internal fun isUnderRoot(root: File, file: File): Boolean {
