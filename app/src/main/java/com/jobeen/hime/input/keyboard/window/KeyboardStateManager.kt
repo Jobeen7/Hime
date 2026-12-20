@@ -1371,16 +1371,18 @@ internal fun resolveSchemeKeyboardTarget(
     memoryEnabled: Boolean,
     explicitSchemeSwitch: Boolean = false,
 ): String {
+    // 显式切方案（rotate/select）是用户当场选择：显式自创布局层、
+    // 按方案记忆层与全局类型层都不得否决方案布局（来源仓切方案
+    // 直接 switchTo(方案布局)）。此前只跳全局层，t9 方案下记过
+    // Qwerty 后显式切回 t9 仍落 Qwerty，方案与键盘面不一致、
+    // 一直 26 键。重开/恢复非显式路径保持原优先级（显式布局 >
+    // 按方案记忆 > 全局主动英文保留）。
+    if (explicitSchemeSwitch) return schemeLayout
     if (!explicitKeyboardId.isNullOrBlank()) return explicitKeyboardId
     if (memoryEnabled && !rememberedKeyboardId.isNullOrBlank() && rememberedUsable) {
         return rememberedKeyboardId
     }
-    // 显式切方案（rotate/select）是用户当场选择：全局类型层不得
-    // 否决方案布局（来源仓切方案直接 switchTo(方案布局)）。此前
-    // t9 方案 + alphabetic 全局 + 英文偏好解析出 Qwerty，方案与
-    // 键盘面不一致、一直 26 键（2026-12-20 诊断包）。重开/恢复
-    // 非显式路径保持全局层（主动英文保留）。
-    if (!explicitSchemeSwitch && globalType != null && globalType in KeyboardTypes.MAIN && (globalType == KeyboardTypes.PINYIN || asciiMode)) {
+    if (globalType != null && globalType in KeyboardTypes.MAIN && (globalType == KeyboardTypes.PINYIN || asciiMode)) {
         return LayoutTypeRouting.resolveTypeTarget(globalType, schemeLayout)
     }
     return schemeLayout

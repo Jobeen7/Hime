@@ -73,6 +73,42 @@ class ZhEnSwitchAlignmentTest {
     }
 
     @Test
+    fun explicitSchemeSwitch_notVetoedByRememberedOrExplicitLayout() {
+        // 先红（复测 B）：显式切回 t9 方案时，按方案记忆的 Qwerty
+        // 与显式自创布局都不得否决方案面。
+        assertEquals(
+            "T9",
+            resolveSchemeKeyboardTarget(
+                schemeLayout = "T9",
+                explicitKeyboardId = "custom:mine",
+                rememberedKeyboardId = "Qwerty",
+                rememberedUsable = true,
+                globalType = KeyboardTypes.ALPHABETIC,
+                asciiMode = true,
+                memoryEnabled = true,
+                explicitSchemeSwitch = true,
+            ),
+        )
+    }
+
+    @Test
+    fun resume_rememberedLayoutStillWins() {
+        assertEquals(
+            "Qwerty",
+            resolveSchemeKeyboardTarget(
+                schemeLayout = "T9",
+                explicitKeyboardId = null,
+                rememberedKeyboardId = "Qwerty",
+                rememberedUsable = true,
+                globalType = null,
+                asciiMode = false,
+                memoryEnabled = true,
+                explicitSchemeSwitch = false,
+            ),
+        )
+    }
+
+    @Test
     fun resume_globalAlphabeticStillWinsInAsciiMode() {
         // 非显式切方案（重开/恢复）保持既有口径：主动英文保留。
         assertEquals(
