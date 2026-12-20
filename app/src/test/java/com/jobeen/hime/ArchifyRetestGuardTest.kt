@@ -56,4 +56,15 @@ class ArchifyRetestGuardTest {
         )
         assertTrue(runtime.contains("KeyboardSkinStore.generation"))
     }
+
+    @Test
+    fun prismRadioHasRoleAndMinTouchTarget() {
+        val prism = source(
+            "src/main/java/com/jobeen/hime/ui/theme/prism/PrismComponents.kt",
+        )
+        val radio = prism.substringAfter("fun PrismRadio(")
+            .substringBefore("/** 发丝分割线")
+        assertTrue(radio.contains("Role.RadioButton"))
+        assertTrue(radio.contains("minimumInteractiveComponentSize"))
+    }
 }

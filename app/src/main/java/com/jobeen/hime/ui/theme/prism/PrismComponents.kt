@@ -4,6 +4,7 @@ package com.jobeen.hime.ui.theme.prism
 
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -863,9 +865,18 @@ fun PrismRadio(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modi
     val accent = MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier
+            // C-5：48dp 最小触区 + RadioButton 语义（此前 24dp
+            // clickable 无角色，TalkBack 双可点节点）。
+            .minimumInteractiveComponentSize()
             .size(24.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .selectable(
+                selected = selected,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
