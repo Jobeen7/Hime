@@ -28,8 +28,8 @@ class SkinReauditBTest {
         )
     }
 
-    private fun textKey(label: String, action: KeyboardAction) = KeyDef(
-        KeyDef.Appearance.Text(label, 22f),
+    private fun textKey(label: String, action: KeyboardAction, width: Float = 0.1f) = KeyDef(
+        KeyDef.Appearance.Text(label, 22f, percentWidth = width),
         setOf(KeyDef.Behavior.Press(action)),
     )
 
@@ -38,7 +38,7 @@ class SkinReauditBTest {
             listOf(
                 textKey("Q", KeyboardAction.KeyCodeAction('q'.code)),
                 textKey(",", KeyboardAction.CommitAction(",")),
-                textKey("空格", KeyboardAction.SpaceAction),
+                textKey("空格", KeyboardAction.SpaceAction, width = 0.4f),
                 textKey("⌫", KeyboardAction.BackspaceAction),
                 textKey("↵", KeyboardAction.ReturnAction()),
                 textKey("⇧", KeyboardAction.CapsAction),
