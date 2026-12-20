@@ -1562,12 +1562,13 @@ fun BuiltinThemeScreen(
         if (librarySection == "skins") {
         Spacer(Modifier.height(16.dp))
         // 随包主题包 backgroundImage 全为 null：明示无背景，
-        // 不暗示选包带背景图。
+        // 不暗示选包带背景图。脚手架已给页边距 16，卡外脚注只叠
+        // horizontal 4（同剪贴板页脚注口径），叠 16 会双重留白。
         Text(
             text = stringResource(R.string.skin_pack_no_background_note),
             style = prismType.footnote,
             color = prismColors.secondaryLabel,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
         )
         GroupCard {
             // B3：已激活导入皮肤时给出停用入口（清激活态＋属于该皮肤的
