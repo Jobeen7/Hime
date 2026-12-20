@@ -553,35 +553,6 @@ fun CloudVoicePluginsScreen(
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
                     }
-                    if (!isPreferred) {
-                        NavRow(
-                            title = stringResource(R.string.cloud_voice_set_preferred),
-                            onClick = {
-                                if (missingKeys) {
-                                    keysTarget = detail
-                                    showStatus(
-                                        msgNeedKeys,
-                                        error = true,
-                                    )
-                                } else {
-                                    store.setPreferred(detail.id)
-                                    refresh()
-                                }
-                            },
-                        )
-                    } else {
-                        NavRow(
-                            title = stringResource(R.string.cloud_voice_clear_preferred),
-                            subtitle = detail.id,
-                            onClick = {
-                                store.setPreferred(null)
-                                showStatus(
-                                    msgPreferredCleared,
-                                )
-                                refresh()
-                            },
-                        )
-                    }
                     if (budgetDisabled) {
                         NavRow(
                             title = stringResource(R.string.cloud_voice_reenable),
@@ -609,20 +580,6 @@ fun CloudVoicePluginsScreen(
                 // 组标题不再复用页标题（顶栏已写「云端语音插件」）。
                 title = stringResource(R.string.cloud_voice_group_enable),
             ) {
-                SwitchRow(
-                    title = stringResource(R.string.cloud_voice_opt_in),
-                    checked = optIn,
-                    onCheckedChange = {
-                        optIn = it
-                        store.setOptIn(it)
-                    },
-                )
-                Text(
-                    text = stringResource(R.string.cloud_voice_opt_in_desc),
-                    fontSize = rowSubFontSize,
-                    color = prismColors.secondaryLabel,
-                    modifier = Modifier.padding(vertical = 6.dp),
-                )
                 NavRow(
                     title = stringResource(R.string.cloud_voice_import),
                     onClick = { importLauncher.launch("*/*") },
