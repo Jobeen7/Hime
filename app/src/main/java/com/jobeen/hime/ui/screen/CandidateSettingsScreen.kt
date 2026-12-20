@@ -55,15 +55,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
     var rareCharactersEnabled by remember {
         mutableStateOf(CandidateManager.isRareCharactersEnabled(context))
     }
-    var showIndex by remember {
-        mutableStateOf(CandidateManager.isShowIndex(context))
-    }
-    var showComment by remember {
-        mutableStateOf(CandidateManager.isShowComment(context))
-    }
-    var inlineInputModeEnabled by remember {
-        mutableStateOf(CandidateManager.isInlineInputModeEnabled(context))
-    }
     var borderEnabled by remember {
         mutableStateOf(CandidateManager.isBorderEnabled(context))
     }
@@ -72,15 +63,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
     }
     var maxLines by remember {
         mutableFloatStateOf(CandidateManager.getMaxLines(context).toFloat())
-    }
-    var spacing by remember {
-        mutableFloatStateOf(
-            CandidateManager.getCandidateSpacingDp(context)
-                ?: CandidateManager.CANDIDATE_SPACING_DEFAULT_DP,
-        )
-    }
-    var candidateScale by remember {
-        mutableFloatStateOf(CandidateManager.getCandidateScale(context))
     }
     var autoShrinkEnabled by remember {
         mutableStateOf(CandidateManager.isAutoShrinkEnabled(context))
@@ -91,17 +73,11 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
     var inlineSuggestionEnabled by remember {
         mutableStateOf(CandidateManager.isInlineSuggestionEnabled(context))
     }
-    var swipePagingEnabled by remember {
-        mutableStateOf(CandidateManager.isSwipePagingEnabled(context))
-    }
     var manualPagingButtonEnabled by remember {
         mutableStateOf(CandidateManager.isManualPagingButtonEnabled(context))
     }
 
     // G04 双拼纠错与模糊音：两开关点下立即生效；分组点选即写偏好。
-    var neighborCorrectEnabled by remember {
-        mutableStateOf(MergeWiring.isNeighborCorrectEnabled(context))
-    }
     var fuzzyEnabled by remember {
         mutableStateOf(MergeWiring.isFuzzyEnabled(context))
     }
@@ -246,30 +222,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
 
             SettingsGroup(title = stringResource(R.string.candidate_window)) {
                 SwitchRow(
-                    title = stringResource(R.string.candidate_show_index),
-                    checked = showIndex,
-                    onCheckedChange = {
-                        showIndex = it
-                        CandidateManager.setShowIndex(context, it)
-                    },
-                )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_show_comment),
-                    checked = showComment,
-                    onCheckedChange = {
-                        showComment = it
-                        CandidateManager.setShowComment(context, it)
-                    },
-                )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_inline_input_mode),
-                    checked = inlineInputModeEnabled,
-                    onCheckedChange = {
-                        inlineInputModeEnabled = it
-                        CandidateManager.setInlineInputModeEnabled(context, it)
-                    },
-                )
-                SwitchRow(
                     title = stringResource(R.string.candidate_border),
                     checked = borderEnabled,
                     onCheckedChange = {
@@ -297,32 +249,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         CandidateManager.setMaxLines(context, it.toInt())
                     },
                 )
-                SliderRow(
-                    title = stringResource(R.string.candidate_spacing),
-                    value = spacing,
-                    defaultValue = 8f,
-                    valueLabel = "${spacing.toInt()} dp",
-                    range = CandidateManager.CANDIDATE_SPACING_MIN_DP..
-                        CandidateManager.CANDIDATE_SPACING_MAX_DP,
-                    onValueChange = {
-                        spacing = it
-                        CandidateManager.setCandidateSpacingDp(context, it)
-                    },
-                    steps = 23,
-                )
-                SliderRow(
-                    title = stringResource(R.string.candidate_scale),
-                    value = candidateScale,
-                    defaultValue = 1.0f,
-                    valueLabel = "${(candidateScale * 100).toInt()}%",
-                    range = CandidateManager.CANDIDATE_SCALE_MIN..
-                        CandidateManager.CANDIDATE_SCALE_MAX,
-                    onValueChange = {
-                        candidateScale = it
-                        CandidateManager.setCandidateScale(context, it)
-                    },
-                    steps = 13,
-                )
                 SwitchRow(
                     title = stringResource(R.string.candidate_auto_shrink),
                     checked = autoShrinkEnabled,
@@ -345,14 +271,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                     onCheckedChange = {
                         inlineSuggestionEnabled = it
                         CandidateManager.setInlineSuggestionEnabled(context, it)
-                    },
-                )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_swipe_paging),
-                    checked = swipePagingEnabled,
-                    onCheckedChange = {
-                        swipePagingEnabled = it
-                        CandidateManager.setSwipePagingEnabled(context, it)
                     },
                 )
                 SwitchRow(
@@ -419,14 +337,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
             // G04 双拼纠错与模糊音：两开关点下立即生效；分组行仅模糊音
             // 开时可点（关时置灰 + 锁定原因行），分组点选即写偏好。
             SettingsGroup(title = stringResource(R.string.candidate_fuzzy_group)) {
-                SwitchRow(
-                    title = stringResource(R.string.candidate_neighbor_correct),
-                    checked = neighborCorrectEnabled,
-                    onCheckedChange = {
-                        neighborCorrectEnabled = it
-                        MergeWiring.setNeighborCorrectEnabled(context, it)
-                    },
-                )
                 SwitchRow(
                     title = stringResource(R.string.candidate_fuzzy_sound),
                     checked = fuzzyEnabled,
