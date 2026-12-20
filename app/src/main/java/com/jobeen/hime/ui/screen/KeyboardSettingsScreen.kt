@@ -86,6 +86,7 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
     }
     var keyBubble by remember { mutableStateOf(KeyboardPagePrefs.isKeyBubbleEnabled(context)) }
     var shiftLock by remember { mutableStateOf(KeyboardPagePrefs.isShiftLockEnabled(context)) }
+    var floatingKeyboard by remember { mutableStateOf(com.jobeen.hime.data.merge.MergeWiring.isFloatingOn(context)) }
     var keyboardLog by remember { mutableStateOf(KeyboardPagePrefs.isKeyboardLogEnabled(context)) }
     var keyboardHeight by remember {
         mutableIntStateOf(KeyboardManager.Keyboard.getHeightPercent(context))
@@ -517,6 +518,15 @@ fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) 
             onCheckedChange = {
                 shiftLock = it
                 KeyboardPagePrefs.setShiftLockEnabled(context, it)
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+        HcSingleRowCard(
+            title = stringResource(R.string.merged_floating_title),
+            checked = floatingKeyboard,
+            onCheckedChange = {
+                floatingKeyboard = it
+                com.jobeen.hime.data.merge.MergeWiring.setFloatingOn(context, it)
             },
         )
         Spacer(Modifier.height(10.dp))

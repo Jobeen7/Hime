@@ -274,6 +274,7 @@ fun BuiltinThemeScreen(
         } ?: IconThemeEditorViewModel()
     }
     var showBackgroundStudio by rememberSaveable { mutableStateOf(false) }
+    var showGlassTheme by rememberSaveable { mutableStateOf(false) }
     // 布局感知预览行：初值通用示意行；解析出当前布局后换真实行键结构。
     var previewRows by remember { mutableStateOf(genericPreviewRows()) }
     LaunchedEffect(Unit) {
@@ -1354,6 +1355,12 @@ fun BuiltinThemeScreen(
         BackgroundStudioScreen(onBack = { showBackgroundStudio = false })
         return
     }
+    // 液态玻璃档位唯一设置在主题页；皮肤页只给导航入口，不复制控件。
+    BackHandler(enabled = showGlassTheme) { showGlassTheme = false }
+    if (showGlassTheme) {
+        HimeThemeScreen(onBack = { showGlassTheme = false })
+        return
+    }
 
     BackHandler(enabled = showScanSourceDialog) { showScanSourceDialog = false }
     if (showScanSourceDialog) {
@@ -1515,6 +1522,8 @@ fun BuiltinThemeScreen(
             Spacer(Modifier.height(16.dp))
             GroupCard {
                 NavRow(title = stringResource(R.string.merged_skin_import), onClick = { showScanSourceDialog = true })
+                ScreenComponent.GroupDivider()
+                NavRow(title = stringResource(R.string.theme_group_glass), onClick = { showGlassTheme = true })
             }
         }
         // 键盘皮肤页排版（2026-12-12 Jobeen 令重排）：按重要性五组——
