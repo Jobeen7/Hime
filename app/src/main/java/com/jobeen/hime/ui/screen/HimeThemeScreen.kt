@@ -66,6 +66,7 @@ import com.jobeen.hime.ui.theme.HimeThemeSettings
 import com.jobeen.hime.ui.theme.LiquidGlassMode
 import com.jobeen.hime.ui.theme.TabAnimation
 import com.jobeen.hime.ui.theme.prism.PrismMetrics
+import com.jobeen.hime.ui.theme.prism.isDarkBackground
 import com.jobeen.hime.ui.theme.prism.PrismSlider
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
@@ -76,7 +77,6 @@ import com.jobeen.hime.ui.theme.LauncherIcon
 import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 
 /** 相对亮度：判断当前深浅，决定小屏预览与勾选色。 */
-private fun Color.luminanceH(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
 /**
  * 主题设置页（对齐 Jime `PrismThemePage`，从「关于 → 主题」进）。
@@ -93,7 +93,7 @@ fun HimeThemeScreen(onBack: () -> Unit) {
     HimeThemeSettings.ensureLoaded(context)
     // 主题模式：本页持有状态，点选即时重组（AppAppearanceState 通知 ImeTheme 换色）。
     var mode by remember { mutableStateOf(AppAppearance.getMode(context)) }
-    val dark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
+    val dark = MaterialTheme.colorScheme.background.isDarkBackground()
     val accent = MaterialTheme.colorScheme.primary
     var launcherIcon by remember { mutableStateOf(LauncherIcon.getSelected(context)) }
     var showIconDialog by remember { mutableStateOf(false) }
@@ -375,7 +375,7 @@ private fun PaletteDot(palette: HimePalette, selected: Boolean, onClick: () -> U
 @Composable
 private fun dynamicPrimary(fallback: Color): Color {
     val context = LocalContext.current
-    val dark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
+    val dark = MaterialTheme.colorScheme.background.isDarkBackground()
     return remember(dark) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             runCatching {

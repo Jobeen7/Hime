@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import com.jobeen.hime.ui.screen.GlassPageRoot
 import com.jobeen.hime.ui.screen.SettingsPageScaffold
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.isDarkBackground
 import com.jobeen.hime.ui.theme.prism.GlassStyle
 import com.jobeen.hime.ui.theme.prism.GlassSurface
 import com.jobeen.hime.ui.theme.prism.PrismCorner
@@ -187,7 +188,6 @@ private fun SetupScreen(
 }
 
 /** 相对亮度：判断当前是深色还是浅色，用于选玻璃档位。 */
-private fun Color.luminanceH(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
 @Composable
 private fun SetupStatusCard(
@@ -213,7 +213,7 @@ private fun SetupStatusCard(
 
     // 液态玻璃：完成态用强调色玻璃（绿），未完成用常规玻璃，
     // 与设置页卡片同一档，向导页和设置页观感统一。
-    val cardDark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
+    val cardDark = MaterialTheme.colorScheme.background.isDarkBackground()
     GlassSurface(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = PrismCorner.listGroup,

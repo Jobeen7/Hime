@@ -53,6 +53,7 @@ import com.jobeen.hime.ui.LogActivity
 import com.jobeen.hime.ui.theme.FabCream
 import com.jobeen.hime.ui.theme.FabTeal
 import com.jobeen.hime.ui.theme.prism.GlassStyle
+import com.jobeen.hime.ui.theme.prism.isDarkBackground
 import com.jobeen.hime.ui.theme.prism.GlassSurface
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismCorner
@@ -146,7 +147,6 @@ import com.jobeen.hime.ui.theme.prism.PrismBackButton
  * 展开时部署、同步两动作自钮位扇出（圆形玻璃钮＋onSurface 图标）。
  */
 /** 相对亮度：判断当前是深色还是浅色，用于选玻璃档位。 */
-private fun Color.luminanceH(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -684,7 +684,7 @@ fun MainScreen(    /**
             if (!isImeConfigured && !searchOpen) {
                 // 液态玻璃：提示条用强调色玻璃（与 WarningCard 同档），
                 // 点按仍走整条 clickable。
-                val bannerDark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
+                val bannerDark = MaterialTheme.colorScheme.background.isDarkBackground()
                 GlassSurface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1303,7 +1303,7 @@ private fun TestInputPanelSheet(
         // 遮罩压薄，极光才透得上来。
         scrimColor = Color.Black.copy(alpha = 0.18f),
     ) {
-        val sheetDark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
+        val sheetDark = MaterialTheme.colorScheme.background.isDarkBackground()
         GlassSurface(
             modifier = Modifier.fillMaxWidth(),
             // 上圆角、下直角：贴屏幕底边的那一侧不该有圆角。

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.jobeen.hime.ui.theme.prism.GlassStyle
+import com.jobeen.hime.ui.theme.prism.isDarkBackground
 import com.jobeen.hime.ui.theme.prism.GlassSurface
 import com.jobeen.hime.ui.theme.prism.LocalGlassBackdrop
 import com.jobeen.hime.ui.theme.prism.PrismBackdrop
@@ -34,7 +35,6 @@ import com.jobeen.hime.ui.theme.prism.rememberLifecycleGatedLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 
 /** 相对亮度：判断当前深浅，决定玻璃档位。 */
-private fun Color.luminanceH(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
 /**
  * 下拉菜单的玻璃面板：配合 `DropdownMenu(containerColor = Transparent)` 用。
@@ -46,7 +46,7 @@ private fun Color.luminanceH(): Float = 0.2126f * red + 0.7152f * green + 0.0722
  */
 @Composable
 fun GlassMenuSurface(content: @Composable ColumnScope.() -> Unit) {
-    val dark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
+    val dark = MaterialTheme.colorScheme.background.isDarkBackground()
     GlassSurface(
         // 下拉菜单用 18dp（对齐 Jime PrismGlassMenu），比对话框的 34dp 收一档。
         cornerRadius = PrismCorner.menu,
@@ -88,7 +88,7 @@ fun GlassAlertDialog(
         ),
     ) {
         val dialogBackdrop = rememberLifecycleGatedLayerBackdrop()
-        val dark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
+        val dark = MaterialTheme.colorScheme.background.isDarkBackground()
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,

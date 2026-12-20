@@ -859,6 +859,11 @@ fun PrismTextField(
     )
 }
 
+/** 背景深浅单一判定（C-6：此前四处私有 luminanceH 复制）。
+ * 阈值 0.35 沿用既有口径，只收敛定义不改语义。 */
+fun Color.isDarkBackground(): Boolean =
+    0.2126f * red + 0.7152f * green + 0.0722f * blue < 0.35f
+
 /** 统一单选圆点：替换 Material `RadioButton`（选中用强调色实心 + onPrimary 心）。 */
 @Composable
 fun PrismRadio(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
