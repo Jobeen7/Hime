@@ -85,16 +85,6 @@ fun InputBehaviorScreen(onBack: () -> Unit) {
             ReturnToMainKeyboardScreen(onBack = { subPage = null })
             return
         }
-        "symbol_number" -> {
-            BackHandler { subPage = null }
-            SymbolBarSettingsScreen(onBack = { subPage = null }, kind = SymbolBarKind.NUMBER)
-            return
-        }
-        "symbol_t9" -> {
-            BackHandler { subPage = null }
-            SymbolBarSettingsScreen(onBack = { subPage = null }, kind = SymbolBarKind.T9)
-            return
-        }
     }
 
     SettingsPageScaffold(
@@ -159,28 +149,6 @@ fun InputBehaviorScreen(onBack: () -> Unit) {
                 HcPillAction(
                     text = stringResource(R.string.input_behavior_settings),
                     onClick = { subPage = "return_main" },
-                )
-            },
-        )
-        Spacer(Modifier.height(10.dp))
-        HcSingleRowCard(
-            title = stringResource(R.string.input_behavior_symbol_number),
-            icon = Icons.Outlined.Dialpad,
-            trailing = {
-                HcPillAction(
-                    text = stringResource(R.string.input_behavior_settings),
-                    onClick = { subPage = "symbol_number" },
-                )
-            },
-        )
-        Spacer(Modifier.height(10.dp))
-        HcSingleRowCard(
-            title = stringResource(R.string.input_behavior_symbol_t9),
-            icon = Icons.Outlined.GridView,
-            trailing = {
-                HcPillAction(
-                    text = stringResource(R.string.input_behavior_settings),
-                    onClick = { subPage = "symbol_t9" },
                 )
             },
         )
