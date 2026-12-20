@@ -55,6 +55,9 @@ sealed class PanelAction {
     data object ClipReorderExit : PanelAction()
     data object SelectAll : PanelAction()
     data object Copy : PanelAction()
+    data object Cut : PanelAction()
+    data object ToggleSplit : PanelAction()
+    data object ToggleFloating : PanelAction()
     data object Paste : PanelAction()
 
     /** 键盘内截图（E02）：工具栏池子入口，点按走无障碍接口截当前屏。 */

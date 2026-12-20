@@ -1707,8 +1707,23 @@ object ExternalSkinPackConverter {
                         }
                     }
                 }
-                whenMap?.get("skinState") != null ->
-                    issues.add("皮肤自有状态位无对应，登记：${whenMap.get("skinState").scalar()}")
+                whenMap?.get("skinState") != null -> {
+                    val key = whenMap.get("skinState").scalar()
+                    val value = whenMap.get("value").scalar()
+                    val fgLabel = foregroundNames(
+                        override.get("foregroundStyle"), issues,
+                    ).firstNotNullOfOrNull { n ->
+                        styleOf(doc, n).get("text").scalar()
+                    }
+                    if (key != null && fgLabel != null) {
+                        val token = if (value != null) "skin:$key=$value" else "skin:$key"
+                        variants += KeyVariant(
+                            VariantCondition(allOf = listOf(token)), label = fgLabel,
+                        )
+                    } else {
+                        issues.add("皮肤自有状态位无文字面，登记：$key")
+                    }
+                }
                 whenMap?.get("returnKeyType") != null || notifType == "returnKeyType" ->
                     Unit // 回车两档已进主题角色
                 whenMap?.get("rimeSchema") != null ->
@@ -1980,10 +1995,10 @@ object ExternalSkinPackConverter {
         }
 
     private fun normalizeKeyboardType(raw: String): String? = when (raw) {
-        "pinyin", "pinyin26" -> "pinyin"
-        "alphabetic" -> "alphabetic"
-        "numeric" -> "numeric"
-        "symbolic", "symbolics" -> "symbolic"
+        "pinyin", "pinyin26", "pinyin_fixed26", "pinyin9" -> "pinyin"
+        "alphabetic", "alphabetic26" -> "alphabetic"
+        "numeric", "calculator" -> "numeric"
+        "symbolic", "symbolics", "fuhao" -> "symbolic"
         "emoji", "emojis", "kaomoji" -> "emojis"
         "panel" -> null
         else -> null

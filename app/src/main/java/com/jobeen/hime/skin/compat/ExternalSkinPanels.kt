@@ -146,6 +146,10 @@ internal object ExternalSkinPanels {
                                 "#toggleCommandView", "#toggleScriptView" -> "command_panel"
                                 "#RimeSwitcher", "#方案切换" -> "schema_settings"
                                 "#keyboardPerformance" -> "performance"
+                                "#cut" -> "cut"
+                                "switchRimeSchema" -> "schema_settings"
+                                "#toggleSplitState", "#toggleSplitKeyboard" -> "toggle_split"
+                                "#toggleFloatingKeyboard", "toggleFloatingKeyboard" -> "toggle_floating"
                                 else -> null
                             }
                             if (id == null) issue("工具栏动作尚未映射: ${raw ?: m.keys.joinToString()}") else center(id)

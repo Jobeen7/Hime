@@ -90,6 +90,14 @@ class PanelActionListener(
                 service.activeInputConnection()?.performContextMenuAction(android.R.id.copy)
             PanelAction.Paste ->
                 service.activeInputConnection()?.performContextMenuAction(android.R.id.paste)
+            PanelAction.Cut ->
+                service.activeInputConnection()?.performContextMenuAction(android.R.id.cut)
+            PanelAction.ToggleSplit -> service.keyActionListener?.onKeyAction(
+                com.jobeen.hime.input.keyboard.key.KeyboardAction.ToggleSplitAction,
+            )
+            PanelAction.ToggleFloating -> service.keyActionListener?.onKeyAction(
+                com.jobeen.hime.input.keyboard.key.KeyboardAction.ToggleFloatingAction,
+            )
 
             // 调色板（皮肤库已删）：改跳外观设置页，内置主题在该页切换。
             PanelAction.Palette -> service.startActivity(

@@ -81,6 +81,12 @@ data class VariantCondition(
         name == "disabled" -> state.disabled
         name.startsWith("option:") ->
             name.removePrefix("option:") in state.options
+        name.startsWith("skin:") -> {
+            val body = name.removePrefix("skin:")
+            val eq = body.indexOf('=')
+            if (eq >= 0) state.skinStates[body.substring(0, eq)] == body.substring(eq + 1)
+            else body in state.skinStates
+        }
         else -> false
     }
 }

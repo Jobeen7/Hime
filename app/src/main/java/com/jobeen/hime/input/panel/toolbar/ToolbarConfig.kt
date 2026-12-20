@@ -48,6 +48,9 @@ object ToolbarConfig {
         Item("kb_screenshot", PanelAction.KbScreenshot, "截屏"),
         Item("schema_settings", PanelAction.SchemaSettings, "方案"),
         Item("performance", PanelAction.Performance, "性能"),
+        Item("cut", PanelAction.Cut, "剪切"),
+        Item("toggle_split", PanelAction.ToggleSplit, "分体"),
+        Item("toggle_floating", PanelAction.ToggleFloating, "悬浮"),
     )
 
     private val BY_ID: Map<String, Item> = POOL.associateBy { it.id }
