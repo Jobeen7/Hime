@@ -53,7 +53,7 @@ enum class HimeTab(val icon: ImageVector) {
 fun pageKeysForTab(tab: HimeTab): List<String> = when (tab) {
     HimeTab.HOME -> listOf("schema", "rime", "skin")
     HimeTab.SETTINGS -> listOf(
-        "keyboard", "candidates", "fonts", "toolbar", "keyboardMenu",
+        "keyboard", "candidates", "appearance", "fonts", "toolbar", "keyboardMenu",
         "layout_editor",
     )
     HimeTab.FILES -> listOf(

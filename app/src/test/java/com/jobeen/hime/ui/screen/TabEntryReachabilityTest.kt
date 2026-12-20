@@ -65,7 +65,7 @@ class TabEntryReachabilityTest {
         assertEquals(listOf("schema", "rime", "skin"), pageKeysForTab(HimeTab.HOME))
         assertEquals(
             listOf(
-                "keyboard", "candidates", "fonts", "toolbar", "keyboardMenu",
+                "keyboard", "candidates", "appearance", "fonts", "toolbar", "keyboardMenu",
                 "layout_editor",
             ),
             pageKeysForTab(HimeTab.SETTINGS),
@@ -85,7 +85,7 @@ class TabEntryReachabilityTest {
             pageKeysForTab(HimeTab.TOOLS),
         )
         // 页签键总数 28（Wi-Fi 占位入口 2026-12-20 删除后 29－1）。
-        assertEquals(28, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
+        assertEquals(29, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
     }
 
     @Test

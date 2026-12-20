@@ -414,34 +414,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                 subtitle = stringResource(R.string.app_logs_desc),
                 onClick = onOpenLogs,
             )
-            GroupDivider()
-            ActionRow(
-                title = stringResource(R.string.about_diag_export),
-                subtitle = stringResource(R.string.about_diag_export_desc),
-                trailing = {
-                    PrismSmallButton(
-                        text = stringResource(R.string.about_diag_export_action),
-                        onClick = { 
-                            scope.launch {
-                                exportDiag()
-                            }
-                        },
-                        selected = true,
-                    )
-                },
-            )
-            GroupDivider()
-            ActionRow(
-                title = stringResource(R.string.about_reset),
-                subtitle = stringResource(R.string.about_reset_desc),
-                trailing = {
-                    PrismSmallButton(
-                        text = stringResource(R.string.about_reset_action),
-                        onClick = { if (!resetting) resetStep = 1 },
-                        selected = false,
-                    )
-                },
-            )
         }
 
         // 更新信息卡片 - 外部皮肤风格

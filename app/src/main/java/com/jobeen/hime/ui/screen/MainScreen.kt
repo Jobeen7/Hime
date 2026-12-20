@@ -1241,14 +1241,7 @@ fun MainScreen(    /**
         offset = com.jobeen.hime.ui.theme.prism.topBarMenuOffset(),
         items = listOf(
             // 外部皮肤「更多」下拉四项：重置应用设置／导入应用设置／导出应用设置／重置应用图标。
-            com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem(stringResource(R.string.about_reset)) {
-                if (!resetting) resetStep = 1
-            },
-            com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem(stringResource(R.string.main_more_import_settings)) {
-                testInputState.onNavigateAway()
-                rowClicks.getValue("backup")()
-            },
-            com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem(stringResource(R.string.main_more_export_settings)) {
+            com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem(stringResource(R.string.backup_restore)) {
                 testInputState.onNavigateAway()
                 rowClicks.getValue("backup")()
             },
