@@ -22,7 +22,7 @@ class KeyboardMenuEntriesTest {
     // 随机主题（皮肤再核查 B 组，同理：只放工具栏，不占菜单位）。
     private val toolbarOnlyIds = setOf(
         "command_panel", "voice_plugin", "assistant_panel", "kb_screenshot",
-        "random_theme",
+        "random_theme", "cut", "toggle_split", "toggle_floating",
     )
 
     @Test

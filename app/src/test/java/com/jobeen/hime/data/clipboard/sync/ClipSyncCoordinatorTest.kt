@@ -28,12 +28,12 @@ class ClipSyncCoordinatorTest {
     }
 
     @Test
-    fun syncNow_gateOff_returnsNotConfiguredWithoutTouchingContext() = runBlocking {
+    fun syncNow_gateOff_returnsGateDisabledWithoutTouchingContext() = runBlocking {
         // 门控关：真同步链在读配置/联网前即断（空壳 Context 不被调用即证明未进真链）。
         MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.CLIPBOARD_SYNC, false)
         val dummy = object : android.content.ContextWrapper(null) {}
         assertEquals(
-            ClipSyncCoordinator.SyncResult.NotConfigured,
+            ClipSyncCoordinator.SyncResult.GateDisabled,
             ClipSyncCoordinator.syncNow(dummy),
         )
     }

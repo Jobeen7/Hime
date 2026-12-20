@@ -31,16 +31,16 @@ class SkinFormatDocTest {
     @Test fun whitelistCountsMatchCode() {
         val doc = readDoc()
         val codeNames = WhitelistAction.entries.map { it.formatName }.toSet()
-        assertEquals("白名单枚举数", 78, codeNames.size)
+        assertEquals("白名单枚举数", 81, codeNames.size)
 
         val title = Regex("""动作白名单（(\d+) 个）""").find(doc)?.groupValues?.get(1)
-        assertEquals("§3 标题计数", "78", title)
+        assertEquals("§3 标题计数", "81", title)
         val body = Regex("""共 \*\*(\d+) 个\*\*""").find(doc)?.groupValues?.get(1)
-        assertEquals("§3 正文计数", "78", body)
+        assertEquals("§3 正文计数", "81", body)
 
         val section3 = doc.substringAfter("## 3.").substringBefore("## 4.")
         val groups = mapOf(
-            "3.1" to 39,
+            "3.1" to 42,
             "3.2" to 33,
             "3.3" to 6,
         )

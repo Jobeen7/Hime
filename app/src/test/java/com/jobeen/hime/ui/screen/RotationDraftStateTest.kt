@@ -86,7 +86,7 @@ class RotationDraftStateTest {
 
     @Test
     fun toolbarCustomFormFieldsSurviveRotation() {
-        val source = screenSource("ToolbarScreen.kt")
+        val source = screenSource("ToolbarScreen.kt") + screenSource("ToolbarPages.kt")
         assertTrue("display 须 rememberSaveable", source.contains("var display by rememberSaveable"))
         assertTrue("imageFile 须 rememberSaveable", source.contains("var imageFile by rememberSaveable"))
         assertTrue("backgroundArgb 须 rememberSaveable", source.contains("var backgroundArgb by rememberSaveable"))

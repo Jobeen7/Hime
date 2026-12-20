@@ -40,7 +40,7 @@ class ArchifyRetestGuardTest {
         val dialog = screen.substringAfter("private fun KeyboardHeightDialog")
             .substringBefore("/** 外部皮肤「滑动参数设置」")
         assertFalse(dialog.contains(".height(24.dp)"))
-        assertTrue(dialog.contains("enabled = skinPercent == null"))
+        assertTrue(dialog.contains("enabled = overridePercent == null"))
         assertTrue(dialog.contains("smallestScreenWidthDp >= 600"))
         assertFalse(dialog.contains("isTablet = false"))
     }
