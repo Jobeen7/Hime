@@ -4,7 +4,7 @@ package com.jobeen.hime.data.database
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.Base64
+import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -46,13 +46,13 @@ object PhraseSecureStore {
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val iv = cipher.iv
         val body = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-        return PREFIX + Base64.encodeToString(iv + body, Base64.NO_WRAP)
+        return PREFIX + AndroidBase64Codec.encodeToString(iv + body)
     }
 
     fun decrypt(value: String): String {
         if (!isEncrypted(value)) return value
         return runCatching {
-            val raw = Base64.decode(value.removePrefix(PREFIX), Base64.NO_WRAP)
+            val raw = AndroidBase64Codec.decode(value.removePrefix(PREFIX))
             val iv = raw.copyOfRange(0, 12)
             val body = raw.copyOfRange(12, raw.size)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
