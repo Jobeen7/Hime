@@ -9,8 +9,8 @@ class AboutActivity : ImeActivity() {
     companion object {
         /**
          * 直达子页：`theme`（外观与主题）／`licenses`（第三方组件与许可证）／
-         * `diag_export`（导出诊断日志）／`reset`（重置应用设置）。
-         * 不带＝关于首页（应用信息＋运行日志＋诊断＋重置＋自检）。
+         * `diag_export`（导出诊断日志）。重置只留关于页签，本页无重置入口。
+         * 不带＝关于首页（应用信息＋运行日志＋诊断＋自检）。
          */
         const val EXTRA_SECTION = "about_section"
     }

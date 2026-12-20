@@ -41,7 +41,6 @@ import com.jobeen.hime.base.update.AppUpdateManager
 import com.jobeen.hime.base.update.ApkDownloadService
 import com.jobeen.hime.base.update.ApkDownloadState
 import com.jobeen.hime.base.util.FileStamp
-import com.jobeen.hime.data.manager.AppReset
 import com.jobeen.hime.ui.MainActivity
 import com.jobeen.hime.base.log.DiagExport
 import com.jobeen.hime.skin.diag.DiagPrefs
@@ -56,7 +55,6 @@ import timber.log.Timber
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
-import com.jobeen.hime.ui.screen.ScreenComponent.ResetConfirmDialogs
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
@@ -124,9 +122,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
     val msgDebugUnsupported = stringResource(R.string.debug_update_unsupported)
     val msgDiagFailed = stringResource(R.string.about_diag_failed)
     val diagShareTitle = stringResource(R.string.about_diag_share)
-    val msgResetFailed = stringResource(R.string.about_reset_failed)
-    var resetStep by remember { mutableStateOf(0) }
-    var resetting by remember { mutableStateOf(false) }
     // 诊断模式开关（与既有实现同口径）：读写 DiagPrefs，PerfMonitor 监听同一偏好键，
     // 开关即时生效、无需重启；默认关闭（DiagPrefs 缺省值 false）。
     var diagMode by remember { mutableStateOf(DiagPrefs.isDiagnosticMode(context)) }
@@ -173,26 +168,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
         return
     }
 
-    /** 重置执行：成功后以新任务重进设置 home（旧栈清掉，偏好重读默认值）。 */
-    fun doReset() {
-        if (resetting) return
-        resetting = true
-        scope.launch {
-            val result = AppReset.resetToInitialState(context)
-            resetting = false
-            result.onSuccess {
-                val intent = android.content.Intent(context, MainActivity::class.java).apply {
-                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-                        android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
-                }
-                context.startActivity(intent)
-                (context as? android.app.Activity)?.finish()
-            }.onFailure {
-                toast(msgResetFailed)
-            }
-        }
-    }
-
     /** 诊断导出：共用 diagnostic.txt 全文（头 + 状态快照 + 崩溃 +
      * 资产核对 + 环形缓冲）+ logs/ + crash/（含 crash/index.txt
      * 与 crash_journal.txt）+ performance/（PerfMonitor 的
@@ -201,7 +176,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
      * 断点（步骤 + 异常类）写进日志缓冲（元数据级，无用户内容），
      * 下次导出成功时可直接从日志里看到上次断在哪一步；用户侧仍
      * 只出 Toast。采集与写盘都在 IO 线程，不阻塞键盘；完成后回主
-     * 线程起分享 / 弹提示（沿用本页 doReset 的协程体例）。 */
+     * 线程起分享 / 弹提示（沿用本页协程体例）。 */
     suspend fun exportDiag() {
         var step = "build-txt"
         runCatching {
@@ -266,12 +241,12 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
         }
     }
 
-    // 主页关于页签直达动作：导出直接跑，重置只推进到第一步（确认框照旧）。
+    // 主页关于页签直达动作：导出直接跑。重置只留关于页签
+    // （AboutTabContent），本页不再设重置入口（C7，复测 B）。
     // 位置必须在 exportDiag 定义之后：Kotlin 局部函数先声明后使用。
     androidx.compose.runtime.LaunchedEffect(initialSection) {
         when (initialSection) {
             "diag_export" -> exportDiag()
-            "reset" -> if (!resetting) resetStep = 1
         }
     }
 
@@ -477,22 +452,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
             )
         }
 
-        if (resetting) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.about_reset_busy),
-                fontSize = rowSubFontSize,
-                color = prismColors.secondaryLabel,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
     }
-
-    // 重置二次确认：两次都只有取消 / 继续，绝不加“不再询问”。
-    ResetConfirmDialogs(
-        step = resetStep,
-        onStepChange = { resetStep = it },
-        onConfirmed = { doReset() },
-    )
 
 }

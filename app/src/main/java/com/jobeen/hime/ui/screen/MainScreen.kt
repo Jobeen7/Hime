@@ -211,13 +211,8 @@ fun MainScreen(    /**
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var settingsCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
     var settingsMenuOpen by remember { mutableStateOf(false) }
-    // 「更多」菜单的重置应用设置：与关于页同一套两步确认弹窗，就地弹框不跳页。
-    var resetStep by remember { mutableStateOf(0) }
-    var resetting by remember { mutableStateOf(false) }
-    val moreScope = rememberCoroutineScope()
     val moreContext = LocalContext.current
     val resetIconDoneText = stringResource(R.string.main_more_reset_icon_done)
-    val resetFailedText = stringResource(R.string.about_reset_failed)
     val settingsCategory = remember(settingsCategoryKey) {
         (settingsCategories() + symbolBarSettingsCategory()).firstOrNull { it.key == settingsCategoryKey }
     }
@@ -1240,7 +1235,7 @@ fun MainScreen(    /**
         onDismiss = { settingsMenuOpen = false },
         offset = com.jobeen.hime.ui.theme.prism.topBarMenuOffset(),
         items = listOf(
-            // 外部皮肤「更多」下拉四项：重置应用设置／导入应用设置／导出应用设置／重置应用图标。
+            // 「更多」下拉两项：备份还原／重置应用图标。重置应用设置只留关于页签。
             com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem(stringResource(R.string.backup_restore)) {
                 testInputState.onNavigateAway()
                 rowClicks.getValue("backup")()
@@ -1257,33 +1252,6 @@ fun MainScreen(    /**
                 ).show()
             },
         ),
-    )
-    // 重置应用设置两步确认（与关于页同一组件、同一逻辑）。
-    ScreenComponent.ResetConfirmDialogs(
-        step = resetStep,
-        onStepChange = { resetStep = it },
-        onConfirmed = {
-            if (!resetting) {
-                resetting = true
-                moreScope.launch {
-                    val result = com.jobeen.hime.data.manager.AppReset.resetToInitialState(moreContext)
-                    resetting = false
-                    result.onSuccess {
-                        val intent = Intent(moreContext, com.jobeen.hime.ui.MainActivity::class.java).apply {
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                        }
-                        moreContext.startActivity(intent)
-                        (moreContext as? android.app.Activity)?.finish()
-                    }.onFailure {
-                        android.widget.Toast.makeText(
-                            moreContext,
-                            resetFailedText,
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                }
-            }
-        },
     )
     }
 

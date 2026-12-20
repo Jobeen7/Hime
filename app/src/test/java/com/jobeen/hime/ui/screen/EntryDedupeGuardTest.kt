@@ -75,5 +75,9 @@ class EntryDedupeGuardTest {
         assertFalse(about.contains("title = stringResource(R.string.about_reset)"))
         val tab = src(base + "AboutTabContent.kt")
         assertTrue(tab.contains("R.string.about_reset"))
+        // resetToInitialState 调用点只许关于页签一处（复测 B/C-4）。
+        assertFalse(main.contains("resetToInitialState"))
+        assertFalse(about.contains("resetToInitialState"))
+        assertTrue(tab.contains("AppReset.resetToInitialState"))
     }
 }
