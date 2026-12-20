@@ -129,13 +129,26 @@ fun HcPillAction(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    // 单选组选中态（null=普通动作钮，旧外观不变）：true 强调
+    // 填充、false 中性底+正文色，一眼分清当前选哪个
+    // （v0.0.1.32 高度弹窗竖/横两钮同色被 Lee 点名）。
+    selected: Boolean? = null,
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(50)
+    val bg = when (selected) {
+        false -> prismColors.block
+        else -> accent.copy(alpha = if (enabled) 0.92f else 0.4f)
+    }
+    val fg = if (selected == false) {
+        prismColors.label
+    } else {
+        MaterialTheme.colorScheme.onPrimary
+    }
     Row(
         modifier = modifier
             .height(30.dp)
-            .background(accent.copy(alpha = if (enabled) 0.92f else 0.4f), shape)
+            .background(bg, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -145,7 +158,7 @@ fun HcPillAction(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
+                tint = fg,
                 modifier = Modifier.size(14.dp),
             )
             Spacer(Modifier.width(4.dp))
@@ -154,7 +167,7 @@ fun HcPillAction(
             text = text,
             style = prismType.footnote,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onPrimary,
+            color = fg,
             maxLines = 1,
         )
     }

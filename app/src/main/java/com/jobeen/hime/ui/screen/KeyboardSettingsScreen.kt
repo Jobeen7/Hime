@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -621,12 +622,14 @@ private fun KeyboardHeightDialog(
     SettingsDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.kb_page_height_dialog_title),
+        // 百分比只在滑杆下出现一次（此前 description 与滑杆下
+        // 重复两遍，Lee 2026-12-20 点名）；覆盖时只明示来源。
         description = if (layoutPercent != null) {
             stringResource(R.string.kb_page_height_layout_decides, layoutPercent)
         } else if (skinPercent != null) {
             stringResource(R.string.kb_page_height_skin_decides, skinPercent.toInt())
         } else {
-            stringResource(R.string.kb_page_height_percent, percent)
+            null
         },
         body = {
             Column {
@@ -634,40 +637,115 @@ private fun KeyboardHeightDialog(
                     HcPillAction(
                         text = stringResource(R.string.kb_page_height_portrait),
                         onClick = { landscape = false },
+                        selected = !landscape,
                     )
                     HcPillAction(
                         text = stringResource(R.string.kb_page_height_landscape),
                         onClick = { landscape = true },
+                        selected = landscape,
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                // 迷你键盘预览：四行键，高度随百分比实时变。
-                Column(
+                // 真实键盘预览（Lee 2026-12-20：「键盘在哪里？
+                // 这样怎么看的清楚键盘高度？」此前纯黑格子无字母）：
+                // 当前皮肤配色/背景图 + 26 键字母行，随滑杆实时
+                // 缩放高度。配色经 KeyboardColors.resolve 整链取
+                // 生效值，风景底图直接铺预览底。
+                val scheme = remember {
+                    runCatching {
+                        com.jobeen.hime.data.keyboard.theme.KeyboardColors
+                            .resolve(context)
+                    }.getOrNull()
+                }
+                val previewBitmap = remember(scheme?.backgroundImageAsset) {
+                    val asset = scheme?.backgroundImageAsset
+                    if (asset == null) {
+                        null
+                    } else {
+                        runCatching {
+                            context.assets.open("skin/$asset").use { input ->
+                                android.graphics.BitmapFactory.decodeStream(input)
+                            }
+                        }.getOrNull()
+                    }
+                }
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(previewHeight)
-                        .background(prismColors.card, RoundedCornerShape(12.dp))
-                        .border(0.6.dp, prismColors.separator, RoundedCornerShape(12.dp))
-                        .padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .background(
+                            scheme?.let { Color(it.background) }
+                                ?: prismColors.card,
+                            RoundedCornerShape(12.dp),
+                        )
+                        .border(0.6.dp, prismColors.separator, RoundedCornerShape(12.dp)),
                 ) {
-                    repeat(4) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            repeat(10) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        // 键高随预览容器缩放（行 weight(1f) 内填满），
-                                        // 不再写死 24dp 低档溢出/高档只拉间距。
-                                        .fillMaxHeight()
-                                        .background(
-                                            prismColors.block,
-                                            RoundedCornerShape(6.dp),
-                                        ),
-                                )
+                    if (previewBitmap != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = previewBitmap.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight()
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val rows = listOf(
+                            "qwertyuiop".map { it.toString() },
+                            "asdfghjkl".map { it.toString() },
+                            listOf("⇧") + "zxcvbnm".map { it.toString() } + listOf("⌫"),
+                            listOf("?123", ",", "空格", ".", "⏎"),
+                        )
+                        rows.forEachIndexed { rowIndex, row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                row.forEach { label ->
+                                    val special = rowIndex == 3 ||
+                                        label == "⇧" || label == "⌫"
+                                    val accent = label == "⏎"
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(if (label == "空格") 3f else 1f)
+                                            .fillMaxHeight()
+                                            .background(
+                                                when {
+                                                    accent && scheme != null ->
+                                                        Color(scheme.accentKeyBackground)
+                                                    special && scheme != null ->
+                                                        Color(scheme.specialKeyBackground)
+                                                    scheme != null ->
+                                                        Color(scheme.keyBackground)
+                                                    else -> prismColors.block
+                                                },
+                                                RoundedCornerShape(6.dp),
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = when {
+                                                accent && scheme != null ->
+                                                    Color(scheme.accentKeyText)
+                                                special && scheme != null ->
+                                                    Color(scheme.specialKeyText)
+                                                scheme != null ->
+                                                    Color(scheme.keyText)
+                                                else -> prismColors.label
+                                            },
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
