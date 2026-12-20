@@ -8,7 +8,8 @@ import org.junit.Test
 
 /**
  * SET-DUP-2 + SET-DUP-6 回归（去重修复批）：
- * RIME 页的“方案重置”行与“部署／同步”行已删——重置只留关于页，
+ * RIME 页的“方案重置”行与“部署／同步”行已删——重置只留关于页签
+ * （aa03d05 后 AboutScreen 行也删，单入口在 AboutTabContent），
  * 部署／同步只留主页 FAB。源码扫描口径，沿 BuiltinThemeScreenStringsTest
  * 既有做法：删掉的入口在代码与串值里均无残留，保留的入口仍在。
  */
@@ -47,12 +48,16 @@ class RimeScreenDedupTest {
     }
 
     @Test fun aboutResetRetained() {
+        // aa03d05 入口去重：重置单入口移到关于页签 AboutTabContent，
+        // AboutScreen 的重置行已删（旧断言仍找 AboutScreen 行＝过时）。
+        val tab = read("src/main/java/com/jobeen/hime/ui/screen/AboutTabContent.kt")
+        assertTrue("关于页签重置行须保留", tab.contains("R.string.about_reset)"))
+        assertTrue("关于页签重置动作须保留", tab.contains("AppReset.resetToInitialState"))
+        assertTrue("关于页签重置确认框须保留", tab.contains("ResetConfirmDialogs("))
         val about = read("src/main/java/com/jobeen/hime/ui/screen/AboutScreen.kt")
-        assertTrue("关于页重置行须保留", about.contains("R.string.about_reset)"))
-        assertTrue("关于页 doReset 须保留", about.contains("fun doReset()"))
-        assertTrue("关于页重置动作须保留", about.contains("AppReset.resetToInitialState"))
+        assertFalse("AboutScreen 重置行已去重删除，不得回来", about.contains("R.string.about_reset)"))
         val components = read("src/main/java/com/jobeen/hime/ui/screen/ScreenComponent.kt")
-        assertTrue("共用确认框 ResetConfirmDialogs 须保留（关于页仍用）", components.contains("fun ResetConfirmDialogs("))
+        assertTrue("共用确认框 ResetConfirmDialogs 须保留（关于页签仍用）", components.contains("fun ResetConfirmDialogs("))
     }
 
     @Test fun fabDeploySyncRetainedOnMainScreen() {
