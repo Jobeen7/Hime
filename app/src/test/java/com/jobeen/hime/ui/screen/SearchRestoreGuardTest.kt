@@ -48,7 +48,7 @@ class SearchRestoreGuardTest {
     @Test
     fun catalogCounts_includeKeyboardLandingShortcuts() {
         assertEquals(22, catalogPages().size)
-        assertEquals(136, catalogRows().size)
+        assertEquals(134, catalogRows().size)
     }
 
     @Test

@@ -36,7 +36,10 @@ object CleartextPrefs {
 
     /** 是否允许 HTTP 明文传输，默认关。开关文案「允许 HTTP 明文传输（仅可信网络）」。 */
     var allowCleartext: Boolean
-        get() = prefs.getBoolean(KEY_ALLOW_CLEARTEXT, false)
+        // 应用未初始化（单测/极早期调用）时 fail-closed 返回关，
+        // 不抛异常堵发送路径；生产进程内 appContext 恒可用。
+        get() = runCatching { prefs.getBoolean(KEY_ALLOW_CLEARTEXT, false) }
+            .getOrDefault(false)
         set(value) = prefs.edit().putBoolean(KEY_ALLOW_CLEARTEXT, value).apply()
 
     /**
