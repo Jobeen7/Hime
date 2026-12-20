@@ -165,7 +165,11 @@ class ThemeEditorState(
                 KeyPatchApplier.defaultResolveColor(resolver),
             )
         }
-        return KeyFaceImageResolver.applyToRows(patched, draft.style.keyStyles)
+        // 真机 dt48：编辑预览白键、实际风景键帽红键——预览漏了
+        // 真机 BaseKeyboard 的风景键帽层。同一 SceneryKeycaps
+        // 叠加（用户逐键贴图优先，applyToRows 内已守卫）。
+        val keycapped = com.jobeen.hime.skin.image.SceneryKeycaps.applyToRows(patched, colors.backgroundImageAsset)
+        return KeyFaceImageResolver.applyToRows(keycapped, draft.style.keyStyles)
     }
 
     /** 当前预览的配色方案（草稿样式 → 方案；供预览与几何共用）。

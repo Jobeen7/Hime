@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
@@ -37,7 +38,7 @@ val MINI_PREVIEW_ROWS: List<List<MiniKeyKind>> = listOf(
 )
 
 /** 布局感知预览的一键：行内权重（已归一化，和为 1）＋颜色种类。 */
-data class MiniPreviewKey(val weight: Float, val kind: MiniKeyKind)
+data class MiniPreviewKey(val weight: Float, val kind: MiniKeyKind, val label: String = "")
 
 /**
  * 从已解析布局（快照 resolvedLayout.baseLayout）派生迷你预览行
@@ -80,7 +81,12 @@ fun layoutPreviewRows(baseLayout: List<List<KeyDef>>): List<List<MiniPreviewKey>
                 def.appearance is KeyDef.Appearance.SidePannel -> MiniKeyKind.SPECIAL
                 else -> MiniKeyKind.KEY
             }
-            MiniPreviewKey(weights[index], kind)
+            val label = when (val a = def.appearance) {
+                is KeyDef.Appearance.AltText -> a.displayText
+                is KeyDef.Appearance.Text -> a.displayText
+                else -> ""
+            }
+            MiniPreviewKey(weights[index], kind, label)
         }
     }
     return rows.ifEmpty { null }
@@ -293,6 +299,30 @@ fun SkinMiniPreview(
                     cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
                     style = Stroke(width = 0.7.dp.toPx()),
                 )
+                // 真机 dt46：预览只有白骨架条、无字看不出深浅。
+                // 键字按调色文字色画在键心（标签来自真实布局）。
+                if (key.label.isNotEmpty()) {
+                    val paint = android.graphics.Paint().apply {
+                        isAntiAlias = true
+                        textAlign = android.graphics.Paint.Align.CENTER
+                        textSize = (keyH * 0.52f).coerceAtMost(11.dp.toPx())
+                        color = when (key.kind) {
+                            MiniKeyKind.ACCENT -> palette.accentText
+                            MiniKeyKind.SPECIAL -> palette.specialText
+                            MiniKeyKind.KEY -> palette.keyText
+                        }.let {
+                            android.graphics.Color.argb(
+                                (it.alpha * 255).toInt(), (it.red * 255).toInt(),
+                                (it.green * 255).toInt(), (it.blue * 255).toInt(),
+                            )
+                        }
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(
+                        key.label.take(4), left + keyW / 2f,
+                        top + keyH / 2f - (paint.descent() + paint.ascent()) / 2f,
+                        paint,
+                    )
+                }
                 left += keyW + gap
             }
         }

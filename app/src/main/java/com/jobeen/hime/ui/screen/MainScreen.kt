@@ -84,6 +84,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
@@ -658,7 +660,10 @@ fun MainScreen(    /**
                     // 底部留出 FAB 与底栏的高度：底栏浮在内容之上（Jime 的
                     // 列表从玻璃下面滚过去），这里只留尾部安全区，保证滚到底
                     // 时最后一行能露在底栏之上。
-                    .padding(bottom = 88.dp + SettingsDockReserve)
+                    // FAB 已禁用（下方 if(false)），不再留 88dp 死预留
+                    // （真机 dt40 设置到底下半屏空白）；只留底栏尾部
+                    // 安全区，滚到底最后一行露在底栏之上。
+                    .padding(bottom = SettingsDockReserve)
                     .then(
                         if (fabExpanded && !searchOpen) {
                             Modifier.clickable(
@@ -1049,9 +1054,7 @@ fun MainScreen(    /**
                     }
                 }
 
-                // 底部留白 96dp：悬浮 FAB 区（60dp 钮＋16dp 边距）上方
-                // 不遮挡末行，滚动到底时末行仍可完整点按。
-                Spacer(Modifier.height(96.dp))
+                // FAB 已禁用，不再留 96dp 空白（真机 dt40）。
             }
             }
 
@@ -1473,7 +1476,8 @@ private fun HomeDashboard(
     // 主页深浅切换与皮肤页颜色模式同一落盘键（skin_library/color_mode）：
     // 太阳=LIGHT、月亮=DARK，选中态随实际深浅，预览调色板随模式重算。
     var colorMode by remember { mutableStateOf(SkinLibraryPrefs.getColorMode(context)) }
-    val palette = remember(colorMode) { miniPreviewPalette(KeyboardColors.resolve(context)) }
+    val previewScheme = remember(colorMode) { KeyboardColors.resolve(context) }
+    val palette = remember(colorMode) { miniPreviewPalette(previewScheme) }
     val keyboardDark = remember(colorMode) {
         com.jobeen.hime.skin.runtime.SkinColorMode.isDark(context)
     }
@@ -1651,6 +1655,7 @@ private fun HomeDashboard(
         }
         HomeKeyboardPreview(
             palette = palette,
+            backgroundImageAsset = previewScheme.backgroundImageAsset,
             modifier = Modifier.fillMaxWidth().clickable(onClick = onTryKeyboard),
         )
         Row(
@@ -1822,66 +1827,116 @@ private fun HomePillButton(text: String, enabled: Boolean, onClick: () -> Unit) 
 }
 
 /** 主页键盘预览：按当前皮肤调色板画工具栏＋四行按键，替代原来的 72dp 条形缩略图。 */
+/**
+ * 主页键盘预览行（真机 dt01：写死浅蓝九宫格、实际红色 26 键，
+ * 预览≠实际）。按最后实际显示的键盘布局取真实行/键/标签
+ * （builtinPreviewRows 与皮肤页迷你预览同一来源），读不到
+ * 回落 26 键；配色/背景图取生效 scheme（调用方 resolve）。
+ */
+internal fun homePreviewRows(
+    lastKeyboardName: String?,
+): List<List<com.jobeen.hime.skin.library.MiniPreviewKey>> {
+    val layout = lastKeyboardName
+        ?.let { com.jobeen.hime.skin.library.previewLayoutForName(it) }
+        ?: com.jobeen.hime.skin.library.BuiltinPreviewLayout.QWERTY
+    return com.jobeen.hime.skin.library.builtinPreviewRows(layout)
+        ?: com.jobeen.hime.skin.library.genericPreviewRows()
+}
+
 @Composable
-private fun HomeKeyboardPreview(palette: MiniPreviewPalette, modifier: Modifier = Modifier) {
+private fun HomeKeyboardPreview(
+    palette: MiniPreviewPalette,
+    backgroundImageAsset: String?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
     val keyShape = RoundedCornerShape(9.dp)
-    Column(
+    val rows = remember {
+        val last = runCatching {
+            context.getSharedPreferences(
+                com.jobeen.hime.data.manager.KeyboardManager.PREFS_NAME,
+                android.content.Context.MODE_PRIVATE,
+            ).getString(
+                com.jobeen.hime.base.log.DiagPackage.KEY_LAST_KEYBOARD_NAME, null,
+            )
+        }.getOrNull()
+        homePreviewRows(last)
+    }
+    val previewBitmap = remember(backgroundImageAsset) {
+        val asset = backgroundImageAsset ?: return@remember null
+        runCatching {
+            context.assets.open("skin/$asset").use { input ->
+                android.graphics.BitmapFactory.decodeStream(input)
+            }
+        }.getOrNull()
+    }
+    Box(
         modifier = modifier
             .background(palette.background, RoundedCornerShape(16.dp))
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .clip(RoundedCornerShape(16.dp)),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        if (previewBitmap != null) {
+            androidx.compose.foundation.Image(
+                bitmap = previewBitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Column(
+            modifier = Modifier.padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            listOf(
-                Icons.Outlined.Apps,
-                Icons.Outlined.EmojiEmotions,
-                Icons.Outlined.Edit,
-                Icons.Outlined.ContentPaste,
-                Icons.Outlined.ContentPaste,
-                Icons.Outlined.KeyboardArrowDown,
-            ).forEach { icon ->
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = palette.keyText.copy(alpha = 0.92f),
-                    modifier = Modifier.size(18.dp),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(
+                    Icons.Outlined.Apps,
+                    Icons.Outlined.EmojiEmotions,
+                    Icons.Outlined.Edit,
+                    Icons.Outlined.ContentPaste,
+                    Icons.Outlined.ContentPaste,
+                    Icons.Outlined.KeyboardArrowDown,
+                ).forEach { icon ->
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = palette.keyText.copy(alpha = 0.92f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            rows.forEach { row ->
+                PreviewKeyRow(row = row, palette = palette, keyShape = keyShape)
             }
         }
-        PreviewKeyRow(listOf("，", "1 @/.", "2 ABC", "3 DEF", "⌫"), special = setOf(0, 4), weights = listOf(0.8f, 1f, 1f, 1f, 1f), palette = palette, keyShape = keyShape)
-        PreviewKeyRow(listOf("。", "4 GHI", "5 JKL", "6 MNO", "换行"), special = setOf(0, 4), weights = listOf(0.8f, 1f, 1f, 1f, 1f), palette = palette, keyShape = keyShape)
-        PreviewKeyRow(listOf("？", "7 PQRS", "8 TUV", "9 WXYZ", "发送"), special = setOf(0, 4), weights = listOf(0.8f, 1f, 1f, 1f, 1f), palette = palette, keyShape = keyShape)
-        PreviewKeyRow(listOf("！", "123", "Hime", "中/英"), special = setOf(0, 1, 3), weights = listOf(0.8f, 1f, 2.2f, 1f), palette = palette, keyShape = keyShape, accent = setOf(2))
     }
 }
 
 @Composable
 private fun PreviewKeyRow(
-    labels: List<String>,
-    special: Set<Int>,
-    weights: List<Float>,
+    row: List<com.jobeen.hime.skin.library.MiniPreviewKey>,
     palette: MiniPreviewPalette,
     keyShape: androidx.compose.ui.graphics.Shape,
-    accent: Set<Int> = emptySet(),
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        labels.forEachIndexed { index, label ->
-            val isSpecial = index in special
-            val isAccent = index in accent
+        row.forEach { key ->
+            val isAccent =
+                key.kind == com.jobeen.hime.skin.library.MiniKeyKind.ACCENT
+            val isSpecial =
+                key.kind == com.jobeen.hime.skin.library.MiniKeyKind.SPECIAL
             Box(
                 modifier = Modifier
-                    .weight(weights.getOrNull(index) ?: 1f)
+                    .weight(key.weight.coerceAtLeast(0.01f))
                     .height(34.dp)
                     .background(
                         when {
-                            isAccent -> Color(0xFF6FE3C8)
+                            isAccent -> palette.accent
                             isSpecial -> palette.special
                             else -> palette.key
                         },
@@ -1890,11 +1945,11 @@ private fun PreviewKeyRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = label,
+                    text = key.label,
                     style = prismType.caption1,
                     fontWeight = FontWeight.Medium,
                     color = when {
-                        isAccent -> Color(0xFF0B3B33)
+                        isAccent -> palette.accentText
                         isSpecial -> palette.specialText
                         else -> palette.keyText
                     },
