@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.jobeen.hime.ui.theme.prism.PrismRadio
+import com.jobeen.hime.base.util.readCappedOrNull
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,19 +68,9 @@ private const val MAX_IMPORT_BYTES = 256 * 1024
 
 /** 带上限的流读取：超限即按文档过大拒绝，不把整流读进内存。 */
 @Throws(ShuangpinHintException::class)
-private fun readCappedBytes(stream: InputStream, cap: Int): ByteArray {
-    val out = ByteArrayOutputStream()
-    val buf = ByteArray(8192)
-    var total = 0
-    while (true) {
-        val n = stream.read(buf)
-        if (n < 0) break
-        total += n
-        if (total > cap) throw ShuangpinHintException(ShuangpinHintProblem.TOO_LARGE)
-        out.write(buf, 0, n)
-    }
-    return out.toByteArray()
-}
+private fun readCappedBytes(stream: InputStream, cap: Int): ByteArray =
+    stream.readCappedOrNull(cap.toLong())
+        ?: throw ShuangpinHintException(ShuangpinHintProblem.TOO_LARGE)
 
 /** 双拼提示导入链接的 OkHttp 客户端：禁一切自动跟随，重定向手动跟（见 [fetchCappedBytes]）。 */
 private val shuangpinHttpClient = HttpClientFactory.noRedirects()

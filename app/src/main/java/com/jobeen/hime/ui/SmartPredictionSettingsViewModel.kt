@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.readCappedOrNull
 import com.jobeen.hime.base.ngram.UserCollocationStore
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.UserFiles
@@ -321,17 +322,8 @@ class SmartPredictionSettingsViewModel : ViewModel() {
         }
     }
 
-    private fun readCappedBytes(input: InputStream): ByteArray? {
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            if (output.size() + count > MAX_IMPORT_BYTES) return null
-            output.write(buffer, 0, count)
-        }
-        return output.toByteArray()
-    }
+    private fun readCappedBytes(input: InputStream): ByteArray? =
+        input.readCappedOrNull(MAX_IMPORT_BYTES)
 
     companion object {
         /** 学习文件大小上限（与参照实现的 32 MB 口径一致）。 */

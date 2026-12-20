@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.base.util.readCappedOrNull
+
 import com.jobeen.hime.base.net.CleartextPrefs
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.speech.cloud.BridgeFunction
@@ -430,22 +432,10 @@ class UrlConnectionFetcher(
         }
     }
 
-    /** 分块读响应体，累计超 [JsToolbarRuntime.MAX_RESPONSE_BYTES] 即停并抛错。 */
-    private fun readCapped(input: InputStream): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(8 * 1024)
-        var total = 0
-        while (true) {
-            val n = input.read(buf)
-            if (n < 0) break
-            total += n
-            if (total > JsToolbarRuntime.MAX_RESPONSE_BYTES) {
-                throw IllegalStateException("response too large")
-            }
-            out.write(buf, 0, n)
-        }
-        return out.toByteArray()
-    }
+    /** 分块读响应体，累计超上限即抛错（共用 readCappedOrNull）。 */
+    private fun readCapped(input: InputStream): ByteArray =
+        input.readCappedOrNull(JsToolbarRuntime.MAX_RESPONSE_BYTES.toLong())
+            ?: throw IllegalStateException("response too large")
 
     companion object {
         val Default = UrlConnectionFetcher()

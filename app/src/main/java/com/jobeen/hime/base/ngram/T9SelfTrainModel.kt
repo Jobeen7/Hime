@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.base.ngram
 
+import com.jobeen.hime.base.util.readCappedOrNull
+
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -584,17 +586,9 @@ class T9SelfTrainModel(
             input: InputStream,
             maxBytes: Long = MAX_IMPORT_BYTES.toLong(),
         ): String {
-            val out = ByteArrayOutputStream()
-            val buf = ByteArray(8192)
-            var total = 0L
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                total += n
-                if (total > maxBytes) throw T9ImportTooLargeException(maxBytes)
-                out.write(buf, 0, n)
-            }
-            return String(out.toByteArray(), Charsets.UTF_8)
+            val bytes = input.readCappedOrNull(maxBytes)
+                ?: throw T9ImportTooLargeException(maxBytes)
+            return String(bytes, Charsets.UTF_8)
         }
     
         /** 九键数字串：只含 2–9。 */

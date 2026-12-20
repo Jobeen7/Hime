@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.jobeen.hime.BuildConfig
+import com.jobeen.hime.base.util.readCappedOrNull
 import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
@@ -1472,16 +1473,6 @@ private fun readCappedThemeImportText(
     uri: android.net.Uri,
 ): String? = runCatching {
     context.contentResolver.openInputStream(uri)?.use { stream ->
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        var total = 0
-        while (true) {
-            val n = stream.read(buf)
-            if (n < 0) break
-            total += n
-            if (total > 2 * 1024 * 1024) return@use null
-            out.write(buf, 0, n)
-        }
-        out.toString(Charsets.UTF_8.name())
+        stream.readCappedOrNull(2L * 1024 * 1024)?.toString(Charsets.UTF_8)
     }
 }.getOrNull()
