@@ -34,4 +34,14 @@ class ArchifyRetestGuardTest {
         assertFalse(slider.contains("detectTapGestures {"))
         assertTrue(slider.contains("awaitPointerEventScope"))
     }
+    @Test
+    fun heightDialogPreviewScalesAndSkinOverrideDisablesSlider() {
+        val screen = source("src/main/java/com/jobeen/hime/ui/screen/KeyboardSettingsScreen.kt")
+        val dialog = screen.substringAfter("private fun KeyboardHeightDialog")
+            .substringBefore("/** 外部皮肤「滑动参数设置」")
+        assertFalse(dialog.contains(".height(24.dp)"))
+        assertTrue(dialog.contains("enabled = skinPercent == null"))
+        assertTrue(dialog.contains("smallestScreenWidthDp >= 600"))
+        assertFalse(dialog.contains("isTablet = false"))
+    }
 }

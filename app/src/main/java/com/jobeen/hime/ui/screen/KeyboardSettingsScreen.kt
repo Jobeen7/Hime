@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -589,7 +590,12 @@ private fun KeyboardHeightDialog(
     val skinPercent = remember(landscape) {
         runCatching {
             com.jobeen.hime.data.keyboard.theme.KeyboardColors.resolve(context)
-                .keyboardHeight?.percentFor(isTablet = false, isLandscape = landscape)
+                // isTablet 真值（与 KeyboardWindowView 同口径 smallestScreenWidthDp>=600），
+                // 写死 false 时平板取错皮肤高度档。
+                .keyboardHeight?.percentFor(
+                    isTablet = context.resources.configuration.smallestScreenWidthDp >= 600,
+                    isLandscape = landscape,
+                )
         }.getOrNull()
     }
     val percent = if (landscape) landscapePercent else portrait
@@ -638,8 +644,9 @@ private fun KeyboardHeightDialog(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .fillMaxWidth()
-                                        .height(24.dp)
+                                        // 键高随预览容器缩放（行 weight(1f) 内填满），
+                                        // 不再写死 24dp 低档溢出/高档只拉间距。
+                                        .fillMaxHeight()
                                         .background(
                                             prismColors.block,
                                             RoundedCornerShape(6.dp),
@@ -651,7 +658,10 @@ private fun KeyboardHeightDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 HcSlider(
-                    value = percent.toFloat(),
+                    // 皮肤覆盖时滑杆位置=皮肤值且禁用，避免写用户值
+                    // 与预览脱节；明示文案已在弹窗 description。
+                    value = shownPercent.toFloat(),
+                    enabled = skinPercent == null,
                     range = if (landscape) 30f..70f else 20f..50f,
                     onValueChange = { v ->
                         val value = v.toInt()
@@ -668,7 +678,7 @@ private fun KeyboardHeightDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    text = stringResource(R.string.kb_page_height_percent, percent),
+                    text = stringResource(R.string.kb_page_height_percent, shownPercent),
                     style = prismType.subheadline,
                     color = prismColors.secondaryLabel,
                 )
@@ -677,6 +687,7 @@ private fun KeyboardHeightDialog(
         actions = listOf(
             SettingsDialogAction(
                 text = stringResource(R.string.about_reset_action),
+                enabled = skinPercent == null,
                 onClick = {
                     if (landscape) {
                         landscapePercent = 44
