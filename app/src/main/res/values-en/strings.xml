@@ -2827,6 +2827,9 @@
     <string name="bg_studio_video_over_limit">Video is over 32MB, not set</string>
     <string name="bg_studio_video_unsupported">Unsupported video format, not set</string>
     <string name="bg_studio_mirror_group">Mirror fill</string>
+    <string name="bg_studio_effect_group">Background effect</string>
+    <string name="bg_studio_blur">Background blur</string>
+    <string name="bg_studio_brightness">Background brightness</string>
     <string name="bg_studio_mirror_enabled">Mirror into empty areas</string>
     <string name="bg_studio_mirror_sub">When the image does not cover, mirror it along the edges to fill sides and bottom</string>
     <string name="bg_studio_saved">Saved</string>

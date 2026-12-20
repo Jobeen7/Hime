@@ -536,11 +536,14 @@ object BackgroundStudioStore {
     const val KEY_MOTION_SPEED = "bg_studio_motion_speed"
     const val KEY_MIRROR_ENABLED = "bg_studio_mirror_enabled"
     const val KEY_VIDEO_ASSET = "bg_studio_video_asset"
+    const val KEY_BLUR_RADIUS_DP = "bg_studio_blur_radius_dp"
+    const val KEY_BRIGHTNESS = "bg_studio_brightness"
 
     /** 本组全部偏好键（窗口 onConfigChanged 接线用）。 */
     val ALL_KEYS = setOf(
         KEY_PLACEMENTS, KEY_SLIDES, KEY_MOTION_ENABLED, KEY_MOTION_EFFECT,
         KEY_MOTION_SPEED, KEY_MIRROR_ENABLED, KEY_VIDEO_ASSET,
+        KEY_BLUR_RADIUS_DP, KEY_BRIGHTNESS,
     )
 
     data class Settings(
@@ -553,6 +556,10 @@ object BackgroundStudioStore {
         val placements: Map<String, BackgroundStudioLogic.Placement> = emptyMap(),
         val mirrorEnabled: Boolean = false,
         val videoAsset: String? = null,
+        /** 背景模糊半径 dp（0–25）；null=未设定，走主题/皮肤值。 */
+        val blurRadiusDp: Float? = null,
+        /** 背景亮度倍率（0–2）；null=未设定，走主题/皮肤值。 */
+        val brightness: Float? = null,
     )
 
     /** 读设置：轮播/视频文件已丢的条目自愈剔除，不留悬空引用。 */
@@ -578,6 +585,12 @@ object BackgroundStudioStore {
             ),
             mirrorEnabled = prefs.getBoolean(KEY_MIRROR_ENABLED, false),
             videoAsset = video,
+            blurRadiusDp = if (prefs.contains(KEY_BLUR_RADIUS_DP)) {
+                prefs.getFloat(KEY_BLUR_RADIUS_DP, 0f).coerceIn(0f, 25f)
+            } else null,
+            brightness = if (prefs.contains(KEY_BRIGHTNESS)) {
+                prefs.getFloat(KEY_BRIGHTNESS, 1f).coerceIn(0f, 2f)
+            } else null,
         )
     }
 
@@ -592,6 +605,12 @@ object BackgroundStudioStore {
 
     fun setMirrorEnabled(prefs: SharedPreferences, enabled: Boolean) =
         prefs.edit { putBoolean(KEY_MIRROR_ENABLED, enabled) }
+
+    fun setBlurRadiusDp(prefs: SharedPreferences, dp: Float) =
+        prefs.edit { putFloat(KEY_BLUR_RADIUS_DP, dp.coerceIn(0f, 25f)) }
+
+    fun setBrightness(prefs: SharedPreferences, value: Float) =
+        prefs.edit { putFloat(KEY_BRIGHTNESS, value.coerceIn(0f, 2f)) }
 
     /** 记一张图的摆放；默认摆放不记（删条目），与未调过同义。 */
     fun setPlacement(
@@ -815,6 +834,12 @@ object BackgroundStudioStore {
 
     fun setMirrorEnabled(context: Context, enabled: Boolean) =
         setMirrorEnabled(prefsOf(context), enabled)
+
+    fun setBlurRadiusDp(context: Context, dp: Float) =
+        setBlurRadiusDp(prefsOf(context), dp)
+
+    fun setBrightness(context: Context, value: Float) =
+        setBrightness(prefsOf(context), value)
 
     fun setPlacement(
         context: Context,

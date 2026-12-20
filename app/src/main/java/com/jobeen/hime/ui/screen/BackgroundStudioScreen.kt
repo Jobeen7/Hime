@@ -489,6 +489,32 @@ fun BackgroundStudioScreen(onBack: () -> Unit) {
             }
         }
 
+        // ---- 背景效果：模糊/亮度（写同一决议口） ----
+        SettingsGroup(title = stringResource(R.string.bg_studio_effect_group)) {
+            HcSliderBlock(
+                title = stringResource(R.string.bg_studio_blur),
+                value = settings.blurRadiusDp ?: 0f,
+                range = 0f..25f,
+                startLabel = "",
+                endLabel = "",
+                onValueChange = { v ->
+                    BackgroundStudioStore.setBlurRadiusDp(context, v)
+                    refresh()
+                },
+            )
+            HcSliderBlock(
+                title = stringResource(R.string.bg_studio_brightness),
+                value = (settings.brightness ?: 1f) * 100f,
+                range = 0f..200f,
+                startLabel = "",
+                endLabel = "",
+                onValueChange = { v ->
+                    BackgroundStudioStore.setBrightness(context, v / 100f)
+                    refresh()
+                },
+            )
+        }
+
         // ---- 镜像延伸 ----
         SettingsGroup(title = stringResource(R.string.bg_studio_mirror_group)) {
             SwitchRow(

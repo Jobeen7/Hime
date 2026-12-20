@@ -376,10 +376,25 @@ object KeyboardColors {
         // 这是当前既定语义，不是 bug；UI 侧是否改为互斥，待 Lee 新设置页
         // 落地后复核（设置页改版是他的活，本批只钉文档，不改行为）。
         val style = runCatching { AppearanceStore.resolveActiveStyle(context) }.getOrNull()
-        return if (style != null) {
+        val withAppearance = if (style != null) {
             AppearanceStyleMapping.applyToScheme(resolved, style, SkinColorMode.isDark(context))
         } else {
             resolved
+        }
+        // 背景工作室模糊/亮度（用户显式设定）胜过主题/皮肤值；
+        // 未设定不覆盖。同一决议口，不另建一套。
+        val studio = runCatching {
+            com.jobeen.hime.skin.image.BackgroundStudioStore.read(context)
+        }.getOrNull()
+        return if (studio?.blurRadiusDp != null || studio?.brightness != null) {
+            withAppearance.copy(
+                backgroundBlurRadiusDp = studio.blurRadiusDp
+                    ?: withAppearance.backgroundBlurRadiusDp,
+                backgroundBrightness = studio.brightness
+                    ?: withAppearance.backgroundBrightness,
+            )
+        } else {
+            withAppearance
         }
     }
 
