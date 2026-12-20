@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -527,6 +528,8 @@ private fun HcPreviewPanel(
                 shape = RoundedCornerShape(12.dp),
             )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            // B2：预览强调按当前选中状态，未选栏整体压暗。
+            .alpha(if (selected) 1f else 0.55f)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content,
@@ -659,7 +662,9 @@ fun HcFilterChip(
     }
 }
 
-/** 外部皮肤深色候选栏预览（分页模式 / 划动光标）：顶栏＋候选条。 */
+/** 候选栏预览（分页模式 / 划动光标）：顶栏＋候选条。
+ * 深浅按当前主题 prismColors.isDark 取色（C-7：此前恒深色，
+ * 浅色皮肤下预览与实际候选栏不符）。 */
 @Composable
 fun HcCandidateBarPreview(
     preedit: String,
@@ -668,10 +673,14 @@ fun HcCandidateBarPreview(
     modifier: Modifier = Modifier,
     showAdd: Boolean = true,
 ) {
+    val dark = prismColors.isDark
+    val bg = if (dark) Color(0xFF0B0D12) else Color(0xFFF2F4F7)
+    val fg = if (dark) Color.White else prismColors.label
+    val overlay = if (dark) Color.White else Color.Black
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xFF0B0D12), RoundedCornerShape(12.dp))
+            .background(bg, RoundedCornerShape(12.dp))
             .padding(6.dp),
     ) {
         Row(
@@ -682,10 +691,10 @@ fun HcCandidateBarPreview(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .background(Color.White.copy(alpha = 0.12f), CircleShape),
+                        .background(overlay.copy(alpha = 0.12f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("+", style = prismType.body, color = Color.White.copy(alpha = 0.8f))
+                    Text("+", style = prismType.body, color = fg.copy(alpha = 0.8f))
                 }
                 Spacer(Modifier.width(8.dp))
             }
@@ -693,14 +702,14 @@ fun HcCandidateBarPreview(
                 modifier = Modifier
                     .weight(1f)
                     .height(32.dp)
-                    .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+                    .background(overlay.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = preedit,
                     style = prismType.callout,
-                    color = Color.White,
+                    color = fg,
                     modifier = Modifier.weight(1f),
                 )
                 if (showCursor) {
@@ -727,19 +736,19 @@ fun HcCandidateBarPreview(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(30.dp)
-                .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(8.dp))
+                .background(overlay.copy(alpha = 0.06f), RoundedCornerShape(8.dp))
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = candidates,
                 style = prismType.footnote,
-                color = Color.White.copy(alpha = 0.9f),
+                color = fg.copy(alpha = 0.9f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Text("⌄", style = prismType.footnote, color = Color.White.copy(alpha = 0.7f))
+            Text("⌄", style = prismType.footnote, color = fg.copy(alpha = 0.7f))
         }
     }
 }
