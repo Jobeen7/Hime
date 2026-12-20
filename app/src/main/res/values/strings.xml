@@ -1017,6 +1017,7 @@
     <string name="merged_bds_ok">皮肤包已装配并应用</string>
     <string name="merged_bds_fail">皮肤包应用失败（无可用布局或文件非法）</string>
     <string name="merged_skin_import">导入皮肤文件</string>
+    <string name="skin_import_from_file">从文件选择</string>
     <string name="merged_skin_ok">皮肤已导入并激活</string>
     <string name="merged_skin_fail">皮肤导入失败（格式不支持或文件非法）</string>
     <string name="merged_dict_hint">粘贴词库文本，每行：词 权重</string>

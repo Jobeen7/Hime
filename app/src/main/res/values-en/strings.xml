@@ -1561,6 +1561,7 @@
     <string name="merged_script_title">Script extensions</string>
     <string name="merged_skin_fail">Skin import failed (unsupported format or invalid file)</string>
     <string name="merged_skin_import">Import skin file</string>
+    <string name="skin_import_from_file">Choose from files</string>
     <string name="merged_skin_ok">Skin imported and activated</string>
     <string name="mnemonic_hints">Mnemonic hints</string>
     <string name="model_prediction">Candidate prediction</string>
@@ -2299,7 +2300,7 @@
     <string name="theme_editor_tab_shadow">Shadow</string>
     <string name="theme_editor_tab_key">Key</string>
     <string name="theme_editor_section_keys">Keys</string>
-    <string name="theme_editor_section_candidate">Candidate bar</string>
+    <string name="theme_editor_section_candidate">Horizontal</string>
     <string name="theme_editor_section_panel">Panel &amp; toolbar</string>
     <string name="theme_editor_section_other">Other</string>
     <string name="theme_editor_section_keyboard">Keyboard</string>

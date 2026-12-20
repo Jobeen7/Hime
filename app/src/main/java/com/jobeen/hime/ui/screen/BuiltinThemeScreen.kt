@@ -1361,13 +1361,13 @@ fun BuiltinThemeScreen(
             title = stringResource(R.string.merged_skin_import),
             onBack = { showScanSourceDialog = false },
         ) {
-            SettingsGroup(title = stringResource(R.string.merged_skin_import)) {
+            // 导入方式三项同组明示：文件（.cskin/ZIP 等）／相机扫码／相册扫码。
+            SettingsGroup(title = stringResource(R.string.keyboard_theme_scan_source)) {
                 NavRow(
-                    title = stringResource(R.string.merged_skin_import),
+                    title = stringResource(R.string.skin_import_from_file),
                     onClick = { showScanSourceDialog = false; skinImportLauncher.launch(arrayOf("*/*")) },
                 )
-            }
-            SettingsGroup(title = stringResource(R.string.keyboard_theme_scan_source)) {
+                ScreenComponent.GroupDivider()
                 NavRow(
                     title = stringResource(R.string.keyboard_theme_scan_camera),
                     onClick = { showScanSourceDialog = false; launchQrScan() },
