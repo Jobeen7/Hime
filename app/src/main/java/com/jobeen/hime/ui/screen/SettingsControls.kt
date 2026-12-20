@@ -6,8 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -269,8 +267,9 @@ fun HcSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     steps: Int = 0,
+    enabled: Boolean = true,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.38f)
     val span = (range.endInclusive - range.start).takeIf { it > 0f } ?: 1f
     val frac = ((value - range.start) / span).coerceIn(0f, 1f)
     BoxWithConstraints(modifier.height(36.dp)) {
@@ -290,10 +289,30 @@ fun HcSlider(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(range, steps) {
-                    detectTapGestures { commit(it.x) }
-                    detectHorizontalDragGestures { change, _ -> commit(change.position.x) }
-                },
+                .then(
+                    if (!enabled) Modifier
+                    else Modifier.pointerInput(range, steps) {
+                        // 单循环处理按下/移动/抬起：此前同协程顺序
+                        // detectTapGestures 后 detectHorizontalDragGestures，
+                        // tap 不返回则 drag 永不启动，拖动无效只能点按。
+                        awaitPointerEventScope {
+                            while (true) {
+                                val down = awaitPointerEvent().changes
+                                    .firstOrNull { it.pressed } ?: continue
+                                down.consume()
+                                commit(down.position.x)
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes
+                                        .firstOrNull { it.id == down.id } ?: break
+                                    change.consume()
+                                    if (!change.pressed) break
+                                    commit(change.position.x)
+                                }
+                            }
+                        }
+                    },
+                ),
         ) {
             val cy = size.height / 2f
             val left = thumbR

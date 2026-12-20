@@ -23,6 +23,8 @@ object CandidateManager {
     const val KEY_MANUAL_PAGING_BUTTON_ENABLED = "manual_paging_button_enabled"
     const val KEY_CANDIDATE_SPACING = "candidate.spacing_dp"
     const val KEY_CANDIDATE_SCALE = "candidate.scale"
+    const val KEY_INLINE_SUGGESTION = "candidate.inline_suggestion"
+    const val KEY_INLINE_INPUT_MODE = "candidate.inline_input_mode"
     /** 候选间距范围（dp）与滑块中位值（= 竖网格旧写死默认值 8dp）。 */
     const val CANDIDATE_SPACING_MIN_DP = 0f
     const val CANDIDATE_SPACING_MAX_DP = 24f
@@ -231,24 +233,24 @@ object CandidateManager {
     /** 行内联想（默认关，需手动开）：组字气泡后以淡色显示首选候选，仅预览不改输入 */
     fun isInlineSuggestionEnabled(context: Context): Boolean {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean("candidate.inline_suggestion", false)
+            .getBoolean(KEY_INLINE_SUGGESTION, false)
     }
 
     fun setInlineSuggestionEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-            putBoolean("candidate.inline_suggestion", enabled)
+            putBoolean(KEY_INLINE_SUGGESTION, enabled)
         }
     }
 
     /** 内嵌输入模式（默认关）：开时组字串直送应用输入框内嵌显示（纯文本），关时走悬浮药丸。 */
     fun isInlineInputModeEnabled(context: Context): Boolean {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean("candidate.inline_input_mode", false)
+            .getBoolean(KEY_INLINE_INPUT_MODE, false)
     }
 
     fun setInlineInputModeEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-            putBoolean("candidate.inline_input_mode", enabled)
+            putBoolean(KEY_INLINE_INPUT_MODE, enabled)
         }
     }
 

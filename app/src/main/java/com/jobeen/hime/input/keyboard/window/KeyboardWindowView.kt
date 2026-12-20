@@ -1033,6 +1033,10 @@ class KeyboardWindowView(
             com.jobeen.hime.input.KeyboardPagePrefs.KEY_SWIPE_PREEDIT_CURSOR,
             CandidateManager.KEY_CANDIDATE_SCALE,
             CandidateManager.KEY_CANDIDATE_SPACING,
+            // 内嵌输入模式：消费在候选帧现读，不进表时键盘开着
+            // 改开关要等下一候选帧悬浮药丸才变（复测 B）。
+            CandidateManager.KEY_INLINE_INPUT_MODE,
+            CandidateManager.KEY_INLINE_SUGGESTION,
             KeyboardManager.Keyboard.SwipeThreshold.KEY,
             KeyboardManager.Keyboard.Gesture.KEY_MIN_SWIPE_VELOCITY,
             KeyboardManager.Keyboard.Gesture.KEY_LONG_PRESS_TIMEOUT,

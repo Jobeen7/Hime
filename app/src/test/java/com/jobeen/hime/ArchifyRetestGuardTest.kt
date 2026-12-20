@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Archify 复测（2026-12-20）成立项接线守门：源码级断言防回归。 */
+class ArchifyRetestGuardTest {
+
+    private fun source(path: String): String {
+        val f = File(path).takeIf { it.isFile } ?: File("app/$path")
+        assertTrue("$path not found", f.isFile)
+        return f.readText()
+    }
+
+    @Test
+    fun inlineInputModeKeyInRefreshTable() {
+        val window = source(
+            "src/main/java/com/jobeen/hime/input/keyboard/window/KeyboardWindowView.kt",
+        )
+        assertTrue(window.contains("CandidateManager.KEY_INLINE_INPUT_MODE"))
+        val manager = source(
+            "src/main/java/com/jobeen/hime/data/manager/CandidateManager.kt",
+        )
+        assertTrue(manager.contains("KEY_INLINE_INPUT_MODE = \"candidate.inline_input_mode\""))
+    }
+
+    @Test
+    fun hcSliderDragNotBlockedByTapDetector() {
+        val controls = source("src/main/java/com/jobeen/hime/ui/screen/SettingsControls.kt")
+        val slider = controls.substringAfter("fun HcSlider(").substringBefore("/** 步进器药丸")
+        assertFalse(slider.contains("detectTapGestures {"))
+        assertTrue(slider.contains("awaitPointerEventScope"))
+    }
+}
