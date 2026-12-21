@@ -41,7 +41,23 @@ object SceneryKeycaps {
             is KeyboardAction.CapsAction,
             is KeyboardAction.MomentaryShiftAction -> return "shift.png"
             is KeyboardAction.LangSwitchAction,
-            is KeyboardAction.ToggleAsciiModeAction -> return "mode.png"
+            is KeyboardAction.ToggleAsciiModeAction,
+            // 中/英键（RotateSchema）与 ?123 布局切换同为模式键：
+            // 无键帽时底行只剩深色块，与整盘键帽不一致（真机残口）。
+            is KeyboardAction.RotateSchema,
+            is KeyboardAction.ResumeAction,
+            is KeyboardAction.ClearAction,
+            -> return "mode.png"
+            is KeyboardAction.LayoutSwitchAction -> return when (action.target) {
+                // !?# 进符号面：句号键帽；?123 进数字面：模式键帽。
+                "Symbol" -> "period.png"
+                else -> "mode.png"
+            }
+            is KeyboardAction.KeySequenceAction -> when (action.sequence) {
+                ",", "，" -> return "comma.png"
+                ".", "。" -> return "period.png"
+                else -> Unit
+            }
             is KeyboardAction.CommitAction -> when (action.text) {
                 ",", "，" -> return "comma.png"
                 ".", "。" -> return "period.png"
