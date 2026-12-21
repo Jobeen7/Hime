@@ -5,6 +5,7 @@ import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
+import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.engine.KeyLatencyProbe
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.data.PairCommitQueue
@@ -12,8 +13,12 @@ import com.jobeen.hime.input.AutoPunct
 import com.jobeen.hime.input.ClearedTextLedger
 import com.jobeen.hime.input.CommitRollbackLedger
 import com.jobeen.hime.input.ImeInputMethodService
+import com.jobeen.hime.input.InputBehaviorPolicy
+import com.jobeen.hime.input.InputBehaviorPrefs
 import com.jobeen.hime.input.TypedUndoLedger
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
+import com.jobeen.hime.input.keyboard.impl.SymbolKeyboard
+import com.jobeen.hime.base.log.DiagLog
 
 class MessageHandler(
     private val service: InputMethodService,
@@ -39,6 +44,10 @@ class MessageHandler(
                 // BaseKeyboard.onAction 的按键起点配对（拦截态不记）。
                 com.jobeen.hime.skin.perf.PerfMonitor.noteCommit()
                 val ic = (service as ImeInputMethodService).activeInputConnection()
+                val password = isPasswordField()
+                // 外部皮肤「输入行为」偏好：双击空格输入句号、中文与数字/英文间
+                // 补空格。只在开关开启、非密码框时读前一个字符做判定。
+                val decision = resolveInputBehavior(ic, message.text, password)
                 // 提交落屏回执（I-M5）：commitText 返回值是提交是否
                 // 真正落屏的唯一回执——连接已死／只读框时返回 false，
                 // 此时记撤销账、作废清字账、记统计都会把一段从未落屏
@@ -46,7 +55,10 @@ class MessageHandler(
                 // 抛错同样按未提交处理（旧实现无捕获，连接异常会把
                 // 整条消息处理打断在半路）。
                 val committed = ic != null &&
-                    runCatching { ic.commitText(message.text, 1) }.getOrDefault(false)
+                    runCatching {
+                        if (decision.deletePrevSpace) ic.deleteSurroundingText(1, 0)
+                        ic.commitText(decision.text, 1)
+                    }.getOrDefault(false)
                 val effects = commitEffects(committed, message.text)
                 // 输入统计（2026-10-29 item-1 C）：提交次数＋字数
                 // （空提交由 noteCommit 内部忽略；拦截态已在上方 return，不记）。
@@ -56,12 +68,12 @@ class MessageHandler(
                 // 打字上屏入账（拦截态已在上方 return，不落屏不登记；
                 // 空提交由 record 忽略）：下滑撤销在污染会话内凭此
                 // 整段直删，不再把命运交给编辑器撤销栈。
-                if (effects.recordUndo) TypedUndoLedger.record(message.text)
+                if (effects.recordUndo && !password) TypedUndoLedger.record(message.text)
                 // 上屏回退入账（E01）：与打字撤销账本同口径——只记真正
                 // 落屏的提交；密码框不记（口令不得进账本）。剪贴板／
                 // 常用语／符号等经同一 Commit 通道上屏的文本一并入账，
                 // 故剪贴板上屏内容同样可回退。
-                if (effects.recordUndo && !isPasswordField()) {
+                if (effects.recordUndo && !password) {
                     CommitRollbackLedger.record(message.text)
                     // 自动标点（E06）：与回退记账同口径——只看真正落屏的
                     // 提交、密码框不进；开关未开／模型未装时内部静默返回，
@@ -74,6 +86,9 @@ class MessageHandler(
                 // 撤销语义）：清完又打了字，那段就不再是最后一次编辑，
                 // 下滑不该再把旧文字插回当前光标处。
                 if (effects.invalidateCleared) ClearedTextLedger.invalidate()
+                // 外部皮肤「返回主键盘」：非符号键盘（符号板／数字板）上屏配置的
+                // 符号后返回主键盘。
+                if (committed && !password) maybeReturnToMainKeyboard(message.text)
                 // 成对提交的光标回退（I-L5）：按键返回值逐键校验，
                 // 编辑器不响应方向键时走 setSelection 兜底（光标须
                 // 停在两符号之间）；两路都走不完才记日志，不猜位置。
@@ -147,6 +162,51 @@ class MessageHandler(
             }
 
             else -> {}
+        }
+    }
+
+    /**
+     * 输入行为偏好落屏前判定（外部皮肤「输入行为」页）：
+     * 双击空格句号（全角「。」／ASCII 模式「.」）、中文与数字/英文间补空格。
+     * 无开关开启、密码框、文本为空时不读光标上下文，原样提交。
+     */
+    private fun resolveInputBehavior(
+        ic: InputConnection?,
+        text: String,
+        password: Boolean,
+    ): InputBehaviorPolicy.Decision {
+        val none = InputBehaviorPolicy.Decision(text, false, false)
+        if (ic == null || password || text.isEmpty()) return none
+        val doubleSpace = InputBehaviorPrefs.isDoubleSpacePeriodEnabled(service)
+        val cjkDigit = InputBehaviorPrefs.isSpaceBetweenCjkDigitEnabled(service)
+        val cjkLatin = InputBehaviorPrefs.isSpaceBetweenCjkLatinEnabled(service)
+        if (!doubleSpace && !cjkDigit && !cjkLatin) return none
+        val first = text.first()
+        val relevant = first == ' ' || InputBehaviorPolicy.isBoundaryChar(first)
+        if (!relevant) return none
+        val before = runCatching { ic.getTextBeforeCursor(1, 0)?.toString() }.getOrNull()
+        val periodText = if (CandidateManager.isAsciiModeEnabled(service)) "." else "。"
+        return InputBehaviorPolicy.decide(
+            text = text,
+            beforeCursor = before,
+            doubleSpacePeriod = doubleSpace,
+            spaceCjkDigit = cjkDigit,
+            spaceCjkLatin = cjkLatin,
+            periodText = periodText,
+        )
+    }
+
+    /**
+     * 外部皮肤「返回主键盘」：符号板／数字板提交配置的符号后返回主键盘；
+     * 主键盘上提交不触发（当前已是主键盘时 returnFromBoardAfterCommit
+     * 本就不切类型）。
+     */
+    private fun maybeReturnToMainKeyboard(text: String) {
+        if (!InputBehaviorPrefs.isReturnToMainKeyboardEnabled(service)) return
+        if (text !in InputBehaviorPrefs.returnSymbols(service)) return
+        val board = KeyboardStateManager.currentKeyboard
+        if (board == SymbolKeyboard.NAME || board == NumberKeyboard.NAME) {
+            KeyboardStateManager.returnFromBoardAfterCommit()
         }
     }
 

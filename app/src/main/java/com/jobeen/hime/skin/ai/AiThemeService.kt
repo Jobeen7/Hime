@@ -100,7 +100,7 @@ class AiThemeService(
         )
         // 快照可超 AiHttp.MAX_BODY（4000 字符），只校验传输准入（地址 + token 数），
         // 不按 prompt 长度拦：实际请求体已由调用方拼好并限长。
-        AiHttp.validateTransport(req)?.let {
+        AiHttp.validateTransport(req, com.jobeen.hime.base.net.CleartextPrefs.allowCleartext)?.let {
             return GenerateResult.Fail("invalid_endpoint", "AI 服务地址不合法")
         }
         val response = runCatching { AiHttp.withRetry(httpClient, req) }.getOrNull()

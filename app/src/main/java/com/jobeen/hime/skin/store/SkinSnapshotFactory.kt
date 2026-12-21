@@ -21,6 +21,7 @@ import com.jobeen.hime.skin.model.parseSpriteMaps
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
+import com.jobeen.hime.base.util.AtomicFiles
 
 /**
  * 快照工厂：按 skinId 取缓存 / 未命中时从登记的源文件重建；代次 +1；
@@ -37,6 +38,32 @@ import java.io.File
  *   重建把两者合并进同一快照（样式缺失时用布局自带样式或空样式）。
  */
 object SkinSnapshotFactory {
+
+    private const val MAX_BDS_BYTES = 64L * 1024 * 1024
+    private const val MAX_TEXT_SOURCE_BYTES = 2L * 1024 * 1024
+    private const val MAX_LAYOUT_JSON_BYTES = 1024L * 1024
+
+    /** 源文件须在该皮肤目录内且不超上限，读前判长不整文件入堆。 */
+    private fun boundedSourceFile(skinDir: File, name: String, maxBytes: Long): File? {
+        if (!SkinCatalog.isSafeSourceName(name)) return null
+        val file = File(skinDir, name)
+        if (!file.isFile || file.length() > maxBytes) return null
+        val dirPath = skinDir.canonicalFile.path + File.separator
+        return file.takeIf { it.canonicalFile.path.startsWith(dirPath) }
+    }
+
+    private fun sha256HexStreaming(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     @Volatile
     private var configuredRoot: File? = null
@@ -157,7 +184,7 @@ object SkinSnapshotFactory {
                 val latest = SkinCatalog.get(root, activeId) ?: return@runCatching
                 SkinCatalog.upsert(root, latest.copy(generation = latest.generation + 1))
             }.onFailure {
-                com.jobeen.hime.skin.diag.DiagLog.w(
+                com.jobeen.hime.base.log.DiagLog.w(
                     "skin-catalog", "generation_persist_failed",
                     mapOf("skinId" to activeId),
                 )
@@ -187,13 +214,21 @@ object SkinSnapshotFactory {
         val entry = SkinCatalog.get(root, skinId) ?: return null
         if (!entry.hasLayout || entry.layoutSource == null || entry.layoutKind == null) return null
         val assetDir = SkinCatalog.assetDir(root, skinId)
-        val layoutFile = File(SkinCatalog.skinDir(root, skinId), entry.layoutSource)
-        if (!layoutFile.isFile) return null
+        val maxBytes = if (entry.layoutKind == SkinSource.BDS.name) {
+            MAX_BDS_BYTES
+        } else if (entry.layoutKind == SkinSource.LAYOUT_JSON.name) {
+            MAX_LAYOUT_JSON_BYTES
+        } else {
+            MAX_TEXT_SOURCE_BYTES
+        }
+        val layoutFile = boundedSourceFile(
+            SkinCatalog.skinDir(root, skinId), entry.layoutSource, maxBytes,
+        ) ?: return null
         val (layout, name, styleFromLayout, layoutIssues, layoutSpriteMaps) =
             parseLayoutSource(layoutFile, entry.layoutKind, skinId) ?: return null
         if (layoutIssues.isNotEmpty()) {
             // 重建路径解析 issue 不静默丢：只记 code 元数据。
-            com.jobeen.hime.skin.diag.DiagLog.w(
+            com.jobeen.hime.base.log.DiagLog.w(
                 "skin-library", "snapshot_rebuild_issues",
                 mapOf(
                     "skinId" to skinId,
@@ -201,13 +236,11 @@ object SkinSnapshotFactory {
                 ),
             )
         }
-        val style = parseStyleSource(root, skinId, entry) ?: styleFromLayout ?: SkinStyle()
+        val (styleFromFile, styleSpriteMaps) = parseStyleSource(root, skinId, entry)
+        val style = styleFromFile ?: styleFromLayout ?: SkinStyle()
         // M-R2：精灵图表取样式文件（与 keyStyles 同源）与布局文件两处
         // 之并（样式文件逐帧优先）；两处皆无即空表（裁剪按整图计）。
-        val spriteMaps = mergeSpriteMaps(
-            layoutSpriteMaps,
-            parseStyleSpriteMaps(root, skinId, entry),
-        )
+        val spriteMaps = mergeSpriteMaps(layoutSpriteMaps, styleSpriteMaps)
         val snapshot = SkinSnapshot(
             skinId = skinId,
             name = name,
@@ -239,7 +272,7 @@ object SkinSnapshotFactory {
         return runCatching {
             when (kind) {
                 SkinSource.BDS.name -> {
-                    val hash = DigestUtil.sha256Hex(file.readBytes())
+                    val hash = sha256HexStreaming(file)
                     val assetDir = File(file.parentFile, SkinCatalog.ASSETS_DIR)
                     val result = BdsSkinParser.parse(file, skinId, assetDir, hash)
                     val snap = result.snapshot ?: return null
@@ -283,42 +316,37 @@ object SkinSnapshotFactory {
         }.getOrNull()
     }
 
+    /** 样式文件只读一次：样式与精灵图表同次解码返回。 */
     private fun parseStyleSource(
         root: File,
         skinId: String,
         entry: SkinCatalog.Entry,
-    ): SkinStyle? {
-        val styleFileName = entry.styleSource ?: return null
-        val styleKind = entry.styleKind ?: return null
-        if (styleKind != SkinSource.APPEARANCE_JSON.name) return null
-        val file = File(SkinCatalog.skinDir(root, skinId), styleFileName)
-        if (!file.isFile) return null
+    ): Pair<SkinStyle?, Map<String, Map<String, SpriteFrame>>> {
+        val styleFileName = entry.styleSource ?: return null to emptyMap()
+        val styleKind = entry.styleKind ?: return null to emptyMap()
+        if (styleKind != SkinSource.APPEARANCE_JSON.name) return null to emptyMap()
+        val file = boundedSourceFile(
+            SkinCatalog.skinDir(root, skinId), styleFileName, MAX_TEXT_SOURCE_BYTES,
+        ) ?: return null to emptyMap()
         val decoded = runCatching {
-            AppearanceJsonReader.decode(file.readText(Charsets.UTF_8), skinId)
+            val text = file.readText(Charsets.UTF_8)
+            // 旧版落盘的 styleFormat 前缀兼容读（新写统一 rgba-appearance-）。
+            val legacyRgbaPrefix = "song" + "yan-"
+            if (entry.styleFormat?.startsWith("rgba-appearance-") == true ||
+                entry.styleFormat?.startsWith(legacyRgbaPrefix) == true
+            ) {
+                AppearanceJsonReader.decodeRgbaAppearance(text, skinId)
+            } else {
+                AppearanceJsonReader.decode(text, skinId)
+            }
         }.getOrNull()
         if (decoded?.style == null) {
-            com.jobeen.hime.skin.diag.DiagLog.w(
+            com.jobeen.hime.base.log.DiagLog.w(
                 "skin-library", "snapshot_style_source_failed",
                 mapOf("skinId" to skinId),
             )
         }
-        return decoded?.style
+        return decoded?.style to (decoded?.spriteMaps ?: emptyMap())
     }
 
-    /** 样式文件顶层 `sprites` 节点（M-R2；无样式文件／非外观 JSON 即空表）。 */
-    private fun parseStyleSpriteMaps(
-        root: File,
-        skinId: String,
-        entry: SkinCatalog.Entry,
-    ): Map<String, Map<String, SpriteFrame>> {
-        val styleFileName = entry.styleSource ?: return emptyMap()
-        val styleKind = entry.styleKind ?: return emptyMap()
-        if (styleKind != SkinSource.APPEARANCE_JSON.name) return emptyMap()
-        val file = File(SkinCatalog.skinDir(root, skinId), styleFileName)
-        if (!file.isFile) return emptyMap()
-        return runCatching {
-            AppearanceJsonReader.decode(file.readText(Charsets.UTF_8), skinId)?.spriteMaps
-                ?: emptyMap()
-        }.getOrNull() ?: emptyMap()
-    }
 }

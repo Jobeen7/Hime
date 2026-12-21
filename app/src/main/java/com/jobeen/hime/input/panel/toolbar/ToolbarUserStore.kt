@@ -456,6 +456,7 @@ object ToolbarUserStore {
     ): List<EffectiveToolbarButton> {
         val out = mutableListOf<EffectiveToolbarButton>()
         for (entry in entries) {
+            if (out.size >= MAX_BUTTONS) break
             if (!entry.enabled) continue
             if (isCustomRef(entry.ref)) {
                 val def = data.customButtons[entry.ref] ?: continue
@@ -561,6 +562,7 @@ object ToolbarUserStore {
     /** 读文件：缺失＝空数据；损坏＝空数据＋corrupt 标志（调用方记日志，只记类名）。 */
     fun load(file: File): LoadResult {
         if (!file.exists()) return LoadResult(ToolbarUserData(), false, null)
+        if (file.length() > 1024L * 1024L) return LoadResult(ToolbarUserData(), true, "TooLarge")
         return try {
             val parsed = kotlinx.serialization.json.Json.parseToJsonElement(file.readText())
             val root = parsed as? JsonObject
@@ -577,7 +579,7 @@ object ToolbarUserStore {
         } ?: 1L
         val customButtons = mutableMapOf<String, ToolbarCustomButton>()
         val customButtonsObj = root["customButtons"] as? JsonObject ?: JsonObject(emptyMap())
-        for ((id, element) in customButtonsObj) {
+        for ((id, element) in customButtonsObj.entries.take(256)) {
             val obj = element as? JsonObject ?: continue
             val kind = CustomDisplayKind.entries.firstOrNull {
                 it.jsonName == (obj["kind"] as? JsonPrimitive)?.contentOrNull
@@ -618,7 +620,7 @@ object ToolbarUserStore {
         }
         val customToolbars = mutableMapOf<String, ToolbarCustomConfig>()
         val toolbarsObj = root["customToolbars"] as? JsonObject ?: JsonObject(emptyMap())
-        for ((id, element) in toolbarsObj) {
+        for ((id, element) in toolbarsObj.entries.take(64)) {
             val obj = element as? JsonObject ?: continue
             val bgObj = obj["background"] as? JsonObject
             val background = when ((bgObj?.get("kind") as? JsonPrimitive)?.contentOrNull) {
@@ -647,7 +649,7 @@ object ToolbarUserStore {
         }
         val skins = mutableMapOf<String, ToolbarSkinState>()
         val skinsObj = root["skins"] as? JsonObject ?: JsonObject(emptyMap())
-        for ((skinId, element) in skinsObj) {
+        for ((skinId, element) in skinsObj.entries.take(64)) {
             val obj = element as? JsonObject ?: continue
             val buttons = parseEntries(obj["buttons"])
             // N3：皮肤列读盘时同样调 validateButtons；手改/旧版写盘的重复池引用
@@ -658,7 +660,7 @@ object ToolbarUserStore {
                 buttons
             }
             if (deduped.size != buttons.size) {
-                com.jobeen.hime.skin.diag.DiagLog.w(
+                com.jobeen.hime.base.log.DiagLog.w(
                     "toolbar", "toolbar_skin_buttons_deduped",
                     mapOf("skinId" to skinId, "removed" to (buttons.size - deduped.size)),
                 )
@@ -679,7 +681,7 @@ object ToolbarUserStore {
 
     private fun parseEntries(element: kotlinx.serialization.json.JsonElement?): List<ToolbarButtonEntry> {
         val array = element as? JsonArray ?: return emptyList()
-        return array.mapNotNull { item ->
+        return array.take(MAX_BUTTONS * 2).mapNotNull { item ->
             val obj = item as? JsonObject ?: return@mapNotNull null
             val ref = (obj["ref"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
             val enabled = (obj["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true

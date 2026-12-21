@@ -22,14 +22,14 @@ data class AssistantPanelState(
     /** 问 AI 页签当前模式（ASK 类）。 */
     val askModeId: String = AssistantModes.DEFAULT_MODE_ID,
     val input: String = "",
-    /** 翻译页签：服务商 id（在线 5 家／offline／ai，见 [TranslationRouter]）。 */
+    /** 翻译页签：服务商 id（在线 5 家／ai，见 [TranslationRouter]）。 */
     val vendorId: String = TranslationVendor.MICROSOFT.id,
     val sourceLang: String = "auto",
     val targetLang: String = "en",
     val phase: AssistantPhase = AssistantPhase.IDLE,
     val result: String = "",
     /** 失败稳定码（no_provider／missing_token／no_model／no_endpoint／network／http／
-     * empty_result／empty_input／invalid_input／offline_pack_missing／local_engine_missing）。 */
+     * empty_result／empty_input／invalid_input／local_engine_missing）。 */
     val errorCode: String? = null,
     val errorMessage: String = "",
     /** 在线翻译一次性提示是否已展示过（面板创建时从偏好读入）。 */
@@ -72,7 +72,9 @@ object AssistantPanelStateMachine {
             ?: AssistantModes.DEFAULT_MODE_ID,
         input = input.take(MAX_INPUT),
         focusToken = focusToken,
-        vendorId = vendorId,
+        // 存量偏好可能指向已删的离线翻译，未知 id 回落默认在线服务商。
+        vendorId = vendorId.takeIf { id -> TranslationRouter.VENDOR_OPTIONS.any { it.first == id } }
+            ?: TranslationVendor.MICROSOFT.id,
         sourceLang = sourceLang,
         targetLang = targetLang,
     )

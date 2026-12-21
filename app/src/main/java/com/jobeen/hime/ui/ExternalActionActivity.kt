@@ -15,7 +15,7 @@ import timber.log.Timber
  *
  * 校验（对端外部调用面无校验是缺陷，不照搬）：
  * - 自定义 signature 级权限
- *   `com.jobeen.hime.permission.EXTERNAL_ACTION`：Activity 声明
+ *   `${applicationId}.permission.EXTERNAL_ACTION`：Activity 声明
  *   android:permission，未授权调用方由系统直接拒绝启动
  *   （调用方收 SecurityException，本 Activity 不会被唤起，
  *   故无应用内日志可记——拒绝发生在系统层）；

@@ -447,21 +447,23 @@ class ThemePackParserTest {
 
     @Test fun keyboardHeightParsesAndProjectsToScheme() {
         val pack = parseKeyboardHeight(
-            """{"heightPercent": 90, "heightPercentLandscape": 70,
-               "heightPercentTablet": 130, "heightPercentTabletLandscape": 110}""",
+            """{"heightPercent": 40, "heightPercentLandscape": 70,
+               "heightPercentTablet": 45, "heightPercentTabletLandscape": 65}""",
         )
         assertEquals(
-            KeyboardHeightTiers(90.0, 70.0, 130.0, 110.0),
+            KeyboardHeightTiers(40.0, 70.0, 45.0, 65.0),
             pack.keyboardHeight,
         )
         assertEquals(
-            KeyboardHeightTiers(90.0, 70.0, 130.0, 110.0),
+            KeyboardHeightTiers(40.0, 70.0, 45.0, 65.0),
             pack.toColorScheme().keyboardHeight,
         )
     }
 
     @Test fun keyboardHeightOutOfDomain_ignored() {
-        assertNull(parseKeyboardHeight("""{"heightPercent": 30}""").keyboardHeight)
+        assertNull(parseKeyboardHeight("""{"heightPercent": 10}""").keyboardHeight)
+        // 屏高百分比口径：33 是正常键盘高度，不得再被域下限吞掉。
+        assertEquals(33.0, parseKeyboardHeight("""{"heightPercent": 33}""").keyboardHeight!!.portrait!!, 1e-9)
         assertNull(parseKeyboardHeight("""{"heightPercent": "90"}""").keyboardHeight)
         assertNull(parseKeyboardHeight(""""90"""").keyboardHeight)
     }

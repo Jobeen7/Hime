@@ -52,8 +52,6 @@ release 构建必须配正式签名，否则在请求 release 产物任务时直
 
 - Android 7.0（API 24）及以上，targetSdk 36。
 - 仅 arm64-v8a 一个架构。
-- 离线翻译只在 Android 9（API 28）及以上、64 位 ARM 设备上启用，
-  其余设备上该功能不初始化。
 
 ## 已知限制
 

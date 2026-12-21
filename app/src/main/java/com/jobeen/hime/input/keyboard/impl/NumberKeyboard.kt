@@ -2,25 +2,28 @@ package com.jobeen.hime.input.keyboard.impl
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.Configuration
+import android.content.Intent
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.input.keyboard.key.KeyDef
-import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.KeyIds
-import com.jobeen.hime.skin.runtime.SkinColorMode
+import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.atKey
 import com.jobeen.hime.input.keyboard.key.backspaceKey
 import com.jobeen.hime.input.keyboard.key.clearKey
 import com.jobeen.hime.input.keyboard.key.commitKey
-import com.jobeen.hime.input.keyboard.key.layoutSwitchKey
 import com.jobeen.hime.input.keyboard.key.symbolSwitchKey
 import com.jobeen.hime.input.keyboard.key.miniSpaceKey
 import com.jobeen.hime.input.keyboard.key.resumeLayoutKey
 import com.jobeen.hime.input.keyboard.key.returnKey
 import com.jobeen.hime.skin.runtime.EnterKeyVariant
+import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
+import com.jobeen.hime.skin.symbol.UserSymbolBarOps
+import com.jobeen.hime.skin.symbol.UserSymbolBarStore
+import com.jobeen.hime.ui.SymbolBarSettingsActivity
+import com.jobeen.hime.skin.symbol.SymbolBarKind
 import com.jobeen.hime.input.keyboard.key.sidePannelKey
 
 @SuppressLint("ViewConstructor")
@@ -29,7 +32,9 @@ class NumberKeyboard(
     colors: KeyboardColors.ColorScheme,
     layout: List<List<KeyDef>> = effectiveLayout(
         context,
-        EnterKeyVariant.resolve(context),
+        // 数字面皮肤/主题照来源仓：回车变体与配色同走内置主题
+        // 口径（resolveBuiltin），不读主题包家族/皮肤层。
+        EnterKeyVariant.resolveBuiltin(context),
     ),
 ) : BaseKeyboard(
     context,
@@ -38,39 +43,56 @@ class NumberKeyboard(
     NAME,
 ), ISidePanelKeyboard {
 
+    /** 左侧符号栏独立列表（与九宫格各改各的），共用编辑器与“自定义”入口。 */
+    private val userSymbolStore: UserSymbolBarStore =
+        SharedPrefsUserSymbolBarStore.numberStore(context)
+
     init {
         this.onPossibleCandidatePinYin(emptyList())
         this.setSidePanelItemListener { action -> this.onAction(action) }
+    }
+
+    override fun onAttach() {
+        // 设置页改完符号后回来即跟变（与九宫格同口径）。
+        this.onPossibleCandidatePinYin(emptyList())
+        super.onAttach()
+    }
+
+    /** “自定义”入口就地处理：直接起符号设置页（与九宫格同款）。 */
+    override fun onAction(action: KeyboardAction) {
+        if (action is KeyboardAction.OpenSymbolBarSettingsAction) {
+            val intent = Intent(context, SymbolBarSettingsActivity::class.java)
+                .putExtra(SymbolBarSettingsActivity.EXTRA_KIND, SymbolBarKind.NUMBER.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+            return
+        }
+        super.onAction(action)
     }
 
     companion object {
         const val NAME = "Number"
 
         /**
-         * 生效布局（详设 §4.2 接缝）：出厂布局经当前皮肤快照的覆写
-         * 装配；无快照/无命中时恒等返回出厂布局。编辑器预览传入
-         * 显式 layout 时不走此路（不碰全局快照槽，详设 §10.2-7）。
-         * 回车变体按 EnterKeyVariant 现算（皮肤生效跟皮肤、无皮肤
-         * 跟内置主题），覆写在其结果上做。
+         * 生效布局：皮肤 v3 下线后无布局覆写，恒等返回出厂布局
+         * （与 T15 同口径，三修更正旧注释——旧注释声称走快照覆写
+         * 而实现恒等，误导核查）；单键补丁在 BaseKeyboard init 经
+         * patchLayoutId=NAME 打，与九宫格同路。回车变体按
+         * EnterKeyVariant 现算（皮肤生效跟皮肤、无皮肤跟内置主题）。
          */
         fun effectiveLayout(context: Context, returnVariant: Variant): List<List<KeyDef>> {
             val raw = buildLayout(returnVariant)
             return raw
         }
 
-        // 行宽账（行内和＋跨行键宽约 1.0，实测 0.99999，0.00001 为舍入差，
-        // base 起即如此）：右列与 T9 对齐为
+        // 行宽账（行内和＋跨行键宽须恰为 1.0）：右列与 T9 对齐为
         // 0.18，数字列随之由 0.23333 收为 0.22333（与 T9 字母列
         // 同宽）；底行回车涨到 0.18 后，从宽键「0」扣回 0.03
         // （0.23333→0.20333），其余底行键不变
         // 布局按构造时主题现算（不再是类加载时单例）：回车变体
         // 随主题取，静态单例会在主题间串色——正是本次要修的根因
-        // [splitHalf]（§3.2-19 九键分体数字半）：拆开后「返回」回九键
-        // 没用（九键就在旁边那半），去掉、0 补上它的宽。
-        // §3.1-7：底行新增「%」键（0.10），再从宽键「0」扣回
-        // 0.10（0.20333→0.10333，与「,」/「@」同宽），其余底行
-        // 键不变；「%」长按出「‰」（见下方 popups）。分体时「0」
-        // 再补「返回」让出的 0.15（0.10333→0.25333）。
+        // [splitHalf]（九键分体数字半，Hime 独有面）：拆开后「返回」回九键
+        // 没用（九键就在旁边那半），去掉、0 补上它的宽（0.20333+0.15）。
         fun buildLayout(
             returnVariant: Variant,
             splitHalf: Boolean = false,
@@ -101,50 +123,14 @@ class NumberKeyboard(
                 commitKey(",", variant = Variant.Alternative, percentWidth = 0.10333f, id = KeyIds.Number.NUM_COMMA),
                 commitKey(
                     "0",
-                    percentWidth = if (splitHalf) 0.25333f else 0.10333f,
+                    percentWidth = if (splitHalf) 0.35333f else 0.20333f,
                     variant = Variant.Alternative,
                     id = KeyIds.Number.NUM_KEY_0,
                 ),
-                percentKey(percentWidth = 0.10f, id = KeyIds.Number.NUM_PERCENT),
                 commitKey(".", percentWidth = 0.13f, variant = Variant.Alternative, id = KeyIds.Number.NUM_DOT),
                 atKey(percentWidth = 0.10333f, id = KeyIds.Number.NUM_AT),
                 returnKey(percentWidth = 0.18f, variant = returnVariant, id = KeyIds.Number.NUM_ENTER),
             ),
-        )
-
-        /**
-         * 侧栏符号（§3.1-7，源仓 SymbolColumnItems 口径 17 项 ＋ F4
-         * 回归补回的 `=` 与 `?`，共 19 项，自上而下）：前 5 为九宫格
-         * 运算符（`=` 跟 `/` 后，与旧侧栏同组），其余为括号／比较／
-         * 阶乘／幂／根／冒号／@／#／~／?。侧栏本身已可滚动
-         * （SidePanelView 按内容高算 maxScroll）：19 项＞单屏 4 项即滚；
-         * 横屏双列见 SidePannel.dualColumnInLandscape。
-         */
-        // 构造层与 SymbolKeyboard.buildSidePanelItemDefs 共用单项实现（M4）。
-        internal val SYMBOL_BAR_ITEMS: List<KeyDef> =
-            listOf("+", "-", "*", "/", "=", "(", ")", ">", "<", "≥", "≤", "!", "^", "√", ":", "@", "#", "~", "?")
-                .map { symbol -> SymbolKeyboard.sidePanelItemDef(symbol) }
-
-        /**
-         * 百分号键（§3.1-7）：点按提交「%」，长按弹窗单项「‰」
-         *（initialSelectedIndex = 0，单项恒选中，松手即提交）。
-         */
-        private fun percentKey(percentWidth: Float, id: String?): KeyDef = KeyDef(
-            appearance = KeyDef.Appearance.Text(
-                displayText = "%",
-                textSize = 20f,
-                variant = Variant.Alternative,
-                percentWidth = percentWidth,
-            ),
-            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction("%"))),
-            popups = arrayOf(
-                KeyDef.Popup.Keyboard(
-                    label = "%",
-                    keys = listOf(KeyboardAction.CommitAction("‰")),
-                    initialSelectedIndex = 0,
-                ),
-            ),
-            id = id,
         )
     }
 
@@ -153,8 +139,23 @@ class NumberKeyboard(
     }
 
     override fun onPossibleCandidatePinYin(data: List<CandidatePinYin>) {
-        super.updateSidePanel(SYMBOL_BAR_ITEMS)
+        // 数字左栏不吃拼音候选：恒喂数字独立符号列＋末尾“自定义”入口，
+        // 构建与九宫格共用（SymbolKeyboard.buildSidePanelItemDefs）。
+        // * 显示 ×、/ 显示 ÷，上屏同字形，计算器口径一致。
+        val displays = userSymbolStore.load().symbols.map { ch ->
+            when (ch) {
+                "*" -> "×"
+                "/" -> "÷"
+                // 数字栏不走标点换算：全角模式下 + - = % 等仍半角上屏，
+                // 否则计算器不认（旧数字栏写死半角口径）。
+                else -> ch
+            }
+        }
+        super.updateSidePanel(SymbolKeyboard.buildSidePanelItemDefs(displays, SymbolBarKind.NUMBER))
     }
 
-    override fun updatePunctuationMode(mode: PunctuationMode)= run { }
+    override fun updatePunctuationMode(mode: PunctuationMode) {
+        // 数字栏符号不随标点模式换算（运算符恒半角），只走基类。
+        super.updatePunctuationMode(mode)
+    }
 }

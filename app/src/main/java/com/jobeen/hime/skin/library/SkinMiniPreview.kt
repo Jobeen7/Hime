@@ -9,6 +9,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
@@ -20,6 +22,7 @@ import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
+import kotlin.math.pow
 
 /** 迷你预览的键种类：只取配色，不复用真实键盘几何（键数/宽度为示意）。 */
 enum class MiniKeyKind { KEY, SPECIAL, ACCENT }
@@ -35,7 +38,7 @@ val MINI_PREVIEW_ROWS: List<List<MiniKeyKind>> = listOf(
 )
 
 /** 布局感知预览的一键：行内权重（已归一化，和为 1）＋颜色种类。 */
-data class MiniPreviewKey(val weight: Float, val kind: MiniKeyKind)
+data class MiniPreviewKey(val weight: Float, val kind: MiniKeyKind, val label: String = "")
 
 /**
  * 从已解析布局（快照 resolvedLayout.baseLayout）派生迷你预览行
@@ -57,7 +60,9 @@ data class MiniPreviewKey(val weight: Float, val kind: MiniKeyKind)
  * 颜色相同，故此降级不构成错绘）。
  */
 fun layoutPreviewRows(baseLayout: List<List<KeyDef>>): List<List<MiniPreviewKey>>? {
-    val rows = baseLayout.mapNotNull { row ->
+    // 迷你图预算：最多 8 行 × 24 键，超限布局截断预览不全量绘制。
+    val rows = baseLayout.take(8).mapNotNull { rawRow ->
+        val row = rawRow.take(24)
         if (row.isEmpty()) return@mapNotNull null
         val rawWeights = row.map { def ->
             val w = def.appearance.percentWidth
@@ -76,7 +81,12 @@ fun layoutPreviewRows(baseLayout: List<List<KeyDef>>): List<List<MiniPreviewKey>
                 def.appearance is KeyDef.Appearance.SidePannel -> MiniKeyKind.SPECIAL
                 else -> MiniKeyKind.KEY
             }
-            MiniPreviewKey(weights[index], kind)
+            val label = when (val a = def.appearance) {
+                is KeyDef.Appearance.AltText -> a.displayText
+                is KeyDef.Appearance.Text -> a.displayText
+                else -> ""
+            }
+            MiniPreviewKey(weights[index], kind, label)
         }
     }
     return rows.ifEmpty { null }
@@ -149,18 +159,77 @@ data class MiniPreviewPalette(
     val accentText: Color,
 )
 
-fun miniPreviewPalette(scheme: KeyboardColors.ColorScheme): MiniPreviewPalette =
-    MiniPreviewPalette(
-        background = Color(scheme.background),
-        candidateBackground = Color(scheme.panel.candidateBackground),
-        candidateText = Color(scheme.panel.candidateText),
-        key = Color(scheme.keyBackground),
-        keyText = Color(scheme.keyText),
-        special = Color(scheme.specialKeyBackground),
-        specialText = Color(scheme.specialKeyText),
-        accent = Color(scheme.accentKeyBackground),
-        accentText = Color(scheme.accentKeyText),
+/**
+ * Preview-only edge that keeps keycaps distinguishable when a skin uses a dark
+ * background and omits a visible key border. The live keyboard keeps the skin's
+ * own border settings; this is only a thumbnail cue.
+ */
+internal fun miniPreviewOutlineColor(surface: Color): Color =
+    if (relativeLuminance(surface) < 0.5f) Color.White.copy(alpha = 0.40f)
+    else Color.Black.copy(alpha = 0.28f)
+
+private fun relativeLuminance(color: Color): Float {
+    fun linear(channel: Float): Float =
+        if (channel <= 0.04045f) channel / 12.92f
+        else ((channel + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
+
+    return 0.2126f * linear(color.red) +
+        0.7152f * linear(color.green) +
+        0.0722f * linear(color.blue)
+}
+
+/**
+ * 缩略图配色。图片键面皮肤（fileImage / 透明底）转换后背景与键面角色
+ * 可能是全透明：真机键盘靠贴图显色，缩略图只画纯色会变成空白卡片。
+ * 这里对透明角色按文字明暗补一个中性底/键面色，保证卡片始终能看出
+ * 键盘形状；其余皮肤原样使用配色。
+ */
+fun miniPreviewPalette(scheme: KeyboardColors.ColorScheme): MiniPreviewPalette {
+    val rawBg = Color(scheme.background)
+    val rawText = Color(scheme.keyText)
+    val darkSurface = rawText.alpha >= 0.05f && relativeLuminance(rawText) > 0.5f
+    fun fallback(dark: Color, light: Color) = if (darkSurface) dark else light
+    val bg = if (rawBg.alpha < 0.05f) fallback(Color(0xFF20242B), Color(0xFFF3F4F6)) else rawBg
+    val key = Color(scheme.keyBackground).let {
+        if (it.alpha < 0.05f) fallback(Color(0xFF3A4049), Color(0xFFFFFFFF)) else it
+    }
+    val text = if (rawText.alpha < 0.05f) {
+        fallback(Color(0xFFFFFFFF), Color(0xFF1F2329))
+    } else {
+        rawText
+    }
+    fun role(raw: Color, fallbackColor: Color): Color =
+        if (raw.alpha < 0.05f) fallbackColor else raw
+    return MiniPreviewPalette(
+        background = bg,
+        candidateBackground = role(
+            Color(scheme.panel.candidateBackground),
+            fallback(Color(0xFF2A2F37), Color(0xFFE9EBEF)),
+        ),
+        candidateText = role(
+            Color(scheme.panel.candidateText),
+            fallback(Color(0xFFFFFFFF), Color(0xFF1F2329)),
+        ),
+        key = key,
+        keyText = text,
+        special = role(
+            Color(scheme.specialKeyBackground),
+            fallback(Color(0xFF2E343C), Color(0xFFE3E6EB)),
+        ),
+        specialText = role(
+            Color(scheme.specialKeyText),
+            text,
+        ),
+        accent = role(
+            Color(scheme.accentKeyBackground),
+            fallback(Color(0xFF4C8DFF), Color(0xFF1162FF)),
+        ),
+        accentText = role(
+            Color(scheme.accentKeyText),
+            fallback(Color(0xFFFFFFFF), Color(0xFFFFFFFF)),
+        ),
     )
+}
 
 /**
  * 基于皮肤快照的迷你预览渲染（第三组预览图方案）：
@@ -196,6 +265,12 @@ fun SkinMiniPreview(
             topLeft = Offset(gap, gap),
             size = Size(w - gap * 2, stripH - gap),
         )
+        drawRect(
+            color = miniPreviewOutlineColor(palette.candidateBackground),
+            topLeft = Offset(gap, gap),
+            size = Size(w - gap * 2, stripH - gap),
+            style = Stroke(width = 0.7.dp.toPx()),
+        )
         val rowsTop = stripH + gap
         val rowH = (h - rowsTop - gap) / rows.size
         for ((rowIndex, row) in rows.withIndex()) {
@@ -210,12 +285,44 @@ fun SkinMiniPreview(
                     MiniKeyKind.SPECIAL -> palette.special
                     MiniKeyKind.ACCENT -> palette.accent
                 }
+                val outline = miniPreviewOutlineColor(fill)
                 drawRoundRect(
                     color = fill,
                     topLeft = Offset(left, top),
                     size = Size(keyW, keyH),
                     cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
                 )
+                drawRoundRect(
+                    color = outline,
+                    topLeft = Offset(left, top),
+                    size = Size(keyW, keyH),
+                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                    style = Stroke(width = 0.7.dp.toPx()),
+                )
+                // 真机 dt46：预览只有白骨架条、无字看不出深浅。
+                // 键字按调色文字色画在键心（标签来自真实布局）。
+                if (key.label.isNotEmpty()) {
+                    val paint = android.graphics.Paint().apply {
+                        isAntiAlias = true
+                        textAlign = android.graphics.Paint.Align.CENTER
+                        textSize = (keyH * 0.52f).coerceAtMost(11.dp.toPx())
+                        color = when (key.kind) {
+                            MiniKeyKind.ACCENT -> palette.accentText
+                            MiniKeyKind.SPECIAL -> palette.specialText
+                            MiniKeyKind.KEY -> palette.keyText
+                        }.let {
+                            android.graphics.Color.argb(
+                                (it.alpha * 255).toInt(), (it.red * 255).toInt(),
+                                (it.green * 255).toInt(), (it.blue * 255).toInt(),
+                            )
+                        }
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(
+                        key.label.take(4), left + keyW / 2f,
+                        top + keyH / 2f - (paint.descent() + paint.ascent()) / 2f,
+                        paint,
+                    )
+                }
                 left += keyW + gap
             }
         }

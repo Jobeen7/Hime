@@ -6,7 +6,7 @@ import com.jobeen.hime.base.feedback.KeySoundKind
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.store.SkinCatalog
 import java.io.File
 import java.io.IOException
@@ -250,7 +250,7 @@ object ThemePackStore {
      * m-17：待并入新包合并（纯函数，JVM 可单测）——已在列表里的
      * id（加载时已从盘读到）不重复加，只补盘里没有的新包。
      */
-    /** 同 id 用户包替换而非追加（随机主题同内容重复激活不累积重复项）。 */
+    /** 同 id 用户包替换而非追加（同内容重复激活不累积重复项）。 */
     internal fun mergeUserPack(packs: List<ThemePack>, pack: ThemePack): List<ThemePack> =
         packs.filter { it.skinId != pack.skinId } + pack
 
@@ -343,40 +343,67 @@ object ThemePackStore {
      * 同名目录）；内置包声音在 assets 内、无磁盘文件，安装表为空。
      * 返回 null = 无音可装（调用方卸载旧音，不留 stale 注册表）。
      */
+    data class KeySoundInstall(
+        val tiers: Map<KeySoundKind, String>,
+        val actions: Map<String, String>,
+        val files: Map<String, File>,
+    )
+
     fun keySoundInstallForFamily(
         context: Context,
         familyId: String,
         isDark: Boolean,
-    ): Pair<Map<KeySoundKind, String>, Map<String, File>>? {
+    ): KeySoundInstall? {
         val report = if (isLoaded()) loadedReport!! else load(context)
         val family = report.families.firstOrNull { it.familyId == familyId } ?: return null
         val pack = family.packFor(isDark)
         if (pack.keySounds.isEmpty) return null
         if (!pack.assetPath.startsWith("skins/")) return null
-        val packDir = File(App.skinLibraryDir, "skins/${pack.skinId}")
+        if (!com.jobeen.hime.skin.store.SkinCatalog.isSafeSkinId(pack.skinId)) return null
+        val packDir = com.jobeen.hime.skin.store.SkinCatalog.skinDir(
+            App.skinLibraryDir, pack.skinId,
+        )
         val files = pack.keySounds.installFiles(pack.skinId, packDir)
         if (files.isEmpty()) return null
-        return pack.keySounds.assetIds(pack.skinId) to files
+        return KeySoundInstall(
+            pack.keySounds.assetIds(pack.skinId),
+            pack.keySounds.actionAssetIds(pack.skinId),
+            files,
+        )
     }
 
     /**
-     * 家族绑定（供切主题时应用，见 [ThemeBindingApplier]）：只读已加载
-     * 缓存，未加载／家族不存在返回 null（启动步已加载包；切换入口
-     * 调用前包已就绪——切换路径上不做 assets IO，不把加载失败变成
-     * 切换失败）。
+     * 家族绑定（供切主题时应用，见 [ThemeBindingApplier]）：未加载
+     * 时先 load 再判（三修，与 [themeForFamily] 同口径）——旧口径
+     * 未加载返回 null 被当「无绑定」清覆盖，配色照常而绑定图标
+     * 全默认且不自愈。加载本身失败抛错，调用方据此保留已有覆盖，
+     * 不把「没加载」误判成「无绑定」；家族不存在返回 null。
      */
-    fun bindingForFamily(familyId: String, isDark: Boolean = false): ThemeBinding? {
-        val report = loadedReport ?: return null
+    fun bindingForFamily(
+        context: Context,
+        familyId: String,
+        isDark: Boolean = false,
+    ): ThemeBinding? {
+        val report = if (isLoaded()) loadedReport!! else load(context)
         return report.families.firstOrNull { it.familyId == familyId }?.binding(isDark)
     }
 
     /**
-     * 按图标主题 id 取包（供绑定应用）：只读已加载缓存，未加载／
-     * 不存在返回 null（图标主题在主题页首次打开时已加载）。
+     * 按图标主题 id 取包（供绑定应用）：未加载时先加载再取——
+     * 从未打开过图标主题页就切带绑定家族时，旧口径直接回落
+     * null，覆盖名记成 slug、按名加载落盘文件找不到，工具栏
+     * 全内置图且不自愈。绑定切换本就做 asset 全文读盘，首次
+     * 元数据加载同路完成；不存在仍返回 null。
      */
-    fun iconPackFor(iconThemeId: String): IconThemePack? {
-        val report = loadedIcons ?: return null
+    fun iconPackFor(context: Context, iconThemeId: String): IconThemePack? {
+        val report = loadedIcons ?: loadIconThemes(context)
+        // 对端 boundIconTheme 是主题名而非 icon:<slug> id：id 未中时
+        // 按包名／slug 再认一次，导入对端用户主题绑定不丢。
         return report.iconThemes.firstOrNull { it.iconThemeId == iconThemeId }
+            ?: report.iconThemes.firstOrNull {
+                it.name == iconThemeId ||
+                    it.iconThemeId.removePrefix("icon:") == iconThemeId
+            }
     }
 
     // ---- 内部 ----

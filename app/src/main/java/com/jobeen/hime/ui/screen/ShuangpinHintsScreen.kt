@@ -4,7 +4,6 @@ package com.jobeen.hime.ui.screen
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,14 +13,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import com.jobeen.hime.ui.theme.prism.PrismRadio
+import com.jobeen.hime.base.util.readCappedOrNull
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,12 +25,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.net.HttpClientFactory
@@ -45,6 +44,13 @@ import com.jobeen.hime.skin.layout.ShuangpinHintPresets
 import com.jobeen.hime.skin.layout.ShuangpinHintProblem
 import com.jobeen.hime.skin.layout.ShuangpinHintSnapshot
 import com.jobeen.hime.skin.layout.ShuangpinHints
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
+import com.jobeen.hime.ui.theme.prism.PrismMoreButton
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -62,24 +68,16 @@ private const val MAX_IMPORT_BYTES = 256 * 1024
 
 /** 带上限的流读取：超限即按文档过大拒绝，不把整流读进内存。 */
 @Throws(ShuangpinHintException::class)
-private fun readCappedBytes(stream: InputStream, cap: Int): ByteArray {
-    val out = ByteArrayOutputStream()
-    val buf = ByteArray(8192)
-    var total = 0
-    while (true) {
-        val n = stream.read(buf)
-        if (n < 0) break
-        total += n
-        if (total > cap) throw ShuangpinHintException(ShuangpinHintProblem.TOO_LARGE)
-        out.write(buf, 0, n)
-    }
-    return out.toByteArray()
-}
+private fun readCappedBytes(stream: InputStream, cap: Int): ByteArray =
+    stream.readCappedOrNull(cap.toLong())
+        ?: throw ShuangpinHintException(ShuangpinHintProblem.TOO_LARGE)
 
 /** 双拼提示导入链接的 OkHttp 客户端：禁一切自动跟随，重定向手动跟（见 [fetchCappedBytes]）。 */
 private val shuangpinHttpClient = HttpClientFactory.noRedirects()
     .connectTimeout(10, TimeUnit.SECONDS)
     .readTimeout(10, TimeUnit.SECONDS)
+    // 安全：整次调用总时限，慢滴服务器不能无限占用导入。
+    .callTimeout(30, TimeUnit.SECONDS)
     .build()
 
 @Throws(IOException::class)
@@ -119,6 +117,10 @@ internal fun fetchCappedBytes(
                 if (!next.host.equals(initial.host, ignoreCase = true)) {
                     throw IOException("Refusing a cross-host redirect")
                 }
+                // 安全：重定向同时钉住有效端口，不跳到同主机其他服务。
+                if (effectivePort(next) != effectivePort(initial)) {
+                    throw IOException("Refusing a cross-port redirect")
+                }
                 current = next
                 return@use null
             }
@@ -153,6 +155,12 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     var noticeIsError by remember { mutableStateOf(false) }
     var menuPreset by remember { mutableStateOf<ShuangpinHintPreset?>(null) }
+    // 行内 ⋯ 玻璃菜单锚点（被点行右缘／下沿＋上沿），菜单跟行打开；
+    // lastMenuPreset 让退场 200ms 内菜单项不消失（expanded 已关）。
+    var lastMenuPreset by remember { mutableStateOf<ShuangpinHintPreset?>(null) }
+    var menuAnchorAt by remember { mutableStateOf<DpOffset?>(null) }
+    var menuAnchorTop by remember { mutableStateOf<Dp?>(null) }
+    val menuDensity = LocalDensity.current
     var deleteTarget by remember { mutableStateOf<ShuangpinHintPreset?>(null) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var showImportLink by remember { mutableStateOf(false) }
@@ -417,6 +425,37 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
     SettingsPageScaffold(
         title = stringResource(R.string.shuangpin_hints_title),
         onBack = onBack,
+        // 行内 ⋯ 菜单挂页根浮层：横三点＋PrismGlassMenu（文字不
+        // 淡入），旧竖三点＋Material DropdownMenu 删除（组 D 续）。
+        overlay = {
+            val preset = lastMenuPreset
+            PrismGlassMenu(
+                expanded = menuPreset != null,
+                onDismiss = { menuPreset = null },
+                anchor = menuAnchorAt,
+                anchorTopY = menuAnchorTop,
+                items = if (preset == null) {
+                    emptyList()
+                } else {
+                    listOf(
+                        PrismGlassMenuItem(copyText) { duplicatePreset(preset) },
+                        PrismGlassMenuItem(
+                            editText,
+                            enabled = preset.id != ShuangpinHintPresets.BUILTIN_ID,
+                        ) { openEditor(preset) },
+                        PrismGlassMenuItem(exportText) {
+                            exportPreset = preset
+                            exportAllPending = false
+                            exportLauncher.launch(preset.name + ".json")
+                        },
+                        PrismGlassMenuItem(
+                            deleteText,
+                            enabled = preset.id != ShuangpinHintPresets.BUILTIN_ID,
+                        ) { deleteTarget = preset },
+                    )
+                },
+            )
+        },
     ) {
         corrupt?.let { error ->
             ScreenComponent.WarningCard {
@@ -435,120 +474,98 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                 color = if (noticeIsError) {
                     MaterialTheme.colorScheme.error
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    prismColors.secondaryLabel
                 },
             )
-            Spacer(Modifier.height(12.dp))
         }
         ScreenComponent.SettingsGroup(title = stringResource(R.string.shuangpin_hints_title)) {
-            ScreenComponent.SwitchRow(
+            val shuangpinHintsSwitchChange: (Boolean) -> Unit = { saveSnapshot(snapshot.copy(enabled = it)) }
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_enable),
-                subtitle = stringResource(R.string.shuangpin_hints_enable_desc),
-                checked = snapshot.enabled,
-                onCheckedChange = { saveSnapshot(snapshot.copy(enabled = it)) },
+                modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_enable)),
+                onClick = { shuangpinHintsSwitchChange(!snapshot.enabled) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(checked = snapshot.enabled, onCheckedChange = shuangpinHintsSwitchChange)
+                },
             )
             snapshot.presets.forEach { preset ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = preset.id == snapshot.selectedPresetId,
-                        onClick = { selectPreset(preset) },
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { selectPreset(preset) }
-                            .padding(vertical = 12.dp),
-                    ) {
-                        Text(
-                            text = preset.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                PrismRow(
+                    horizontalPadding = 0.dp,
+                    title = preset.name,
+                    subtitle = presetSubtitle(preset),
+                    leading = {
+                        PrismRadio(
+                            selected = preset.id == snapshot.selectedPresetId,
+                            onClick = { selectPreset(preset) },
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = presetSubtitle(preset),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    },
+                    onClick = { selectPreset(preset) },
+                    showChevron = false,
+                    trailing = {
+                        // 锚点行内自存：每行布局都写同一状态会被末行
+                        // 覆写，点击时才把本行坐标交给菜单。
+                        var rowAnchor by remember(preset.id) {
+                            mutableStateOf<Pair<DpOffset, Dp>?>(null)
+                        }
+                        PrismMoreButton(
+                            contentDescription = moreText,
+                            modifier = Modifier.onGloballyPositioned { c ->
+                                val pos = c.positionInRoot()
+                                with(menuDensity) {
+                                    rowAnchor = DpOffset(
+                                        (pos.x + c.size.width).toDp(),
+                                        (pos.y + c.size.height).toDp(),
+                                    ) to pos.y.toDp()
+                                }
+                            },
+                            onClick = {
+                                rowAnchor?.let { (at, top) ->
+                                    menuAnchorAt = at
+                                    menuAnchorTop = top
+                                }
+                                lastMenuPreset = preset
+                                menuPreset = preset
+                            },
                         )
-                    }
-                    Box {
-                        IconButton(onClick = { menuPreset = preset }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = moreText)
-                        }
-                        DropdownMenu(
-                            expanded = menuPreset == preset,
-                            onDismissRequest = { menuPreset = null },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(copyText) },
-                                onClick = {
-                                    menuPreset = null
-                                    duplicatePreset(preset)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(editText) },
-                                enabled = preset.id != ShuangpinHintPresets.BUILTIN_ID,
-                                onClick = {
-                                    menuPreset = null
-                                    openEditor(preset)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(exportText) },
-                                onClick = {
-                                    menuPreset = null
-                                    exportPreset = preset
-                                    exportAllPending = false
-                                    exportLauncher.launch(preset.name + ".json")
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(deleteText) },
-                                enabled = preset.id != ShuangpinHintPresets.BUILTIN_ID,
-                                onClick = {
-                                    menuPreset = null
-                                    deleteTarget = preset
-                                },
-                            )
-                        }
-                    }
-                }
+                    },
+                )
             }
-            ScreenComponent.NavRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = newPresetText,
+                modifier = Modifier.rowAnchor(newPresetText),
                 onClick = { openEditor(null) },
             )
         }
         ScreenComponent.SettingsGroup(title = stringResource(R.string.shuangpin_hints_group_manage)) {
-            ScreenComponent.NavRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_import_file),
-                subtitle = stringResource(R.string.shuangpin_hints_import_file_desc),
+                modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_import_file)),
                 onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
             )
-            ScreenComponent.NavRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_import_link),
-                subtitle = stringResource(R.string.shuangpin_hints_import_link_desc),
+                modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_import_link)),
                 onClick = { showImportLink = true },
             )
-            ScreenComponent.NavRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_export_all),
-                subtitle = stringResource(R.string.shuangpin_hints_export_all_desc),
+                modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_export_all)),
                 onClick = {
                     exportPreset = null
                     exportAllPending = true
                     exportLauncher.launch("shuangpin-hints.json")
                 },
             )
-            ScreenComponent.NavRow(
+            PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_reset),
-                subtitle = stringResource(R.string.shuangpin_hints_reset_desc),
+                modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_reset)),
                 onClick = { showResetConfirm = true },
             )
         }
@@ -600,12 +617,11 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
             onDismissRequest = { showImportLink = false },
             title = stringResource(R.string.shuangpin_hints_import_link),
             body = {
-                OutlinedTextField(
+                PrismTextField(
                     value = importLinkUrl,
                     onValueChange = { importLinkUrl = it },
                     label = { Text(stringResource(R.string.shuangpin_hints_import_link_hint)) },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -629,7 +645,7 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
             title = if (editorTarget == null) newPresetText else editPresetText,
             body = {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
+                    PrismTextField(
                         value = editorName,
                         onValueChange = { editorName = it },
                         label = { Text(nameLabelText) },
@@ -640,7 +656,6 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                         } else {
                             null
                         },
-                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(12.dp))
@@ -649,7 +664,7 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                             row.forEach { letter ->
                                 val value = editorHints[letter].orEmpty()
                                 val tooLong = letter in editorLetterTooLong
-                                OutlinedTextField(
+                                PrismTextField(
                                     value = value,
                                     onValueChange = { v ->
                                         editorHints = if (v.isEmpty()) {
@@ -666,7 +681,6 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                                     } else {
                                         null
                                     },
-                                    shape = MaterialTheme.shapes.medium,
                                     modifier = Modifier
                                         .weight(1f)
                                         .padding(horizontal = 2.dp),
@@ -707,3 +721,7 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
         )
     }
 }
+
+/** URL 有效端口（显式端口优先，否则协议默认端口）。 */
+internal fun effectivePort(url: URL): Int =
+    if (url.port >= 0) url.port else url.defaultPort

@@ -37,7 +37,7 @@ class T15Keyboard(
     NAME,
 ), ISidePanelKeyboard {
     // M1：标点双表走 BaseKeyboard 共用实现（T9/Compact/T15 同表）；
-    // 喂项决策不合——T15 侧栏不走用户符号栏，见报告 M1 补充。
+    // 喂项决策不合——见报告 M1 补充。
     var punctuations = BaseKeyboard.FULL_WIDTH_PUNCTUATIONS
     private var state: PunctuationMode = PunctuationMode.FullWidth
 

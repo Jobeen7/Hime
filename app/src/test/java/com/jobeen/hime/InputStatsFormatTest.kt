@@ -40,6 +40,11 @@ class InputStatsFormatTest {
         mistouchLine = "误触率：%1${'$'}s",
         heatLine = "键盘热力：%1${'$'}s",
         heatEmpty = "键盘热力：暂无数据",
+        typingSeconds = "%1\$d 秒",
+        typingMinutes = "%1\$s 分",
+        typingHours = "%1\$s 小时",
+        seconds1 = "%1\$s秒",
+        sessionToday = "今天 %1\$s",
     )
 
     @Test

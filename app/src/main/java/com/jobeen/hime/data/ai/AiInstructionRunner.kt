@@ -15,10 +15,22 @@ fun renderUserPromptTemplate(
     input: String,
     pasteboardContent: String = "",
     selectedText: String = "",
-): String = template
-    .replace("{{input}}", input)
-    .replace("{{pasteboardContent}}", pasteboardContent)
-    .replace("{{selectedText}}", selectedText)
+): String {
+    // 单遍渲染：只扫模板本身，代入的值不再被二次扫描。顺序
+    // replace 会把输入文本里自带的 {{pasteboardContent}} 等
+    // 占位也展开，把模板未引用的剪贴板/选中文本送进提示词。
+    val values = mapOf(
+        "input" to input,
+        "pasteboardContent" to pasteboardContent,
+        "selectedText" to selectedText,
+    )
+    return PLACEHOLDER_REGEX.replace(template) { match ->
+        values[match.groupValues[1]] ?: match.value
+    }
+}
+
+private val PLACEHOLDER_REGEX =
+    Regex("""\{\{(input|pasteboardContent|selectedText)\}\}""")
 
 /** 指令执行上下文：UI／调用方提供剪贴板与选中文本，执行器本身不碰系统服务。 */
 data class AiInstructionContext(
@@ -58,10 +70,12 @@ class AiInstructionRunner(
                 emit(AiStreamEvent.Error(code = "no_provider", messageRes = R.string.ai_no_provider))
             })
         val provider = repository.getProviderById(providerId)
+            ?.takeIf { it.isEnabled }
             ?: return AiInstructionRun(instruction, systemPrompt, userPrompt, flow {
                 emit(AiStreamEvent.Error(code = "no_provider", messageRes = R.string.ai_no_provider))
             })
-        val modelId = provider.defaultModelId?.let { repository.getModelById(it)?.modelID }
+        val modelId = provider.defaultModelId
+            ?.let { repository.getModelById(it)?.takeIf { m -> m.isEnabled }?.modelID }
             ?: repository.getModelsByProviderId(provider.id).firstOrNull { it.isEnabled }?.modelID
             ?: return AiInstructionRun(instruction, systemPrompt, userPrompt, flow {
                 emit(AiStreamEvent.Error(code = "no_model", messageRes = R.string.ai_no_model))

@@ -48,7 +48,6 @@ import com.jobeen.hime.data.manager.SchemeDirs
 // 本地读音展开发生在引擎侧快照里，不得不读。
 import com.jobeen.hime.data.merge.ContactCandidates
 import com.jobeen.hime.data.merge.ContactSuggestions
-import com.jobeen.hime.data.merge.IdsIndex
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.data.merge.PoetryPrefs
@@ -87,7 +86,7 @@ import com.jobeen.hime.engine.rime.data.DataManager.sharedDataDir
 import com.jobeen.hime.engine.rime.data.DataManager.userDataDir
 import com.jobeen.hime.base.util.TraditionalConverter
 import com.jobeen.hime.engine.rime.util.OptionsApplier
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.input.ClearedTextLedger
 import com.jobeen.hime.input.CommitRollbackLedger
 import com.jobeen.hime.input.EnterDecision
@@ -132,6 +131,10 @@ import kotlin.lazy
  * 不再按标记分流处理，但两路的组字前提不同，凭据保留备查。
  */
 internal const val BORROWED_DEL_MARKER: Int = 1 shl 29
+
+/** 皮肤可翻转的运行时选项：内部下划线选项一律拒绝。 */
+internal fun isToggleableRuntimeOption(option: String): Boolean =
+    option.isNotBlank() && !option.startsWith("_")
 
 class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
@@ -355,11 +358,18 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
          * 当时直接 sendJob，会插到排在前面的普通键之前。
          */
         data class LetterKey(val key: KeyEvent.CodeEvent) : Action
-        data class RimeMessage(val message: com.jobeen.hime.engine.rime.core.RimeMessage<*>) :
-            Action
+        data class RimeMessage(
+            val message: com.jobeen.hime.engine.rime.core.RimeMessage<*>,
+            val originFieldGen: Long? = null,
+            val originNoLearn: Boolean? = null,
+        ) : Action
 
         data class Behavior(val behavior: IBehavior) : Action
-        data class SelectCandidate(val candidate: Candidate) : Action
+        data class SelectCandidate(
+            val candidate: Candidate,
+            val originFieldGen: Long? = null,
+            val originNoLearn: Boolean? = null,
+        ) : Action
         data class Clear(val service: InputMethodService) : Action
         data class Undo(val service: InputMethodService) : Action
 
@@ -404,8 +414,11 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             val fieldGen: Long,
         ) : Action
         data class EmitMessage(val message: EngineMessage) : Action
-        data class CandidatesReady(val requestId: Long, val message: EngineMessage.Candidates) :
-            Action
+        data class CandidatesReady(
+            val requestId: Long,
+            val message: EngineMessage.Candidates,
+            val fieldGen: Long,
+        ) : Action
 
         data class PossibleCandidatePinYinSnapshot(
             val candidatePinYinType: String,
@@ -963,7 +976,15 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         // 传导，native 通知分发整条停摆、部署结果通知被堵在无界队列后；
         // dispatchAction 在队列满时丢易变类、控制类转异步补投，收集器永不挂起。
         scope.launch {
-            daemon.observeMessages { dispatchAction(Action.RimeMessage(it)) }
+            daemon.observeMessages {
+                dispatchAction(
+                    Action.RimeMessage(
+                        it,
+                        originFieldGen = predictionFieldGen.get(),
+                        originNoLearn = isNoPersonalizedLearning(editorInfo),
+                    ),
+                )
+            }
         }
         session = daemon.createSession(javaClass.name)
         scope.launch {
@@ -1476,15 +1497,31 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         // 提交会错配到点选前的最后一个按键、把选词决策时间算进耗时。
         // 点选是低频动作，记钟开销可忽略；不走 onAction 的路径都由此覆盖。
         com.jobeen.hime.skin.perf.PerfMonitor.noteCandidateTap()
-        dispatchAction(Action.SelectCandidate(candidate))
+        // 输入统计效率诊断向前采集：只计常规候选点选（type 为空，
+        // 合成候选不计），首选＝点选时 index==0。
+        if (candidate.type.isEmpty()) {
+            com.jobeen.hime.input.stats.InputStats.noteCandidateSelect(candidate.index == 0)
+        }
+        dispatchAction(
+            Action.SelectCandidate(
+                candidate,
+                originFieldGen = predictionFieldGen.get(),
+                originNoLearn = isNoPersonalizedLearning(editorInfo),
+            ),
+        )
     }
 
-    private suspend fun selectCandidateInternal(candidate: Candidate) {
+    private suspend fun selectCandidateInternal(
+        candidate: Candidate,
+        originFieldGen: Long? = null,
+        originNoLearn: Boolean? = null,
+    ) {
         // 选词后旧组字的候选还原结果作废，防止迟到结果把已清空的候选复活
         invalidatePendingCandidates()
         // 隐私：密码框 / 声明 IME_FLAG_NO_PERSONALIZED_LEARNING 的输入框不做任何学习
         //（不读前文、不写偏好表、不跑预测上下文）；正常上屏不受影响
-        val noLearn = isNoPersonalizedLearning(editorInfo)
+        val noLearn = (originNoLearn ?: isNoPersonalizedLearning(editorInfo)) ||
+            (originFieldGen != null && originFieldGen != predictionFieldGen.get())
         if (candidate.type == Candidate.TYPE_EMAIL_SUFFIX) {
             // 邮箱后缀点选：把光标前「@已打」换成「@整个后缀」，不进 Rime 选词、
             // 不记偏好、不学搭配；落屏后重新评估（完成后缀一般无剩余匹配，列表收起）
@@ -1499,7 +1536,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             emitMessage(EngineMessage.Commit(candidate.text))
             invalidateBeforeCursorCache()
             // 预测候选点选属于打字流上屏：参与搭配学习
-            requestPrediction(candidate.text, learnable = true)
+            requestPrediction(candidate.text, learnable = !noLearn)
             return
         }
         if (candidate.type == Candidate.TYPE_RARE_CHAR) {
@@ -1538,17 +1575,22 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
         if (candidate.type == Candidate.TYPE_CALCULATOR) {
             // 计算器候选点选（F15）：合成候选不在 Rime 菜单里，不进
-            // Rime 选词；只把计算结果上屏（表达式在 comment，仅展示，
-            // 由注入侧 text=结果 保证），不记偏好、不学搭配；
+            // Rime 选词；只把候选文本上屏（候选 1 为结果、候选 2 为
+            // 算式=结果，表达式在 comment，仅展示），不记偏好、不学搭配；
             // 断链（与生僻字补字同口径），下一打字词不跨计算器配对
             // 数字键盘补线：committedLength > 0 表示表达式已上屏，
-            // 点选先删掉光标前该算式再上屏结果；删前复核光标前确以
-            // 该算式结尾（过期候选不删，只上屏结果）。删段在主线程
+            // 点选先删掉光标前该算式再上屏候选文本；删前复核光标前确以
+            // 该算式结尾（过期候选不删，只上屏候选文本）。删段在主线程
             // await 完成、并清前文缓存，再入队提交（与
             // selectEmailSuffix 同模式）。Rime 组字路径
-            // committedLength 恒为 0，走原有只上屏结果。
+            // committedLength 恒为 0，走原有只上屏候选文本。
             if (candidate.committedLength > 0) {
-                val expr = candidate.comment
+                // 删前复核用的算式：候选 1 的 comment 即算式；候选 2 的
+                // comment 为空（算式已在 text 的 `=` 之前），从 text 取。
+                // 候选 2 旧逻辑取 comment 为空串，isNotEmpty 恒假、永不
+                // 删已上屏算式，点选后算式重复上屏（2+5+4+3+5+4 后又跟
+                // 2+5+4+3+5+4=23）。
+                val expr = calculatorExpressionToDelete(candidate)
                 val before = runCatching {
                     peekTextBeforeCursor(candidate.committedLength, expectedGen = null)
                 }.getOrNull()
@@ -1568,22 +1610,10 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             return
         }
 
-        if (candidate.type == Candidate.TYPE_IDS_LOOKUP) {
-            // 部件反查候选点选（E08）：合成候选不在 Rime 菜单里，不进
-            // Rime 选词；只把反查字上屏（IDS 式在 comment，仅展示），
-            // 不记偏好、不学搭配；断链（与计算器同口径），下一打字词
-            // 不跨反查配对
-            emitMessage(EngineMessage.Commit(candidate.text))
-            invalidateBeforeCursorCache()
-            lastLearnSegment = null
-            requestPrediction(candidate.text, learnable = false)
-            return
-        }
-
         if (candidate.type == Candidate.TYPE_SYMBOL_SHORTCODE) {
             // 符号短码候选点选（§3.1-16）：合成候选不在 Rime 菜单里，不进
             // Rime 选词；只把符号上屏（`/码` 在 comment，仅展示），
-            // 不记偏好、不学搭配；断链（与部件反查同口径），下一打字词
+            // 不记偏好、不学搭配；断链（与计算器同口径），下一打字词
             // 不跨短码配对
             emitMessage(EngineMessage.Commit(candidate.text))
             invalidateBeforeCursorCache()
@@ -1595,7 +1625,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         if (candidate.type == Candidate.TYPE_POETRY) {
             // 诗词提示候选点选（E03）：合成候选不在 Rime 菜单里，不进
             // Rime 选词；只把整首上屏（包标题在 comment，仅展示），
-            // 不记偏好、不学搭配；断链（与部件反查同口径），下一打字词
+            // 不记偏好、不学搭配；断链（与计算器同口径），下一打字词
             // 不跨诗词配对
             emitMessage(EngineMessage.Commit(candidate.text))
             invalidateBeforeCursorCache()
@@ -1753,6 +1783,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     }
 
     override fun toggleRuntimeOption(option: String) {
+        if (!isToggleableRuntimeOption(option)) return
         sendJob {
             val current = getRuntimeOption(option)
             setRuntimeOption(option, !current)
@@ -1790,12 +1821,11 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             )
             // 输入码候选是按组字码临时拼到帧首的合成项，不进 Rime 菜单：
             // 不随拖拽保存进排序表，否则它的文本哈希会套到以后的
-            // 真实候选上（与长按删除的墓碑排除同口径）。计算器、部件反查
-            // 与符号短码候选同为合成项，同口径排除。
+            // 真实候选上（与长按删除的墓碑排除同口径）。计算器与符号
+            // 短码候选同为合成项，同口径排除。
             val snapshot = candidates.filterNot {
                 it.type == Candidate.TYPE_PHRASE_SHORTCUT ||
                     it.type == Candidate.TYPE_CALCULATOR ||
-                    it.type == Candidate.TYPE_IDS_LOOKUP ||
                     it.type == Candidate.TYPE_POETRY ||
                     it.type == Candidate.TYPE_CONTACT ||
                     it.type == Candidate.TYPE_SYMBOL_SHORTCODE
@@ -1990,9 +2020,9 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
             is Action.LetterKey -> sendLetterKeyJob(action.key)
 
-            is Action.RimeMessage -> handleRimeMessage(action.message)
+            is Action.RimeMessage -> handleRimeMessage(action.message, action.originFieldGen, action.originNoLearn)
             is Action.Behavior -> flowBehavior(action.behavior)
-            is Action.SelectCandidate -> selectCandidateInternal(action.candidate)
+            is Action.SelectCandidate -> selectCandidateInternal(action.candidate, action.originFieldGen, action.originNoLearn)
             is Action.Clear -> {
                 serviceRef = (action.service as? ImeInputMethodService)?.let(::WeakReference)
                 clearInternal()
@@ -2198,7 +2228,9 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             }
 
             is Action.CandidatesReady -> {
-                if (action.requestId == state.latestCandidateRequestId.get()) {
+                if (action.requestId == state.latestCandidateRequestId.get() &&
+                    action.fieldGen == predictionFieldGen.get()
+                ) {
                     // 首屏版本号：取 restoreCandidates 的 requestId。
                     // 消费侧凭它丢弃迟到旧帧；追加页不走本通道，版本号
                     // 另取批次号（见 loadMoreCandidates），两路不混比。
@@ -2500,7 +2532,11 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         }
     }
 
-    private suspend fun handleRimeMessage(message: RimeMessage<*>) {
+    private suspend fun handleRimeMessage(
+        message: RimeMessage<*>,
+        originFieldGen: Long? = null,
+        originNoLearn: Boolean? = null,
+    ) {
         if (message is RimeMessage.KeyMessage) {
             forwardUnhandledKey(message)
             return
@@ -2724,8 +2760,12 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             val schemaId = lastComposingSchemaId
             lastComposingSchemaId = ""
             // §3.2-1 自学习采集：记待定样本，下一候选帧按剩余码对齐消耗段
-            recordLearningSample(text, code, schemaId)
-            requestPrediction(text, learnable = true, t9Code = code.ifEmpty { null })
+            val originStale = originFieldGen != null &&
+                originFieldGen != predictionFieldGen.get()
+            if (!originStale && originNoLearn != true) {
+                recordLearningSample(text, code, schemaId)
+                requestPrediction(text, learnable = true, t9Code = code.ifEmpty { null })
+            }
         }
         // 前端提交的预测发起点（见 pendingFrontendPredictions）：
         // 直送 Commit 已在上方 emitMessage 落屏，此刻认领并发起
@@ -3004,6 +3044,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
      *   页号复位 0，并把高亮移回全局 0 号（首页首候选）。
      */
     override fun pageCandidates(backward: Boolean) {
+        // 输入统计效率诊断向前采集：翻页统一入口记 1 次。
+        com.jobeen.hime.input.stats.InputStats.noteCandidatePageFlip()
         if (effectivePagingMode() == CandidatePagingMode.SWIPE && !backward) {
             loadMoreCandidates()
             return
@@ -3118,7 +3160,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     com.jobeen.hime.skin.perf.PerfMonitor.noteStage(
                         com.jobeen.hime.skin.perf.PerfMonitor.Event.CANDIDATE_RESTORE, restoreStart,
                     )
-                    actions.send(Action.CandidatesReady(requestId, filteredMsg))
+                    actions.send(Action.CandidatesReady(requestId, filteredMsg, fieldGen))
                     return@launch
                 }
                 // P1-1：读开关前先把 prefsListener 标的 dirty 批量
@@ -3151,13 +3193,12 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 }.getOrDefault(emptyList())
 
                 // F15 计算器候选：组字原始输入为四则表达式（纯数字／
-                // 运算符／括号）且可求值时，拼到候选帧首（输入码候选
-                // 之后、Rime 候选之前）。只算值不查库；非算式／除零时
-                // 不注入，普通组字零影响。text=结果，comment=表达式
-                // （展示用）；点选只上屏结果，见 selectCandidateInternal。
-                // 门控关时不注入（默认开，见 CalculatorPrefs）；其余
-                // 守卫（isLikelyExpression）只拦非算式，不替门控。
-                // 迟到批次与输入码候选同口径，不注入。
+                // 运算符／括号）且可求值时，拼到候选帧首（Rime 候选之前）。
+                // 只算值不查库；非算式／除零时不注入，普通组字零影响。
+                // 两条候选：结果在前、等式在后；点选只上屏候选文本，
+                // 见 selectCandidateInternal。门控关时不注入（默认开，
+                // 见 CalculatorPrefs）；其余守卫（isLikelyExpression）
+                // 只拦非算式，不替门控。迟到批次与输入码候选同口径，不注入。
                 val calculatorPrefix: List<Candidate> = runCatching {
                     if (state.latestCandidateRequestId.get() != requestId) {
                         emptyList()
@@ -3182,27 +3223,9 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     }
                 }.getOrDefault(emptyList())
 
-                // E08 部件反查 IDS 候选：组字码以 `I` 开头时按部件/拼音混打反查
-                // （如 `I木木`→林、`Imumu`→林），拼到候选帧首（计算器之后、
-                // Rime 候选之前）。门控关 / 无数据 / 非反查输入 / 无命中时不注入，
-                // 普通组字零影响；索引走 IdsIndex 进程缓存，热路径不读盘解析。
-                // 迟到批次与输入码候选同口径，不注入。
-                val idsPrefix: List<Candidate> = runCatching {
-                    if (state.latestCandidateRequestId.get() != requestId) {
-                        emptyList()
-                    } else if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.IDS_LOOKUP)) {
-                        emptyList()
-                    } else {
-                        idsLookupPrefixCandidates(
-                            msg.composition.preedit.ifBlank { msg.composition.firstRawInput },
-                            IdsIndex.getOrLoad(ctx.filesDir),
-                        )
-                    }
-                }.getOrDefault(emptyList())
-
                 // E03 诗词提示候选：取本批 Rime 候选前 10 条中文文本作查询键
                 // （诗名或一句，如“静夜思”“床前明月光”），命中整首后拼到
-                // 候选帧首（部件反查之后、计算器之前）。门控关 / 未加载 /
+                // 候选帧首（计算器之前）。门控关 / 未加载 /
                 // 无命中时不注入，普通组字零影响；词包走 PoetryStore 进程
                 // 缓存（内存映射），热路径只做哈希探测、不读盘解析。
                 // 迟到批次与输入码候选同口径，不注入。
@@ -3255,7 +3278,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 }.getOrDefault(emptyList())
 
                 /** 输入码候选拼到帧首：按 text 去重（输入码候选与 Rime 候选
-                 * 同文时只留一条，2026-11-16 debug 问题 3“辛苦了”重复）；
+                 * 同时只留一条，2026-11-16 debug 问题 3“辛苦了”重复）；
                  * 高亮下标后移，高亮未知（-1）与总数未知（-1）时保持，
                  * 未知以外加条数。 */
                 fun withPhrasePrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
@@ -3276,7 +3299,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 }
 
                 /** 计算器候选拼到帧首（输入码候选之后、Rime 之前）：纯展示
-                 * 注入，不做 text 去重——结果与 Rime 候选同文时仍保留计算器
+                 * 注入，不做 text 去重——结果与 Rime 候选同时仍保留计算器
                  * 条（点选语义不同：只上屏结果）；高亮后移、总数同口径。 */
                 fun withCalculatorPrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
                     if (calculatorPrefix.isEmpty()) return msg
@@ -3292,7 +3315,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 }
 
                 /** 符号短码候选拼到帧首（计算器之前、Rime 之前）：纯展示
-                 * 注入，不做 text 去重——符号与 Rime 候选同文时仍保留短码条
+                 * 注入，不做 text 去重——符号与 Rime 候选同时仍保留短码条
                  * （点选语义不同：只上屏符号）；高亮后移、总数同口径。
                  * 顺序口径：外层先包短码、内层再包计算器，故最终帧为
                  * 短码在前、计算器居中、Rime 候选在后。 */
@@ -3309,24 +3332,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     )
                 }
 
-                /** 部件反查候选拼到帧首（计算器之后、Rime 之前）：纯展示注入，
-                 * 不做 text 去重——反查字与 Rime 候选同文时仍保留反查条
-                 * （点选语义不同：只上屏该字，不进 Rime 选词）；高亮后移、总数同口径。 */
-                fun withIdsPrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
-                    if (idsPrefix.isEmpty()) return msg
-                    return EngineMessage.Candidates(
-                        idsPrefix + msg.list,
-                        if (msg.highlighted < 0) msg.highlighted else msg.highlighted + idsPrefix.size,
-                        msg.page,
-                        total = if (msg.total < 0) msg.total else msg.total + idsPrefix.size,
-                        append = msg.append,
-                        revision = msg.revision,
-                        isLastPage = msg.isLastPage,
-                    )
-                }
-
-                /** 诗词提示候选拼到帧首（部件反查之后、计算器之前）：纯展示注入，
-                 * 不做 text 去重——整首与 Rime 候选同文时仍保留诗词条
+                /** 诗词提示候选拼到帧首（计算器之前）：纯展示注入，
+                 * 不做 text 去重——整首与 Rime 候选同时仍保留诗词条
                  * （点选语义不同：只上屏整首，不进 Rime 选词）；高亮后移、总数同口径。 */
                 fun withPoetryPrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
                     if (poetryPrefix.isEmpty()) return msg
@@ -3459,9 +3466,9 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     )
                     actions.send(
                         Action.CandidatesReady(
-                            requestId,
-                            withContactsInsert(
-                            withIdsPrefix(
+                            requestId = requestId,
+                            fieldGen = fieldGen,
+                            message = withContactsInsert(
                             withPoetryPrefix(
                             withSymbolShortcodePrefix(
                             withCalculatorPrefix(
@@ -3480,7 +3487,6 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                             )
                             )
                             )
-                            )
                         )
                     )
                 } else {
@@ -3495,7 +3501,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     )
                     actions.send(
                         Action.CandidatesReady(
-                            requestId, withContactsInsert(withIdsPrefix(withPoetryPrefix(withSymbolShortcodePrefix(withCalculatorPrefix(
+                            requestId = requestId, fieldGen = fieldGen,
+                            message = withContactsInsert(withPoetryPrefix(withSymbolShortcodePrefix(withCalculatorPrefix(
                                 withPhrasePrefix(
                                 if (savedOrder.isNullOrEmpty()) {
                                     // C01：重排关着时自训提升仍生效（与重排开关
@@ -3545,7 +3552,6 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                             )
                             )
                             )
-                            )
                         )
                     )
                 )
@@ -3557,7 +3563,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 com.jobeen.hime.skin.perf.PerfMonitor.noteStage(
                     com.jobeen.hime.skin.perf.PerfMonitor.Event.CANDIDATE_RESTORE, restoreStart,
                 )
-                actions.send(Action.CandidatesReady(requestId, filteredMsg))
+                actions.send(Action.CandidatesReady(requestId, filteredMsg, fieldGen))
             }
         }
     }
@@ -3565,11 +3571,13 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     /**
      * 神经长句重排（E07）的单批门控。
      *
-     * 打分运行环境未接入（[NeuralRerankModelPack.SCORER_AVAILABLE]
-     * 为 false）时直接原样返回：不读偏好、不读光标前文，热路径零
-     * 成本。开关开且模型已装时才读光标前文（隐私模式/密码框不读，
-     * 与 gram 重排同口径），交给 [CandidateRerankManager.rerankNeural]；
-     * 任何异常都原样返回，不影响本批候选落地。
+     * 开关关或模型未装时直接原样返回：不读光标前文、不跑模型，
+     * 热路径零成本。开关开且模型已装时才读光标前文（隐私模式/
+     * 密码框不读，与 gram 重排同口径），交给
+     * [CandidateRerankManager.rerankNeural] + 原生打分器
+     * （[com.jobeen.hime.input.neural.NeuralRerankScorer]，只读
+     * 本地模型文件，不联网）；任何异常都原样返回，不影响本批
+     * 候选落地。
      */
     private suspend fun maybeNeuralRerank(
         list: List<EngineMessage.Candidate>,
@@ -3577,7 +3585,6 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         fieldGen: Long,
     ): NeuralRerankResult {
         val unchanged = NeuralRerankResult(list, false)
-        if (!NeuralRerankModelPack.SCORER_AVAILABLE) return unchanged
         val ctx = context ?: return unchanged
         val mgr = rerankManager ?: return unchanged
         if (!NeuralRerankModelPack.enabled(ctx)) return unchanged
@@ -3590,7 +3597,13 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 ""
             }
         return runCatching {
-            mgr.rerankNeural(list, editorText, settings, modelInstalled = true, input = input)
+            mgr.rerankNeural(
+                list, editorText, settings, modelInstalled = true,
+                scorer = com.jobeen.hime.input.neural.NeuralRerankScorer(
+                    NeuralRerankModelPack.modelDir(ctx),
+                ),
+                input = input,
+            )
         }.getOrDefault(unchanged)
     }
 
@@ -3689,6 +3702,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         val fieldKey = InputFieldKey.of(info)
         if (!restarting || isInputFieldChanged(lastInputFieldKey, fieldKey)) {
             predictionFieldGen.incrementAndGet()
+            invalidatePendingCandidates()
             // 前端提交队列整队清空：条目带的是旧框代次、再无认
             // 领方，留着只会占住新框的队首（认领侧另有代次校
             // 验兜底，见 FrontendPredictionQueue）
@@ -3749,33 +3763,25 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     }
 
     /**
-     * 直送提交后的计算器候选（F15 数字键盘补线）：刚提交的是单字
-     * 算式字符（数字 / `.` / `+ - * / ( )` / `=`）且计算器门控开时，
-     * 读落屏后前文（peek 自带代次与隐私复检，切框／密码框返回
-     * null、整轮作废），尾部是合法算式则返回帧首候选（text=结果、
-     * comment=算式、committedLength=算式长度，点选先删已上屏算式
-     * 再上屏结果）；否则 null。
-     * 其余提交（选词、多字粘贴、非算式单字）不读前文、不做这次 IPC。
+     * F15 计算器候选（数字键盘直送提交补线）：直送提交不走
+     * Rime 组字，restoreCandidates 的计算器注入够不着；此处在落屏后
+     * 读前文，尾部是合法算式时返回两个候选（结果在前、等式在后）。
+     * 门控独立（默认开），不受预测开关影响；只在刚提交单字算式字符
+     * 时才读前文（其余提交不做这次 IPC）。密码框／禁学习框由函数
+     * 头与 peek 代次／隐私复检兜底。
      */
     private suspend fun calculatorCandidateAfterCommit(
         commit: String,
         fieldGen: Long,
-    ): Candidate? {
-        if (commit.length != 1) return null
+    ): List<Candidate> {
+        if (commit.length != 1) return emptyList()
         val c = commit[0]
-        if (!c.isDigit() && c != '.' && c != '+' && c != '-' && c != '*' && c != '/' &&
-            c != '(' && c != ')' && c != '='
-        ) return null
-        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.CALCULATOR)) return null
-        val before = peekTextBeforeCursor(64, expectedGen = fieldGen) ?: return null
-        val resolved = CalculatorExpression.resolveCommittedCandidate(before) ?: return null
-        return Candidate(
-            index = Candidate.CALCULATOR_INDEX_BASE,
-            text = resolved.result,
-            comment = resolved.expression,
-            type = Candidate.TYPE_CALCULATOR,
-            committedLength = resolved.expression.length,
-        )
+        if (!c.isDigit() && c != '.' && c !in "+-*/×÷−√%()" && c != '='
+        ) return emptyList()
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.CALCULATOR)) return emptyList()
+        val before = peekTextBeforeCursor(64, expectedGen = fieldGen) ?: return emptyList()
+        val resolved = CalculatorExpression.resolveCommittedCandidate(before) ?: return emptyList()
+        return calculatorCommittedCandidates(resolved)
     }
 
     /**
@@ -3889,17 +3895,12 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         }
                     }
                 }
-                // F15 计算器（数字键盘直送提交补线）：直送提交不走
-                // Rime 组字，restoreCandidates 的计算器注入够不着；
-                // 此处在落屏后读前文，尾部是合法算式时把结果拼到本轮
-                // 候选帧首（预测之前）。门控独立（CALCULATOR），不受
-                // 预测开关影响；只在刚提交单字算式字符时才读前文
-                // （其余提交不做这次 IPC）。密码框／禁学习框由函数
-                // 头与 peek 代次／隐私复检兜底。
-                val calcCandidate: Candidate? =
+                // F15 计算器（数字键盘直送提交补线）：落屏后读前文，
+                // 尾部是合法算式时把两个候选拼到本轮候选帧首（预测之前）。
+                val calcCandidates: List<Candidate> =
                     calculatorCandidateAfterCommit(commit, startFieldGen)
                 if (!cachedPredictionEnabled) {
-                    actions.send(Action.PredictionReady(requestId, listOfNotNull(calcCandidate), startFieldGen))
+                    actions.send(Action.PredictionReady(requestId, calcCandidates, startFieldGen))
                     return@launch
                 }
                 // 复检一（用上下文之前）：发起后已切框（代次推进）或
@@ -3941,7 +3942,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 }
                 // F15 计算器候选拼到帧首（预测之前；繁体映射之后，
                 // 计算器文本是数字／运算符，不参与繁简转换）。
-                if (calcCandidate != null) candidates = listOf(calcCandidate) + candidates
+                if (calcCandidates.isNotEmpty()) candidates = calcCandidates + candidates
                 // 复检二（出结果之前）：读前文与计算期间切了框，
                 // 同样整轮作废，不把旧框联想送去交付（交付侧还有
                 // 代次门控，此处提前丢弃省掉无谓的 actions 投递）
@@ -4573,247 +4574,5 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
     override fun onInputCleared() {
         dispatchAction(Action.InputCleared)
-    }
-}
-
-/**
- * 部署入口的统一守门谓词：reload() 与 deployAndAwait() 共用同一判定，
- * 两路不得再各自演化出不同的“忙”口径。
- * - 部署进行中（running）或有超时孤儿在跑（orphanRunning）时禁新部署：
- *   新部署只会串行排在旧部署之后，白白重编一次。
- * - 引擎作用域已死时禁新部署：作业根本不会执行，入口置位将无复位方。
- * 纯函数：单元测试直接覆盖真值表，引擎本体不依赖它做 Android/ native 调用。
- */
-internal fun deployGateAllows(
-    running: Boolean,
-    orphanRunning: Boolean,
-    scopeActive: Boolean,
-): Boolean = scopeActive && !running && !orphanRunning
-
-/**
- * 队列满时控制类补投的专属域：单并发。补投协程在多线程域上乱序起跑
- * 时，后起跑的 send 会先进入通道发送队列、超车先起跑的；单并发域
- * 按起跑顺序执行任务，挂起后按通道发送队列（FIFO）顺序恢复，合起来
- * 严格 FIFO。正常深度是个位数、512/256 只是异常兜底，满队列本身
- * 即异常态——本域只修该边界的顺序，不改正常路径。生产与测试共用本工厂。
- */
-internal fun createResendDispatcher(): CoroutineDispatcher =
-    Dispatchers.Default.limitedParallelism(1)
-
-/** 部署作业等待 native 成功/失败通知的上限：通知在 join 返回前已入队，分发只是毫秒级异步；超时按未知处理（走既有成功路径，不把通知丢失误报为失败）。 */
-private const val DEPLOY_OUTCOME_TIMEOUT_MS = 10_000L
-
-/**
- * 部署失败单发补跑：失败标记 → 下次键盘出现时恰好消费一次补跑；
- * 补跑自身的失败不得续订（否则每次出现都重编），补跑结束后的新失败
- * 仍可再次标记。两字段同锁：先标记后消费的竞态下消费清标记、
- * 补跑期内标记被抑制，两种顺序都只补跑一次。
- */
-internal class PendingRedeploy {
-    private val lock = Any()
-    private var pending = false
-    private var retryInProgress = false
-
-    fun markFailed() = synchronized(lock) {
-        if (!retryInProgress) pending = true
-    }
-
-    fun consumeForRetry(): Boolean = synchronized(lock) {
-        val had = pending
-        pending = false
-        if (had) retryInProgress = true
-        had
-    }
-
-    fun finishRetry() = synchronized(lock) {
-        retryInProgress = false
-    }
-}
-
-/**
- * deployAndAwait 等待超时的结果判定：作用域已死说明部署作业已死
- * （消费循环已取消、排队作业永不执行），此时“仍在后台继续”不成立，
- * 返回 FAILED 而不是 TIMEOUT_RUNNING——后者会让等待方记孤儿标志，
- * 而孤儿的唯一复位点在永不执行的作业体内，等于把孤儿钉成终态。
- */
-internal fun deployWaitTimeoutResult(scopeActive: Boolean): DeployAwaitResult =
-    if (scopeActive) DeployAwaitResult.TIMEOUT_RUNNING else DeployAwaitResult.FAILED
-
-/**
- * 部署等待竞速（I-L1）：等部署 deferred、引擎作用域死亡信号、超时
- * 三者先到者。作用域已死（finalize 已调）时立即 FAILED，不等作业
- * 体 native 收尾——作业体跑在 rime-main 单线程上，取消恢复须排在
- * 阻塞 native 调用之后，作业体 finally 到不了等待方；超时返回 null
- * （调用方走既有超时分支）。返回 FAILED 时调用方须经
- * [claimDeployReleaseOnce] 只释放一次标志（作业体 finally 与
- * onDropped 共用同一认领）。
- */
-internal suspend fun awaitDeployOutcome(
-    deferred: Deferred<DeployAwaitResult>,
-    scopeDeath: Deferred<Unit>,
-    timeoutMs: Long,
-): DeployAwaitResult? = withTimeoutOrNull(timeoutMs) {
-    select {
-        deferred.onAwait { it }
-        scopeDeath.onAwait { DeployAwaitResult.FAILED }
-    }
-}
-
-/**
- * initialize 作业的部署位抢占（S15）：部署进行中时直接丢弃本次
- * 作业、不置位、不堵队列；空闲时抢占、执行 work、finally 释放。
- * 抢占点在作业体内（原来 setRunning(true) 的位置），不要放在
- * initialize() 入口——入口抢占会把排队等待时间也算进忙窗口，
- * deployAndAwait 会无谓失败。丢弃安全：在途部署的 Finish 会交付
- * 同一终态，部署失败有 pendingRedeploy 补跑，两路调用方
- * （AppStartup、RimeMaintenanceService.ensureEngine）均为
- * fire-and-forget，丢弃对调用方不可见。
- */
-internal suspend fun runInitializeDeployGuarded(work: suspend () -> Unit) {
-    if (!EngineDeployState.tryAcquireRunning()) return
-    try {
-        work()
-    } finally {
-        EngineDeployState.releaseRunning()
-    }
-}
-
-/**
- * 部署标志释放权的单次认领（I-L1）：同一 deployAndAwait 调用的
- * 三方释放点（作业体 finally、onDropped、等待方的作用域已死／
- * 超时／取消分支）共用一个认领，首次调用返回 true（调用方执行
- * 释放），之后恒 false。releaseRunning／releaseOrphanRunning 是
- * 普通置位，多放一次之间另一路抢到部署位会被误删，单次性不在
- * 释放函数内、而在此认领保证。
- */
-internal fun claimDeployReleaseOnce(
-    claimed: java.util.concurrent.atomic.AtomicBoolean,
-): Boolean = claimed.compareAndSet(false, true)
-
-/**
- * 超时孤儿部署的目标快照：作业启动时读到的指针目录名＋镜像原始串。
- * 镜像比原始串（不解析成列表）：回滚写镜像与快照读同一偏好键、同一
- * 拼接格式，串相等即启用表未变；串不等即回滚（或等价改动）发生。
- */
-internal data class OrphanDeployTarget(val dir: String, val mirror: String)
-
-/**
- * 孤儿对齐判定（案-O5，纯函数，单元测试覆盖）：
- * - 等待方未放弃（正常完成）时恒 false：调用方仍在等结果，指针
- *   变动不是回滚，且多编一次会改完成语义、浪费一次全量编译。
- * - 等待方已放弃但快照不变时 false：无回滚的超时（如 FAB 部署），
- *   native 表即当前目标，重编纯属浪费。
- * - 等待方已放弃且指针或镜像任一变了时 true：切换/导入回滚指针＋
- *   镜像、管理页回滚同目录 custom＋镜像，native 表编的是已回滚掉
- *   的内容，必须在孤儿收尾当场重编当前指针目录，不留到下次部署。
- * - 任一快照读不到（null）时 false：无法证明回滚发生，盲目重编会
- *   把无回滚的超时也拖进双倍编译；读失败的部署走旧行为（Finish
- *   照发、结果 COMPLETED），残余只在快照读点本身，不扩散。
- */
-internal fun orphanDeployNeedsRealign(
-    waitingGaveUp: Boolean,
-    before: OrphanDeployTarget?,
-    after: OrphanDeployTarget?,
-): Boolean = waitingGaveUp && before != null && after != null && before != after
-
-/**
- * 部署轮次的成功/失败跟踪（E-S1）：native 部署以 Start 开始、
- * Success/Failure 结束；initialize/Reload 在 join 后合成 Finish——
- * 合成的 Finish 必须查本轮的实际结果，不能无条件报成功。
- * - Start 打开一轮；Failure 记下本轮失败；Finish 消费一次判定。
- * - 失败毒化本轮的全部 Finish，直到下一轮 Start 为止（I-M1，
- *   2026-11-13 复查修正旧口径）：旧口径“失败只毒化其后的第一
- *   个 Finish”之前提不成立——跳部署的 Reload 合成的第二个
- *   Finish 不是“只是补发”，它跑的是完整收尾（含方案表刷新），
- *   此时磁盘产物可能是失败部署留下的半成品；若第二个 Finish
- *   按成功处理，引擎会被重新标为 initialized=true 并用半成品
- *   方案表工作。毒化期内任何 Finish 都按失败处理（不置
- *   initialized、不刷新方案表），pendingRedeploy 亦不被清除，
- *   下次键盘出现仍补跑。下一轮 Start 到达即开新轮次，旧失败失效。
- * - 无 Start 的 Failure 同样记在本轮（部署未及发 Start 即失败时，
- *   下一个 Finish 仍应按失败处理）；从未部署过时失败标志为 -1，
- *   与轮次 0 不相等，Finish 恒按成功处理。
- * 只在 reduce 串行点调用（handleEngineMessage 的 Depoly 分支），无需加锁。
- */
-internal class DeployRunTracker {
-    private var runId = 0L
-    private var failedRunId = -1L
-
-    fun onStart() {
-        runId++
-    }
-
-    fun onFailure() {
-        failedRunId = runId
-    }
-
-    /**
-     * 消费一次 Finish 判定：本轮明确失败时返回 true；否则返回 false。
-     * 同一失败轮次的第二次及以后的 Finish 同样返回 true（I-M1）——
-     * 判定是轮次属性，不是“一次性票据”，不再设已消费标记。
-     */
-    fun consumeFinishFailed(): Boolean {
-        return failedRunId == runId
-    }
-}
-
-/**
- * 动作队列满时丢弃 RimeMessage 的 suppress 标志清理判定（E-L6，纯函数）：
- * Commit 置起的 suppressNextEmptyCandidates 由随后第一帧 Candidates
- * 消费；该帧若在队列满时被丢弃，标志须随丢弃同步清掉，否则滞留吞掉
- * 下一帧合法空候选。只有产出 EngineMessage.Candidates 的两类
- * （Candidate 首屏／Menu 菜单）是标志的消费对象，其余类型不触标志。
- */
-internal fun shouldClearSuppressOnDrop(
-    messageType: RimeMessage.MessageType,
-    suppressSet: Boolean,
-): Boolean = suppressSet &&
-    (messageType == RimeMessage.MessageType.Candidate ||
-        messageType == RimeMessage.MessageType.Menu)
-
-/**
- * finalize 时排空 jobs 通道（E-S3）：关库后残留的作业永不会被消费循环
- * 取走，逐条调丢弃回调让等待方快速失败。单条回调抛错不得阻断其余
- * 条目（回调契约本是不抛错，此处是纵深防御）。tryReceive 只取已入队
- * 条目：消费循环并发取走的条目走它自己的取消路径，两边不重复。
- */
-internal fun drainJobsOnFinalize(jobs: Channel<RimeEngine.QueuedJob>) {
-    while (true) {
-        val entry = jobs.tryReceive().getOrNull() ?: break
-        runCatching { entry.onDropped?.invoke() }
-    }
-}
-
-/**
- * WO52 1.5：native t9PinyinList 的空格切分（与对端“按空格切分”
- * 同口径）。空串／纯空白 → 空列表；连续空格不产生空条目。
- */
-internal fun parseT9PinyinList(raw: String): List<String> =
-    raw.split(' ').filter { it.isNotEmpty() }
-
-/**
- * P1-1：actions / jobs 两条消费循环的共用守卫（对照 RimeDispatcher
- * 按块 catch Throwable）。单条失败只丢该条：Exception 与 Error
- * （OOM/StackOverflow）都走 [onFailure]，循环继续消费下一条，
- * 绝不能让一次失败杀死循环、堵死后续全部输入；只有
- * [CancellationException] 重抛——取消仍终止循环，[onCancelled]
- * 在重抛前跑（jobs 循环借此在循环死亡前调 onDropped 复位等待方）。
- * 日志与 onDropped 由调用方在回调里做，本函数只定失败语义。
- */
-internal suspend fun <T> consumeGuarded(
-    items: ReceiveChannel<T>,
-    onItem: suspend (T) -> Unit,
-    onFailure: (Throwable, T) -> Unit,
-    onCancelled: (Throwable, T) -> Unit = { _, _ -> },
-) {
-    for (item in items) {
-        try {
-            onItem(item)
-        } catch (e: CancellationException) {
-            onCancelled(e, item)
-            throw e
-        } catch (t: Throwable) {
-            onFailure(t, item)
-        }
     }
 }

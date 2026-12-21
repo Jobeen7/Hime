@@ -5,7 +5,7 @@ package com.jobeen.hime.ui
 import androidx.compose.runtime.Composable
 import com.jobeen.hime.ui.screen.DictImportScreen
 
-/** F01 词库导入页宿主（与九宫格快捷符号页同主题口径）。 */
+/** F01 词库导入页宿主。 */
 class DictImportActivity : ImeActivity() {
     override val useEdgeToEdge = false
 

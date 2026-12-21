@@ -126,7 +126,7 @@ fun parseKeyAnimationDef(obj: JsonObject?): KeyAnimationDef? {
         "scale" -> {
             val scale = obj.jsonFloat("scale") ?: return null
             KeyAnimationDef.Scale(
-                scale = scale.coerceIn(0.1f, 3.0f),
+                scale = if (scale.isFinite()) scale.coerceIn(0.1f, 3.0f) else return null,
                 pressDurationMs = obj.jsonInt("pressDuration")
                     ?.coerceIn(KeyAnimationSpec.MIN_DURATION_MS, KeyAnimationSpec.MAX_DURATION_MS)
                     ?: KeyAnimationSpec.DEFAULT_DURATION_MS,
@@ -137,31 +137,31 @@ fun parseKeyAnimationDef(obj: JsonObject?): KeyAnimationDef? {
             )
         }
         "cartoon" -> {
-            val images = obj.jsonStringList("images")?.filter { it.isNotBlank() }
+            val images = obj.jsonStringList("images")?.filter { it.isNotBlank() && it.length <= 256 }?.take(32)
                 ?.takeIf { it.isNotEmpty() } ?: return null
             KeyAnimationDef.Cartoon(
                 images = images,
                 fps = obj.jsonInt("fps")?.coerceIn(1, 60) ?: 12,
-                targetScale = obj.jsonFloat("targetScale"),
-                zPosition = obj.jsonFloat("zPosition"),
+                targetScale = obj.jsonFloat("targetScale").clamped(0.1f..4f),
+                zPosition = obj.jsonFloat("zPosition").clamped(-100f..100f),
             )
         }
         "physics" -> {
-            val images = obj.jsonStringList("images")?.filter { it.isNotBlank() }
+            val images = obj.jsonStringList("images")?.filter { it.isNotBlank() && it.length <= 256 }?.take(32)
                 ?.takeIf { it.isNotEmpty() } ?: return null
             KeyAnimationDef.Physics(
                 images = images,
                 randomImage = obj.jsonBool("randomImage") ?: false,
-                startX = obj.jsonFloat("startX"),
-                startY = obj.jsonFloat("startY"),
-                endX = obj.jsonFloat("endX"),
-                endY = obj.jsonFloat("endY"),
-                randomOffsetX = obj.jsonFloat("randomOffsetX"),
-                randomOffsetY = obj.jsonFloat("randomOffsetY"),
+                startX = obj.jsonFloat("startX").clamped(-2000f..2000f),
+                startY = obj.jsonFloat("startY").clamped(-2000f..2000f),
+                endX = obj.jsonFloat("endX").clamped(-2000f..2000f),
+                endY = obj.jsonFloat("endY").clamped(-2000f..2000f),
+                randomOffsetX = obj.jsonFloat("randomOffsetX").clamped(-500f..500f),
+                randomOffsetY = obj.jsonFloat("randomOffsetY").clamped(-500f..500f),
                 useOpacity = obj.jsonBool("useOpacity") ?: false,
                 useRotation = obj.jsonBool("useRotation") ?: false,
-                startAngleDeg = obj.jsonFloat("startAngle"),
-                endAngleDeg = obj.jsonFloat("endAngle"),
+                startAngleDeg = obj.jsonFloat("startAngle").clamped(-720f..720f),
+                endAngleDeg = obj.jsonFloat("endAngle").clamped(-720f..720f),
                 durationMs = obj.jsonInt("duration")?.coerceIn(50, 2000) ?: 300,
                 positionUnit = parsePositionUnit(obj.jsonString("unit")),
             )
@@ -175,7 +175,8 @@ fun parseKeyAnimationDef(obj: JsonObject?): KeyAnimationDef? {
             durationMs = obj.jsonInt("duration")?.coerceIn(50, 3000)
                 ?: KeyAnimationSpec.DEFAULT_DURATION_MS,
             delayMs = obj.jsonInt("delay")?.coerceIn(0, 5000) ?: 0,
-            bezier = obj.jsonFloatList("bezier")?.takeIf { it.size == 4 },
+            bezier = obj.jsonFloatList("bezier")?.takeIf { it.size == 4 && it.all { v -> v.isFinite() } }
+                ?.map { it.coerceIn(-2f, 2f) },
             easing = when (obj.jsonString("easing")?.trim()?.lowercase()) {
                 "linear" -> KeyAnimationEasing.LINEAR
                 "easeout", "ease_out" -> KeyAnimationEasing.EASE_OUT
@@ -190,15 +191,15 @@ fun parseKeyAnimationDef(obj: JsonObject?): KeyAnimationDef? {
             releaseDurationMs = obj.jsonInt("releaseDuration")
                 ?.coerceIn(KeyAnimationSpec.MIN_DURATION_MS, KeyAnimationSpec.MAX_DURATION_MS)
                 ?: KeyAnimationSpec.DEFAULT_DURATION_MS,
-            anchorX = obj.jsonFloat("anchorX"),
-            anchorY = obj.jsonFloat("anchorY"),
+            anchorX = obj.jsonFloat("anchorX").clamped(-2f..2f),
+            anchorY = obj.jsonFloat("anchorY").clamped(-2f..2f),
             positionUnit = parsePositionUnit(obj.jsonString("unit")),
             detached = obj.jsonBool("detached") ?: false,
-            endScale = obj.jsonFloat("endScale"),
-            endTranslationX = obj.jsonFloat("endTranslationX"),
-            endTranslationY = obj.jsonFloat("endTranslationY"),
-            endAlpha = obj.jsonFloat("endAlpha")?.coerceIn(0f, 1f),
-            endRotationDeg = obj.jsonFloat("endRotation"),
+            endScale = obj.jsonFloat("endScale").clamped(0.1f..4f),
+            endTranslationX = obj.jsonFloat("endTranslationX").clamped(-2000f..2000f),
+            endTranslationY = obj.jsonFloat("endTranslationY").clamped(-2000f..2000f),
+            endAlpha = obj.jsonFloat("endAlpha").clamped(0f..1f),
+            endRotationDeg = obj.jsonFloat("endRotation").clamped(-720f..720f),
         )
         else -> null
     }
@@ -209,3 +210,8 @@ private fun parsePositionUnit(raw: String?): KeyAnimationPositionUnit =
         "fraction" -> KeyAnimationPositionUnit.FRACTION
         else -> KeyAnimationPositionUnit.DP
     }
+
+
+/** 非有限值丢弃、有限值钳制到安全区间。 */
+private fun Float?.clamped(range: ClosedFloatingPointRange<Float>): Float? =
+    this?.takeIf { it.isFinite() }?.coerceIn(range.start, range.endInclusive)

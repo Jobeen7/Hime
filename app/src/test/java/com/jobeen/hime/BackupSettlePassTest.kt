@@ -115,8 +115,12 @@ class BackupSettlePassTest {
         val guard = BackupChangeGuard()
         // 模拟非 WAL 下 Room 提交／checkpoint：主库文件本身变了。
         val db = File(dir, "ime_database").apply { writeText("db-v1") }
+        val initialModified = db.lastModified()
         guard.markForSettle(db)
         db.writeText("db-v2")
+        // Both values have the same length. Force a distinct timestamp so the
+        // filesystem's coarse clock cannot collapse the simulated write.
+        assertTrue(db.setLastModified(initialModified + 2_000L))
         assertThrows(BackupManager.BackupDataChangedException::class.java) {
             guard.reverifyAll("备份")
         }
@@ -138,8 +142,12 @@ class BackupSettlePassTest {
         val dir = tempDir()
         val guard = BackupChangeGuard()
         val file = File(dir, "a.txt").apply { writeText("v1") }
+        val initialModified = file.lastModified()
         guard.guard(file, "备份") { "v1" }
         file.writeText("v2")
+        // The production guard uses size/mtime/fileKey; make this same-sized change visible
+        // even on filesystems whose timestamp resolution coalesces immediate writes.
+        assertTrue(file.setLastModified(initialModified + 2_000L))
         // 第二次 guard 自身的重验是干净的（标记取在变之后），读到 v2；
         // 但结算按第一次的标记验——文件在两次读之间变过，结算必须抛。
         // 生产采集里同一文件只读一次，故这条无误报路径。

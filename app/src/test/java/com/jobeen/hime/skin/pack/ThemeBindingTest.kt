@@ -11,6 +11,7 @@ import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.IconThemeStore
+import com.jobeen.hime.skin.icon.toolbarOverridesOf
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.testsupport.FakePrefs
 import com.jobeen.hime.testsupport.tempDir
@@ -28,10 +29,9 @@ import org.junit.Test
  * 主题绑定（§3.2-9）：
  * - 解析：主题包新增 4 个可选绑定字段（字体／图标／布局／音效），
  *   缺失＝无绑定，类型错误＝整包解析失败（诚实报错，不静默丢弃）；
- * - 应用：切主题时应用绑定，换回（切走／切无绑定主题／切未知家族）
- *   时恢复切换前保存的用户全局选择。
- *
- * 测试未跑（本机内存不足，待 CI staging 验证），见报告。
+ * - 应用：切主题时绑定只写覆盖层、不改写用户全局选择，换回
+ *   （切走／切无绑定主题／切未知家族）清覆盖回用户选择；
+ * - 导入：对端 bound* 五字段（含 fontset 独立项）同认。
  */
 class ThemeBindingTest {
 
@@ -59,14 +59,14 @@ class ThemeBindingTest {
             """"bindFont": "serif"""",
             """"bindIconTheme": "icon:wuti"""",
             """"bindLayout": "custom-bound"""",
-            """"bindSound": {"enabled": false, "volume": 60, "customSoundPath": "/bound/pop.ogg"}""",
+            """"bindSound": {"enabled": false, "volume": 60, "customSoundPath": "bound/pop.ogg"}""",
         )
         assertEquals(FontChoice.System("serif"), pack.binding.font)
         assertEquals("icon:wuti", pack.binding.iconThemeId)
         assertEquals("custom-bound", pack.binding.layoutId)
         assertEquals(false, pack.binding.sound?.enabled)
         assertEquals(60, pack.binding.sound?.volume)
-        assertEquals("/bound/pop.ogg", pack.binding.sound?.customSoundPath)
+        assertEquals("bound/pop.ogg", pack.binding.sound?.customSoundPath)
         assertFalse(pack.binding.isEmpty)
     }
 
@@ -242,6 +242,7 @@ class ThemeBindingTest {
         GlobalFonts.setChoice(context, FontRole.CANDIDATE, FontChoice.System("monospace"))
         SkinLibraryPrefs.setActiveIconTheme(context, "icon:sise")
         IconThemeStore.setActiveName(context, "sise")
+        IconThemeStore.setManualSelection(context, false)
         KeyboardManager.Keyboard.setActiveCustomLayoutId(context, "custom-user")
         KeyboardManager.Keyboard.Feedback.setSoundEnabled(context, true)
         KeyboardManager.Keyboard.Feedback.setSoundVolume(context, 90)
@@ -285,25 +286,139 @@ class ThemeBindingTest {
             context, "fam-a",
             bindingOf = { boundBinding },
             iconPackOf = { wutiPack },
+            iconThemeBytesOf = {
+                """{"name":"wuti","version":1,"icons":{
+                  "toolbar.clipboard":"<svg viewBox='0 0 32 32'></svg>",
+                  "toolbar.undo":"<svg viewBox='0 0 32 32'></svg>"}}"""
+                    .toByteArray()
+            },
         )
     }
 
     @Test fun switchToBoundThemeAppliesBindingsAndSnapshotsGlobals() {
+        // 覆盖不改写：用户全局原样，生效值被绑定覆盖，不写快照。
         setUserGlobals()
         switchToBound()
+        assertUserGlobals()
         for (role in FontRole.entries) {
-            assertEquals("role $role", FontChoice.System("monospace"), GlobalFonts.getChoice(context, role))
+            assertEquals(
+                "role $role",
+                FontChoice.System("monospace"),
+                GlobalFonts.getEffectiveChoice(context, role),
+            )
         }
-        assertEquals("icon:wuti", SkinLibraryPrefs.getActiveIconTheme(context))
-        assertEquals("wuti", IconThemeStore.getActiveName(context))
-        assertEquals("custom-bound", KeyboardManager.Keyboard.getActiveCustomLayoutId(context))
-        assertTrue(KeyboardManager.Keyboard.Feedback.getSoundEnabled(context))
-        assertEquals(50, KeyboardManager.Keyboard.Feedback.getSoundVolume(context))
-        assertTrue(KeyboardManager.Keyboard.Feedback.isCustomSoundEnabled(context))
-        assertEquals("/bound/pop.ogg", KeyboardManager.Keyboard.Feedback.getCustomSoundPath(context))
-        val snapshot = ThemeBindingApplier.loadSnapshot(context)
-        assertEquals("fam-a", snapshot?.first)
-        assertEquals(FontChoice.System("serif"), snapshot?.second?.fonts?.get(FontRole.KEY))
+        assertEquals("icon:wuti", SkinLibraryPrefs.getEffectiveIconTheme(context))
+        assertEquals("wuti", IconThemeManager.activeTheme(context).name)
+        assertEquals(
+            "custom-bound",
+            KeyboardManager.Keyboard.getEffectiveCustomLayoutId(context),
+        )
+        assertTrue(KeyboardManager.Keyboard.Feedback.getEffectiveSoundEnabled(context))
+        assertEquals(50, KeyboardManager.Keyboard.Feedback.getEffectiveSoundVolume(context))
+        assertTrue(KeyboardManager.Keyboard.Feedback.isEffectiveCustomSoundEnabled(context))
+        assertEquals(
+            "/bound/pop.ogg",
+            KeyboardManager.Keyboard.Feedback.getEffectiveCustomSoundPath(context),
+        )
+        assertNull(ThemeBindingApplier.loadSnapshot(context))
+        assertEquals(
+            "fam-a",
+            com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.familyId(context),
+        )
+    }
+
+    @Test fun switchToBoundThemeAppliesFullIconThemeToToolbar() {
+        setUserGlobals()
+        switchToBound()
+        // 绑定应用必须带图标映射全文：只带名称的空主题落盘后
+        // 工具栏覆盖为空，图标主题等于没生效。
+        val applied = IconThemeManager.activeTheme(context)
+        assertTrue("bound icon theme must carry icons", applied.icons.isNotEmpty())
+        assertTrue(toolbarOverridesOf(applied).isNotEmpty())
+    }
+
+    @Test fun applyAndClearIconThemeBumpRevision() {
+        // 编辑器自建主题等不写包 id 的路径靠代次通知已建键盘刷新。
+        val before = SkinLibraryPrefs.getIconThemeRevision(context)
+        IconThemeManager.applyTheme(
+            context,
+            com.jobeen.hime.skin.icon.HimeIconTheme(
+                name = "custom",
+                icons = mapOf("toolbar.clipboard" to "<svg viewBox='0 0 32 32'></svg>"),
+            ),
+        )
+        assertEquals(before + 1, SkinLibraryPrefs.getIconThemeRevision(context))
+        IconThemeManager.clearActive(context)
+        assertEquals(before + 2, SkinLibraryPrefs.getIconThemeRevision(context))
+    }
+
+    @Test fun manualIconSelectionAppliesImmediatelyAndCanFollowSkinAgain() {
+        setUserGlobals()
+        switchToBound()
+        val custom = com.jobeen.hime.skin.icon.HimeIconTheme(
+            name = "custom",
+            icons = mapOf("toolbar.clipboard" to "<svg viewBox='0 0 32 32'></svg>"),
+        )
+        IconThemeManager.applyTheme(context, custom)
+        SkinLibraryPrefs.setActiveIconTheme(context, "icon:custom")
+        IconThemeManager.invalidate()
+        assertTrue(IconThemeStore.hasManualSelection(context))
+        assertEquals("custom", IconThemeManager.activeTheme(context).name)
+        assertEquals("icon:custom", SkinLibraryPrefs.getEffectiveIconTheme(context))
+        assertEquals("wuti", com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.iconThemeName(context))
+
+        val revision = SkinLibraryPrefs.getIconThemeRevision(context)
+        IconThemeManager.followSkinBinding(context)
+        assertEquals(revision + 1, SkinLibraryPrefs.getIconThemeRevision(context))
+        assertFalse(IconThemeStore.hasManualSelection(context))
+        assertEquals("wuti", IconThemeManager.activeTheme(context).name)
+        assertEquals("icon:wuti", SkinLibraryPrefs.getEffectiveIconTheme(context))
+        assertEquals("custom", IconThemeStore.getActiveName(context))
+    }
+
+    @Test fun systemDefaultSelectionIsNotReplacedBySkinBinding() {
+        setUserGlobals()
+        switchToBound()
+        IconThemeManager.clearActive(context)
+        SkinLibraryPrefs.setActiveIconTheme(context, null)
+        IconThemeManager.invalidate()
+        assertTrue(IconThemeStore.hasManualSelection(context))
+        assertTrue(IconThemeManager.activeTheme(context).icons.isEmpty())
+        assertNull(SkinLibraryPrefs.getEffectiveIconTheme(context))
+        assertEquals("wuti", com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides.iconThemeName(context))
+        IconThemeManager.followSkinBinding(context)
+        assertEquals("wuti", IconThemeManager.activeTheme(context).name)
+    }
+
+    @Test fun reselectSameFamilyClearsManualIconBackToBinding() {
+        setUserGlobals()
+        switchToBound()
+        context.getSharedPreferences(SkinLibraryPrefs.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(SkinLibraryPrefs.KEY_ACTIVE_PACK_FAMILY, "fam-a").apply()
+        IconThemeStore.setManualSelection(context, true)
+        // 启动重同步不清手动；同家族重选清手动回绑定（复测 B）。
+        ThemeBindingApplier.resyncCurrentBinding(
+            context, bindingOf = { boundBinding }, iconPackOf = { wutiPack },
+        )
+        assertTrue(IconThemeStore.hasManualSelection(context))
+        ThemeBindingApplier.resyncCurrentBinding(
+            context, bindingOf = { boundBinding }, iconPackOf = { wutiPack },
+            clearManualIcon = true,
+        )
+        assertFalse(IconThemeStore.hasManualSelection(context))
+        assertEquals("icon:wuti", SkinLibraryPrefs.getEffectiveIconTheme(context))
+    }
+
+    @Test fun switchToUnboundThemeClearsManualIcon() {
+        setUserGlobals()
+        switchToBound()
+        IconThemeStore.setManualSelection(context, true)
+        ThemeBindingApplier.onThemeSwitch(
+            context, "fam-unbound",
+            bindingOf = { ThemeBinding() },
+            iconPackOf = { null },
+        )
+        assertFalse(IconThemeStore.hasManualSelection(context))
     }
 
     @Test fun switchBackRestoresUserGlobals() {
@@ -326,22 +441,17 @@ class ThemeBindingTest {
             bindingOf = { binding },
             iconPackOf = { null },
         )
-        // 切主题应用绑定：全 8 角色写同一内置主题字体。
+        // 切主题应用绑定：全 8 角色生效同一内置主题字体，用户选择不动。
+        assertUserGlobals()
         for (role in FontRole.entries) {
             assertEquals(
                 "role $role",
                 FontChoice.Bundled("fengchuihe"),
-                GlobalFonts.getChoice(context, role),
+                GlobalFonts.getEffectiveChoice(context, role),
             )
         }
-        val snapshot = ThemeBindingApplier.loadSnapshot(context)
-        assertEquals("fam-font", snapshot?.first)
-        assertEquals(FontChoice.System("serif"), snapshot?.second?.fonts?.get(FontRole.KEY))
-        assertEquals(
-            FontChoice.System("monospace"),
-            snapshot?.second?.fonts?.get(FontRole.CANDIDATE),
-        )
-        // 换回：恢复切前用户全局选择，快照清除。
+        assertNull(ThemeBindingApplier.loadSnapshot(context))
+        // 换回：清覆盖，用户全局选择即刻生效。
         ThemeBindingApplier.onThemeSwitch(
             context, null,
             bindingOf = { null },
@@ -360,15 +470,26 @@ class ThemeBindingTest {
             bindingOf = { bindingB },
             iconPackOf = { null },
         )
-        // B 只绑字体：其余三项回到用户全局（A 的绑定不残留）。
+        // B 只绑字体：其余生效项回到用户选择（A 的覆盖不残留），
+        // 用户全局全程未被改写。
+        assertUserGlobals()
         for (role in FontRole.entries) {
-            assertEquals("role $role", FontChoice.System("serif"), GlobalFonts.getChoice(context, role))
+            assertEquals(
+                "role $role",
+                FontChoice.System("serif"),
+                GlobalFonts.getEffectiveChoice(context, role),
+            )
         }
-        assertEquals("icon:sise", SkinLibraryPrefs.getActiveIconTheme(context))
-        assertEquals("sise", IconThemeStore.getActiveName(context))
-        assertEquals("custom-user", KeyboardManager.Keyboard.getActiveCustomLayoutId(context))
-        assertEquals(90, KeyboardManager.Keyboard.Feedback.getSoundVolume(context))
-        assertEquals("/user/sound.ogg", KeyboardManager.Keyboard.Feedback.getCustomSoundPath(context))
+        assertEquals("icon:sise", SkinLibraryPrefs.getEffectiveIconTheme(context))
+        assertEquals(
+            "custom-user",
+            KeyboardManager.Keyboard.getEffectiveCustomLayoutId(context),
+        )
+        assertEquals(90, KeyboardManager.Keyboard.Feedback.getEffectiveSoundVolume(context))
+        assertEquals(
+            "/user/sound.ogg",
+            KeyboardManager.Keyboard.Feedback.getEffectiveCustomSoundPath(context),
+        )
         // 再换回：回到用户全局（B 的字体绑定不残留）。
         ThemeBindingApplier.onThemeSwitch(
             context, null,
@@ -410,12 +531,15 @@ class ThemeBindingTest {
             bindingOf = { binding },
             iconPackOf = { null },
         )
-        assertEquals("icon:missing", SkinLibraryPrefs.getActiveIconTheme(context))
-        // 找不到包文件时不动渲染侧活动名（不把工具栏图标打回默认）。
+        // 用户选择不动；生效 id 为绑定值，渲染按覆盖名加载不到回默认。
+        assertEquals("icon:sise", SkinLibraryPrefs.getActiveIconTheme(context))
+        assertEquals("icon:missing", SkinLibraryPrefs.getEffectiveIconTheme(context))
         assertEquals("sise", IconThemeStore.getActiveName(context))
     }
 
     @Test fun blankIconBindingClearsIcon() {
+        // 三修改口径：空串绑定＝无图标绑定，不写空串覆盖压住
+        // 用户显式选择（旧口径整套回默认且永不自愈）。
         setUserGlobals()
         val binding = ThemeBinding(iconThemeId = "")
         ThemeBindingApplier.onThemeSwitch(
@@ -423,8 +547,9 @@ class ThemeBindingTest {
             bindingOf = { binding },
             iconPackOf = { null },
         )
-        assertNull(SkinLibraryPrefs.getActiveIconTheme(context))
-        assertNull(IconThemeStore.getActiveName(context))
+        assertEquals("icon:sise", SkinLibraryPrefs.getActiveIconTheme(context))
+        assertEquals("icon:sise", SkinLibraryPrefs.getEffectiveIconTheme(context))
+        assertEquals("sise", IconThemeStore.getActiveName(context))
     }
 
     @Test fun blankLayoutBindingClearsLayout() {
@@ -435,7 +560,8 @@ class ThemeBindingTest {
             bindingOf = { binding },
             iconPackOf = { null },
         )
-        assertEquals("", KeyboardManager.Keyboard.getActiveCustomLayoutId(context))
+        assertEquals("custom-user", KeyboardManager.Keyboard.getActiveCustomLayoutId(context))
+        assertEquals("", KeyboardManager.Keyboard.getEffectiveCustomLayoutId(context))
     }
 
     @Test fun soundBindingOnlyOverridesSpecifiedFields() {
@@ -446,10 +572,14 @@ class ThemeBindingTest {
             bindingOf = { binding },
             iconPackOf = { null },
         )
-        assertFalse(KeyboardManager.Keyboard.Feedback.getSoundEnabled(context))
-        assertEquals(90, KeyboardManager.Keyboard.Feedback.getSoundVolume(context))
-        assertTrue(KeyboardManager.Keyboard.Feedback.isCustomSoundEnabled(context))
-        assertEquals("/user/sound.ogg", KeyboardManager.Keyboard.Feedback.getCustomSoundPath(context))
+        assertTrue(KeyboardManager.Keyboard.Feedback.getSoundEnabled(context))
+        assertFalse(KeyboardManager.Keyboard.Feedback.getEffectiveSoundEnabled(context))
+        assertEquals(90, KeyboardManager.Keyboard.Feedback.getEffectiveSoundVolume(context))
+        assertTrue(KeyboardManager.Keyboard.Feedback.isEffectiveCustomSoundEnabled(context))
+        assertEquals(
+            "/user/sound.ogg",
+            KeyboardManager.Keyboard.Feedback.getEffectiveCustomSoundPath(context),
+        )
     }
 
     @Test fun emptyBindingDoesNotSnapshot() {
@@ -461,5 +591,112 @@ class ThemeBindingTest {
         )
         assertUserGlobals()
         assertNull(ThemeBindingApplier.loadSnapshot(context))
+    }
+
+    // ---- 第一批 A：bound* 五字段 + 覆盖不改写（来源 D 源码 + 解包结论） ----
+
+    @Test fun parsesBoundAliasesAllFive() {
+        val pack = okPack(
+            """"boundIconTheme": "wuti"""",
+            """"boundKeyboardLayout": "custom-bound"""",
+            """"boundFontSet": "fengchuihe"""",
+            """"boundFont": "serif"""",
+            """"boundSoundSet": "pop-set"""",
+        )
+        assertEquals("wuti", pack.binding.iconThemeId)
+        assertEquals("custom-bound", pack.binding.layoutId)
+        assertEquals("fengchuihe", pack.binding.fontSet)
+        assertEquals(FontChoice.System("serif"), pack.binding.font)
+        assertEquals("pop-set", pack.binding.sound?.setName)
+        assertFalse(pack.binding.isEmpty)
+    }
+
+    @Test fun parsesBindFontSetIndependent() {
+        val pack = okPack(""""bindFontSet": "xiaohonghua"""")
+        assertEquals("xiaohonghua", pack.binding.fontSet)
+        assertNull(pack.binding.font)
+        assertFalse(pack.binding.isEmpty)
+    }
+
+    @Test fun invalidBoundFontSetTypeFails() {
+        val result = parse(""""boundFontSet": 7""")
+        assertTrue("expected Failed, got $result", result is ThemePackResult.Failed)
+        assertEquals("invalid_binding_font_set", (result as ThemePackResult.Failed).reason)
+    }
+
+    @Test fun boundOverrideDoesNotRewriteUserGlobals() {
+        setUserGlobals()
+        switchToBound()
+        // 用户全局选择原样不动（覆盖不改写）。
+        assertUserGlobals()
+        // 生效层被绑定覆盖。
+        for (role in FontRole.entries) {
+            assertEquals(
+                "role $role",
+                FontChoice.System("monospace"),
+                GlobalFonts.getEffectiveChoice(context, role),
+            )
+        }
+        assertEquals(
+            "custom-bound",
+            KeyboardManager.Keyboard.getEffectiveCustomLayoutId(context),
+        )
+        assertEquals(50, KeyboardManager.Keyboard.Feedback.getEffectiveSoundVolume(context))
+        assertEquals(
+            "/bound/pop.ogg",
+            KeyboardManager.Keyboard.Feedback.getEffectiveCustomSoundPath(context),
+        )
+        assertEquals("wuti", IconThemeManager.activeTheme(context).name)
+        assertTrue(toolbarOverridesOf(IconThemeManager.activeTheme(context)).isNotEmpty())
+    }
+
+    @Test fun userChangeWhileBoundSurvivesUnbind() {
+        setUserGlobals()
+        switchToBound()
+        // 绑定期内用户改自己的选择：生效仍被覆盖，解绑后新选择生效。
+        GlobalFonts.setChoice(context, FontRole.KEY, FontChoice.System("monospace"))
+        KeyboardManager.Keyboard.setActiveCustomLayoutId(context, "custom-new")
+        ThemeBindingApplier.onThemeSwitch(
+            context, null, bindingOf = { null }, iconPackOf = { null },
+        )
+        assertEquals(FontChoice.System("monospace"), GlobalFonts.getChoice(context, FontRole.KEY))
+        assertEquals(
+            FontChoice.System("monospace"),
+            GlobalFonts.getEffectiveChoice(context, FontRole.KEY),
+        )
+        assertEquals("custom-new", KeyboardManager.Keyboard.getActiveCustomLayoutId(context))
+        assertEquals(
+            "custom-new",
+            KeyboardManager.Keyboard.getEffectiveCustomLayoutId(context),
+        )
+        assertEquals("sise", IconThemeStore.getActiveName(context))
+    }
+
+    @Test fun fontSetBindingWinsOverBoundFont() {
+        setUserGlobals()
+        val binding = ThemeBinding(
+            font = FontChoice.System("serif"),
+            fontSet = "fengchuihe",
+        )
+        ThemeBindingApplier.onThemeSwitch(
+            context, "fam-fs", bindingOf = { binding }, iconPackOf = { null },
+        )
+        assertEquals(
+            FontChoice.Bundled("fengchuihe"),
+            GlobalFonts.getEffectiveChoice(context, FontRole.KEY),
+        )
+        assertEquals(FontChoice.System("serif"), GlobalFonts.getChoice(context, FontRole.KEY))
+    }
+
+    @Test fun unknownFontSetFallsBackToUserChoice() {
+        setUserGlobals()
+        val binding = ThemeBinding(fontSet = "no-such-set")
+        ThemeBindingApplier.onThemeSwitch(
+            context, "fam-fs2", bindingOf = { binding }, iconPackOf = { null },
+        )
+        assertEquals(
+            FontChoice.System("serif"),
+            GlobalFonts.getEffectiveChoice(context, FontRole.KEY),
+        )
     }
 }

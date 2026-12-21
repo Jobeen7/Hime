@@ -2,6 +2,7 @@ package com.jobeen.hime.data.manager
 
 import android.content.Context
 import androidx.core.content.edit
+import com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.library.SkinColorMode
@@ -70,6 +71,14 @@ object KeyboardManager {
                 .getString(KEY_ACTIVE_CUSTOM_LAYOUT, "").orEmpty()
         }
 
+        /**
+         * 生效自创布局 id（皮肤第一批 A，覆盖不改写）：主题绑定
+         * 布局覆盖用户选择，空串覆盖＝绑「不用自创布局」；
+         * 无绑定回用户选择。键盘运行时读本值，设置页仍读用户值。
+         */
+        fun getEffectiveCustomLayoutId(context: Context): String =
+            BoundThemeOverrides.layoutId(context) ?: getActiveCustomLayoutId(context)
+
         fun setActiveCustomLayoutId(context: Context, layoutId: String?) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 if (layoutId.isNullOrBlank()) remove(KEY_ACTIVE_CUSTOM_LAYOUT)
@@ -134,11 +143,39 @@ object KeyboardManager {
         }
 
         fun setThemeId(context: Context, themeId: String) {
+            val changed = getThemeId(context) != themeId
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putString("$PREFIX.theme", themeId)
             }
             // M-R8：主题 id 写入即主题切换，图片缓存世代失效。
             SkinImageStore.invalidate()
+            if (changed) clearManualIconOnThemeSwitch(context, themeId)
+        }
+
+        /**
+         * 切主题全跟变（Lee 2026-12-15；v0.0.1.32 真机残留）：
+         * 预设主题切换此前不清手动图标，旧图标主题（普蓝白底键）
+         * 跨主题压住风景键帽、底行两键纯白、工具栏深蓝图标。
+         * 切主题一律清手动标志（绑定图标胜出）；风景主题自带
+         * 键帽/工具栏素材，另清活动图标名回默认图标（主题本体
+         * 保留在库中，可再选）。同值重选不触发，用户当场自选
+         * 图标不受影响。
+         */
+        private fun clearManualIconOnThemeSwitch(context: Context, themeId: String) {
+            runCatching {
+                com.jobeen.hime.skin.icon.IconThemeStore
+                    .setManualSelection(context, false)
+                if (themeId.startsWith("scenery_")) {
+                    com.jobeen.hime.skin.icon.IconThemeStore
+                        .setActiveName(context, null)
+                    // 同清包 id：只清活动名留下包 id 残留（.33 诊断）。
+                    com.jobeen.hime.skin.library.SkinLibraryPrefs
+                        .setActiveIconTheme(context, null)
+                }
+                com.jobeen.hime.skin.icon.IconThemeManager.invalidate()
+                com.jobeen.hime.skin.library.SkinLibraryPrefs
+                    .bumpIconThemeRevision(context)
+            }
         }
 
         fun getLightThemeId(context: Context): String {
@@ -149,9 +186,11 @@ object KeyboardManager {
         }
 
         fun setLightThemeId(context: Context, themeId: String) {
+            val changed = getLightThemeId(context) != themeId
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putString(KEY_LIGHT_THEME, themeId)
             }
+            if (changed) clearManualIconOnThemeSwitch(context, themeId)
         }
 
         fun getDarkThemeId(context: Context): String {
@@ -162,9 +201,11 @@ object KeyboardManager {
         }
 
         fun setDarkThemeId(context: Context, themeId: String) {
+            val changed = getDarkThemeId(context) != themeId
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putString(KEY_DARK_THEME, themeId)
             }
+            if (changed) clearManualIconOnThemeSwitch(context, themeId)
         }
 
         /**
@@ -276,7 +317,7 @@ object KeyboardManager {
          * - DARK → 深槽写主题 id，浅槽不动；
          * - SYSTEM → 单槽本身即生效，两槽不动。
          * 与 activateDefaultTheme / resetToDefault 的三槽写法对齐；#330
-         * 只修了风景，莫奈与随机主题由本批 M-A3 同款推广
+         * 只修了风景，莫奈由本批 M-A3 同款推广
          * （见 activateMonetTheme / ThemeImport.apply）。
          */
         fun resolveSingleThemeActivation(
@@ -406,6 +447,39 @@ object KeyboardManager {
                     .getString("$PREFIX.custom_sound_path", "") ?: ""
             }
 
+            // 生效音效（皮肤第一批 A，覆盖不改写）：主题绑定覆盖
+            // 用户音效设置，无绑定字段回用户值；反馈层读生效值，
+            // 设置页仍读用户值。
+            // 生效音效：绑定显式字段 ＞ 绑定音效集（注册表按名解析）
+            // ＞ 用户选择；集名解析不到回用户值，不静音、不崩。
+            private fun boundSoundSet(
+                context: Context,
+            ): com.jobeen.hime.data.keyboard.theme.NamedSets.SoundSet? =
+                BoundThemeOverrides.soundSet(context)?.let {
+                    com.jobeen.hime.data.keyboard.theme.NamedSets
+                        .soundSet(context, it)
+                }
+
+            fun getEffectiveSoundEnabled(context: Context): Boolean =
+                BoundThemeOverrides.soundEnabled(context)
+                    ?: boundSoundSet(context)?.enabled
+                    ?: getSoundEnabled(context)
+
+            fun getEffectiveSoundVolume(context: Context): Int =
+                BoundThemeOverrides.soundVolume(context)
+                    ?: boundSoundSet(context)?.volume
+                    ?: getSoundVolume(context)
+
+            fun isEffectiveCustomSoundEnabled(context: Context): Boolean =
+                BoundThemeOverrides.customSoundEnabled(context)
+                    ?: boundSoundSet(context)?.customEnabled
+                    ?: isCustomSoundEnabled(context)
+
+            fun getEffectiveCustomSoundPath(context: Context): String =
+                BoundThemeOverrides.customSoundPath(context)
+                    ?: boundSoundSet(context)?.customPath
+                    ?: getCustomSoundPath(context)
+
             fun setCustomSoundPath(context: Context, path: String) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                     putString("$PREFIX.custom_sound_path", path)
@@ -439,90 +513,97 @@ object KeyboardManager {
 
         object Gesture {
             private const val PREFIX = "keyboard.gesture"
+            const val KEY_LONG_PRESS_TIMEOUT = "$PREFIX.long_press_timeout"
+            const val KEY_REPEAT_INTERVAL = "$PREFIX.repeat_interval"
+            const val KEY_DOUBLE_TAP_TIMEOUT = "$PREFIX.double_tap_timeout"
+            const val KEY_MIN_SWIPE_VELOCITY = "$PREFIX.min_swipe_velocity"
+            const val KEY_SLIDE_STEP_CHARS = "$PREFIX.slide_step_chars"
 
             fun getLongPressTimeoutMs(context: Context): Int {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getInt("$PREFIX.long_press_timeout", 250).coerceIn(100, 1000)
+                    .getInt(KEY_LONG_PRESS_TIMEOUT, 250).coerceIn(100, 1000)
             }
 
             fun setLongPressTimeoutMs(context: Context, ms: Int) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putInt("$PREFIX.long_press_timeout", ms.coerceIn(100, 1000))
+                    putInt(KEY_LONG_PRESS_TIMEOUT, ms.coerceIn(100, 1000))
                 }
             }
 
             fun getRepeatIntervalMs(context: Context): Int {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getInt("$PREFIX.repeat_interval", 100).coerceIn(50, 500)
+                    .getInt(KEY_REPEAT_INTERVAL, 100).coerceIn(50, 500)
             }
 
             fun setRepeatIntervalMs(context: Context, ms: Int) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putInt("$PREFIX.repeat_interval", ms.coerceIn(50, 500))
+                    putInt(KEY_REPEAT_INTERVAL, ms.coerceIn(50, 500))
                 }
             }
 
             /** 双击判定窗口（默认 250ms = 旧长按复用口径，不改旧手感） */
             fun getDoubleTapTimeoutMs(context: Context): Int {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getInt("$PREFIX.double_tap_timeout", 250).coerceIn(100, 1000)
+                    .getInt(KEY_DOUBLE_TAP_TIMEOUT, 250).coerceIn(100, 1000)
             }
 
             fun setDoubleTapTimeoutMs(context: Context, ms: Int) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putInt("$PREFIX.double_tap_timeout", ms.coerceIn(100, 1000))
+                    putInt(KEY_DOUBLE_TAP_TIMEOUT, ms.coerceIn(100, 1000))
                 }
             }
 
             /** 滑动速度门限（px/s，0 = 不限制 = 旧行为）：低于此平均速度的滑动不产生步进 */
             fun getMinSwipeVelocityPxPerSec(context: Context): Int {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getInt("$PREFIX.min_swipe_velocity", 0).coerceIn(0, 5000)
+                    .getInt(KEY_MIN_SWIPE_VELOCITY, 0).coerceIn(0, 5000)
             }
 
             fun setMinSwipeVelocityPxPerSec(context: Context, pxPerSec: Int) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putInt("$PREFIX.min_swipe_velocity", pxPerSec.coerceIn(0, 5000))
+                    putInt(KEY_MIN_SWIPE_VELOCITY, pxPerSec.coerceIn(0, 5000))
                 }
             }
 
             /** 滑动步长：空格慢滑移光标时每步进移动的字符数（默认 1） */
             fun getSlideStepChars(context: Context): Int {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getInt("$PREFIX.slide_step_chars", 1).coerceIn(1, 5)
+                    .getInt(KEY_SLIDE_STEP_CHARS, 1).coerceIn(1, 5)
             }
 
             fun setSlideStepChars(context: Context, chars: Int) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putInt("$PREFIX.slide_step_chars", chars.coerceIn(1, 5))
+                    putInt(KEY_SLIDE_STEP_CHARS, chars.coerceIn(1, 5))
                 }
             }
         }
 
         object Display {
             private const val PREFIX = "keyboard.display"
+            const val KEY_HIDE_SYMBOL = "$PREFIX.hide_symbol"
+            const val KEY_HIDE_HINT = "$PREFIX.hide_hint"
 
             /** 隐藏按键符号：图标键的符号字形/工厂图标不绘制（键面空白，仍可点按） */
             fun isHideSymbol(context: Context): Boolean {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getBoolean("$PREFIX.hide_symbol", false)
+                    .getBoolean(KEY_HIDE_SYMBOL, false)
             }
 
             fun setHideSymbol(context: Context, hide: Boolean) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putBoolean("$PREFIX.hide_symbol", hide)
+                    putBoolean(KEY_HIDE_SYMBOL, hide)
                 }
             }
 
             /** 隐藏按键提示：按键上的内置副文字（如九宫格字母）不绘制 */
             fun isHideHint(context: Context): Boolean {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getBoolean("$PREFIX.hide_hint", false)
+                    .getBoolean(KEY_HIDE_HINT, false)
             }
 
             fun setHideHint(context: Context, hide: Boolean) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putBoolean("$PREFIX.hide_hint", hide)
+                    putBoolean(KEY_HIDE_HINT, hide)
                 }
             }
         }

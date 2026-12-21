@@ -8,7 +8,6 @@ import com.jobeen.hime.data.ai.AiDataSource
 import com.jobeen.hime.data.ai.AiStreamEvent
 import com.jobeen.hime.data.ai.OkHttpAiChatClient
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.toList
 
 /**
  * 识别结果的 LLM 润色执行器（D06）：只走现有 AI 客户端
@@ -48,7 +47,7 @@ class AiEditPolisher(
             return AiEditPolishResult.Success(text, 0L)
         }
         if (text.isBlank()) return AiEditPolishResult.Failed("empty_input")
-        return runChat(buildPolishMessages(preset, text))
+        return runChat(buildPolishMessages(preset, text), text.length)
     }
 
     /**
@@ -68,29 +67,59 @@ class AiEditPolisher(
             ),
             AiChatMessage("user", "指令：$instruction\n原文：\n$original"),
         )
-        return runChat(messages)
+        return runChat(messages, original.length)
     }
 
     /** 服务商／模型解析＋流式收集的共用路径（未配好时不发请求）。 */
-    private suspend fun runChat(messages: List<AiChatMessage>): AiEditPolishResult {
-        val provider = source.getDefaultProvider()
+    private suspend fun runChat(
+        messages: List<AiChatMessage>,
+        inputChars: Int,
+    ): AiEditPolishResult {
+        // 已停用的默认服务商不发请求（停用即撤销该端点的使用）。
+        val provider = source.getDefaultProvider()?.takeIf { it.isEnabled }
             ?: return AiEditPolishResult.Unavailable("no_provider")
-        val modelId = provider.defaultModelId?.let { source.getModelById(it)?.modelID }
+        val modelId = provider.defaultModelId
+            ?.let { source.getModelById(it)?.takeIf { m -> m.isEnabled }?.modelID }
             ?: source.getModelsByProviderId(provider.id).firstOrNull { it.isEnabled }?.modelID
             ?: return AiEditPolishResult.Unavailable("no_model")
         val startedMs = System.currentTimeMillis()
-        val events = try {
-            client.stream(provider, modelId, messages).toList()
+        // 输出长度上限：与输入成比例封顶，流式累积时即判定，
+        // 超限立即停收（取消流），不把兆级文本攒完再丢。
+        val maxOutputChars = maxOf(MIN_MAX_OUTPUT_CHARS, inputChars * 4)
+        val out = StringBuilder()
+        try {
+            client.stream(provider, modelId, messages).collect { event ->
+                when (event) {
+                    is AiStreamEvent.Delta -> {
+                        out.append(event.text)
+                        if (out.length > maxOutputChars) {
+                            throw OutputTooLongException()
+                        }
+                    }
+                    is AiStreamEvent.Error ->
+                        throw StreamFailedException(event.code.ifBlank { "network" })
+                    else -> Unit
+                }
+            }
+        } catch (e: OutputTooLongException) {
+            return AiEditPolishResult.Failed("response_limit")
+        } catch (e: StreamFailedException) {
+            return AiEditPolishResult.Failed(e.code)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             return AiEditPolishResult.Failed("network")
         }
-        val error = events.filterIsInstance<AiStreamEvent.Error>().firstOrNull()
-        if (error != null) return AiEditPolishResult.Failed(error.code.ifBlank { "network" })
-        val polished = events.filterIsInstance<AiStreamEvent.Delta>()
-            .joinToString("") { it.text }.trim()
+        val polished = out.toString().trim()
         if (polished.isBlank()) return AiEditPolishResult.Failed("empty_result")
         return AiEditPolishResult.Success(polished, System.currentTimeMillis() - startedMs)
+    }
+
+    private class OutputTooLongException : Exception()
+    private class StreamFailedException(val code: String) : Exception()
+
+    private companion object {
+        /** 润色输出的最小长度上限（与输入长度 4 倍取大者）。 */
+        const val MIN_MAX_OUTPUT_CHARS = 8192
     }
 }

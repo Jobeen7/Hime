@@ -43,9 +43,7 @@ class QwertyLayout26KeyTest {
 
     @Test
     fun defaultRowWidthsMatchFactory() {
-        // N4 行和不变量（2026-11-16）：第 2 行 A/L 各 0.15、中间 7 键
-        // 各 0.1，行和 1.0——旧口径 9 键各 0.1＝0.9 是违反（行内键被
-        // spanScale 拉伸 11%，A 行键比 Q 行宽），已按 A②修。
+        // A row: nine equal 0.1 letter keys plus two invisible 0.05 insets.
         assertRowWidth(defaultLayout, 0, 1.0f)
         assertRowWidth(defaultLayout, 1, 1.0f)
         assertRowWidth(defaultLayout, 2, 1.0f)
@@ -129,12 +127,13 @@ class QwertyLayout26KeyTest {
         assertEquals(18f, periodImageText.textSize, 0.001f)
         assertEquals(Variant.Alternative, periodImageText.variant)
         assertEquals(KeyView.button_peroid, periodImageText.viewId)
+        // 真机 dt30：!?# 点按进符号面、长按句号。
         assertEquals(
-            KeyboardAction.KeySequenceAction("."),
+            KeyboardAction.LayoutSwitchAction(SymbolKeyboard.NAME),
             pressOf(period),
         )
         assertEquals(
-            KeyboardAction.LayoutSwitchAction(SymbolKeyboard.NAME),
+            KeyboardAction.KeySequenceAction("."),
             longPressOf(period),
         )
         // 空格（灰、方案名空格）：文字键、空文案、13f、0.44。
@@ -148,11 +147,12 @@ class QwertyLayout26KeyTest {
         assertEquals(KeyView.button_space, spaceText.viewId)
         assertEquals(KeyboardAction.SpaceAction, pressOf(space))
         assertEquals(KeyboardAction.VoiceToAiAction(), longPressOf(space))
-        // 方案切换（灰）：语言图、0.13。
+        // 方案切换（灰）：语言图+「中/英」文字、0.13（真机 dt14 无字认不出）。
         val schema = row[3]
         assertEquals(KeyIds.Qwerty.KEY_SCHEMA, schema.id)
         assertEquals(0.13f, schema.appearance.percentWidth, 0.0001f)
-        val schemaImage = schema.appearance as KeyDef.Appearance.Image
+        val schemaImage = schema.appearance as KeyDef.Appearance.ImageText
+        assertEquals("中/英", schemaImage.displayText)
         assertEquals(R.drawable.ic_keyboard_language, schemaImage.src)
         assertEquals(Variant.Alternative, schemaImage.variant)
         assertEquals(KeyboardAction.RotateSchema, pressOf(schema))

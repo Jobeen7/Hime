@@ -45,7 +45,10 @@ class RotationDraftStateTest {
         assertTrue("showDictDialog 须 rememberSaveable", source.contains("var showDictDialog by rememberSaveable"))
         assertTrue("serverText 须 rememberSaveable", source.contains("var serverText by rememberSaveable"))
         assertTrue("usernameText 须 rememberSaveable", source.contains("var usernameText by rememberSaveable"))
-        assertTrue("passwordText 须 rememberSaveable", source.contains("var passwordText by rememberSaveable"))
+        // 例外：WebDAV 口令不进 saved instance state（安全），只用
+        // remember，旋转后从已保存配置重读。
+        assertFalse("passwordText 不得 rememberSaveable", source.contains("var passwordText by rememberSaveable"))
+        assertTrue("passwordText 须 remember", source.contains("var passwordText by remember {"))
         assertTrue("syncPathText 须 rememberSaveable", source.contains("var syncPathText by rememberSaveable"))
     }
 
@@ -70,6 +73,7 @@ class RotationDraftStateTest {
     @Test
     fun builtinThemeEditorVisibilityAndDialogContentSurviveRotation() {
         val source = screenSource("BuiltinThemeScreen.kt")
+        // 图标主题编辑入口在皮肤页（D 组挪回），showIconEditor 随之在该页。
         assertTrue("showIconEditor 须 rememberSaveable", source.contains("var showIconEditor by rememberSaveable"))
         assertTrue("showThemeEditor 须 rememberSaveable", source.contains("var showThemeEditor by rememberSaveable"))
         assertTrue("对话框内容态须进 ViewModel", source.contains("BuiltinThemeDialogViewModel"))
@@ -82,7 +86,7 @@ class RotationDraftStateTest {
 
     @Test
     fun toolbarCustomFormFieldsSurviveRotation() {
-        val source = screenSource("ToolbarScreen.kt")
+        val source = screenSource("ToolbarScreen.kt") + screenSource("ToolbarPages.kt")
         assertTrue("display 须 rememberSaveable", source.contains("var display by rememberSaveable"))
         assertTrue("imageFile 须 rememberSaveable", source.contains("var imageFile by rememberSaveable"))
         assertTrue("backgroundArgb 须 rememberSaveable", source.contains("var backgroundArgb by rememberSaveable"))
@@ -120,8 +124,8 @@ class RotationDraftStateTest {
     // ---- 第七遍 G3-P3-2：图标主题编辑退出重进回到未保存草稿（红） ----
     @Test
     fun iconThemeEditorDiscardsDraftOnExit() {
-        val builtin = screenSource("BuiltinThemeScreen.kt")
-        assertTrue("退出图标主题编辑页时须清 editing", builtin.contains("discardEditing()"))
+        val source = screenSource("BuiltinThemeScreen.kt")
+        assertTrue("退出图标主题编辑页时须清 editing", source.contains("discardEditing()"))
     }
 
     private fun screenSource(name: String): String {

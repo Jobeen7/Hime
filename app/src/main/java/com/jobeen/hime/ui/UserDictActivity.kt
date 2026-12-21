@@ -3,14 +3,10 @@ package com.jobeen.hime.ui
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
@@ -35,6 +31,7 @@ import com.jobeen.hime.error.DeepErrorMapper
 import com.jobeen.hime.ui.screen.ParentSectionList
 import com.jobeen.hime.ui.screen.ParentSectionRow
 import com.jobeen.hime.ui.screen.PoetryScreen
+import com.jobeen.hime.ui.screen.rememberSectionNav
 import com.jobeen.hime.ui.screen.UserDictScreen
 import com.jobeen.hime.ui.settings.DictionarySettingsScreen
 import kotlinx.coroutines.CoroutineScope
@@ -156,18 +153,16 @@ class UserDictActivity : ImeActivity() {
 
     @Composable
     override fun Content() {
-        var section by rememberSaveable {
-            mutableStateOf(intent.getStringExtra(EXTRA_SECTION))
-        }
-        BackHandler(enabled = section != null) { section = null }
+        val nav = rememberSectionNav(intent.getStringExtra(EXTRA_SECTION)) { finish() }
+        val section = nav.current
         when (section) {
             // 词库管理：复用本页已加载的用户词典名。
             "dict_manage" -> DictionarySettingsScreen(
-                onBack = { section = null },
+                onBack = { nav.back { finish() } },
                 userDictNames = uiState.dicts ?: emptyList(),
             )
-            "poetry" -> PoetryScreen(onBack = { section = null })
-            "userdict" -> userDictScreen(onBack = { section = null })
+            "poetry" -> PoetryScreen(onBack = { nav.back { finish() } })
+            "userdict" -> userDictScreen(onBack = { nav.back { finish() } })
             else -> ParentSectionList(
                 title = stringResource(R.string.catalog_dict_title),
                 onBack = { finish() },
@@ -175,17 +170,17 @@ class UserDictActivity : ImeActivity() {
                     ParentSectionRow(
                         title = stringResource(R.string.user_dict),
                         subtitle = stringResource(R.string.row_sub_userdict),
-                        onClick = { section = "userdict" },
+                        onClick = { nav.open("userdict") },
                     ),
                     ParentSectionRow(
                         title = stringResource(R.string.dict_manage),
                         subtitle = stringResource(R.string.row_sub_dict_manage),
-                        onClick = { section = "dict_manage" },
+                        onClick = { nav.open("dict_manage") },
                     ),
                     ParentSectionRow(
                         title = stringResource(R.string.poetry_title),
                         subtitle = stringResource(R.string.row_sub_poetry),
-                        onClick = { section = "poetry" },
+                        onClick = { nav.open("poetry") },
                     ),
                     // 词库导入行（原合并页词库组）：仍走 DictImportActivity。
                     ParentSectionRow(
@@ -211,10 +206,7 @@ class UserDictActivity : ImeActivity() {
             onExport = { doExport() },
             onImport = { importLauncher.launch(arrayOf("*/*")) },
             onSaveWebDav = { server, username, password, syncPath ->
-                UserDictPrefs.server = server
-                UserDictPrefs.username = username
-                UserDictPrefs.password = password
-                UserDictPrefs.syncPath = syncPath
+                UserDictPrefs.saveConfig(server, username, password, syncPath)
                 uiState.webdavServer = UserDictPrefs.server
                 uiState.webdavUsername = UserDictPrefs.username
                 uiState.webdavPassword = UserDictPrefs.password
@@ -453,7 +445,13 @@ class UserDictActivity : ImeActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val sharedDir = File(cacheDir, "shared").apply { mkdirs() }
-                val file = File(sharedDir, WebDavSync.remoteFileName(dict))
+                // 安全：词典名净化后拼文件名（防路径穿越），且每次导出
+                // 唯一文件名，旧接收方授权读不到后续导出。
+                val safeBase = safeDictFileBase(dict)
+                sharedDir.listFiles { f -> f.name.startsWith(safeBase) }?.forEach { it.delete() }
+                val file = File(
+                    sharedDir, "$safeBase-${java.util.UUID.randomUUID()}.userdict.txt",
+                )
                 // 经引擎线程串行导出，不与引擎查词/学词并发访问同一个 LevelDB
                 val count = session?.runOnReady {
                     exportUserDictLive(dict, file.absolutePath)
@@ -495,7 +493,9 @@ class UserDictActivity : ImeActivity() {
                 val s = session
                     ?: throw IllegalStateException("Rime session not established")
                 val tempFile = contentResolver.openInputStream(uri)?.use { input ->
-                    UserDictManager.stageImportFile(input, "import-$dict.txt").getOrThrow()
+                    UserDictManager.stageImportFile(
+                        input, "import-${safeDictFileBase(dict)}.txt",
+                    ).getOrThrow()
                 } ?: throw IllegalStateException("无法读取文件")
                 // 安全合并（UserDictMergeSafety）：批级问题整批不写并在
                 // 对话框里说明哪一批、为什么；行级问题只跳过该行、其余
@@ -710,3 +710,8 @@ class UserDictActivity : ImeActivity() {
         const val EXTRA_SECTION = "section"
     }
 }
+
+/** 词典名转安全文件名前缀：只留字母/数字/下划线/连字符，其余替换为下划线。 */
+internal fun safeDictFileBase(dict: String): String =
+    dict.map { if (it.isLetterOrDigit() || it == '_' || it == '-') it else '_' }
+        .joinToString("").ifEmpty { "dict" }

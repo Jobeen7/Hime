@@ -16,7 +16,7 @@ import android.provider.Settings
 import android.view.View
 import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.KeyboardManager
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import java.io.File
 import timber.log.Timber
 
@@ -57,9 +57,22 @@ class InputFeedbacks private constructor() {
          * 安装表内的档）。DOWN 路按档位经 [themeKeySoundEffect] 取用。
          */
         @Volatile private var themeKeySoundAssetIds: Map<KeySoundKind, String> = emptyMap()
+        @Volatile private var themeActionSoundAssetIds: Map<String, String> = emptyMap()
+
+        /**
+         * 指数音量曲线（补缺批，纯函数）：按解包核查坐实的指数
+         * 换算公式原样落地（无源码，公式见核查报告）：
+         * gain = round(100 × 10^(2v−2)) / 100，v = 百分比/100。
+         */
+        fun exponentialVolume(percent: Int): Float {
+            val v = percent.coerceIn(0, 100) / 100.0
+            return (kotlin.math.round(100.0 * Math.pow(10.0, 2.0 * v - 2.0)) / 100.0)
+                .toFloat()
+        }
 
         /** 测试缝：当前已安装的主题按键音档位表（不碰 SoundPool）。 */
         fun themeKeySoundAssetIdsForTest(): Map<KeySoundKind, String> = themeKeySoundAssetIds
+        fun themeActionSoundAssetIdsForTest(): Map<String, String> = themeActionSoundAssetIds
 
         /**
          * M-Y1：主题按键音注册表更新（纯 bookkeeping，可 JVM 单测，
@@ -69,9 +82,11 @@ class InputFeedbacks private constructor() {
         fun installThemeKeySoundRegistry(
             assetIds: Map<KeySoundKind, String>,
             files: Map<String, File>,
+            actionAssetIds: Map<String, String> = emptyMap(),
         ) {
             synchronized(lock) {
                 themeKeySoundAssetIds = assetIds.filterValues { it in files }
+                themeActionSoundAssetIds = actionAssetIds.filterValues { it in files }
             }
         }
         /** soundId → 资产 id（load 完成回调反查用，只在 lock 内读写）。 */
@@ -164,10 +179,10 @@ class InputFeedbacks private constructor() {
             cachedVibrationEnabled = KeyboardManager.Keyboard.Feedback.getVibrationEnabled(app)
             cachedFollowSystem = KeyboardManager.Keyboard.Feedback.getVibrationFollowSystem(app)
             cachedAmplitude = KeyboardManager.Keyboard.Feedback.getVibrationAmplitude(app)
-            cachedSoundEnabled = KeyboardManager.Keyboard.Feedback.getSoundEnabled(app)
-            cachedSoundVolume = KeyboardManager.Keyboard.Feedback.getSoundVolume(app)
-            cachedCustomSoundEnabled = KeyboardManager.Keyboard.Feedback.isCustomSoundEnabled(app)
-            cachedCustomSoundPath = KeyboardManager.Keyboard.Feedback.getCustomSoundPath(app)
+            cachedSoundEnabled = KeyboardManager.Keyboard.Feedback.getEffectiveSoundEnabled(app)
+            cachedSoundVolume = KeyboardManager.Keyboard.Feedback.getEffectiveSoundVolume(app)
+            cachedCustomSoundEnabled = KeyboardManager.Keyboard.Feedback.isEffectiveCustomSoundEnabled(app)
+            cachedCustomSoundPath = KeyboardManager.Keyboard.Feedback.getEffectiveCustomSoundPath(app)
             cachedVibrationDurationMs = KeyboardManager.Keyboard.Feedback.getVibrationDurationMs(app)
             cachedReleaseVibrationEnabled =
                 KeyboardManager.Keyboard.Feedback.isReleaseVibrationEnabled(app)
@@ -257,7 +272,7 @@ class InputFeedbacks private constructor() {
             if (soundPool == null) initSoundPool(context)
             when (effect) {
                 SoundEffect.Standard -> {
-                    playCustomOrPop((cachedSoundVolume ?: 100) / 100f)
+                    playCustomOrPop(exponentialVolume(cachedSoundVolume ?: 100))
                 }
             }
         }
@@ -328,9 +343,10 @@ class InputFeedbacks private constructor() {
             context: Context,
             files: Map<String, File>,
             themeAssetIds: Map<KeySoundKind, String> = emptyMap(),
+            actionAssetIds: Map<String, String> = emptyMap(),
         ) {
             if (soundPool == null) initSoundPool(context)
-            installThemeKeySoundRegistry(themeAssetIds, files)
+            installThemeKeySoundRegistry(themeAssetIds, files, actionAssetIds)
             synchronized(lock) {
                 val pool = soundPool
                 for ((_, soundId) in skinSounds) {
@@ -357,6 +373,7 @@ class InputFeedbacks private constructor() {
         fun clearSkinSounds() {
             synchronized(lock) {
                 themeKeySoundAssetIds = emptyMap()
+                themeActionSoundAssetIds = emptyMap()
                 for ((_, soundId) in skinSounds) {
                     runCatching { soundPool?.unload(soundId) }
                 }
@@ -377,7 +394,7 @@ class InputFeedbacks private constructor() {
             if (cachedSoundEnabled != true) return
             if (!RingerGate.shouldPlay(context)) return
             if (soundPool == null) initSoundPool(context)
-            val vol = (cachedSoundVolume ?: 100) / 100f
+            val vol = exponentialVolume(cachedSoundVolume ?: 100)
             val soundId = skinSounds[assetId]
             if (soundId != null && assetId in skinSoundsLoaded) {
                 soundPool?.play(soundId, vol, vol, 1, 0, 1.0f)
@@ -399,6 +416,20 @@ class InputFeedbacks private constructor() {
             kind: KeySoundKind,
             assetIds: Map<KeySoundKind, String>,
         ): String? = assetIds[kind]
+
+        /** Resolve an exact action sound first, then the ordinary three-tier fallback. */
+        fun resolveThemeKeySoundAssetId(
+            kind: KeySoundKind,
+            action: com.jobeen.hime.input.keyboard.key.KeyboardAction?,
+            actionAssetIds: Map<String, String>,
+            tierAssetIds: Map<KeySoundKind, String>,
+        ): String? {
+            if (actionAssetIds.isEmpty()) return tierAssetIds[kind]
+            for (selector in ThemeSoundActions.selectors(action)) {
+                actionAssetIds[selector]?.let { return it }
+            }
+            return tierAssetIds[kind]
+        }
 
         /**
          * 每皮按键音播放（按键 DOWN 触发）：有该档资产 id 时走已有的
@@ -422,6 +453,18 @@ class InputFeedbacks private constructor() {
             }
         }
 
+        fun themeKeySoundEffect(
+            context: Context,
+            kind: KeySoundKind,
+            action: com.jobeen.hime.input.keyboard.key.KeyboardAction?,
+        ) {
+            val assetId = resolveThemeKeySoundAssetId(
+                kind, action, themeActionSoundAssetIds, themeKeySoundAssetIds,
+            )
+            if (assetId != null) skinSoundEffect(context, assetId)
+            else soundEffect(context, SoundEffect.Standard)
+        }
+
         /**
          * M-Y1：每皮按键音播放（按键 DOWN 触发，档位表取已安装表）：
          * 切主题时由激活链装表；未装表／该档未定义时走标准音。
@@ -438,6 +481,7 @@ class InputFeedbacks private constructor() {
                 isPopLoaded = false
                 skinSounds = emptyMap()
                 themeKeySoundAssetIds = emptyMap()
+                themeActionSoundAssetIds = emptyMap()
                 skinSoundsLoaded = emptySet()
                 pendingSkinLoads.clear()
                 customSoundId = 0

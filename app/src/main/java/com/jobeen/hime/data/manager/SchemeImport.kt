@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.manager
 
+import com.jobeen.hime.base.util.AtomicFiles
 import com.jobeen.hime.skin.compat.CompatLayout
 import com.jobeen.hime.skin.compat.CustomLayoutJson
 import com.jobeen.hime.skin.compat.CustomLayoutStore
@@ -157,25 +158,17 @@ data class InjectResult(
 )
 
 /**
- * 原子写盘（换位后注入用）：同目录写 `<文件名>.tmp` 再 rename 覆盖，
- * 与 [SchemeEnabled.writeEnabledCustomFile] 同口径。写盘中途失败时
+ * 原子写盘（换位后注入用）：经 [AtomicFiles] 写入同目录唯一临时文件，
+ * 再原子替换目标。写盘中途失败时
  * 原文件保持旧内容（不截断、不半写），tmp 删掉；返回 false 表示
  * 写盘未完成（调用方记 skipped）。同一线程同步执行，不换线程/队列；
  * tmp 名与启用表的 tmp 名（default.custom.yaml.tmp）不冲突。
  */
 internal fun writeInjectFileAtomically(file: File, text: String): Boolean {
-    val parent = file.parentFile ?: return false
-    val tmpFile = File(parent, file.name + ".tmp")
     return try {
-        tmpFile.writeText(text)
-        if (!tmpFile.renameTo(file)) {
-            tmpFile.delete()
-            false
-        } else {
-            true
-        }
+        AtomicFiles.write(file, text)
+        true
     } catch (_: Exception) {
-        tmpFile.delete()
         false
     }
 }
@@ -192,11 +185,31 @@ internal fun writeInjectFileAtomically(file: File, text: String): Boolean {
  * - wanxiang_english 不写 candidateKind，段内已有则删行。
  * - 写盘走 tmp＋rename 原子写：写盘失败记 skipped、不中断，且原文件内容不变。
  */
+/**
+ * 主干拼路径前的校验：主干只许单段文件名（无分隔符/穿越），且
+ * 解析后的父目录须恰为 [dir]（符号链接指向目录外同样拒）。
+ */
+private fun schemaFileIn(dir: File, stem: String): File? {
+    if (stem.isEmpty() || stem == "." || stem == ".." ||
+        stem.any { it == '/' || it == '\\' || it.code == 0 }
+    ) {
+        return null
+    }
+    val file = File(dir, "$stem.schema.yaml")
+    val parent = runCatching { file.canonicalFile.parentFile }.getOrNull()
+    val root = runCatching { dir.canonicalFile }.getOrNull()
+    return file.takeIf { parent != null && parent == root }
+}
+
 fun injectT9Fields(dir: File, filenameStems: List<String>): InjectResult {
     var injected = 0
     val skipped = mutableListOf<String>()
     for (stem in filenameStems) {
-        val file = File(dir, "$stem.schema.yaml")
+        val file = schemaFileIn(dir, stem)
+        if (file == null) {
+            skipped.add(stem)
+            continue
+        }
         val disk = try {
             parseSchemaFile(file)
         } catch (_: Exception) {
@@ -275,7 +288,11 @@ fun injectOptionsSegments(dir: File, filenameStems: List<String>): InjectResult 
     var injected = 0
     val skipped = mutableListOf<String>()
     for (stem in filenameStems) {
-        val file = File(dir, "$stem.schema.yaml")
+        val file = schemaFileIn(dir, stem)
+        if (file == null) {
+            skipped.add(stem)
+            continue
+        }
         val disk = try {
             parseSchemaFile(file)
         } catch (_: Exception) {
@@ -287,6 +304,7 @@ fun injectOptionsSegments(dir: File, filenameStems: List<String>): InjectResult 
         }
         val expected = OPTIONS_INJECTIONS[disk.id] ?: continue
         val ok = try {
+            if (file.length() > MAX_SCHEMA_YAML_BYTES) throw java.io.IOException("schema too large")
             val lines = file.readText().split("\n")
             val out = transformOptionsLines(lines, expected)
             if (out != lines) writeInjectFileAtomically(file, out.joinToString("\n")) else true
@@ -406,6 +424,7 @@ private fun injectSchemaFields(
     fields: Map<String, String>,
     deleteCandidateKind: Boolean,
 ): Boolean {
+    if (file.length() > MAX_SCHEMA_YAML_BYTES) return false
     val lines = file.readText().split("\n")
     val out = transformSchemaLines(lines, fields, deleteCandidateKind) ?: return false
     if (out != lines && !writeInjectFileAtomically(file, out.joinToString("\n"))) return false
@@ -484,11 +503,6 @@ enum class ImportFailure {
     IO_ERROR,
     DEPLOY_FAILED,
     DEPLOY_TIMEOUT,
-    /**
-     * P2-A/P2-6：包内含 lua/ 脚本且“禁用方案脚本”开关开启，整单拒绝
-     * （事务内硬检查，见 importPackageTransaction；调用方须给明确提示）。
-     */
-    LUA_DISABLED,
 }
 
 /** 导入结果：成功带新目录名、新方案 id、注入汇总；失败带种类与原始异常（可空）。 */

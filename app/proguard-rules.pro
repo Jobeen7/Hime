@@ -105,3 +105,7 @@
 -keep class com.jobeen.hime.base.CrashTrap { *; }
 # 云端语音脚本引擎（纯 Java 实现，解释执行，不生成类；正式包防 R8 误删其反射入口）
 -keep class org.mozilla.javascript.** { *; }
+
+# SnakeYAML 本地 jar：节点组合反射需要保留。
+-keep class org.yaml.snakeyaml.** { *; }
+-dontwarn org.yaml.snakeyaml.**

@@ -3,12 +3,8 @@ package com.jobeen.hime.ui.screen
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,11 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.ngram.T9SelfTrainModel
@@ -38,6 +32,9 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismCheckbox
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,15 +55,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
     var rareCharactersEnabled by remember {
         mutableStateOf(CandidateManager.isRareCharactersEnabled(context))
     }
-    var showIndex by remember {
-        mutableStateOf(CandidateManager.isShowIndex(context))
-    }
-    var showComment by remember {
-        mutableStateOf(CandidateManager.isShowComment(context))
-    }
-    var inlineInputModeEnabled by remember {
-        mutableStateOf(CandidateManager.isInlineInputModeEnabled(context))
-    }
     var borderEnabled by remember {
         mutableStateOf(CandidateManager.isBorderEnabled(context))
     }
@@ -75,15 +63,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
     }
     var maxLines by remember {
         mutableFloatStateOf(CandidateManager.getMaxLines(context).toFloat())
-    }
-    var spacing by remember {
-        mutableFloatStateOf(
-            CandidateManager.getCandidateSpacingDp(context)
-                ?: CandidateManager.CANDIDATE_SPACING_DEFAULT_DP,
-        )
-    }
-    var candidateScale by remember {
-        mutableFloatStateOf(CandidateManager.getCandidateScale(context))
     }
     var autoShrinkEnabled by remember {
         mutableStateOf(CandidateManager.isAutoShrinkEnabled(context))
@@ -94,17 +73,11 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
     var inlineSuggestionEnabled by remember {
         mutableStateOf(CandidateManager.isInlineSuggestionEnabled(context))
     }
-    var swipePagingEnabled by remember {
-        mutableStateOf(CandidateManager.isSwipePagingEnabled(context))
-    }
     var manualPagingButtonEnabled by remember {
         mutableStateOf(CandidateManager.isManualPagingButtonEnabled(context))
     }
 
     // G04 双拼纠错与模糊音：两开关点下立即生效；分组点选即写偏好。
-    var neighborCorrectEnabled by remember {
-        mutableStateOf(MergeWiring.isNeighborCorrectEnabled(context))
-    }
     var fuzzyEnabled by remember {
         mutableStateOf(MergeWiring.isFuzzyEnabled(context))
     }
@@ -229,7 +202,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                 )
                 SwitchRow(
                     title = stringResource(R.string.rare_characters_enable),
-                    subtitle = stringResource(R.string.rare_characters_enable_desc),
                     checked = rareCharactersEnabled,
                     onCheckedChange = {
                         rareCharactersEnabled = it
@@ -240,7 +212,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                 MergedGateRow(MergeFeatureGate.Feature.CALCULATOR)
                 SwitchRow(
                     title = stringResource(R.string.sentence_learning_title),
-                    subtitle = stringResource(R.string.sentence_learning_desc),
                     checked = sentenceLearningEnabled,
                     onCheckedChange = {
                         sentenceLearningEnabled = it
@@ -250,30 +221,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
             }
 
             SettingsGroup(title = stringResource(R.string.candidate_window)) {
-                SwitchRow(
-                    title = stringResource(R.string.candidate_show_index),
-                    checked = showIndex,
-                    onCheckedChange = {
-                        showIndex = it
-                        CandidateManager.setShowIndex(context, it)
-                    },
-                )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_show_comment),
-                    checked = showComment,
-                    onCheckedChange = {
-                        showComment = it
-                        CandidateManager.setShowComment(context, it)
-                    },
-                )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_inline_input_mode),
-                    checked = inlineInputModeEnabled,
-                    onCheckedChange = {
-                        inlineInputModeEnabled = it
-                        CandidateManager.setInlineInputModeEnabled(context, it)
-                    },
-                )
                 SwitchRow(
                     title = stringResource(R.string.candidate_border),
                     checked = borderEnabled,
@@ -302,32 +249,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         CandidateManager.setMaxLines(context, it.toInt())
                     },
                 )
-                SliderRow(
-                    title = stringResource(R.string.candidate_spacing),
-                    value = spacing,
-                    defaultValue = 8f,
-                    valueLabel = "${spacing.toInt()} dp",
-                    range = CandidateManager.CANDIDATE_SPACING_MIN_DP..
-                        CandidateManager.CANDIDATE_SPACING_MAX_DP,
-                    onValueChange = {
-                        spacing = it
-                        CandidateManager.setCandidateSpacingDp(context, it)
-                    },
-                    steps = 23,
-                )
-                SliderRow(
-                    title = stringResource(R.string.candidate_scale),
-                    value = candidateScale,
-                    defaultValue = 1.0f,
-                    valueLabel = "${(candidateScale * 100).toInt()}%",
-                    range = CandidateManager.CANDIDATE_SCALE_MIN..
-                        CandidateManager.CANDIDATE_SCALE_MAX,
-                    onValueChange = {
-                        candidateScale = it
-                        CandidateManager.setCandidateScale(context, it)
-                    },
-                    steps = 13,
-                )
                 SwitchRow(
                     title = stringResource(R.string.candidate_auto_shrink),
                     checked = autoShrinkEnabled,
@@ -353,15 +274,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                     },
                 )
                 SwitchRow(
-                    title = stringResource(R.string.candidate_swipe_paging),
-                    subtitle = stringResource(R.string.candidate_swipe_paging_desc),
-                    checked = swipePagingEnabled,
-                    onCheckedChange = {
-                        swipePagingEnabled = it
-                        CandidateManager.setSwipePagingEnabled(context, it)
-                    },
-                )
-                SwitchRow(
                     title = stringResource(R.string.candidate_manual_paging_button),
                     checked = manualPagingButtonEnabled,
                     onCheckedChange = {
@@ -372,7 +284,7 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.candidate_inline_suggestion_note),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
 
@@ -380,7 +292,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
             SettingsGroup(title = stringResource(R.string.t9_self_train_title)) {
                 SwitchRow(
                     title = stringResource(R.string.t9_self_train_enable),
-                    subtitle = stringResource(R.string.t9_self_train_enable_desc),
                     checked = t9SelfTrainEnabled,
                     onCheckedChange = {
                         t9SelfTrainEnabled = it
@@ -394,7 +305,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         t9Stats.words,
                         t9Stats.trigrams,
                     ),
-                    trailing = {},
                 )
                 NavRow(
                     title = stringResource(R.string.t9_self_train_export),
@@ -428,17 +338,7 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
             // 开时可点（关时置灰 + 锁定原因行），分组点选即写偏好。
             SettingsGroup(title = stringResource(R.string.candidate_fuzzy_group)) {
                 SwitchRow(
-                    title = stringResource(R.string.candidate_neighbor_correct),
-                    subtitle = stringResource(R.string.candidate_neighbor_correct_desc),
-                    checked = neighborCorrectEnabled,
-                    onCheckedChange = {
-                        neighborCorrectEnabled = it
-                        MergeWiring.setNeighborCorrectEnabled(context, it)
-                    },
-                )
-                SwitchRow(
                     title = stringResource(R.string.candidate_fuzzy_sound),
-                    subtitle = stringResource(R.string.candidate_fuzzy_sound_desc),
                     checked = fuzzyEnabled,
                     onCheckedChange = {
                         fuzzyEnabled = it
@@ -465,7 +365,7 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                     Text(
                         text = stringResource(R.string.candidate_fuzzy_groups_locked),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -520,7 +420,7 @@ private val FUZZY_GROUP_LABELS: List<Triple<String, Int, Int>> = listOf(
 
 /**
  * G04：模糊音分组复选行（组名 + 例字 + 右侧复选框，整行可点）；
- * 形态复用 HardwareKeyboardSettingsScreen.CheckRow（纵向 12dp）。
+ * 形态为 PrismRow。
  */
 @Composable
 private fun FuzzyGroupCheckRow(
@@ -529,21 +429,14 @@ private fun FuzzyGroupCheckRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Checkbox) { onCheckedChange(!checked) }
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Checkbox(checked = checked, onCheckedChange = null)
-    }
+    // 复选行走 PrismRow：卡内横向留白只算一次（行自身为 0），
+    // 副标题不限行（组件默认）；PrismRow 无 Role.Checkbox 语义参数，登记差距。
+    PrismRow(
+        title = title,
+        subtitle = subtitle,
+        onClick = { onCheckedChange(!checked) },
+        showChevron = false,
+        horizontalPadding = 0.dp,
+        trailing = { PrismCheckbox(checked = checked, onCheckedChange = null) },
+    )
 }

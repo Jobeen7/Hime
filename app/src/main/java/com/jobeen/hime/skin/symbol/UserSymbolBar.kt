@@ -27,6 +27,9 @@ data class UserSymbolBarConfig(
     val symbols: List<String> = emptyList(),
 )
 
+/** 符号列表种类：中文九键与数字键盘两份独立列表，共用同一编辑器。 */
+enum class SymbolBarKind { T9, NUMBER }
+
 object UserSymbolBarOps {
 
     /** 自定义符号上限（条内一格一符号，超限截断）。 */
@@ -41,6 +44,20 @@ object UserSymbolBarOps {
     /** 默认配置（16 默认符号）。 */
     fun defaultConfig(): UserSymbolBarConfig =
         UserSymbolBarConfig(symbols = DEFAULT_SYMBOLS)
+
+    /**
+     * 数字键盘左侧栏默认符号（独立列表，与中文九键各改各的）：
+     * 计算器运算符打头，× ÷ 显示与上屏一致（计算器认这两个字形）。
+     */
+    val NUMBER_DEFAULT_SYMBOLS: List<String> = listOf(
+        "+", "-", "×", "÷", "=", "%", "√", "~", "?", "!",
+    )
+
+    /** 按种类取默认符号列（编辑器恢复默认／删空回落共用）。 */
+    fun defaultsFor(kind: SymbolBarKind): List<String> = when (kind) {
+        SymbolBarKind.T9 -> DEFAULT_SYMBOLS
+        SymbolBarKind.NUMBER -> NUMBER_DEFAULT_SYMBOLS
+    }
 
     /**
      * 归一化：逐项去空白、空项丢弃、重复取首次出现、上限截断。
@@ -75,9 +92,13 @@ object UserSymbolBarOps {
      * 删一项；删到空即恢复默认 16 符号（WO30 §3(7)，与 parse 的
      * 空列口径一致）：删空不留空列表，设置页删最后一项后立刻回默认。
      */
-    fun removeAtOrRestoreDefault(config: UserSymbolBarConfig, index: Int): UserSymbolBarConfig {
+    fun removeAtOrRestoreDefault(
+        config: UserSymbolBarConfig,
+        index: Int,
+        defaults: List<String> = DEFAULT_SYMBOLS,
+    ): UserSymbolBarConfig {
         val next = removeAt(config, index)
-        return if (next.symbols.isEmpty()) defaultConfig() else next
+        return if (next.symbols.isEmpty()) UserSymbolBarConfig(symbols = defaults) else next
     }
 
     /** 移动指定下标到目标下标：任一下标越界或同位时原样返回。 */
@@ -104,20 +125,24 @@ object UserSymbolBarOps {
      * pinned 字段直接忽略（不读、不报错）；未知字段容忍。
      * 已存的空符号列视为已删空，恢复默认（WO30 §3(7)，不留空列表）。
      */
-    fun parse(raw: String?): UserSymbolBarConfig {
-        if (raw.isNullOrBlank()) return defaultConfig()
+    fun parse(raw: String?, defaults: List<String> = DEFAULT_SYMBOLS): UserSymbolBarConfig {
+        if (raw.isNullOrBlank()) return UserSymbolBarConfig(symbols = defaults)
         return try {
             val root = Json.parseToJsonElement(raw) as? JsonObject
-                ?: return defaultConfig()
+                ?: return UserSymbolBarConfig(symbols = defaults)
             val symbols = (root["symbols"] as? JsonArray)
                 ?.mapNotNull { element ->
                     (element as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
                 }
                 .orEmpty()
             val normalized = normalize(symbols)
-            if (normalized.isEmpty()) defaultConfig() else UserSymbolBarConfig(symbols = normalized)
+            if (normalized.isEmpty()) {
+                UserSymbolBarConfig(symbols = defaults)
+            } else {
+                UserSymbolBarConfig(symbols = normalized)
+            }
         } catch (e: Exception) {
-            defaultConfig()
+            UserSymbolBarConfig(symbols = defaults)
         }
     }
 
@@ -149,6 +174,20 @@ object UserSymbolBarOps {
      */
     fun sidePanelSymbols(symbols: List<String>, mode: PunctuationMode): List<String> =
         symbols.map { displaySymbol(it, mode) }
+
+    /**
+     * 数字键盘左侧栏显示／提交列：* 显示 ×、/ 显示 ÷，上屏同字形
+     * （构建侧栏项时显示与提交同一列）；数字栏不走全角标点换算，
+     * + - = % 等运算符恒半角，否则计算器不认。
+     */
+    fun numberDisplaySymbols(symbols: List<String>): List<String> =
+        symbols.map { symbol ->
+            when (symbol) {
+                "*" -> "×"
+                "/" -> "÷"
+                else -> symbol
+            }
+        }
 }
 
 /** 用户自定义符号栏存储：加载失败即默认 16 符号。 */
@@ -157,34 +196,43 @@ interface UserSymbolBarStore {
     fun save(config: UserSymbolBarConfig)
 }
 
-/** 内存实现（默认即 16 默认符号，与偏好实现首 load 一致；单测用）。 */
-class InMemoryUserSymbolBarStore(
-    initial: UserSymbolBarConfig = UserSymbolBarOps.defaultConfig(),
-) : UserSymbolBarStore {
-    private var stored = initial
-    override fun load(): UserSymbolBarConfig = stored
-    override fun save(config: UserSymbolBarConfig) {
-        stored = config
-    }
-}
-
 /**
  * 偏好实现：与符号栏类型记忆共用 `symbol_bar` 偏好文件（键不同），
  * 配置以 JSON 串存一键。
  */
-class SharedPrefsUserSymbolBarStore(context: Context) : UserSymbolBarStore {
+class SharedPrefsUserSymbolBarStore(
+    context: Context,
+    private val key: String = KEY_CONFIG,
+    private val defaults: List<String> = UserSymbolBarOps.DEFAULT_SYMBOLS,
+) : UserSymbolBarStore {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     override fun load(): UserSymbolBarConfig =
-        UserSymbolBarOps.parse(prefs.getString(KEY_CONFIG, null))
+        UserSymbolBarOps.parse(prefs.getString(key, null), defaults)
 
     override fun save(config: UserSymbolBarConfig) {
-        prefs.edit().putString(KEY_CONFIG, UserSymbolBarOps.serialize(config)).apply()
+        prefs.edit().putString(key, UserSymbolBarOps.serialize(config)).apply()
     }
 
     companion object {
         private const val PREFS_NAME = "symbol_bar"
         private const val KEY_CONFIG = "user_symbols"
+
+        /** 数字键盘左侧栏独立列表的存储键（与中文九键 user_symbols 分开）。 */
+        const val KEY_NUMBER_CONFIG = "number_user_symbols"
+
+        /** 按种类取存储（两份数据各改各的，编辑器共用）。 */
+        fun storeFor(context: Context, kind: SymbolBarKind): SharedPrefsUserSymbolBarStore =
+            when (kind) {
+                SymbolBarKind.T9 -> SharedPrefsUserSymbolBarStore(context)
+                SymbolBarKind.NUMBER -> numberStore(context)
+            }
+
+        /** 数字键盘左侧栏存储（独立数据，默认计算器符号列）。 */
+        fun numberStore(context: Context): SharedPrefsUserSymbolBarStore =
+            SharedPrefsUserSymbolBarStore(
+                context, KEY_NUMBER_CONFIG, UserSymbolBarOps.NUMBER_DEFAULT_SYMBOLS,
+            )
     }
 }

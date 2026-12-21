@@ -2,6 +2,7 @@
 package com.jobeen.hime.ui.screen
 
 import android.net.Uri
+import com.jobeen.hime.base.util.readCappedOrNull
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -11,10 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +28,12 @@ import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.CandidateDict
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.prismColors
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -109,60 +112,78 @@ fun DictImportScreen(onBack: () -> Unit) {
         onBack = onBack,
     ) {
         SettingsGroup(title = stringResource(R.string.dict_import_file)) {
+            // 说明与已选文件名都进卡（原来裸在极光上）；动作做成行尾小胶囊，
+            // 整宽按钮塞进卡片会把说明顶成两截。
             Text(
                 text = stringResource(R.string.dict_import_file_hint),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(top = 12.dp),
             )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { filePicker.launch(arrayOf("text/*")) },
-                    enabled = !busy,
-                ) { Text(stringResource(R.string.dict_import_file_pick)) }
-            }
             if (fileName.isNotEmpty()) {
                 Text(
                     text = fileName,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 4.dp),
+                    color = prismColors.label,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                PrismSmallButton(
+                    text = stringResource(R.string.dict_import_file_pick),
+                    onClick = { filePicker.launch(arrayOf("text/*")) },
+                    enabled = !busy,
                 )
             }
         }
 
         SettingsGroup(title = stringResource(R.string.dict_import_paste)) {
-            OutlinedTextField(
+            // 输入框行尾挂「导入并写盘」，
+            // 不再在框下面另起一枚整宽按钮。
+            PrismTextField(
                 value = pasteText,
                 onValueChange = { pasteText = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
                 placeholder = { Text(stringResource(R.string.merged_dict_hint)) },
+                trailingIcon = {
+                    PrismTextButton(
+                        text = stringResource(R.string.merged_dict_import),
+                        onClick = { runImport(pasteText) },
+                        enabled = !busy && pasteText.isNotBlank(),
+                    )
+                },
             )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { runImport(pasteText) },
-                    enabled = !busy && pasteText.isNotBlank(),
-                ) { Text(stringResource(R.string.merged_dict_import)) }
-            }
         }
 
         if (result.isNotEmpty()) {
-            Text(
-                text = result,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-            )
+            Spacer(Modifier.height(12.dp))
+            GroupCard {
+                Text(
+                    text = result,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = prismColors.label,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
         }
 
         SettingsGroup(title = stringResource(R.string.dict_import_entries)) {
-            OutlinedTextField(
+            PrismTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
                 placeholder = { Text(stringResource(R.string.dict_import_search)) },
                 singleLine = true,
             )
-            Spacer(Modifier.height(4.dp))
             val filtered = remember(query, entries) {
                 if (query.isBlank()) entries
                 else entries.filter { it.word.contains(query) }
@@ -170,26 +191,34 @@ fun DictImportScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.dict_import_count, filtered.size),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(vertical = 10.dp),
             )
             if (filtered.isEmpty()) {
                 Text(
                     text = stringResource(R.string.dict_import_empty),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 8.dp),
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
             } else {
-                Column(modifier = Modifier.padding(top = 4.dp)) {
+                Column(modifier = Modifier.padding(bottom = 12.dp)) {
                     for (entry in filtered.take(MAX_SHOWN_ENTRIES)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 5.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(text = entry.word, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = entry.word,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = prismColors.label,
+                            )
                             Text(
                                 text = entry.weight.toString(),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                         }
                     }
@@ -197,7 +226,7 @@ fun DictImportScreen(onBack: () -> Unit) {
                         Text(
                             text = "…",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                 }
@@ -220,21 +249,13 @@ private fun readDiskEntries(context: android.content.Context): List<CandidateDic
     }.getOrDefault(emptyList())
 }
 
-/** 带上限读文件文本：超限返回已读到的超限前缀（调用方按长度拒绝）。 */
+/** 带上限读文件文本：走全仓唯一限长读；字节超限必超字符上限，返回超限标记串供调用方拒绝。 */
 private fun readCappedText(context: android.content.Context, uri: Uri): String? {
     return runCatching {
         context.contentResolver.openInputStream(uri)?.use { input ->
-            val buffer = CharArray(8192)
-            val out = StringBuilder()
-            input.bufferedReader(Charsets.UTF_8).use { reader ->
-                while (true) {
-                    val read = reader.read(buffer)
-                    if (read < 0) break
-                    out.append(buffer, 0, read)
-                    if (out.length > MAX_IMPORT_TEXT_CHARS) break
-                }
-            }
-            out.toString()
+            val bytes = input.readCappedOrNull(MAX_IMPORT_TEXT_CHARS * 4L)
+                ?: return@use "x".repeat(MAX_IMPORT_TEXT_CHARS + 1)
+            bytes.toString(Charsets.UTF_8)
         }
     }.getOrNull()
 }

@@ -3,10 +3,6 @@
 package com.jobeen.hime.skin.symbol
 
 import com.jobeen.hime.data.Symbol
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * 二级分类符号（审计 J subClassifiedSymbols，两级 + 角标）：
@@ -62,73 +58,6 @@ data class SubClassifiedSymbols(
                 )
             },
         )
-    }
-}
-
-object SubClassifiedSymbolsParser {
-
-    /**
-     * 解析：顶层数组或 {parents: [...]}；父项 {label,
-     * subCategories: [{label, symbols|dataSource: [...], badge?}],
-     * badge?}。无有效父项时返回 null（调用方走既有一级表）；
-     * 非法父/子类逐项丢弃，只记数。
-     */
-    fun parse(node: JsonElement?): Pair<SubClassifiedSymbols?, Int> {
-        val arr = when (node) {
-            is JsonArray -> node
-            is JsonObject -> node["parents"] as? JsonArray ?: return null to 0
-            else -> return null to 0
-        }
-        val parents = ArrayList<SymbolParentCategory>()
-        var dropped = 0
-        for (element in arr) {
-            val (parent, subDropped) = parseParent(element)
-            dropped += subDropped
-            if (parent == null) {
-                dropped++
-                continue
-            }
-            parents += parent
-        }
-        if (parents.isEmpty()) return null to dropped
-        return SubClassifiedSymbols(parents) to dropped
-    }
-
-    /** @return 父类（null = 该父项非法）与该父项内丢弃的子类数。 */
-    private fun parseParent(element: JsonElement): Pair<SymbolParentCategory?, Int> {
-        val obj = element as? JsonObject ?: return null to 0
-        val label = obj.stringField("label")?.takeIf { it.isNotEmpty() } ?: return null to 0
-        val subsNode = obj["subCategories"] as? JsonArray ?: return null to 0
-        var subDropped = 0
-        val subs = ArrayList<SymbolSubCategory>()
-        for (subElement in subsNode) {
-            val sub = parseSub(subElement) ?: run { subDropped++; continue }
-            subs += sub
-        }
-        if (subs.isEmpty()) return null to subDropped
-        return SymbolParentCategory(
-            label = label,
-            subCategories = subs,
-            badge = obj.stringField("badge")?.takeIf { it.isNotEmpty() },
-        ) to subDropped
-    }
-
-    private fun parseSub(element: JsonElement): SymbolSubCategory? {
-        val obj = element as? JsonObject ?: return null
-        val label = obj.stringField("label")?.takeIf { it.isNotEmpty() } ?: return null
-        val itemsNode = obj["symbols"] ?: obj["dataSource"] ?: return null
-        val (items, _) = SymbolItemParser.parseDataSource(itemsNode)
-        if (items.isEmpty()) return null
-        return SymbolSubCategory(
-            label = label,
-            items = items,
-            badge = obj.stringField("badge")?.takeIf { it.isNotEmpty() },
-        )
-    }
-
-    private fun JsonObject.stringField(name: String): String? {
-        val primitive = this[name] as? JsonPrimitive ?: return null
-        return if (primitive.isString) primitive.content else null
     }
 }
 

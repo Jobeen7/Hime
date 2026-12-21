@@ -2,7 +2,7 @@
 
 package com.jobeen.hime.data.backup
 
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import timber.log.Timber
 import java.io.File
 

@@ -3,12 +3,12 @@ package com.jobeen.hime.input
 import android.inputmethodservice.InputMethodService
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.data.ai.AiRepository
-import com.jobeen.hime.data.merge.AiHttp
-import com.jobeen.hime.data.merge.AiRealClient
+import com.jobeen.hime.data.ai.ByokCloudEngine
+import com.jobeen.hime.data.ai.EngineResult
+import com.jobeen.hime.data.merge.Assistant
 import com.jobeen.hime.data.merge.InputPathRouter
-import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.engine.EngineFactory
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +60,8 @@ internal class KeyActionAssistant(
         } else {
             false
         }
-        if (!panelShown) runAssistantDirect(decision, originalText)
+        // 无预览面不直发云端：提交原文，不吞输入。
+        if (!panelShown) commit(originalText)
     }
 
     /** F12 助手面板控制器（触发词路径；与 KawaiiPanel 的工具栏入口各建实例，互不抢弹窗）。 */
@@ -70,7 +71,6 @@ internal class KeyActionAssistant(
             service = ims,
             scope = appScope,
             repository = AiRepository.get(ims),
-            legacyEndpoint = { runCatching { MergeWiring.assistantEndpoint(ims) }.getOrDefault("") },
             commitText = { text -> commit(text) },
         )
     }
@@ -87,12 +87,10 @@ internal class KeyActionAssistant(
         decision: InputPathRouter.RouteDecision,
         originalText: String,
     ) {
-        val endpoint = runCatching { MergeWiring.assistantEndpoint(service) }
-            .getOrDefault("")
-        val request = InputPathRouter.buildAssistantRequest(
-            decision.intent, decision.contextText, endpoint,
-        )
-        if (request == null) {
+        // 连接只认服务商一份：直填回退与面板同走 BYOK，未配服务商
+        // 时引擎返回失败、回退原文，绝不联网编造。
+        val prompt = Assistant.buildPrompt(decision.intent, decision.contextText)
+        if (prompt.isBlank()) {
             commit(originalText)
             return
         }
@@ -108,10 +106,11 @@ internal class KeyActionAssistant(
             try {
                 backfillAsyncText(
                     work = {
-                        val response = AiHttp.withRetry(AiRealClient.UrlClient(), request)
-                        val cleaned = response?.takeIf { it.ok }?.let {
-                            com.jobeen.hime.data.merge.Assistant.cleanReply(it.text)
-                        }.orEmpty()
+                        val engine = ByokCloudEngine(AiRepository.get(service))
+                        val cleaned = when (val result = engine.complete("", prompt)) {
+                            is EngineResult.Ok -> result.text
+                            is EngineResult.Fail -> ""
+                        }
                         when {
                             cleaned.isBlank() -> null
                             EngineFactory.current() == null -> {

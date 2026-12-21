@@ -199,7 +199,11 @@ class GramModelDownloaderResumableTest {
             val partial = File(root, "zh.gram.gmdl.part")
             partial.writeBytes(content)
             // 改名失败后送回暂存：下次 downloadFile 直接复用，不再发请求。
-            assertTrue(GramModelDownloader.stashPartialForResume(partial, sha256))
+            assertTrue(
+                GramModelDownloader.stashPartialForResume(
+                    partial, sha256, "https://example.invalid/zh.gram",
+                ),
+            )
             assertFalse(partial.exists())
             val noNetwork = OkHttpClient.Builder().addInterceptor {
                 throw AssertionError("must not hit network when resume state is verified")
@@ -214,11 +218,17 @@ class GramModelDownloaderResumableTest {
     }
 
     @Test
-    fun stashPartialForResume_withoutExpectedSha_reusedByDigest() = runBlocking {
+    fun stashPartialForResume_withoutExpectedSha_reusedBySourceBinding() = runBlocking {
         runWithTempDirSuspend { root ->
             val partial = File(root, "zh.gram.gmdl.part")
             partial.writeBytes(content)
-            assertTrue(GramModelDownloader.stashPartialForResume(partial, ""))
+            // 无期望摘要时自算摘要不作信任锚：靠检查点的来源绑定
+            // （URL+资产名/大小）与下次下载同源才走快路径复用。
+            assertTrue(
+                GramModelDownloader.stashPartialForResume(
+                    partial, "", "https://example.invalid/zh.gram",
+                ),
+            )
             assertFalse(partial.exists())
             val noNetwork = OkHttpClient.Builder().addInterceptor {
                 throw AssertionError("must not hit network when resume state is verified")

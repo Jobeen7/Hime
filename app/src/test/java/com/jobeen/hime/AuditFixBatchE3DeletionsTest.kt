@@ -55,15 +55,4 @@ class AuditFixBatchE3DeletionsTest {
         assertFalse(File(root, "app/src/test/java/com/jobeen/hime/SchemeToolDirImportTest.kt").exists())
     }
 
-    @Test
-    fun sharedCopySchemeTree_survivesInSchemeBackups() {
-        // 删的是未接线调用方，不是共用实现：备份路仍用它。
-        // 名称双态：staging 基底叫 copyTree；D 批 #338（E-NEW-2）抽为
-        // 共用的 copySchemeTree——两名任一在即通过，合入顺序无关。
-        val text = File(
-            projectRoot(),
-            "app/src/main/java/com/jobeen/hime/data/scheme/SchemeBackups.kt",
-        ).readText()
-        assertTrue(text.contains("copyTree") || text.contains("copySchemeTree"))
-    }
 }

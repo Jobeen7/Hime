@@ -67,7 +67,7 @@ class CandidateSortingOrderTest {
 
     @Test
     fun savedOrder_duplicateTextsConsumedInOrder() {
-        // 同文多条（同词不同注释）：保存序里该文本出现一次，只取走
+        // 外部多条（同词不同注释）：保存序里该文本出现一次，只取走
         // 原列表中的第一条，第二条按未保存候选原序追加，不重复取用
         val first = Candidate(index = 0, text = "同", comment = "a", type = "")
         val second = Candidate(index = 1, text = "同", comment = "b", type = "")

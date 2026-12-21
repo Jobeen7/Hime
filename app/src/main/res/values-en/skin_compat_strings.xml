@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="skin_compat_background_missing">A background image is missing or unreadable; using a solid background: %1$s</string>
+    <string name="skin_compat_source_image_omitted">The display background is retained; the original editing image was not imported: %1$s</string>
+    <string name="skin_compat_crop_omitted">The original crop editing metadata was not retained: %1$s</string>
+    <string name="skin_compat_fields_omitted">These fields have no matching settings and were not imported: %1$s</string>
+    <string name="skin_compat_value_adjusted">A setting was adjusted to the supported range: %1$s</string>
+    <string name="skin_compat_unused_files">These unreferenced files were not imported: %1$s</string>
+    <string name="skin_compat_variant_failed">Could not import color scheme: %1$s</string>
+    <string name="skin_compat_color_fallback">Invalid colors use default values: %1$s</string>
+    <string name="skin_compat_surface_missing">Surface images are missing; using solid colors: %1$s</string>
+    <string name="skin_compat_surface_invalid">Invalid surface images use solid colors: %1$s</string>
+    <string name="skin_compat_surface_omitted">These surface effects are not yet supported and were not imported: %1$s</string>
+    <string name="skin_compat_theme_warning">Palette conversion note: %1$s</string>
+    <string name="skin_compat_component_missing">A component resource is missing: %1$s</string>
+    <string name="skin_compat_component_invalid">An invalid component was not imported: %1$s</string>
+    <string name="skin_compat_component_omitted">This component format is not yet supported and was not imported: %1$s</string>
+    <string name="skin_compat_binding_omitted">A binding has no matching component and was removed: %1$s</string>
+    <string name="skin_compat_icon_omitted">These icon values have no matching resources and were not imported: %1$s</string>
+    <string name="skin_compat_family_split">Light and dark variants use different backgrounds and were retained as separate skins: %1$s</string>
+</resources>

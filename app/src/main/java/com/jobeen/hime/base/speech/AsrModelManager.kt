@@ -157,7 +157,8 @@ class AsrModelManager(private val store: AsrModelStore) {
     /**
      * 下载编目模型到其模型目录（发布摘要取自官方发布登记值，
      * 无摘要时 fail-closed 不下载；见 [ModelDownloader.downloadCatalogAsset]）。
-     * 已就绪时直接返回 Downloaded，不重复下载。
+     * 已就绪（布局完整且有已验证下载标记）时直接返回
+     * Downloaded，不重复下载；无标记的在盘文件重下校验包。
      */
     suspend fun download(
         id: String,
@@ -173,8 +174,12 @@ class AsrModelManager(private val store: AsrModelStore) {
             onProgress = onProgress,
             onExtract = onExtract,
         )
-        // 重下成功：损坏标记清掉，该模型重新参与就绪判定。
-        if (ok) store.clearCorrupted(id)
+        // 重下成功：损坏标记清掉并记已验证下载，该模型重新
+        // 参与就绪判定（无标记的在盘文件不算就绪）。
+        if (ok) {
+            store.clearCorrupted(id)
+            store.markVerifiedDownload(id)
+        }
         return if (ok) DownloadResult.Downloaded else DownloadResult.Failed
     }
 

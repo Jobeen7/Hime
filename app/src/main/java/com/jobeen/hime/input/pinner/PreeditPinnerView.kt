@@ -34,6 +34,18 @@ class PreeditPinnerView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** 外部皮肤「键盘设置 · 预编辑字符」百分比倍率（0% 默认 = 1.0）。 */
+    var fontScale: Float = 1f
+
+    /** 外部皮肤「键盘设置 · 脱字符（‸）」：开启时在组字串末尾缀一个 ‸ 标记。 */
+    var showCaret: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            if (preeditItems.isNotEmpty()) requestLayout()
+            invalidate()
+        }
+
     var maxWidth: Int = Int.MAX_VALUE
         set(value) {
             if (field != value) {
@@ -136,9 +148,9 @@ class PreeditPinnerView(context: Context) : View(context) {
     fun applyTheme(bgColor: Int, textColor: Int, secondaryTextColor: Int, textSize: Float) {
         bgPaint.color = bgColor
         textPaint.color = textColor
-        textPaint.textSize = textSize
+        textPaint.textSize = textSize * fontScale
         secondaryTextPaint.color = secondaryTextColor
-        secondaryTextPaint.textSize = textSize - 2
+        secondaryTextPaint.textSize = textSize * fontScale - 2
         // 预编辑字族（2026-10-29 外观轮）：皮肤字族＞全局预编辑
         // 选择＞系统默认；无选择时保持原有粗体默认。
         textPaint.typeface =
@@ -170,18 +182,27 @@ class PreeditPinnerView(context: Context) : View(context) {
      * preeditStyle.heightDp > 30dp 的优先级写 pillHeightDp）。
      */
     fun applySkinStyle(style: PreeditStyleSpec?) {
+        // A refresh first restores theme paints; reset geometry too so switching
+        // to a skin without preedit overrides cannot retain the previous pill.
+        pillPadDp = 10f
+        pillCornerRadiusDp = 8f
         if (style == null) return
-        style.background?.let { bgPaint.color = it }
-        style.textColor?.let { textPaint.color = it }
-        style.secondaryTextColor?.let { secondaryTextPaint.color = it }
+        // 近透明色（alpha<0x10）是「未指定」残值：覆盖药丸底会
+        // 画成黑块（真机 dt15），逐项忽略、保留令牌配色。
+        style.background?.takeIf { ((it ushr 24) and 0xFF) >= 0x10 }
+            ?.let { bgPaint.color = it }
+        style.textColor?.takeIf { ((it ushr 24) and 0xFF) >= 0x10 }
+            ?.let { textPaint.color = it }
+        style.secondaryTextColor?.takeIf { ((it ushr 24) and 0xFF) >= 0x10 }
+            ?.let { secondaryTextPaint.color = it }
         style.fontSizeDp?.let {
-            textPaint.textSize = it * density
+            textPaint.textSize = it * density * fontScale
             // 副字号未单独指定时跟随主字号 -2dp（与 applyTheme 同口径）。
             if (style.secondaryFontSizeDp == null) {
-                secondaryTextPaint.textSize = it * density - 2f * density
+                secondaryTextPaint.textSize = it * density * fontScale - 2f * density
             }
         }
-        style.secondaryFontSizeDp?.let { secondaryTextPaint.textSize = it * density }
+        style.secondaryFontSizeDp?.let { secondaryTextPaint.textSize = it * density * fontScale }
         style.cornerRadiusDp?.let { pillCornerRadiusDp = it }
         pillPadDp = style.paddingDp ?: if (style.insets.left > 0f) style.insets.left else pillPadDp
         syncDerivedPaints()
@@ -207,6 +228,7 @@ class PreeditPinnerView(context: Context) : View(context) {
         val ghost = inlineSuggestion
         val ghostW = if (ghost != null) ghostPaint.measureText(ghost) else 0f
         totalW += ghostW
+        if (showCaret) totalW += textPaint.measureText(CARET_MARK)
         contentWidth = totalW + pad * 2
 
         // F02 音节条：宽度与组字内容取大者（条比组字宽时药丸随条加宽，
@@ -227,6 +249,7 @@ class PreeditPinnerView(context: Context) : View(context) {
                 scaledW += scrolledPaintFor(item).measureText(item.text)
             }
             if (ghost != null) scaledW += scrolledGhostPaint.measureText(ghost)
+            if (showCaret) scaledW += scrolledTextPaint.measureText(CARET_MARK)
             contentWidth = scaledW + pad * 2
         } else {
             textScale = 1f
@@ -283,6 +306,11 @@ class PreeditPinnerView(context: Context) : View(context) {
             x += if (widths != null && widths.size == items.size) widths[i]
             else paint.measureText(item.text)
         }
+        // 脱字符（‸）：组字串末尾的插入位置标记
+        if (showCaret) {
+            canvas.drawText(CARET_MARK, x, textY, scrolledTextPaint)
+            x += scrolledTextPaint.measureText(CARET_MARK)
+        }
         // 行内联想：首选候选淡色缀后，仅预览
         val ghost = inlineSuggestion
         if (ghost != null) {
@@ -290,6 +318,11 @@ class PreeditPinnerView(context: Context) : View(context) {
         }
 
         canvas.restore()
+    }
+
+    companion object {
+        /** 外部皮肤脱字符（U+2038）。 */
+        const val CARET_MARK = "\u2038"
     }
 
     @SuppressLint("ClickableViewAccessibility")

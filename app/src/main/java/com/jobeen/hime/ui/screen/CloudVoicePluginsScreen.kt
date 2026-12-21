@@ -2,8 +2,8 @@ package com.jobeen.hime.ui.screen
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.foundation.clickable
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,9 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,9 +41,9 @@ import com.jobeen.hime.base.speech.cloud.CloudVoiceGate
 import com.jobeen.hime.base.speech.cloud.InterfaceProbeFailure
 import com.jobeen.hime.base.speech.cloud.KeystoreSecretStore
 import com.jobeen.hime.base.speech.cloud.PluginContract
+import com.jobeen.hime.base.speech.cloud.PluginImportError
 import com.jobeen.hime.base.speech.cloud.PluginInterfaceTest
 import com.jobeen.hime.base.speech.cloud.PluginInterfaceTestResult
-import com.jobeen.hime.base.speech.cloud.PluginImportError
 import com.jobeen.hime.base.speech.cloud.PluginMeta
 import com.jobeen.hime.base.speech.cloud.PluginMetaDiff
 import com.jobeen.hime.base.speech.cloud.PluginSettingDecl
@@ -58,12 +56,16 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
+import com.jobeen.hime.ui.theme.prism.PrismChevron
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.prismColors
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 
 /** 导入失败原因码 → 界面文案（只露原因，不露脚本与密钥）。 */
 @Composable
@@ -294,6 +296,78 @@ fun CloudVoicePluginsScreen(
         }
     }
 
+    // 密钥在独立表单页编辑，字段仍逐项保存，已存值不会回显。
+    val keysPlugin = keysTarget
+    if (keysPlugin != null) {
+        BackHandler { keysTarget = null }
+        SettingsPageScaffold(
+            title = stringResource(R.string.cloud_voice_keys_title),
+            onBack = { keysTarget = null },
+        ) {
+            GroupCard {
+                Text(
+                    text = stringResource(R.string.cloud_voice_keys_desc),
+                    fontSize = rowSubFontSize,
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+            for (decl in keysPlugin.settings.filter { it.type == SettingType.SECRET }) {
+                Spacer(Modifier.height(16.dp))
+                GroupCard {
+                    SecretFieldRow(
+                        pluginId = keysPlugin.id,
+                        decl = decl,
+                        secrets = secrets,
+                        onChanged = { refreshTick++ },
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    val inputPlugin = detailPlugin
+    val inputDecl = textDecl
+    if (inputPlugin != null && inputDecl != null) {
+        var textValue by remember(inputPlugin.id, inputDecl.key) {
+            mutableStateOf(detailSettings[inputDecl.key] ?: inputDecl.defaultValue)
+        }
+        BackHandler { textDecl = null }
+        SettingsPageScaffold(
+            title = inputDecl.label,
+            onBack = { textDecl = null },
+            actions = {
+                PrismTextButton(
+                    text = stringResource(R.string.cloud_voice_save),
+                    onClick = {
+                        writeDetail(inputDecl.key, textValue)
+                        textDecl = null
+                    },
+                    contentColor = MaterialTheme.colorScheme.primary,
+                )
+            },
+        ) {
+            GroupCard {
+                PrismTextField(
+                    value = textValue,
+                    onValueChange = { textValue = it },
+                    label = { Text(inputDecl.label) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (inputDecl.type == SettingType.NUMBER) {
+                            KeyboardType.Number
+                        } else {
+                            KeyboardType.Text
+                        },
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                )
+            }
+        }
+        return
+    }
+
     // 详情页返回：先回列表，不直接退出。
     BackHandler(enabled = detailPlugin != null) {
         detailPlugin = null
@@ -323,29 +397,31 @@ fun CloudVoicePluginsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Spacer(Modifier.height(4.dp))
+                GroupCard {
                 Text(
                     text = stringResource(R.string.cloud_voice_hosts) + "：" +
                         detail.hosts.joinToString("、") +
                         " · " + detail.version,
                     fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(top = 12.dp),
                 )
                 val preset = VoiceModelCatalog.presetForPlugin(detail.id)
                 if (preset != null) {
                     Text(
                         text = stringResource(R.string.cloud_voice_preset_endpoint, preset.endpointTemplate),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                     Text(
                         text = stringResource(R.string.cloud_voice_preset_key_hint, preset.keyHint),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                GroupCard {
+                Spacer(Modifier.height(12.dp))
+                }
+                SettingsGroup(title = stringResource(R.string.cloud_voice_settings_list)) {
                     for (decl in detail.settings) {
                         when (decl.type) {
                             SettingType.SECRET -> {
@@ -477,35 +553,6 @@ fun CloudVoicePluginsScreen(
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
                     }
-                    if (!isPreferred) {
-                        NavRow(
-                            title = stringResource(R.string.cloud_voice_set_preferred),
-                            onClick = {
-                                if (missingKeys) {
-                                    keysTarget = detail
-                                    showStatus(
-                                        msgNeedKeys,
-                                        error = true,
-                                    )
-                                } else {
-                                    store.setPreferred(detail.id)
-                                    refresh()
-                                }
-                            },
-                        )
-                    } else {
-                        NavRow(
-                            title = stringResource(R.string.cloud_voice_clear_preferred),
-                            subtitle = detail.id,
-                            onClick = {
-                                store.setPreferred(null)
-                                showStatus(
-                                    msgPreferredCleared,
-                                )
-                                refresh()
-                            },
-                        )
-                    }
                     if (budgetDisabled) {
                         NavRow(
                             title = stringResource(R.string.cloud_voice_reenable),
@@ -528,26 +575,11 @@ fun CloudVoicePluginsScreen(
         Column(
             // 内层只做内容容器：滚动与 16dp 页边距由脚手架提供。
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Spacer(Modifier.height(4.dp))
             SettingsGroup(
-                title = stringResource(R.string.cloud_voice_plugins),
+                // 组标题不再复用页标题（顶栏已写「云端语音插件」）。
+                title = stringResource(R.string.cloud_voice_group_enable),
             ) {
-                SwitchRow(
-                    title = stringResource(R.string.cloud_voice_opt_in),
-                    checked = optIn,
-                    onCheckedChange = {
-                        optIn = it
-                        store.setOptIn(it)
-                    },
-                )
-                Text(
-                    text = stringResource(R.string.cloud_voice_opt_in_desc),
-                    fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 6.dp),
-                )
                 NavRow(
                     title = stringResource(R.string.cloud_voice_import),
                     onClick = { importLauncher.launch("*/*") },
@@ -579,16 +611,22 @@ fun CloudVoicePluginsScreen(
                         color = if (failed || statusIsError) {
                             MaterialTheme.colorScheme.error
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            prismColors.secondaryLabel
                         },
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
                 }
+            }
+            // 插件列表独立成组：原来与开关同卡，一屏里「开关＋说明＋导入＋六个
+            // 插件」挤在一张卡上，层级不分。
+            SettingsGroup(
+                title = stringResource(R.string.cloud_voice_group_list),
+            ) {
                 if (plugins.isEmpty()) {
                     Text(
                         text = stringResource(R.string.cloud_voice_no_plugins),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         modifier = Modifier.padding(vertical = 6.dp),
                     )
                 }
@@ -642,13 +680,16 @@ fun CloudVoicePluginsScreen(
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
+                            // 行可点进详情：补 ›，与其它可点行同一可点性提示。
+                            Spacer(Modifier.width(6.dp))
+                            PrismChevron()
                         }
                         Text(
                             text = stringResource(R.string.cloud_voice_hosts) + "：" +
                                 plugin.hosts.joinToString("、") +
                                 " · " + plugin.version,
                             fontSize = rowSubFontSize,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                 }
@@ -732,6 +773,18 @@ fun CloudVoicePluginsScreen(
                         )
                         for (decl in meta.settings) Text("· ${decl.label}（${decl.key}）")
                     }
+                    if (diff != null && diff.settingsChanged.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.cloud_voice_settings_list) + "：" +
+                                diff.settingsChanged.joinToString("、"),
+                        )
+                    }
+                    if (diff != null && diff.authChanged.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.cloud_voice_auth_list) + "：" +
+                                diff.authChanged.joinToString("、"),
+                        )
+                    }
                     if (meta.authHeaders.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -801,85 +854,7 @@ fun CloudVoicePluginsScreen(
         )
     }
 
-    // 密钥对话框：只显已填／未填，永不回显值。
-    val keysPlugin = keysTarget
-    if (keysPlugin != null) {
-        SettingsDialog(
-            onDismissRequest = { keysTarget = null },
-            title = stringResource(R.string.cloud_voice_keys_title),
-            scrollable = false,
-            body = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                ) {
-                    Text(stringResource(R.string.cloud_voice_keys_desc))
-                    Spacer(Modifier.height(8.dp))
-                    for (decl in keysPlugin.settings.filter { it.type == SettingType.SECRET }) {
-                        SecretFieldRow(
-                            pluginId = keysPlugin.id,
-                            decl = decl,
-                            secrets = secrets,
-                            onChanged = { refreshTick++ },
-                        )
-                    }
-                }
-            },
-            actions = listOf(
-                SettingsDialogAction(
-                    text = stringResource(R.string.cloud_voice_cancel),
-                    onClick = { keysTarget = null },
-                ),
-                SettingsDialogAction(
-                    text = stringResource(R.string.cloud_voice_save),
-                    onClick = { keysTarget = null },
-                ),
-            ),
-        )
-    }
-
-    // 行输入对话框（文本／数字行）：即写即生效，保存当即落盘并刷新行摘要。
     val detailForDialog = detailPlugin
-    val inputDecl = textDecl
-    if (detailForDialog != null && inputDecl != null) {
-        var textValue by remember(inputDecl.key) {
-            mutableStateOf(detailSettings[inputDecl.key] ?: inputDecl.defaultValue)
-        }
-        SettingsDialog(
-            onDismissRequest = { textDecl = null },
-            title = inputDecl.label,
-            scrollable = false,
-            body = {
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
-                    value = textValue,
-                    onValueChange = { textValue = it },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = if (inputDecl.type == SettingType.NUMBER) {
-                            KeyboardType.Number
-                        } else {
-                            KeyboardType.Text
-                        },
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            actions = listOf(
-                SettingsDialogAction(
-                    text = stringResource(R.string.cloud_voice_cancel),
-                    onClick = { textDecl = null },
-                ),
-                SettingsDialogAction(
-                    text = stringResource(R.string.cloud_voice_save),
-                    onClick = {
-                        writeDetail(inputDecl.key, textValue)
-                        textDecl = null
-                    },
-                ),
-            ),
-        )
-    }
-
     // 行单选对话框：单选显现值；腾讯两级联动在 applySelect 内处理。
     val selectDeclNow = selectDecl
     if (detailForDialog != null && selectDeclNow != null) {
@@ -914,7 +889,7 @@ fun CloudVoicePluginsScreen(
                                 color = if (option == current) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.onSurface
+                                    prismColors.label
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -946,9 +921,9 @@ private fun SecretFieldRow(
     secrets: KeystoreSecretStore,
     onChanged: () -> Unit,
 ) {
-    var text by remember { mutableStateOf("") }
-    var filled by remember { mutableStateOf(secrets.has(pluginId, decl.key)) }
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+    var text by remember(pluginId, decl.key) { mutableStateOf("") }
+    var filled by remember(pluginId, decl.key) { mutableStateOf(secrets.has(pluginId, decl.key)) }
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = decl.label,
@@ -971,17 +946,22 @@ private fun SecretFieldRow(
                 },
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                shape = MaterialTheme.shapes.medium,
-                value = text,
-                onValueChange = { text = it },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            TextButton(
+        PrismTextField(
+            shape = MaterialTheme.shapes.medium,
+            value = text,
+            onValueChange = { text = it },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
+            PrismTextButton(
+                text = stringResource(R.string.cloud_voice_save),
+                enabled = text.isNotEmpty(),
                 onClick = {
                     if (text.isNotEmpty()) {
                         secrets.put(pluginId, decl.key, text)
@@ -990,19 +970,17 @@ private fun SecretFieldRow(
                         onChanged()
                     }
                 },
-            ) {
-                Text(stringResource(R.string.cloud_voice_save))
-            }
-            TextButton(
+            )
+            Spacer(Modifier.width(20.dp))
+            PrismTextButton(
+                text = stringResource(R.string.cloud_voice_clear),
                 onClick = {
                     secrets.clear(pluginId, decl.key)
                     text = ""
                     filled = false
                     onChanged()
                 },
-            ) {
-                Text(stringResource(R.string.cloud_voice_clear))
-            }
+            )
         }
     }
 }

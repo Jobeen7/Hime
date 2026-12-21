@@ -99,4 +99,19 @@ class QwertyKeyboardTest {
             ).first,
         )
     }
+
+    @Test
+    fun transformAction_shiftLock_doubleTapLocks_singleTapOnce() {
+        // Shift 状态锁定开：单击=Once，双击（Once 再点）=Lock，再点解除。
+        fun caps(state: QwertyKeyboard.CapsState, lock: Boolean) =
+            QwertyKeyboard.transformAction(
+                KeyboardAction.CapsAction, state, true, shiftLock = lock,
+            ).second
+        assertEquals(QwertyKeyboard.CapsState.Once, caps(QwertyKeyboard.CapsState.None, true))
+        assertEquals(QwertyKeyboard.CapsState.Lock, caps(QwertyKeyboard.CapsState.Once, true))
+        assertEquals(QwertyKeyboard.CapsState.None, caps(QwertyKeyboard.CapsState.Lock, true))
+        // 关：双击不锁定，Once 再点回 None。
+        assertEquals(QwertyKeyboard.CapsState.Once, caps(QwertyKeyboard.CapsState.None, false))
+        assertEquals(QwertyKeyboard.CapsState.None, caps(QwertyKeyboard.CapsState.Once, false))
+    }
 }

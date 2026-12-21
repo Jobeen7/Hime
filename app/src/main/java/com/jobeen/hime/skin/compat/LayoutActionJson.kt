@@ -46,6 +46,12 @@ object LayoutActionJson {
      */
     const val MAX_COMBINE_DEPTH = 32
 
+    /** 单键动作预算：子动作总数／单层宽度／组合键数／累计停顿上限。 */
+    const val MAX_SUB_ACTIONS = 64
+    const val MAX_COMBINE_BREADTH = 32
+    const val MAX_SEND_KEYS = 32
+    const val MAX_TOTAL_DELAY_MS = 5_000
+
     fun encode(action: SkinAction): JsonElement? = encode(action, depth = 0)
 
     private fun encode(action: SkinAction, depth: Int): JsonElement? = when (action) {
@@ -67,11 +73,12 @@ object LayoutActionJson {
         is SkinAction.KeyboardType -> obj("kind" to "keyboard_type", "type" to action.type)
         is SkinAction.Delay -> obj("kind" to "delay", "ms" to action.ms)
         is SkinAction.Combine -> {
-            if (depth >= MAX_COMBINE_DEPTH) return null
+            if (depth >= MAX_COMBINE_DEPTH || action.actions.size > MAX_COMBINE_BREADTH) return null
             val parts = action.actions.map { encode(it, depth + 1) ?: return null }
             JsonObject(mapOf("kind" to JsonPrimitive("combine"), "actions" to JsonArray(parts)))
         }
         is SkinAction.SendKeys -> {
+            if (action.keys.size > MAX_SEND_KEYS) return null
             val keys = action.keys.map { combo ->
                 obj(
                     "code" to combo.keyCode,
@@ -95,9 +102,15 @@ object LayoutActionJson {
         SkinAction.SequencePlaceholder -> null
     }
 
-    fun decode(node: JsonElement?): SkinAction? = decode(node, depth = 0)
+    fun decode(node: JsonElement?): SkinAction? = decode(node, depth = 0, budget = Budget())
 
-    private fun decode(node: JsonElement?, depth: Int): SkinAction? {
+    private class Budget {
+        var subActions = 0
+        var totalDelayMs = 0
+    }
+
+    private fun decode(node: JsonElement?, depth: Int, budget: Budget): SkinAction? {
+        if (++budget.subActions > MAX_SUB_ACTIONS) return null
         val obj = node as? JsonObject ?: return null
         return when (obj["kind"]?.asSafePrimitive()?.contentOrNull) {
             "text" -> {
@@ -110,6 +123,15 @@ object LayoutActionJson {
                 val value = obj["value"]?.asSafePrimitive()?.contentOrNull
                 if (action.valueRule == WhitelistAction.ValueRule.REQUIRED && value.isNullOrEmpty()) return null
                 if (action.valueRule == WhitelistAction.ValueRule.FORBIDDEN && value != null) return null
+                // delay 命令与 delay 种类同上限；send_keys 值长与组合数上限对齐。
+                if (action == WhitelistAction.DELAY) {
+                    val ms = value?.toIntOrNull() ?: return null
+                    if (ms < 0 || ms > SkinActionDelayMax) return null
+                    budget.totalDelayMs += ms
+                    if (budget.totalDelayMs > MAX_TOTAL_DELAY_MS) return null
+                }
+                if (action == WhitelistAction.SEND_KEYS && (value?.length ?: 0) > 512) return null
+                if (action == WhitelistAction.SEND_KEY_EVENT && (value?.length ?: 0) > 64) return null
                 SkinAction.Command(action, value)
             }
             "rime_option" -> {
@@ -126,18 +148,20 @@ object LayoutActionJson {
             }
             "delay" -> {
                 val ms = obj["ms"]?.asSafePrimitive()?.intOrNull ?: return null
-                if (ms < 0 || ms > SkinActionDelayMax) null else SkinAction.Delay(ms)
+                if (ms < 0 || ms > SkinActionDelayMax) return null
+                budget.totalDelayMs += ms
+                if (budget.totalDelayMs > MAX_TOTAL_DELAY_MS) null else SkinAction.Delay(ms)
             }
             "combine" -> {
                 if (depth >= MAX_COMBINE_DEPTH) return null
                 val items = obj["actions"]?.asSafeArray() ?: return null
-                if (items.isEmpty()) return null
-                val actions = items.map { decode(it, depth + 1) ?: return null }
+                if (items.isEmpty() || items.size > MAX_COMBINE_BREADTH) return null
+                val actions = items.map { decode(it, depth + 1, budget) ?: return null }
                 SkinAction.Combine(actions)
             }
             "send_keys" -> {
                 val items = obj["keys"]?.asSafeArray() ?: return null
-                if (items.isEmpty()) return null
+                if (items.isEmpty() || items.size > MAX_SEND_KEYS) return null
                 val keys = items.map { item ->
                     val keyObj = item.asSafeObject() ?: return null
                     val code = keyObj["code"]?.asSafePrimitive()?.intOrNull ?: return null

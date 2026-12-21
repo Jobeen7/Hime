@@ -18,8 +18,10 @@ object AiRealClient {
         override fun send(r: AiHttp.Request): AiHttp.Response {
             // §3.2-2：带完整请求体时只校验传输准入（地址 + token 数），
             // 不按 prompt 长度拦；请求体用调用方拼好的非流式体。
-            val err = if (r.requestBodyOverride != null) AiHttp.validateTransport(r)
-            else AiHttp.validate(r)
+            val cleartext = com.jobeen.hime.base.net.CleartextPrefs.allowCleartext
+            val err = if (r.requestBodyOverride != null) {
+                AiHttp.validateTransport(r, cleartext)
+            } else AiHttp.validate(r, cleartext)
             if (err != null) return AiHttp.Response(false, err, 0)
             return try {
                 // w5-http G2-D9：第二套 HttpURLConnection 栈并入 OkHttp 工厂；
@@ -36,6 +38,9 @@ object AiRealClient {
                     .apply {
                         if (r.apiToken.isNotBlank()) {
                             header("Authorization", "Bearer " + r.apiToken.trim())
+                        }
+                        if (r.idempotencyKey.isNotBlank()) {
+                            header("Idempotency-Key", r.idempotencyKey)
                         }
                     }
                     .post(

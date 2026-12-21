@@ -4,6 +4,7 @@ package com.jobeen.hime.skin.store
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.compat.AppearanceJsonReader
+import com.jobeen.hime.skin.compat.AppearanceBackgroundAssets
 import com.jobeen.hime.skin.compat.BdsSkinParser
 import com.jobeen.hime.skin.compat.CustomLayoutReader
 import com.jobeen.hime.skin.compat.ThemeModelBuilder
@@ -11,9 +12,11 @@ import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.skinReadIssue
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinSource
+import com.jobeen.hime.skin.model.sensitiveActionNames
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
+import com.jobeen.hime.base.util.AtomicFiles
 
 /**
  * 皮肤导入流程：收文件 → `staging/` → 内容嗅探 → 解析 → 校验 → 安装到
@@ -91,7 +94,11 @@ object SkinImporter {
         return when (kind) {
             SkinSource.BDS -> importBds(root, bytes, hash, hintId)
             SkinSource.YAML_THEME -> importYaml(root, bytes, hash, hintId)
-            SkinSource.APPEARANCE_JSON -> importJson(root, bytes, hash, hintId, isAppearance = true)
+            SkinSource.APPEARANCE_JSON -> importJson(
+                root, bytes, hash, hintId, isAppearance = true,
+                forceRgbaAppearance = fileName.endsWith(".song" + "yanskin.json", ignoreCase = true) ||
+                    fileName.endsWith(".song" + "yan.json", ignoreCase = true),
+            )
             SkinSource.LAYOUT_JSON -> importJson(root, bytes, hash, hintId, isAppearance = false)
         }
     }
@@ -141,7 +148,15 @@ object SkinImporter {
     ): String {
         val hint = hintId?.trim()?.takeIf { isValidSkinId(it) }
         if (hint != null) return hint
-        val sanitized = parsedName.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+        // Catalog ids are deliberately ASCII-only (the same contract enforced
+        // by SkinCatalog.ID_PATTERN).  `Char.isLetterOrDigit()` also accepts
+        // CJK names, which produced an id that passed this derivation step but
+        // then threw from SkinCatalog.skinDir before the normal install-failed
+        // result could be returned.  Keep readable ASCII names and fall back
+        // to the content hash for names written in other scripts.
+        val sanitized = parsedName.filter {
+            it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_'
+        }
             .take(32).trim('-', '_')
         // M-A6：皮肤名派生出的 id 撞保留字时改名，不落盘到外观命名空间。
         val base0 = sanitized.ifEmpty { "skin-${hash.take(8)}" }
@@ -162,6 +177,7 @@ object SkinImporter {
         layoutKind: SkinSource?,
         styleSource: String?,
         styleKind: SkinSource?,
+        styleFormat: String? = null,
     ): Boolean {
         val existing = SkinCatalog.get(root, skinId)
         val generation = existing?.let { if (it.hash != hash) it.generation + 1 else it.generation } ?: 1
@@ -170,12 +186,15 @@ object SkinImporter {
             name = name,
             source = kind.name,
             hash = hash,
-            activated = existing?.activated ?: false,
+            // 内容哈希变化即取消激活：新键动作不得借旧激活直接生效，
+            // 须用户重新选择该皮肤（导入报告同时披露敏感动作）。
+            activated = existing?.activated == true && existing.hash == hash,
             hasLayout = (existing?.hasLayout ?: false) || layoutSource != null,
             layoutSource = layoutSource ?: existing?.layoutSource,
             layoutKind = layoutKind?.name ?: existing?.layoutKind,
             styleSource = styleSource ?: existing?.styleSource,
             styleKind = styleKind?.name ?: existing?.styleKind,
+            styleFormat = if (styleSource != null) styleFormat else existing?.styleFormat,
             generation = generation,
         )
         val saved = SkinCatalog.upsert(root, entry)
@@ -223,7 +242,7 @@ object SkinImporter {
         if (!upsertEntry(root, skinId, snapshot.name, SkinSource.BDS, hash, "skin.bds", SkinSource.BDS, null, null)) {
             return installFailed(skinId)
         }
-        return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues)
+        return withSensitiveDisclosure(ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues))
     }
 
     /**
@@ -291,7 +310,7 @@ object SkinImporter {
         if (!upsertEntry(root, skinId, parsed.name, SkinSource.YAML_THEME, hash, "theme.yaml", SkinSource.YAML_THEME, null, null)) {
             return installFailed(skinId)
         }
-        return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues)
+        return withSensitiveDisclosure(ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues))
     }
 
     private fun importJson(
@@ -300,10 +319,15 @@ object SkinImporter {
         hash: String,
         hintId: String?,
         isAppearance: Boolean,
+        forceRgbaAppearance: Boolean = false,
     ): ImportResult {
         val text = bytes.toString(Charsets.UTF_8)
         if (isAppearance) {
-            val decoded = AppearanceJsonReader.decode(text, hintId)
+            val decoded = if (forceRgbaAppearance) {
+                AppearanceJsonReader.decodeRgbaAppearance(text, hintId)
+            } else {
+                AppearanceJsonReader.decode(text, hintId)
+            }
                 ?: return ImportResult(null, null, listOf(skinReadIssue("json_decode_failed", "", hintId ?: "json", template = R.string.skin_issue_json_decode_failed)))
             val skinId = resolveSkinId(root, hintId, decoded.name, hash)
             if (decoded.layout != null) {
@@ -317,23 +341,33 @@ object SkinImporter {
                 ) {
                     return installFailed(skinId)
                 }
-                return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, decoded.issues)
+                return withSensitiveDisclosure(ImportResult(SkinSnapshotFactory.peek(skinId), skinId, decoded.issues))
             }
-            if (!installSourceFile(root, skinId, "appearance.json", bytes)) return installFailed(skinId)
-            if (!upsertEntry(
+            val sourceFile = File(SkinCatalog.skinDir(root, skinId), "appearance.json")
+            val previousSource = runCatching {
+                if (sourceFile.isFile) sourceFile.readBytes() else null
+            }.getOrElse { return installFailed(skinId) }
+            val installed = AppearanceBackgroundAssets.install(root, skinId, decoded) {
+                if (!installSourceFile(root, skinId, "appearance.json", bytes)) return@install false
+                val registered = upsertEntry(
                     root, skinId, decoded.name, SkinSource.APPEARANCE_JSON, hash,
                     null, null, "appearance.json", SkinSource.APPEARANCE_JSON,
+                    styleFormat = decoded.sourceFormat,
                 )
-            ) {
-                return installFailed(skinId)
+                if (!registered) runCatching {
+                    if (previousSource != null) AtomicFiles.write(sourceFile, previousSource)
+                    else sourceFile.delete()
+                }
+                registered
             }
+            if (!installed) return installFailed(skinId)
             val issues = decoded.issues + skinReadIssue(
                 "style_stored_pending_layout",
                 "",
                 skinId,
                 template = R.string.skin_issue_style_stored_pending_layout,
             )
-            return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues)
+            return withSensitiveDisclosure(ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues))
         }
         val tree = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
         // FMT-m36：CustomLayoutReader 的解码 issue 透传给导入结果（此前丢弃）。
@@ -352,7 +386,35 @@ object SkinImporter {
         val issues = decodeIssues.map {
             skinReadIssue("layout_decode_issue", "", skinId, template = it.template, args = it.args)
         }
-        return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues)
+        return withSensitiveDisclosure(ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues))
+    }
+
+    /**
+     * 敏感动作披露：快照布局中绑定的语音/剪贴板/同步/打开链接/
+     * 直送按键等动作逐名列入导入报告，用户激活前可见。
+     */
+    private fun withSensitiveDisclosure(result: ImportResult): ImportResult {
+        val snapshot = result.snapshot ?: return result
+        val keys = snapshot.layout.rows.flatten() +
+            (snapshot.layout.auxBar?.keys ?: emptyList())
+        val names = keys.flatMap { key ->
+            listOf(
+                key.tap, key.swipeUp, key.swipeDown, key.swipeLeft, key.swipeRight,
+                key.preeditTap, key.preeditSwipeUp, key.preeditSwipeDown,
+                key.preeditSwipeLeft, key.preeditSwipeRight, key.uppercasedTap,
+                key.repeat,
+            ).flatMap { sensitiveActionNames(it) } +
+                (key.longPress ?: emptyList()).flatMap { sensitiveActionNames(it) }
+        }.distinct()
+        if (names.isEmpty()) return result
+        return result.copy(
+            issues = result.issues + skinReadIssue(
+                "sensitive_actions_present",
+                names.joinToString(","),
+                result.skinId ?: snapshot.skinId,
+                args = listOf(names.joinToString(",")),
+            ),
+        )
     }
 
     private fun installSourceFile(root: File, skinId: String, fileName: String, bytes: ByteArray): Boolean {

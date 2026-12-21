@@ -24,16 +24,11 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * F12 翻译服务：在线翻译（多服务商免 key 端点）＋离线翻译（Foxlet 引擎，
- * 短语手册为有限兜底）＋AI 翻译（走助手引擎）。
+ * F12 翻译服务：在线翻译（多服务商免 key 端点）＋AI 翻译（走助手引擎）。
  *
  * 在线层（在线翻译服务／翻译协议：服务商端点、语言映射、分块、
  * 回包解析口径），代码为 Hime 自有实现；
  * 服务商枚举与语言表：Microsoft／腾讯／火山／哔哩哔哩／Google。
- * 离线层（F12b）：Foxlet `.aar`（`app/libs/foxlet-v0.5.0.aar`）＋翻译包管理
- *（[TranslationPackManager]，包落盘 `model/translation/`）；路由形态仍为
- * [OfflineTranslationCatalog]（直达优先、否则经英文中转）。
- * [OfflineTranslator] 只换引擎实现（短语手册 ↔ Foxlet），不改面板与路由。
  */
 enum class TranslationVendor(val id: String, val label: String) {
     MICROSOFT("microsoft", "微软"),
@@ -316,154 +311,17 @@ class OnlineTranslator(
     }
 }
 
-/**
- * 离线翻译语言对路由（Foxlet 形态预留，纯函数）：直达优先，否则经英文中转；
- * 无路由返回空表——调用方据此报 `offline_pack_missing`，不编造译文。
- */
-object OfflineTranslationCatalog {
-    data class Pack(val source: String, val target: String)
-
-    fun route(installed: List<Pack>, source: String, target: String): List<Pack> {
-        if (source == target) return emptyList()
-        installed.firstOrNull { it.source == source && it.target == target }?.let { return listOf(it) }
-        val first = installed.firstOrNull { it.source == source && it.target == "en" } ?: return emptyList()
-        val second = installed.firstOrNull { it.source == "en" && it.target == target } ?: return emptyList()
-        return listOf(first, second)
-    }
-}
-
-/**
- * 离线翻译引擎口（可换实现；全程不联网）。
- * 默认实现是 [PhrasebookOfflineEngine]（F12 的短语手册）；
- * 支持的设备上由 [OfflineTranslator.ensureFoxletEngine] 换成
- * [FoxletOfflineEngine]（Foxlet 包翻译）。
- */
-interface OfflineTranslationEngine {
-    suspend fun translate(text: String, source: String, target: String): TranslationResult
-}
-
-/**
- * 离线翻译器（F12 形态，短语手册引擎）：同语直通＋内置常用短语手册；
- * 手册命中不了时返回 `offline_pack_missing`，不编造译文。
- * F12b 保留它作 Foxlet 之前的有限兜底：包不齐时只答手册内的常用短语，
- * 绝不用手册冒充包翻译（已安装列表与路由只认磁盘上的真实包）。
- */
-object PhrasebookOfflineEngine : OfflineTranslationEngine {
-    /** 中文 → 英文常用短语（精确匹配，去首尾空白后比对）。 */
-    val PHRASE_ZH_EN: Map<String, String> = linkedMapOf(
-        "你好" to "Hello",
-        "谢谢" to "Thank you",
-        "再见" to "Goodbye",
-        "早上好" to "Good morning",
-        "晚上好" to "Good evening",
-        "对不起" to "Sorry",
-        "没关系" to "You're welcome",
-        "请问" to "Excuse me",
-        "我爱你" to "I love you",
-        "今天天气很好" to "The weather is nice today",
-        "你叫什么名字" to "What's your name?",
-        "我很好" to "I'm fine",
-        "我很好，谢谢" to "I'm fine, thank you",
-        "请帮帮我" to "Please help me",
-        "多少钱" to "How much is it?",
-        "在哪里" to "Where is it?",
-    )
-
-    /** 英文 → 中文常用短语（比对时忽略大小写）。 */
-    val PHRASE_EN_ZH: Map<String, String> = linkedMapOf(
-        "hello" to "你好",
-        "thank you" to "谢谢",
-        "goodbye" to "再见",
-        "good morning" to "早上好",
-        "good evening" to "晚上好",
-        "sorry" to "对不起",
-        "you're welcome" to "没关系",
-        "excuse me" to "请问",
-        "i love you" to "我爱你",
-        "what's your name?" to "你叫什么名字",
-        "i'm fine" to "我很好",
-        "please help me" to "请帮帮我",
-        "how much is it?" to "多少钱",
-        "where is it?" to "在哪里",
-    )
-
-    override suspend fun translate(text: String, source: String, target: String): TranslationResult {
-        if (text.isBlank()) return TranslationResult.Fail("invalid_input", "没有可翻译的文字")
-        if (source == "auto") return TranslationResult.Fail("invalid_input", "离线翻译请指定原文语言")
-        if (source == target) return TranslationResult.Ok(text)
-        if (text.length > TranslationProtocol.MAX_INPUT) {
-            return TranslationResult.Fail("invalid_input", "最多翻译 ${TranslationProtocol.MAX_INPUT} 字")
-        }
-        val trimmed = text.trim()
-        val hit = when {
-            source == "zh-Hans" && target == "en" -> PHRASE_ZH_EN[trimmed]
-            source == "en" && target == "zh-Hans" -> PHRASE_EN_ZH[trimmed.lowercase(Locale.ROOT)]
-            else -> null
-        }
-        if (hit != null) return TranslationResult.Ok(hit)
-        return TranslationResult.Fail(
-            "offline_pack_missing",
-            "离线翻译包未安装（该语言方向需下载离线翻译包），请改用在线翻译或 AI 翻译",
-        )
-    }
-}
-
-/**
- * 离线翻译入口（F12b）：只换引擎实现，不改面板与路由。
- * 默认引擎是短语手册；支持的设备上首次离线翻译前由调用方调
- * [ensureFoxletEngine] 换成 Foxlet 引擎（幂等、惰性——构造时不碰
- * 原生库，Foxlet 实例只在首次翻译／预热时创建；门控失败时保持手册）。
- */
-object OfflineTranslator {
-    @Volatile
-    private var engine: OfflineTranslationEngine = PhrasebookOfflineEngine
-
-    /** 换引擎（单测与接线用；生产只经 [ensureFoxletEngine] 换 Foxlet）。 */
-    fun useEngine(next: OfflineTranslationEngine) {
-        engine = next
-    }
-
-    /** 回到短语手册引擎（单测清理用）。 */
-    fun resetEngine() {
-        engine = PhrasebookOfflineEngine
-    }
-
-    /**
-     * 支持的设备上把引擎换成 Foxlet（已换过则不做任何事）。
-     * 不支持的设备直接返回，不初始化 Foxlet。
-     */
-    fun ensureFoxletEngine(context: android.content.Context) {
-        if (engine is FoxletOfflineEngine) return
-        if (!FoxletGate.supported()) return
-        val backend = FoxletPackBackend(context)
-        engine = FoxletOfflineEngine(backend, RealFoxletClient(context))
-    }
-
-    suspend fun translate(text: String, source: String, target: String): TranslationResult =
-        engine.translate(text, source, target)
-
-    /**
-     * 预热当前方向的包（包页下载完成后调用；失败静默——翻译时按需加载，
-     * 预热只是让首次翻译更快）。不支持的设备上不做任何事。
-     */
-    suspend fun warmUpFoxletPacks(context: android.content.Context, source: String, target: String) {
-        ensureFoxletEngine(context)
-        (engine as? FoxletOfflineEngine)?.warmUp(source, target)
-    }
-}
-
-/** 翻译入口路由（纯决策）：`offline` 走离线，`ai` 走助手引擎，其余走在线服务商。 */
+/** 翻译入口路由（纯决策）：`ai` 走助手引擎，其余走在线服务商。 */
 object TranslationRouter {
-    enum class Route { ONLINE, OFFLINE, AI }
+    enum class Route { ONLINE, AI }
 
     fun resolve(vendorId: String): Route = when (vendorId.trim().lowercase()) {
-        "offline" -> Route.OFFLINE
         "ai" -> Route.AI
         else -> Route.ONLINE
     }
 
-    /** 翻译面板的服务商列表：在线 5 家＋离线＋AI。 */
+    /** 翻译面板的服务商列表：在线 5 家＋AI。 */
     val VENDOR_OPTIONS: List<Pair<String, String>> =
         TranslationVendor.entries.map { it.id to it.label } +
-            listOf("offline" to "离线翻译", "ai" to "AI 翻译")
+            listOf("ai" to "AI 翻译")
 }

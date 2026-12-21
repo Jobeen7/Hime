@@ -51,6 +51,7 @@ abstract class SidePanelView(
 
     fun updateItems(items: List<KeyDef>) {
         rawItems = items
+        render.reloadStylePrefs()
         render.updateItems(items.mapNotNull(render::toItem))
         contentView.resetPosition(true)
     }
@@ -62,6 +63,7 @@ abstract class SidePanelView(
         vMargin = dp(newColors.keyVMargin).toInt()
         setupBackgroundWithPress()
         render.updateTheme(newColors)
+        render.reloadStylePrefs()
         if (rawItems.isNotEmpty()) {
             render.updateItems(rawItems.mapNotNull(render::toItem))
         }

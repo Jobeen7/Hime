@@ -19,7 +19,7 @@ fun alphabetKey(
     altTextTranslationY: Int = 2,
     mainTextTranslationY: Int = -2,
     id: String? = null,
-    /** 行宽占比（缺省 0.1f；26 键 A 行首尾键取 0.15f，见行和不变量）。 */
+    /** 行宽占比；原生 26 键字母统一 0.1f，A 行两侧另留半键宽。 */
     percentWidth: Float = 0.1f,
 ) = KeyDef(
     id = id,
@@ -35,6 +35,15 @@ fun alphabetKey(
         KeyDef.Behavior.Press(KeyboardAction.KeySequenceAction(character)),
         KeyDef.Behavior.LongPress(KeyboardAction.CommitAction(punctuation))
     )
+)
+
+/** Native QWERTY row inset: occupies space without a visible or actionable key. */
+fun qwertyRowInset() = KeyDef(
+    appearance = KeyDef.Appearance.Text(
+        displayText = "", textSize = 0f, percentWidth = 0.05f,
+        border = Border.Off, margin = false, visibility = android.view.View.INVISIBLE,
+    ),
+    behaviors = emptySet(),
 )
 
 /**
@@ -256,6 +265,8 @@ fun spaceKey(percentWidth: Float = 0.23333f, id: String? = null): KeyDef = KeyDe
     ),
     behaviors = setOf(
         KeyDef.Behavior.Press(KeyboardAction.SpaceAction),
+        // 双击空格上句号：DoubleTap 生产者，双击超时设置由此消费。
+        KeyDef.Behavior.DoubleTap(KeyboardAction.CommitAction("。")),
         // E10：出厂空格长按改为语音发 AI（与纯语音同一条按住录音链路，
         // 松手后识别结果直交当前 AI 模式）；旧皮肤绑 voice_input 时
         // 仍是 VoiceInputAction、只录音不交 AI。
@@ -269,6 +280,9 @@ fun peroidKey(
     percentWidth: Float,
     id: String? = null,
     popup: KeyDef.Popup.Keyboard? = null,
+    // 26 键底行键面是 !?#：点按进符号面、长按句号（真机 dt30）。
+    // 九宫格等紧凑布局底行是句号键：点按句号、长按符号面（原口径）。
+    pressOpensSymbol: Boolean = false,
 ): KeyDef = KeyDef(
     id = id,
     appearance = KeyDef.Appearance.ImageText(
@@ -280,11 +294,22 @@ fun peroidKey(
         viewId = KeyView.button_peroid
     ),
     behaviors = setOfNotNull(
-        KeyDef.Behavior.Press(KeyboardAction.KeySequenceAction(".")),
-        // 弹窗在位时不另挂长按（与 layoutSwitchKey 同口径：弹窗接管
-        // 长按槽）；无弹窗时长按进符号板（SymbolKeyboard）。
+        KeyDef.Behavior.Press(
+            if (pressOpensSymbol) {
+                KeyboardAction.LayoutSwitchAction(SymbolKeyboard.NAME)
+            } else {
+                KeyboardAction.KeySequenceAction(".")
+            },
+        ),
+        // 弹窗在位时不另挂长按（弹窗接管长按槽，同 layoutSwitchKey）。
         if (popup == null) {
-            KeyDef.Behavior.LongPress(KeyboardAction.LayoutSwitchAction(SymbolKeyboard.NAME))
+            KeyDef.Behavior.LongPress(
+                if (pressOpensSymbol) {
+                    KeyboardAction.KeySequenceAction(".")
+                } else {
+                    KeyboardAction.LayoutSwitchAction(SymbolKeyboard.NAME)
+                },
+            )
         } else {
             null
         },
@@ -300,12 +325,16 @@ fun schemaSwitchKey(
     iconSizeDp: Float? = null,
 ): KeyDef = KeyDef(
     id = id,
-    appearance = KeyDef.Appearance.Image(
+    // 真机 dt14：中英键只有星球图标无文字、认不出。图文键：
+    // 图标在上、「中/英」在下（与句号键同排布）；主题图标替换
+    // 图标时文字保留（ImageTextKeyView.applyThemeIcon）。
+    appearance = KeyDef.Appearance.ImageText(
+        displayText = "中/英",
+        textSize = 11f,
         src = src,
         viewId = KeyView.button_lang,
         percentWidth = percentWidth,
         variant = variant,
-        iconSizeDp = iconSizeDp,
     ),
     behaviors = setOf(
         KeyDef.Behavior.Press(KeyboardAction.RotateSchema),
@@ -467,6 +496,7 @@ fun miniSpaceKey(percentWidth: Float = 0.15f, id: String? = null): KeyDef = KeyD
     // C20 空格滑行移光标：数字键盘的小空格同款横滑移光标。
     behaviors = setOf(
         KeyDef.Behavior.Press(KeyboardAction.SpaceAction),
+        KeyDef.Behavior.DoubleTap(KeyboardAction.CommitAction("。")),
         KeyDef.Behavior.SwipeMoveCursor,
     ),
 )

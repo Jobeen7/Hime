@@ -14,6 +14,7 @@ object ClipboardSync {
 
     const val MAX_ENTRIES = 256
     const val MAX_TEXT_LEN = 100_000
+    private const val MAX_EXAMINED = MAX_ENTRIES * 4
 
     data class Entry(val id: String, val text: String, val version: Int)
 
@@ -27,7 +28,9 @@ object ClipboardSync {
 
     private fun prepare(entries: List<Entry>, rejected: MutableList<String>): List<Entry> {
         val out = mutableListOf<Entry>()
-        for (e in entries.distinctBy { it.id }) {
+        // 输入有界：只检视前 MAX_EXAMINED 条，远端给再多也不全量 distinctBy 扫描；
+        // 超出部分直接丢弃（上限本就是 256，留 4 倍余量给去重/拒绝）。
+        for (e in entries.take(MAX_EXAMINED).distinctBy { it.id }) {
             if (e.id.isBlank()) continue
             if (e.text.length > MAX_TEXT_LEN) {
                 rejected.add(e.id)

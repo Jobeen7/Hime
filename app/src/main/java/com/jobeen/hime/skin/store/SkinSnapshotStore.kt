@@ -20,6 +20,7 @@ import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinSource
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.parseSkinHexColor
 import com.jobeen.hime.skin.runtime.SkinColorMode
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -254,13 +255,17 @@ object SkinSnapshotStore {
         // m1：背景图与背景色同理进方案——深色取 darkBackgroundImage，
         // 无则回落 backgroundImage，再无则保基线值（与 applySnapshotColors
         // 同口径；此前草稿分支丢 backgroundImage，补丁导入的背景图渲染时丢）。
-        val backgroundImage = if (isDark) {
-            snapshot.style.darkBackgroundImage ?: snapshot.style.backgroundImage
-        } else {
-            snapshot.style.backgroundImage
-        }
-        return SkinColorRoles.roleMapToScheme(base, roles).copy(
-            backgroundImageAsset = backgroundImage ?: base.backgroundImageAsset,
+        val backgroundImage = snapshot.style.backgroundImageFor(isDark)
+        val backgroundAlign = snapshot.style.backgroundImageAlignFor(isDark)
+        val backgroundGradient = snapshot.style.backgroundGradientFor(isDark)
+        val drafted = SkinColorRoles.roleMapToScheme(base, roles)
+        return drafted.copy(
+            backgroundImageAsset = backgroundImage ?: base.backgroundImageAsset.takeUnless { snapshot.style.hasBackgroundFor(isDark) },
+            backgroundImageAlign = backgroundAlign ?: base.backgroundImageAlign.takeUnless { snapshot.style.hasBackgroundFor(isDark) },
+            backgroundGradient = backgroundGradient ?: base.backgroundGradient.takeUnless { snapshot.style.hasBackgroundFor(isDark) },
+            background = snapshot.style.backgroundColorFor(isDark)
+                ?.let(::parseSkinHexColor)
+                ?: drafted.background,
             cornerRadius = snapshot.style.keycap.cornerRadius?.toFloat() ?: 5f,
             keyBorderWidthDp = snapshot.style.keycap.borderWidth?.toFloat() ?: 1f,
             keyHMargin = snapshot.style.spacing.visualInsetX?.toFloat() ?: 3f,
@@ -283,6 +288,18 @@ object SkinSnapshotStore {
                 ?: base.backgroundBlurRadiusDp,
             backgroundBrightness = snapshot.style.backgroundBrightness?.toFloat()?.coerceIn(0f, 2f)
                 ?: base.backgroundBrightness,
+            candidateTextSizeSp = snapshot.style.typography.candidateSize?.toFloat()
+                ?.coerceIn(8f, 28f) ?: base.candidateTextSizeSp,
+            panel = drafted.panel.copy(
+                candidateBarUsesNinePatch = snapshot.style.candidateBarUsesNinePatch
+                    ?: drafted.panel.candidateBarUsesNinePatch,
+                floatingCandidatesUseNinePatch = snapshot.style.floatingCandidatesUseNinePatch
+                    ?: drafted.panel.floatingCandidatesUseNinePatch,
+                candidateSurfaceImageAsset = snapshot.style.candidateSurfaceImage
+                    ?: drafted.panel.candidateSurfaceImageAsset,
+                floatingSurfaceImageAsset = snapshot.style.floatingSurfaceImage
+                    ?: drafted.panel.floatingSurfaceImageAsset,
+            ),
         )
     }
 
@@ -321,9 +338,16 @@ object SkinSnapshotStore {
                 ?.content?.toFloatOrNull()?.coerceIn(0f, 25f)?.toDouble(),
             backgroundBrightness = (overrides["backgroundBrightness"] as? JsonPrimitive)
                 ?.content?.toFloatOrNull()?.coerceIn(0f, 2f)?.toDouble(),
+            candidateBarUsesNinePatch = (overrides["candidateBarUsesNinePatch"] as? JsonPrimitive)
+                ?.content?.toBooleanStrictOrNull(),
+            floatingCandidatesUseNinePatch =
+                (overrides["floatingCandidatesUseNinePatch"] as? JsonPrimitive)
+                    ?.content?.toBooleanStrictOrNull(),
             typography = SkinStyle.Typography(
                 keySize = (overrides["keySizeSp"] as? JsonPrimitive)
                     ?.content?.toFloatOrNull()?.toDouble() ?: 22.0,
+                candidateSize = (overrides["candidateSizeSp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.coerceIn(8f, 28f)?.toDouble(),
             ),
             keycap = SkinStyle.Keycap(
                 cornerRadius = (overrides["cornerRadiusDp"] as? JsonPrimitive)

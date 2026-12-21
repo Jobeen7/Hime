@@ -5,11 +5,12 @@ import com.jobeen.hime.data.App
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.appearance.AppearanceStore
 import com.jobeen.hime.skin.appearance.AppearanceStyleMapping
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.library.SkinColorMode as LibraryColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.SkinBackgroundGradient
 import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.parseSkinHexColor
 import com.jobeen.hime.skin.pack.ThemePackStore
@@ -56,6 +57,10 @@ object KeyboardColors {
         val backgroundImageAsset: String? = null,
         /** 背景图内容模式：fill / center / fit，默认 fill。 */
         val backgroundImageMode: String = "fill",
+        /** Imported linear fill painted by the existing window background layer. */
+        val backgroundGradient: SkinBackgroundGradient? = null,
+        /** Theme image vertical alignment, when present. */
+        val backgroundImageAlign: String? = null,
         /**
          * 背景图模糊半径（C1+C2，dp）：0 = 不模糊，钳制 0–25；
          * 缺失 = 0（旧包外观不变）。只在有背景图时生效
@@ -76,6 +81,11 @@ object KeyboardColors {
          * 旧行为逐字节一致。
          */
         val keyTextScale: Float = 1f,
+        /**
+         * 候选主文字字号（sp，主题编辑器候选栏页滑杆 8–28，随主题走）：
+         * null = 主题未指定，渲染回落 18dp 基线再乘用户候选缩放。
+         */
+        val candidateTextSizeSp: Float? = null,
         /**
          * 键阴影（主题编辑器阴影页；颜色 null 或大小 0 = 无阴影）。
          * 只由快照分支写入；无快照时恒关闭，旧渲染路径不变。
@@ -109,12 +119,32 @@ object KeyboardColors {
         val enterKeyNeutralBackground: Int? = null,
         val enterKeyAccentBackground: Int? = null,
         /**
+         * 回车两档前景（主题包可选角色 `enterKeyNeutralTextColor` /
+         * `enterKeyAccentTextColor` 的方案槽位）：与两档底色成对。
+         * null = 未指定，解析值回落同档图标色（普通档
+         * [resolvedKeyIcon]、蓝档 [resolvedAccentKeyIcon]）——底色
+         * 随档位变时前景必须同档决议，只换底不换前景会把蓝档前景
+         * 压在普通档底上（暗红压深底对比度 1.15，看不见）。
+         */
+        val enterKeyNeutralText: Int? = null,
+        val enterKeyAccentText: Int? = null,
+        /**
          * 主题级键盘高度四档（M-R5/M-Y3，可选）：主题包 `keyboardHeight`
          * 的投影；null = 本主题不覆盖高度（回落布局四档 → App 设置）。
          * 只由包分支写入（见 ThemePack.toColorScheme）；旧包与旧快照
          * 无此项时恒为 null，旧行为逐字节一致。
          */
         val keyboardHeight: KeyboardHeightTiers? = null,
+        /**
+         * 皮肤指定几何（主题包 geometry 段的投影）：非空时按分层链
+         * 「皮肤指定 > 用户全局 > 系统默认」压过用户圆角/键距设置；
+         * null = 皮肤未指定，resolve 回落用户全局（旧行为不变）。
+         * [cornerRadius]/[keyHMargin]/[keyVMargin] 本身仍是渲染读值，
+         * resolve 在出口把覆盖值写回三者。
+         */
+        val cornerRadiusOverride: Float? = null,
+        val keyHMarginOverride: Float? = null,
+        val keyVMarginOverride: Float? = null,
     ) {
         /**
          * 回落解析值（来源仓同提交补丁同款回落链，字段名按 Hime
@@ -133,6 +163,10 @@ object KeyboardColors {
             enterKeyNeutralBackground ?: accentKeyBackground
         val resolvedEnterKeyAccentBackground: Int get() =
             enterKeyAccentBackground ?: accentKeyBackground
+        val resolvedEnterKeyNeutralText: Int get() =
+            enterKeyNeutralText ?: resolvedKeyIcon
+        val resolvedEnterKeyAccentText: Int get() =
+            enterKeyAccentText ?: resolvedAccentKeyIcon
         @Serializable
         data class PanelColors(
             val background: Int,
@@ -191,6 +225,10 @@ object KeyboardColors {
              * 候选窗外框；false = 现行纯色（默认）。
              */
             val floatingCandidatesUseNinePatch: Boolean = false,
+            /** 候选表面图资产 id（null = 无表面图，开关不改纯色渲染）。 */
+            val candidateSurfaceImageAsset: String? = null,
+            /** 悬浮候选表面图资产 id（null = 无表面图）。 */
+            val floatingSurfaceImageAsset: String? = null,
         )
 
         @Serializable
@@ -245,6 +283,24 @@ object KeyboardColors {
         draftSkinId != null && draftSkinId == themeId -> ColorSource.STORE_DRAFT
         else -> ColorSource.BUILTIN
     }
+
+    /**
+     * 窗口背景图有效资产（单一事实源）：用户自选图优先于主题自带图，
+     * 空白主题资产按无图。窗口挂图、工具栏/侧栏是否共享窗口背景、
+     * 刷新门控三处共用本函数，不再各算一份——专用皮肤格式的
+     * 背景声明也只落到这一个决议口。
+     */
+    fun effectiveWindowBackgroundAsset(
+        userOverrideAsset: String?,
+        themeAsset: String?,
+    ): String? = userOverrideAsset ?: themeAsset?.takeIf { it.isNotBlank() }
+
+    /** 是否有窗口背景图（工具栏/侧栏据此共享背景、不自绘不透明底）。 */
+    fun hasWindowBackgroundImage(
+        scheme: ColorScheme,
+        userOverrideAsset: String?,
+    ): Boolean =
+        effectiveWindowBackgroundAsset(userOverrideAsset, scheme.backgroundImageAsset) != null
 
     fun resolve(context: Context): ColorScheme {
         val isDark = SkinColorMode.isDark(context)
@@ -302,9 +358,10 @@ object KeyboardColors {
                 SkinSnapshotStore.deriveScheme(context, active)
             }
             ColorSource.BUILTIN -> c.copy(
-                cornerRadius = userRadius,
-                keyHMargin = userHMargin,
-                keyVMargin = userVMargin,
+                // 分层链：主题包 geometry 指定值 > 用户全局设置。
+                cornerRadius = c.cornerRadiusOverride ?: userRadius,
+                keyHMargin = c.keyHMarginOverride ?: userHMargin,
+                keyVMargin = c.keyVMarginOverride ?: userVMargin,
             )
         }
         // C26 外观编辑器：已激活的外观（预设 / 壁纸配色）覆盖在已解析方案之上。
@@ -313,16 +370,31 @@ object KeyboardColors {
         // 外观层在最后——激活外观是用户在外观编辑器里的显式选择。
         //
         // m19 层叠语义（已文档化，未互斥）：外观层叠在一切之上——内置主题、
-        // 主题包、导入皮肤、风景、随机、莫奈均不清理 appearance_active_id，
-        // 激活风景/随机/包后外观配色仍在，键色是外观色而非风景卡所示主题色
+        // 主题包、导入皮肤、风景、莫奈均不清理 appearance_active_id，
+        // 激活风景/包后外观配色仍在，键色是外观色而非风景卡所示主题色
         // （皮肤页风景卡按 effectiveThemeId 显示已选中，实际键色是外观色）。
         // 这是当前既定语义，不是 bug；UI 侧是否改为互斥，待 Lee 新设置页
         // 落地后复核（设置页改版是他的活，本批只钉文档，不改行为）。
         val style = runCatching { AppearanceStore.resolveActiveStyle(context) }.getOrNull()
-        return if (style != null) {
+        val withAppearance = if (style != null) {
             AppearanceStyleMapping.applyToScheme(resolved, style, SkinColorMode.isDark(context))
         } else {
             resolved
+        }
+        // 背景工作室模糊/亮度（用户显式设定）胜过主题/皮肤值；
+        // 未设定不覆盖。同一决议口，不另建一套。
+        val studio = runCatching {
+            com.jobeen.hime.skin.image.BackgroundStudioStore.read(context)
+        }.getOrNull()
+        return if (studio?.blurRadiusDp != null || studio?.brightness != null) {
+            withAppearance.copy(
+                backgroundBlurRadiusDp = studio.blurRadiusDp
+                    ?: withAppearance.backgroundBlurRadiusDp,
+                backgroundBrightness = studio.brightness
+                    ?: withAppearance.backgroundBrightness,
+            )
+        } else {
+            withAppearance
         }
     }
 
@@ -343,17 +415,14 @@ object KeyboardColors {
         val colors = if (isDark && style.darkColors.isNotEmpty()) style.darkColors else style.colors
         fun color(vararg roles: String): Int? =
             roles.firstNotNullOfOrNull { role -> colors[role]?.let { parseSkinHexColor(it) } }
-        val backgroundImage = if (isDark) {
-            style.darkBackgroundImage ?: style.backgroundImage
-        } else {
-            style.backgroundImage
-        }
+        val backgroundImage = style.backgroundImageFor(isDark)
         // M-R7：裸文件名补成皮肤内资产 id（与旧快照背景旁路的
         // scoped 重试同口径），主背景管线才能直接解码；已含 `/`
         // 的 id 原样不动。
         val backgroundImageAsset = backgroundImage?.let { raw ->
             if ('/' in raw) raw else "${snapshot.skinId}/assets/$raw"
         }
+        val backgroundGradient = style.backgroundGradientFor(isDark)
         val panel = base.panel.copy(
             background = color("panel") ?: base.panel.background,
             toolbarText = color("text") ?: base.panel.toolbarText,
@@ -367,6 +436,15 @@ object KeyboardColors {
             // 选中候选文字色：快照色表有该角色时覆盖，否则保持包/内置值。
             selectedCandidateText = color("preferredCandidateTextColor")
                 ?: base.panel.selectedCandidateText,
+            // 点九开关与表面图：样式指定值优先，未指定保持基线（包值）。
+            candidateBarUsesNinePatch = style.candidateBarUsesNinePatch
+                ?: base.panel.candidateBarUsesNinePatch,
+            floatingCandidatesUseNinePatch = style.floatingCandidatesUseNinePatch
+                ?: base.panel.floatingCandidatesUseNinePatch,
+            candidateSurfaceImageAsset = style.candidateSurfaceImage
+                ?: base.panel.candidateSurfaceImageAsset,
+            floatingSurfaceImageAsset = style.floatingSurfaceImage
+                ?: base.panel.floatingSurfaceImageAsset,
         )
         val result = base.copy(
             keyBackground = color("key") ?: base.keyBackground,
@@ -398,8 +476,12 @@ object KeyboardColors {
                 ?: base.enterKeyNeutralBackground,
             enterKeyAccentBackground = color("enterKeyAccentBackgroundColor")
                 ?: base.enterKeyAccentBackground,
-            background = color("panel")
-                ?: style.backgroundColor?.let { parseSkinHexColor(it) }
+            enterKeyNeutralText = color("enterKeyNeutralTextColor")
+                ?: base.enterKeyNeutralText,
+            enterKeyAccentText = color("enterKeyAccentTextColor")
+                ?: base.enterKeyAccentText,
+            background = style.backgroundColorFor(isDark)?.let { parseSkinHexColor(it) }
+                ?: color("panel")
                 ?: base.background,
             // M-U7：模糊／亮度——样式指定值优先，未指定回落基线
             //（包主题的基线值由 ThemePack.toColorScheme 投影）。
@@ -407,8 +489,12 @@ object KeyboardColors {
                 ?: base.backgroundBlurRadiusDp,
             backgroundBrightness = style.backgroundBrightness?.toFloat()?.coerceIn(0f, 2f)
                 ?: base.backgroundBrightness,
+            candidateTextSizeSp = style.typography.candidateSize?.toFloat()?.coerceIn(8f, 30f)
+                ?: base.candidateTextSizeSp,
             panel = panel,
-            backgroundImageAsset = backgroundImageAsset ?: base.backgroundImageAsset,
+            backgroundImageAsset = backgroundImageAsset ?: base.backgroundImageAsset.takeUnless { style.hasBackgroundFor(isDark) },
+            backgroundGradient = backgroundGradient ?: base.backgroundGradient.takeUnless { style.hasBackgroundFor(isDark) },
+            backgroundImageAlign = style.backgroundImageAlignFor(isDark) ?: base.backgroundImageAlign.takeUnless { style.hasBackgroundFor(isDark) },
         )
         return result.copy(pinner = ColorScheme.PinnerColors.from(result))
     }
@@ -459,24 +545,75 @@ object KeyboardColors {
             )
         }
         // v3 快照分支在 resolve() 中优先于本函数；无快照时走下方
-        // 颜色模式唯一决定逻辑（见 effectiveBuiltinThemeId）。
-        //
-        // 深浅判定与快照路径同一口径（2026-11-16 debug 问题 4）：
-        // 旧实现直接读 configuration.uiMode，系统已切深色、回调仍
-        // 报旧值时首帧取浅色槽、快照到后（SkinColorMode.isDark，
-        // UiModeManager 显式值优先）翻成深色——首次浅色、重拉变深。
-        // 此处改传 SkinColorMode.isDark：SYSTEM 模式下它等于已解
-        // 决的系统夜间态（与 effectiveBuiltinThemeId 的 SYSTEM 分支
-        // 所需完全一致），LIGHT/DARK 模式下该参数本就不用，不存在
-        // 模式 double-apply。首帧即按同一决议取槽，快照到后刷新
-        // （KeyboardWindowView.refreshColorsIfChanged）不再翻色。
+        // 内置主题口径（builtinThemeFor，颜色模式唯一决定逻辑）。
+        return builtinThemeFor(context)
+    }
+
+    /**
+     * 内置主题决议（来源仓 themeFor 原样移植）：只认颜色模式
+     * 浅/深槽位，不读主题包家族。深浅判定传 SkinColorMode.isDark
+     * （UiModeManager 显式值优先）：SYSTEM 模式下它等于已解决的
+     * 系统夜间态，LIGHT/DARK 模式下该参数本就不用，不存在模式
+     * double-apply。
+     */
+    fun builtinThemeFor(context: Context): KeyboardTheme {
         val themeId = effectiveBuiltinThemeId(
             SkinLibraryPrefs.getColorMode(context),
             KeyboardManager.Keyboard.getThemeId(context),
             KeyboardManager.Keyboard.getLightThemeId(context),
             KeyboardManager.Keyboard.getDarkThemeId(context),
-            isDark,
+            SkinColorMode.isDark(context),
         )
         return KeyboardTheme.byId(themeId)
+    }
+
+    /**
+     * 数字键盘面配色（来源仓 resolve 原样移植，2026-12-14 真机
+     * 截图：数字面皮肤与主题全部错误）：数字面只认内置主题
+     * （颜色模式槽位）+ 莫奈动态色板 + 用户圆角/键距，不叠
+     * [resolve] 的皮肤快照、编辑器草稿、主题包家族与外观层——
+     * 任一层残留都会把数字面整面盖成与所选主题无关的配色。
+     * 其余键盘面仍走 [resolve] 全层口径，不受本函数影响。
+     */
+    fun resolveBuiltin(context: Context): ColorScheme {
+        val theme = builtinThemeFor(context)
+        // 莫奈色是动态主题：Android 12+ 跟随系统 Material You 取色，
+        // 低版本或取色失败时 MonetPalette 内部回落静态色板。深浅走
+        // SkinColorMode.isDark（与快照路径同口径），不自判 uiMode。
+        val monetScheme = if (theme.id == MonetPalette.ID) {
+            MonetPalette.build(context, dark = SkinColorMode.isDark(context))
+        } else {
+            null
+        }
+        return builtinScheme(
+            theme = theme,
+            monetScheme = monetScheme,
+            userRadius = KeyboardManager.Keyboard.KeyRadius.getDp(context).toFloat(),
+            userHMargin = KeyboardManager.Keyboard.Gap.getHorizontalDp(context).toFloat(),
+            userVMargin = KeyboardManager.Keyboard.Gap.getVerticalDp(context).toFloat(),
+        )
+    }
+
+    /**
+     * [resolveBuiltin] 的纯决议（可 JVM 单测）：莫奈主题取动态
+     * 色板，其余取主题自带配色；圆角/键距一律用户全局值。
+     */
+    fun builtinScheme(
+        theme: KeyboardTheme,
+        monetScheme: ColorScheme?,
+        userRadius: Float,
+        userHMargin: Float,
+        userVMargin: Float,
+    ): ColorScheme {
+        val c = if (theme.id == MonetPalette.ID) {
+            monetScheme ?: theme.colors
+        } else {
+            theme.colors
+        }
+        return c.copy(
+            cornerRadius = userRadius,
+            keyHMargin = userHMargin,
+            keyVMargin = userVMargin,
+        )
     }
 }

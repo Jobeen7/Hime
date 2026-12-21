@@ -31,6 +31,9 @@ class SecondPassGate(private val model: WordLanguageModel?) {
         if (first.isBlank() || second.isBlank()) return second
         val f = units(first)
         val s = units(second)
+        // 对齐矩阵是 O(n*m)：超长文本直接采用第二遍，不把关，
+        // 防异常长定稿在主线程冻住或 OOM（正常听写远低于此界）。
+        if (f.keys.size.toLong() * s.keys.size.toLong() > MAX_DIFF_CELLS) return second
         val changes = diffRegions(f.keys, s.keys)
         if (changes.isEmpty()) return second
         val keepFirst = changes.filter { r -> !acceptSecond(f.keys, s.keys, r) }
@@ -110,6 +113,9 @@ class SecondPassGate(private val model: WordLanguageModel?) {
         private const val MAX_WORD = 6
         private const val UNSEEN_PENALTY = -4.0
         private const val START = -2
+
+        /** 对齐矩阵格数上限（约 1400×1400，矩阵约 8MiB）。 */
+        private const val MAX_DIFF_CELLS = 2_000_000L
 
         /** 词模型文件名（位于活动模型目录下）。 */
         const val WORD_LM_FILE_NAME = "word-lm.txt"

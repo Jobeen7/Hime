@@ -4,6 +4,7 @@ package com.jobeen.hime
 
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.ui.theme.AppAppearance
+import com.jobeen.hime.skin.library.SkinColorMode
 import com.jobeen.hime.ui.theme.AppAppearanceMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -103,5 +104,33 @@ class AppAppearanceTest {
         // 显式莫奈色不受影响：存量值与动态取色均原样。
         assertEquals("monet", AppAppearanceMode.MONET.stored)
         assertTrue(AppAppearance.useDynamicColorFor(AppAppearanceMode.MONET, 31))
+    }
+
+    @Test
+    fun colorModeSync_mappingsBothWays() {
+        // 皮肤浅色→App 浅色、深色→深色（真机异常：皮肤浅色 App 仍深色）。
+        assertEquals(
+            AppAppearanceMode.LIGHT,
+            AppAppearance.appModeFor(SkinColorMode.LIGHT, AppAppearanceMode.DARK),
+        )
+        assertEquals(
+            AppAppearanceMode.DARK,
+            AppAppearance.appModeFor(SkinColorMode.DARK, AppAppearanceMode.LIGHT),
+        )
+        // 跟随系统保留莫奈色，其余跟随系统。
+        assertEquals(
+            AppAppearanceMode.MONET,
+            AppAppearance.appModeFor(SkinColorMode.SYSTEM, AppAppearanceMode.MONET),
+        )
+        assertEquals(
+            AppAppearanceMode.FOLLOW_SYSTEM,
+            AppAppearance.appModeFor(SkinColorMode.SYSTEM, AppAppearanceMode.DARK),
+        )
+        assertEquals(SkinColorMode.LIGHT, AppAppearance.skinModeFor(AppAppearanceMode.LIGHT))
+        assertEquals(SkinColorMode.DARK, AppAppearance.skinModeFor(AppAppearanceMode.DARK))
+        assertEquals(SkinColorMode.SYSTEM, AppAppearance.skinModeFor(AppAppearanceMode.MONET))
+        assertEquals(
+            SkinColorMode.SYSTEM, AppAppearance.skinModeFor(AppAppearanceMode.FOLLOW_SYSTEM),
+        )
     }
 }

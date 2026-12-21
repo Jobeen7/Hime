@@ -7,7 +7,6 @@ package com.jobeen.hime.data.merge
  *
  * 模式：调试基准运行器只是跑分工具，不是学习存储本体；
  * 学习存储按施工卡口径自研：“7 天 3 次”（见 docs/f08-candidate-gesture-spec.md §3）。
- * 门槛纯判定另见 `FloatingCandidatePolicy.shouldSuggestSentence`，
  * 本类是带时间戳的状态机：记录整句上屏，滚动窗口内满 3 次才建议。
  *
  * 默认关闭：[record] 在未开启或密码框时一律不记。只记已上屏的整句
@@ -34,7 +33,8 @@ class SentenceLearner {
      * false = 未记（未开启／密码框／空句）。
      */
     fun record(sentence: String, nowMs: Long, isPasswordField: Boolean, enabled: Boolean): Boolean {
-        if (!enabled || isPasswordField || sentence.isBlank()) return false
+        if (!enabled || isPasswordField || sentence.isBlank() ||
+            sentence.length > SentenceLearnStore.MAX_SENTENCE_CHARS) return false
         prune(sentence, nowMs)
         val stamps = entries.getOrPut(sentence) { ArrayList() }
         stamps.add(nowMs)
@@ -57,7 +57,7 @@ class SentenceLearner {
     fun restore(map: Map<String, List<Long>>) {
         entries.clear()
         for ((k, v) in map) {
-            if (k.isEmpty() || v.isEmpty()) continue
+            if (k.isEmpty() || k.length > SentenceLearnStore.MAX_SENTENCE_CHARS || v.isEmpty()) continue
             entries[k] = v.take(MAX_TIMESTAMPS_PER_SENTENCE).toMutableList()
             if (entries.size >= MAX_SENTENCES) break
         }

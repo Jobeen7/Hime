@@ -25,6 +25,9 @@ object LayoutImport {
     /** 别名展开预算：每次别名引用计 1，另按展开子树节点数计权重；超限拒绝。 */
     const val MAX_ALIAS_EXPANSIONS = 1000
 
+    /** 嵌套深度上限（流式/块式/别名展开共用）：超限拒绝，不递归到栈溢出。 */
+    const val MAX_DEPTH = 32
+
     /**
      * 公开的 YAML 节点树（主题解析共用；解析逻辑与 [parseYaml] 同源）。
      * Scalar.text 已去引号并按 YAML 双引号转义还原。
@@ -42,10 +45,13 @@ object LayoutImport {
         }
     }
 
-    private fun countNodes(n: YamlNode): Int = when (n) {
-        is Scalar -> 1
-        is MapNode -> 1 + n.entries.sumOf { countNodes(it.second) }
-        is ListNode -> 1 + n.items.sumOf { countNodes(it) }
+    private fun countNodes(n: YamlNode, depth: Int = 0): Int {
+        if (depth > MAX_DEPTH) return MAX_ALIAS_EXPANSIONS + 1
+        return when (n) {
+            is Scalar -> 1
+            is MapNode -> 1 + n.entries.sumOf { countNodes(it.second, depth + 1) }
+            is ListNode -> 1 + n.items.sumOf { countNodes(it, depth + 1) }
+        }
     }
 
     private data class SrcLine(val indent: Int, val content: String)
@@ -132,7 +138,13 @@ object LayoutImport {
         return parts
     }
 
-    private fun parseFlow(s: String, anchors: MutableMap<String, YamlNode>, budget: AliasBudget): YamlNode? {
+    private fun parseFlow(
+        s: String,
+        anchors: MutableMap<String, YamlNode>,
+        budget: AliasBudget,
+        depth: Int = 0,
+    ): YamlNode? {
+        if (depth > MAX_DEPTH) return null
         val t = s.trim()
         if (t.isEmpty()) return Scalar("")
         // 别名（计预算：引用 1 + 展开子树节点数）
@@ -149,7 +161,7 @@ object LayoutImport {
             val name = rest.split(Regex("\\s+")).firstOrNull().orEmpty()
             if (name.isEmpty()) return null
             val after = rest.substring(name.length).trim()
-            val node = if (after.isEmpty()) Scalar("") else parseFlow(after, anchors, budget) ?: Scalar("")
+            val node = if (after.isEmpty()) Scalar("") else parseFlow(after, anchors, budget, depth + 1) ?: Scalar("")
             anchors[name] = deepCopy(node)
             return node
         }
@@ -165,7 +177,7 @@ object LayoutImport {
                 val k = stripQuotes(stripInlineComment(p.substring(0, idx)).trim())
                 val vRaw = stripInlineComment(p.substring(idx + 1)).trim()
                 if (k.isEmpty()) continue
-                val v = parseFlow(vRaw, anchors, budget) ?: continue
+                val v = parseFlow(vRaw, anchors, budget, depth + 1) ?: continue
                 entries.add(k to v)
             }
             return MapNode(entries)
@@ -177,7 +189,7 @@ object LayoutImport {
             val items = mutableListOf<YamlNode>()
             for (part in splitFlowTopLevel(inner, ',')) {
                 val p = part.trim(); if (p.isEmpty()) continue
-                val n = parseFlow(p, anchors, budget) ?: continue
+                val n = parseFlow(p, anchors, budget, depth + 1) ?: continue
                 items.add(n)
             }
             return ListNode(items)
@@ -186,10 +198,13 @@ object LayoutImport {
         return Scalar(stripQuotes(stripInlineComment(t)))
     }
 
-    private fun deepCopy(n: YamlNode): YamlNode = when (n) {
-        is Scalar -> n
-        is MapNode -> MapNode(n.entries.map { (k, v) -> k to deepCopy(v) })
-        is ListNode -> ListNode(n.items.map { deepCopy(it) })
+    private fun deepCopy(n: YamlNode, depth: Int = 0): YamlNode {
+        if (depth > MAX_DEPTH) return Scalar("")
+        return when (n) {
+            is Scalar -> n
+            is MapNode -> MapNode(n.entries.map { (k, v) -> k to deepCopy(v, depth + 1) })
+            is ListNode -> ListNode(n.items.map { deepCopy(it, depth + 1) })
+        }
     }
 
     private fun toSrcLines(text: String): List<SrcLine> {
@@ -213,9 +228,11 @@ object LayoutImport {
     private class Parser(
         private val lines: List<SrcLine>,
         private val anchors: MutableMap<String, YamlNode>,
-        private val budget: AliasBudget = AliasBudget(),
+        private val budget: AliasBudget,
+        private val depth: Int = 0,
     ) {
         private var pos = 0
+        private var blockDepth = depth
         fun hasNext() = pos < lines.size
         fun peek() = if (hasNext()) lines[pos] else null
 
@@ -228,12 +245,22 @@ object LayoutImport {
 
         /** 解析同一 indent 的块：返回 MapNode / ListNode / Scalar。 */
         fun parseBlock(indent: Int): YamlNode {
+            if (blockDepth > MAX_DEPTH) {
+                // 超深嵌套：跳过本块全部行，返回空，不再递归。
+                while (hasNext() && peek()!!.indent >= indent) advance()
+                return MapNode(emptyList())
+            }
             val first = peek() ?: return MapNode(emptyList())
             if (first.indent < indent) return MapNode(emptyList())
             val atIndent = first.indent == indent
             if (!atIndent) return MapNode(emptyList())
             val isList = first.content == "-" || first.content.startsWith("- ")
-            return if (isList) parseList(indent) else parseMap(indent)
+            blockDepth++
+            try {
+                return if (isList) parseList(indent) else parseMap(indent)
+            } finally {
+                blockDepth--
+            }
         }
 
         private fun parseList(indent: Int): ListNode {
@@ -270,7 +297,8 @@ object LayoutImport {
                         // 归一化到 indent+2 相对
                         subLines.add(nl); advance()
                     }
-                    val subParser = Parser(subLines, anchors)
+                    // 子解析器共享同一别名预算与深度，预算不按条目重置。
+                    val subParser = Parser(subLines, anchors, budget, blockDepth)
                     val node = subParser.parseMap(indent + 2)
                     items.add(node)
                 }
@@ -329,12 +357,19 @@ object LayoutImport {
                 advance()
                 if (key.isEmpty()) continue
                 if (valuePart.isEmpty()) {
-                    // 空值：可能是嵌套块（更深 indent）或锚点后的块
+                    // 空值：嵌套块（更深 indent）；块序列可与父键
+                    // 同 indent（YAML 合法形，如引号键 + 同级 "- 项"），
+                    // 此前误判为空标量，整段序列被吞。
                     val nxt = peek()
-                    if (nxt == null || nxt.indent <= indent) {
-                        entries.add(key to Scalar(""))
-                    } else {
-                        entries.add(key to parseBlock(nxt.indent))
+                    when {
+                        nxt == null || nxt.indent < indent ->
+                            entries.add(key to Scalar(""))
+                        nxt.indent == indent &&
+                            (nxt.content == "-" || nxt.content.startsWith("- ")) ->
+                            entries.add(key to parseList(indent))
+                        nxt.indent == indent ->
+                            entries.add(key to Scalar(""))
+                        else -> entries.add(key to parseBlock(nxt.indent))
                     }
                 } else if (valuePart.startsWith("&")) {
                     // key: &name（可能带值或跟块）
@@ -345,7 +380,14 @@ object LayoutImport {
                         after.isNotEmpty() -> parseFlow(after, anchors, budget) ?: Scalar("")
                         else -> {
                             val nxt = peek()
-                            if (nxt == null || nxt.indent <= indent) Scalar("") else parseBlock(nxt.indent)
+                            when {
+                                nxt == null || nxt.indent < indent -> Scalar("")
+                                nxt.indent == indent &&
+                                    (nxt.content == "-" || nxt.content.startsWith("- ")) ->
+                                    parseList(indent)
+                                nxt.indent == indent -> Scalar("")
+                                else -> parseBlock(nxt.indent)
+                            }
                         }
                     }
                     if (aname.isNotEmpty()) anchors[aname] = deepCopy(node)
@@ -403,8 +445,8 @@ object LayoutImport {
         }
     }
 
-    private fun flatten(node: YamlNode, prefix: String, out: MutableList<KeyDef>, seen: MutableSet<String>) {
-        if (out.size >= MAX_KEYS) return
+    private fun flatten(node: YamlNode, prefix: String, out: MutableList<KeyDef>, seen: MutableSet<String>, depth: Int = 0) {
+        if (out.size >= MAX_KEYS || depth > MAX_DEPTH) return
         when (node) {
             is Scalar -> {
                 // 顶层裸标量列表项由上层处理；此处忽略空
@@ -434,7 +476,7 @@ object LayoutImport {
                 }
                 for ((k, v) in node.entries) {
                     val childPrefix = if (prefix.isEmpty()) k else "$prefix:$k"
-                    flatten(v, childPrefix, out, seen)
+                    flatten(v, childPrefix, out, seen, depth + 1)
                     if (out.size >= MAX_KEYS) return
                 }
             }
@@ -445,7 +487,7 @@ object LayoutImport {
                             val lab = if (prefix.isEmpty()) item.text else "$prefix:$index"
                             if (item.text.isNotEmpty() && seen.add(lab)) out.add(KeyDef(lab, item.text))
                         }
-                        else -> flatten(item, prefix, out, seen)
+                        else -> flatten(item, prefix, out, seen, depth + 1)
                     }
                     if (out.size >= MAX_KEYS) return
                 }
@@ -465,9 +507,22 @@ object LayoutImport {
         val anchors = mutableMapOf<String, YamlNode>()
         val budget = AliasBudget()
         return try {
-            val root = Parser(src, anchors, budget).parseRoot()
+            // 顶层流式文档（整份 JSON 形 YAML：单行 {…} / […]）：
+            // 行式块解析会把首个冒号误当键分隔，整树丢失；流式
+            // 本就是 YAML 子集，直接走 parseFlow。
+            val trimmed = text.trim()
+            val root = if (
+                (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+                (trimmed.startsWith("[") && trimmed.endsWith("]"))
+            ) {
+                parseFlow(trimmed, anchors, budget) ?: return null
+            } else {
+                Parser(src, anchors, budget).parseRoot()
+            }
             if (budget.used > MAX_ALIAS_EXPANSIONS) null else root
         } catch (_: Exception) {
+            null
+        } catch (_: StackOverflowError) {
             null
         }
     }
@@ -482,6 +537,8 @@ object LayoutImport {
             Parser(src, anchors, AliasBudget()).parseRoot()
         } catch (_: Exception) {
             // 绝不抛：非法 YAML 返回空由调用方提示
+            return emptyList()
+        } catch (_: StackOverflowError) {
             return emptyList()
         }
         val out = mutableListOf<KeyDef>()
@@ -521,7 +578,7 @@ object LayoutImport {
      * 无信息丢失（值原样返回）。
      */
     fun roundTripYaml(keys: List<KeyDef>): List<KeyDef> =
-        parseYaml(keys.take(MAX_KEYS).joinToString("\n") { "${it.label}: ${it.value}" })
+        parseYaml(LayoutConvert.toYaml(keys))
 }
 
 /**

@@ -3,6 +3,7 @@
 package com.jobeen.hime.data.ai
 
 import com.jobeen.hime.base.net.BoundedRead
+import com.jobeen.hime.base.net.CleartextPrefs
 import com.jobeen.hime.base.net.BoundedRead.bodyStringAtMost
 import com.jobeen.hime.base.net.BodyTooLargeException
 import com.jobeen.hime.base.net.ByteBudget
@@ -78,13 +79,16 @@ data class BuiltChatRequest(val url: String, val authorization: String, val body
  * 保存时（AiSettingsScreen）与拼 URL 前（[buildChatRequest]）
  * 各校验一次。
  */
-fun isAllowedBaseUrl(raw: String): Boolean {
+fun isAllowedBaseUrl(raw: String, cleartextAllowed: Boolean = false): Boolean {
     val uri = runCatching { java.net.URI(raw.trim()) }.getOrNull() ?: return false
     val scheme = uri.scheme?.lowercase() ?: return false
     if (scheme == "https") return true
     if (scheme != "http") return false
     val host = uri.host?.lowercase() ?: return false
+    // 回环不离开本机，不受明文总开关约束；局域网 http 带 Bearer
+    // 明文，必须走 CleartextPrefs 总开关 opt-in（C-2，复测）。
     if (host == "localhost" || host == "127.0.0.1" || host == "::1") return true
+    if (!cleartextAllowed) return false
     val parts = host.split('.')
     if (parts.size != 4) return false
     val octets = parts.map { it.toIntOrNull() ?: return false }
@@ -153,7 +157,11 @@ fun buildChatCompletionsBody(
 /** 拼 Chat Completions 请求：URL、Bearer 头、body JSON。 */
 fun buildChatRequest(provider: AIProvider, modelId: String, messages: List<AiChatMessage>): BuiltChatRequest {
     // C-L-15：拼 URL 前同样校验（备份还原的老配置也可能带公网 http）。
-    require(isAllowedBaseUrl(provider.baseURL)) { "仅支持 https 或局域网 http" }
+    // 纯构造只查形态；明文总开关在发送点（OkHttpAiChatClient /
+    // AiHttp.validateTransport）执行，构造本身不发请求。
+    require(isAllowedBaseUrl(provider.baseURL, cleartextAllowed = true)) {
+        "仅支持 https 或局域网 http"
+    }
     val base = provider.baseURL.trimEnd('/')
     val path = provider.apiPath.trim('/').let { if (it.isEmpty()) "" else "/$it" }
     val url = "$base$path/chat/completions"
@@ -185,6 +193,16 @@ fun buildChatRequest(provider: AIProvider, modelId: String, messages: List<AiCha
  * usage → Usage）、`data: [DONE]` → Done；其余行忽略；
  * 解析失败的 chunk 跳过不中断流（服务端偶发脏行不应断掉整段回复）。
  */
+/**
+ * 请求超时钳制（秒）：备份还原等外来值可为小数/极大/非有限。
+ * 小于 1 秒截断成 0 会让 OkHttp 把超时关掉（无限等），极大值
+ * 超出 OkHttp 上限直接抛错。统一钳到 [5, 300]，非有限取默认 60。
+ */
+fun clampRequestTimeoutSeconds(requestTimeout: Double): Long {
+    if (!requestTimeout.isFinite()) return 60L
+    return requestTimeout.toLong().coerceIn(5L, 300L)
+}
+
 class SseParser {
     private val json = JsonUtil.lenient
 
@@ -243,7 +261,7 @@ class OkHttpAiChatClient(
 
     override fun stream(provider: AIProvider, modelId: String, messages: List<AiChatMessage>): Flow<AiStreamEvent> = flow {
         // C-L-15：地址不合规则不发请求（与保存时校验同口径）。
-        if (!isAllowedBaseUrl(provider.baseURL)) {
+        if (!isAllowedBaseUrl(provider.baseURL, CleartextPrefs.allowCleartext)) {
             emit(AiStreamEvent.Error("", "bad_base_url", com.jobeen.hime.R.string.ai_base_url_scheme_error))
             return@flow
         }
@@ -254,7 +272,7 @@ class OkHttpAiChatClient(
             return@flow
         }
         val built = buildChatRequest(provider, modelId, messages)
-        val timeoutSeconds = provider.requestTimeout.takeIf { it > 0 }?.toLong() ?: 60L
+        val timeoutSeconds = clampRequestTimeoutSeconds(provider.requestTimeout)
         val client = okHttp.newBuilder()
             .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
             .readTimeout(timeoutSeconds, TimeUnit.SECONDS)

@@ -1,7 +1,7 @@
 package com.jobeen.hime.ui.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,13 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,9 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,27 +37,32 @@ import com.jobeen.hime.base.update.AppUpdateManager
 import com.jobeen.hime.base.update.ApkDownloadService
 import com.jobeen.hime.base.update.ApkDownloadState
 import com.jobeen.hime.base.util.FileStamp
-import com.jobeen.hime.data.manager.AppReset
-import com.jobeen.hime.ui.MainActivity
 import com.jobeen.hime.base.log.DiagExport
 import com.jobeen.hime.skin.diag.DiagPrefs
 import com.jobeen.hime.skin.perf.PerfMonitor
 import com.jobeen.hime.skin.diag.DiagExporter
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
+import com.jobeen.hime.ui.theme.LauncherIcon
+import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import timber.log.Timber
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
-import com.jobeen.hime.ui.screen.ScreenComponent.ResetConfirmDialogs
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import androidx.compose.material3.Icon
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
+fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection: String? = null) {
     val context = LocalContext.current
     val versionName = remember {
         try {
@@ -91,7 +90,10 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
         }
     }
     var checkingUpdate by remember { mutableStateOf(false) }
-    var showLicenses by remember { mutableStateOf(false) }
+    // 2026-12-10：Jime 的「关于」页签把外观与主题、许可证直接列在页签上，
+    // 不再套一层「关于我们」。主页关于页签因此带分段键直达这两个子页。
+    var showLicenses by remember { mutableStateOf(initialSection == "licenses") }
+    var showTheme by remember { mutableStateOf(initialSection == "theme") }
     val scope = rememberCoroutineScope()
     // 自更新内联状态（查到新版后在「版本更新」组内展开，不弹对话框）
     var updateInfo by remember { mutableStateOf<UpdateCheckResult.Available?>(null) }
@@ -113,16 +115,10 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
     val msgNeedPermission = stringResource(R.string.update_need_permission)
     val msgDebugUnsupported = stringResource(R.string.debug_update_unsupported)
     val msgDiagFailed = stringResource(R.string.about_diag_failed)
-    val msgContactOpenFailed = stringResource(R.string.about_contact_open_failed)
     val diagShareTitle = stringResource(R.string.about_diag_share)
-    val msgResetFailed = stringResource(R.string.about_reset_failed)
-    var resetStep by remember { mutableStateOf(0) }
-    var resetting by remember { mutableStateOf(false) }
     // 诊断模式开关（与既有实现同口径）：读写 DiagPrefs，PerfMonitor 监听同一偏好键，
     // 开关即时生效、无需重启；默认关闭（DiagPrefs 缺省值 false）。
     var diagMode by remember { mutableStateOf(DiagPrefs.isDiagnosticMode(context)) }
-    // 模块自检结果（原合并页分流）：点行即跑，结果只展示。
-    var selfCheckResult by remember { mutableStateOf<String?>(null) }
 
     fun toast(msg: String) {
         android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
@@ -143,29 +139,27 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
         }
     }
 
+    // 内嵌子页（主题／许可证）：系统返回键先退回关于页，而不是直接关掉本页。
+    BackHandler(enabled = showTheme || showLicenses) {
+        if (initialSection != null) {
+            onBack()
+        } else if (showTheme) {
+            showTheme = false
+        } else {
+            showLicenses = false
+        }
+    }
+
     if (showLicenses) {
-        LicenseScreen(onBack = { showLicenses = false })
+        LicenseScreen(onBack = { if (initialSection != null) onBack() else showLicenses = false })
         return
     }
 
-    /** 重置执行：成功后以新任务重进设置 home（旧栈清掉，偏好重读默认值）。 */
-    fun doReset() {
-        if (resetting) return
-        resetting = true
-        scope.launch {
-            val result = AppReset.resetToInitialState(context)
-            resetting = false
-            result.onSuccess {
-                val intent = android.content.Intent(context, MainActivity::class.java).apply {
-                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-                        android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
-                }
-                context.startActivity(intent)
-                (context as? android.app.Activity)?.finish()
-            }.onFailure {
-                toast(msgResetFailed)
-            }
-        }
+    // 主题设置页（对齐 Jime 的「关于 → 主题」）：整页接管，返回即回关于页。
+    // 配色按 HimePalettes 接（HimeThemeScreen 内）。
+    if (showTheme) {
+        HimeThemeScreen(onBack = { if (initialSection != null) onBack() else showTheme = false })
+        return
     }
 
     /** 诊断导出：共用 diagnostic.txt 全文（头 + 状态快照 + 崩溃 +
@@ -176,7 +170,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
      * 断点（步骤 + 异常类）写进日志缓冲（元数据级，无用户内容），
      * 下次导出成功时可直接从日志里看到上次断在哪一步；用户侧仍
      * 只出 Toast。采集与写盘都在 IO 线程，不阻塞键盘；完成后回主
-     * 线程起分享 / 弹提示（沿用本页 doReset 的协程体例）。 */
+     * 线程起分享 / 弹提示（沿用本页协程体例）。 */
     suspend fun exportDiag() {
         var step = "build-txt"
         runCatching {
@@ -241,6 +235,15 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
         }
     }
 
+    // 主页关于页签直达动作：导出直接跑。重置只留关于页签
+    // （AboutTabContent），本页不再设重置入口（C7，复测 B）。
+    // 位置必须在 exportDiag 定义之后：Kotlin 局部函数先声明后使用。
+    androidx.compose.runtime.LaunchedEffect(initialSection) {
+        when (initialSection) {
+            "diag_export" -> exportDiag()
+        }
+    }
+
     // 尝试安装：缺「安装未知应用」授权时先去设置，文件留着，用户回来再点即可
     // （不再本地验签：下载时已校验大小与登记摘要，签名不一致由系统
     // 安装器拒绝，见 Q12）
@@ -272,19 +275,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
         ApkDownloadService.cancelDownload(context)
     }
 
-    /** 联系入口：只开 AboutContact 的公开 GitHub 链接（常量，无用户输入）；
-     * 打开失败时 Toast（沿用本页 checkUpdate 的 runCatching + Toast 体例）。 */
-    fun openContactUrl(url: String) {
-        runCatching {
-            context.startActivity(
-                android.content.Intent(
-                    android.content.Intent.ACTION_VIEW,
-                    android.net.Uri.parse(url),
-                ),
-            )
-        }.onFailure { toast(msgContactOpenFailed) }
-    }
-
     /** 检查更新（版本号文字点按触发；行内逻辑与旧版一致）。 */
     fun checkUpdate() {
         if (BuildConfig.DEBUG) {
@@ -299,7 +289,12 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
             when (result) {
                 is UpdateCheckResult.Available -> {
                     if (result.apkUrl.isEmpty()) {
-                        // 发行版没有 APK 资产时退回旧流程：打开 Release 页
+                        // 发行版没有 APK 资产时退回旧流程：打开 Release 页；
+                        // pageUrl 不合规时为空串，不交给 ACTION_VIEW。
+                        if (result.pageUrl.isEmpty()) {
+                            toast(msgCheckFailed)
+                            return@launch
+                        }
                         toast(msgAvailable)
                         runCatching {
                             context.startActivity(
@@ -331,224 +326,126 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
         title = stringResource(R.string.about_us),
         onBack = onBack,
     ) {
-
-            // Hero 卡例外：居中 logo＋标题需 24/28dp 宽松留白，
-            // GroupCard 的 16/8dp 会挤压版式；圆角 16dp 本就与
-            // shapes.large 一致，只有留白是例外（内补 8/20dp 凑足）。
-            GroupCard {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(100.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .clickable(onClick = onOpenLogs),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        androidx.compose.foundation.Image(
-                            painter = painterResource(R.drawable.ic_about_logo),
-                            contentDescription = stringResource(R.string.app_name),
-                            modifier = Modifier.size(100.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = stringResource(R.string.hero_app_name),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                            .clickable(
-                                enabled = !checkingUpdate && !BuildConfig.DEBUG,
-                            ) { checkUpdate() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.about_version_pill,
-                                versionName,
-                                versionCode,
-                            ),
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    // 顶部：简介行；版本号点按检查更新（2026-11-16 定，检查更新按钮已删）。
-                    // logo 保持现有透明底（ic_about_logo 本身无底卡，不加实色底）。
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.about_description_text),
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                    if (BuildConfig.DEBUG) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = msgDebugUnsupported,
-                            fontSize = rowSubFontSize,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+        // 外部皮肤风格：应用信息卡片
+        GroupCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // 应用图标和名称
+                Icon(
+                    painter = rememberLauncherIconPainter(LauncherIcon.getSelected(LocalContext.current), 64.dp),
+                    contentDescription = "Hime Input Method",
+                    modifier = Modifier.size(64.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = "Hime 输入法",
+                    style = prismType.title3,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.about_version_value, versionName, versionCode),
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel
+                )
             }
+        }
 
-            // 查到新版后在行内内联展开（随版本号点按触发，逻辑不变）：
-            // 一行版本信息 + 操作按钮，下载中时下方再出一行进度条。
-            // 只有点「检查更新」才会走到这里。
-            updateInfo?.let { info ->
-                GroupCard {
-                    ActionRow(
-                        title = stringResource(R.string.update_found_version, info.version),
-                        subtitle = stringResource(
-                            R.string.update_package_size,
-                            android.text.format.Formatter.formatFileSize(context, info.apkSize),
-                        ),
-                        trailing = {
-                            when {
-                                downloading -> Text(
-                                    stringResource(R.string.update_downloading, downloadPercent),
-                                    fontSize = rowSubFontSize,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                downloadedFile != null -> Button(
-                                    onClick = { tryInstall() },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                        horizontal = 10.dp,
-                                        vertical = 2.dp,
-                                    ),
-                                ) {
-                                    Text(
-                                        stringResource(R.string.update_install_now),
-                                        fontSize = rowSubFontSize,
-                                    )
-                                }
-                                else -> Button(
-                                    onClick = { startDownload() },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                        horizontal = 10.dp,
-                                        vertical = 2.dp,
-                                    ),
-                                ) {
-                                    Text(
-                                        stringResource(R.string.update_download_install),
-                                        fontSize = rowSubFontSize,
-                                    )
-                                }
-                            }
-                        },
+        Spacer(Modifier.height(16.dp))
+
+        // 功能入口卡片组 - 外部皮肤风格
+        GroupCard {
+            ActionRow(
+                title = stringResource(R.string.about_rime_version),
+                trailing = {
+                    Text(
+                        text = stringResource(R.string.about_rime_version_bundled),
+                        fontSize = rowSubFontSize,
+                        color = prismColors.secondaryLabel,
                     )
-                    if (downloading) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            androidx.compose.material3.LinearProgressIndicator(
-                                progress = { downloadPercent / 100f },
-                                modifier = Modifier.fillMaxWidth(),
+                },
+            )
+            GroupDivider()
+            NavRow(
+                title = stringResource(R.string.about_theme_entry),
+                subtitle = "自定义应用外观与主题设置",
+                onClick = { showTheme = true },
+            )
+            GroupDivider()
+            NavRow(
+                title = stringResource(R.string.app_logs),
+                subtitle = stringResource(R.string.app_logs_desc),
+                onClick = onOpenLogs,
+            )
+        }
+
+        // 更新信息卡片 - 外部皮肤风格
+        updateInfo?.let { info ->
+            Spacer(Modifier.height(16.dp))
+            GroupCard {
+                ActionRow(
+                    title = stringResource(R.string.update_found_version, info.version),
+                    subtitle = stringResource(
+                        R.string.update_package_size,
+                        android.text.format.Formatter.formatFileSize(context, info.apkSize),
+                    ),
+                    trailing = {
+                        when {
+                            downloading -> Text(
+                                stringResource(R.string.update_downloading, downloadPercent),
+                                fontSize = rowSubFontSize,
+                                color = prismColors.secondaryLabel,
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                androidx.compose.material3.TextButton(
-                                    onClick = { cancelDownload() },
-                                ) {
-                                    Text(
-                                        stringResource(R.string.update_cancel_download),
-                                        fontSize = rowSubFontSize,
-                                    )
-                                }
-                            }
+                            downloadedFile != null -> PrismSmallButton(
+                                text = stringResource(R.string.update_install_now),
+                                onClick = { tryInstall() },
+                                selected = true,
+                            )
+                            else -> PrismSmallButton(
+                                text = stringResource(R.string.update_download_install),
+                                onClick = { startDownload() },
+                                selected = true,
+                            )
+                        }
+                    },
+                )
+                if (downloading) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { downloadPercent / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            PrismTextButton(
+                                text = stringResource(R.string.update_cancel_download),
+                                onClick = { cancelDownload() },
+                            )
                         }
                     }
                 }
             }
+        }
 
-            Spacer(Modifier.height(8.dp))
-
-            // 平铺列表（不分组）：一张卡内依次为运行日志、导出诊断日志、
-            // 重置应用设置、开源许可、开源仓库、反馈问题。重置行无副文、页底无脚注；
-            // 点击后弹出的二次确认警告保留（ResetConfirmDialogs）。
-            // 运行日志入口（分类迁移）与导出诊断日志并列。
-            GroupCard {
-                NavRow(
-                    title = stringResource(R.string.app_logs),
-                    onClick = onOpenLogs,
-                )
-                // 诊断模式开关（与既有实现同位置）：
-                // 在导出诊断日志行之上，副文沿用既有文案。
-                SwitchRow(
-                    title = stringResource(R.string.about_diag_mode),
-                    subtitle = stringResource(R.string.about_diag_mode_desc),
-                    checked = diagMode,
-                    onCheckedChange = { diagMode = it; DiagPrefs.setDiagnosticMode(context, it) },
-                )
-                NavRow(
-                    title = stringResource(R.string.about_diag_export),
-                    onClick = { scope.launch { exportDiag() } },
-                )
-                NavRow(
-                    title = stringResource(R.string.about_reset),
-                    onClick = { if (!resetting) resetStep = 1 },
-                    titleColor = MaterialTheme.colorScheme.error,
-                )
-                NavRow(
-                    title = stringResource(R.string.licenses_index),
-                    onClick = { showLicenses = true },
-                )
-                NavRow(
-                    title = stringResource(R.string.about_contact_repo),
-                    onClick = { openContactUrl(AboutContact.REPO_URL) },
-                )
-                NavRow(
-                    title = stringResource(R.string.about_contact_issues),
-                    onClick = { openContactUrl(AboutContact.ISSUES_URL) },
-                )
-            }
-            if (resetting) {
-                Text(
-                    text = stringResource(R.string.about_reset_busy),
-                    fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-
-            // 模块自检（原合并页分流）：逐项调用 18 个模块，结果只展示。
-            Spacer(Modifier.height(20.dp))
-            GroupCard {
-                NavRow(
-                    title = stringResource(R.string.about_selfcheck),
-                    onClick = { selfCheckResult = runMergedSelfCheck(context) },
-                )
-                if (selfCheckResult != null) {
-                    Text(
-                        text = selfCheckResult!!,
-                        fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                }
-            }
+        // 诊断模式开关 - 外部皮肤风格
+        Spacer(Modifier.height(16.dp))
+        GroupCard {
+            SwitchRow(
+                title = stringResource(R.string.about_diag_mode),
+                subtitle = stringResource(R.string.about_diag_mode_desc),
+                checked = diagMode,
+                onCheckedChange = { diagMode = it; DiagPrefs.setDiagnosticMode(context, it) },
+            )
+        }
 
     }
-
-    // 重置二次确认：两次都只有取消 / 继续，绝不加“不再询问”。
-    ResetConfirmDialogs(
-        step = resetStep,
-        onStepChange = { resetStep = it },
-        onConfirmed = { doReset() },
-    )
 
 }

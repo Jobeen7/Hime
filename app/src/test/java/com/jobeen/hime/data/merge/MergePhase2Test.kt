@@ -46,21 +46,6 @@ class MergePhase2Test {
     }
 
     @Test
-    fun multilanguage_routes() {
-        assertEquals("latin", MultilangEngine.route("hello"))
-        assertEquals("pinyin", MultilangEngine.route("你好"))
-        assertEquals("hangul", MultilangEngine.route("안녕"))
-        assertEquals("pinyin", MultilangEngine.route(""))
-    }
-
-    @Test
-    fun external_encode_decode_roundtrip() {
-        val s = "hello world"
-        assertEquals(s, ExternalEngine.decode(ExternalEngine.encode(s)))
-        assertEquals("", ExternalEngine.decode(ByteArray(0)))
-    }
-
-    @Test
     fun script_validate_and_allow() {
         val cmds = listOf(ScriptExtension.Command("run", 1))
         assertNull(ScriptExtension.validate("s", "1.0", cmds))
@@ -73,7 +58,7 @@ class MergePhase2Test {
     fun layoutconvert_yaml_ini_dvorak() {
         val keys = listOf(LayoutImport.KeyDef("A", "a"), LayoutImport.KeyDef("B", "b"))
         assertEquals(2, LayoutConvert.toYaml(keys).lines().size)
-        assertTrue(LayoutConvert.toIni(keys).contains("A=a"))
+        assertTrue(LayoutConvert.toIni(keys).contains("A=\"a\""))
         assertEquals("a", LayoutConvert.toDvorak(keys)[0].value)
         assertEquals("x", LayoutConvert.toDvorak(keys)[1].value)
     }

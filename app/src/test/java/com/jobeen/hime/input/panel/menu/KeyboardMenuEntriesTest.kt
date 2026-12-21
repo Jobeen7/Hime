@@ -18,8 +18,12 @@ class KeyboardMenuEntriesTest {
     // 仅工具栏入口、不进菜单的池项：命令面板（两页已满 8/8，无空位；
     // 不为一项新增第 3 页，也不顶掉现有入口；菜单入口以后他要再加）、
     // 语音插件（同理：只放工具栏，不占菜单位）、AI 助手（F12，同理）、
-    // 键盘内截图（E02，同理：只放工具栏，不占菜单位）。
-    private val toolbarOnlyIds = setOf("command_panel", "voice_plugin", "assistant_panel", "kb_screenshot")
+    // 键盘内截图（E02，同理：只放工具栏，不占菜单位）、
+    // 随机主题（皮肤再核查 B 组，同理：只放工具栏，不占菜单位）。
+    private val toolbarOnlyIds = setOf(
+        "command_panel", "voice_plugin", "assistant_panel", "kb_screenshot",
+        "random_theme", "cut", "toggle_split", "toggle_floating",
+    )
 
     @Test
     fun idsUniqueAndPagesBounded() {

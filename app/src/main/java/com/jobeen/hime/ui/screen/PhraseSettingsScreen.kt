@@ -2,26 +2,32 @@
 
 package com.jobeen.hime.ui.screen
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material3.Switch
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,11 +39,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModel
@@ -45,6 +60,17 @@ import androidx.lifecycle.ViewModelProvider
 import com.jobeen.hime.R
 import com.jobeen.hime.data.database.PhraseVariable
 import com.jobeen.hime.data.manager.PhraseManager
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
+import com.jobeen.hime.ui.theme.prism.PrismMoreButton
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import kotlinx.coroutines.launch
 
 /**
@@ -78,12 +104,24 @@ fun PhraseSettingsScreen(
     var editing by phraseVm.editingState
     var creating by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<PhraseManager.Phrase?>(null) }
+    var favOnly by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var menuPhrase by remember { mutableStateOf<PhraseManager.Phrase?>(null) }
+    var menuAnchor by remember { mutableStateOf<Pair<DpOffset, Dp>?>(null) }
+    val pinnedLabel = stringResource(R.string.clipboard_pin)
 
     // L-37：删内层 scope.launch，reload 改 suspend 直挂 LaunchedEffect。
     // DB 调用本身已在 PhraseManager.db() 内切 Dispatchers.IO。
+    var allCategories by remember { mutableStateOf<List<String>>(emptyList()) }
     suspend fun reload() {
         phrases = if (query.isBlank()) PhraseManager.getAll(context)
         else PhraseManager.search(context, query.trim())
+        // 分类 chip 由全量派生，搜索后已选分类不消失。
+        allCategories = PhraseManager.getAll(context)
+            .map { it.category.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (selectedCategory != null && selectedCategory !in allCategories) {
+            selectedCategory = null
+        }
     }
 
     LaunchedEffect(refreshTick, query) { reload() }
@@ -107,9 +145,100 @@ fun PhraseSettingsScreen(
     SettingsPageScaffold(
         title = stringResource(R.string.phrase_title),
         onBack = onBack,
+        overlay = {
+            val target = menuPhrase
+            PrismGlassMenu(
+                expanded = target != null,
+                onDismiss = { menuPhrase = null },
+                anchor = menuAnchor?.first,
+                anchorTopY = menuAnchor?.second,
+                items = listOf(
+                    PrismGlassMenuItem(
+                        stringResource(if (target?.pinned == true) R.string.clipboard_unpin else R.string.clipboard_pin),
+                    ) {
+                        menuPhrase = null
+                        if (target != null) {
+                            scope.launch {
+                                PhraseManager.setPinned(context, target.id, !target.pinned)
+                                refreshTick++
+                            }
+                        }
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.phrase_edit_title)) {
+                        menuPhrase = null
+                        if (target != null) editing = target
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.phrase_delete)) {
+                        menuPhrase = null
+                        if (target != null) confirmDelete = target
+                    },
+                ),
+            )
+            // 外部皮肤式右下角「＋ 新增」按钮。
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = 112.dp)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .clickable { creating = true }
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.phrase_add),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        },
     ) {
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
+        // Hime 既有：输入码快捷开关与自动排序（外部皮肤无对应项）。放在页首，
+        // 让搜索框／筛选标签／卡片列表保持外部皮肤式的连续排布，右下 FAB 不压控件。
+        ScreenComponent.GroupCard {
+            val shortcutTitle = stringResource(R.string.phrase_shortcut_title)
+            val onShortcutChange: (Boolean) -> Unit = {
+                shortcutEnabled = it
+                PhraseManager.setShortcutEnabled(context, it)
+            }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = shortcutTitle,
+                modifier = Modifier.rowAnchor(shortcutTitle),
+                onClick = { onShortcutChange(!shortcutEnabled) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(checked = shortcutEnabled, onCheckedChange = onShortcutChange)
+                },
+            )
+            ScreenComponent.GroupDivider()
+            val autoSortTitle = stringResource(R.string.phrase_auto_sort_title)
+            val onAutoSortChange: (Boolean) -> Unit = {
+                autoSortEnabled = it
+                PhraseManager.setAutoSortEnabled(context, it)
+                refreshTick++
+            }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = autoSortTitle,
+                modifier = Modifier.rowAnchor(autoSortTitle),
+                onClick = { onAutoSortChange(!autoSortEnabled) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(checked = autoSortEnabled, onCheckedChange = onAutoSortChange)
+                },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        PrismTextField(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
@@ -117,96 +246,78 @@ fun PhraseSettingsScreen(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
-        ScreenComponent.GroupCard {
-            ScreenComponent.SwitchRow(
-                title = stringResource(R.string.phrase_shortcut_title),
-                checked = shortcutEnabled,
-                onCheckedChange = {
-                    shortcutEnabled = it
-                    PhraseManager.setShortcutEnabled(context, it)
-                },
+        val categories = allCategories
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HcFilterChip(
+                label = stringResource(R.string.clipboard_pin),
+                selected = favOnly,
+                star = true,
+                onClick = { favOnly = !favOnly },
             )
-            ScreenComponent.SwitchRow(
-                title = stringResource(R.string.phrase_auto_sort_title),
-                checked = autoSortEnabled,
-                onCheckedChange = {
-                    autoSortEnabled = it
-                    PhraseManager.setAutoSortEnabled(context, it)
-                    refreshTick++
-                },
-            )
+            categories.forEach { category ->
+                HcFilterChip(
+                    label = category,
+                    selected = selectedCategory == category,
+                    star = false,
+                    onClick = {
+                        selectedCategory = if (selectedCategory == category) null else category
+                    },
+                )
+            }
         }
         Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = { creating = true }) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.phrase_add))
-            }
+        val visible = phrases.filter { p ->
+            (!favOnly || p.pinned) &&
+                (selectedCategory == null || p.category.trim() == selectedCategory)
         }
-        if (phrases.isEmpty()) {
-            Text(
-                text = stringResource(
-                    if (query.isBlank()) R.string.phrase_empty else R.string.phrase_no_match,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-            )
+        if (visible.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(
+                        if (phrases.isEmpty() && query.isBlank() && !favOnly &&
+                            selectedCategory == null
+                        ) {
+                            R.string.phrase_empty
+                        } else {
+                            R.string.phrase_no_match
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = prismColors.secondaryLabel,
+                )
+            }
         } else {
-            ScreenComponent.GroupCard {
-                phrases.forEach { phrase ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = phrase.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = buildString {
-                                    append(phrase.text)
-                                    if (phrase.shortcut.isNotEmpty()) append(" · ${phrase.shortcut}")
-                                    if (phrase.category.isNotEmpty()) append(" · ${phrase.category}")
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+            visible.forEachIndexed { index, phrase ->
+                PhraseCard(
+                    phrase = phrase,
+                    pinnedLabel = pinnedLabel,
+                    onClick = { editing = phrase },
+                    onLongClick = {
+                        scope.launch {
+                            PhraseManager.setPinned(context, phrase.id, !phrase.pinned)
+                            refreshTick++
                         }
-                        IconButton(onClick = {
-                            scope.launch {
-                                PhraseManager.setPinned(context, phrase.id, !phrase.pinned)
-                                refreshTick++
-                            }
-                        }) {
-                            Icon(
-                                Icons.Filled.PushPin,
-                                contentDescription = null,
-                                tint = if (phrase.pinned) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(onClick = { editing = phrase }) {
-                            Icon(Icons.Filled.Edit, contentDescription = null)
-                        }
-                        IconButton(onClick = { confirmDelete = phrase }) {
-                            Icon(Icons.Filled.Delete, contentDescription = null)
-                        }
-                    }
-                }
+                    },
+                    onMore = { anchor, top ->
+                        menuAnchor = anchor to top
+                        menuPhrase = phrase
+                    },
+                )
+                if (index < visible.lastIndex) Spacer(Modifier.height(10.dp))
             }
         }
+        // 尾部留白：滚到底时最后一张卡片能露出右下 FAB 之上。
+        Spacer(Modifier.height(88.dp))
     }
 
     val toDelete = confirmDelete
@@ -256,7 +367,27 @@ private fun PhraseEditPage(
     var shortcut by rememberSaveable(editKey) { mutableStateOf(phrase?.shortcut.orEmpty()) }
     var category by rememberSaveable(editKey) { mutableStateOf(phrase?.category.orEmpty()) }
     var tags by rememberSaveable(editKey) { mutableStateOf(phrase?.tags.orEmpty()) }
-    val variables = remember {
+    val variables = rememberSaveable(
+        editKey,
+        saver = androidx.compose.runtime.saveable.listSaver(
+            save = { list: androidx.compose.runtime.snapshots.SnapshotStateList<VariableDraft> ->
+                list.map { listOf(it.key, it.value, it.isSecure.toString()) }
+            },
+            restore = { saved ->
+                mutableStateListOf<VariableDraft>().also { list ->
+                    saved.forEach { triple ->
+                        list.add(
+                            VariableDraft(
+                                triple.getOrElse(0) { "" },
+                                triple.getOrElse(1) { "" },
+                                triple.getOrElse(2) { "false" }.toBoolean(),
+                            ),
+                        )
+                    }
+                }
+            },
+        ),
+    ) {
         mutableStateListOf<VariableDraft>().also { list ->
             phrase?.variables?.forEach { list.add(VariableDraft(it.key, it.value, it.isSecure)) }
         }
@@ -264,30 +395,43 @@ private fun PhraseEditPage(
     var shortcutError by remember { mutableStateOf<Int?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
+    var saving by remember { mutableStateOf(false) }
     fun save() {
+        if (saving) return
         val error = PhraseManager.validateShortcut(shortcut.trim().lowercase())
         shortcutError = error
         if (error != null) return
+        saving = true
         scope.launch {
             val vars = variables.filter { it.key.isNotBlank() }
                 .map { PhraseVariable(it.key.trim(), it.value, it.isSecure) }
-            if (phrase == null) {
-                PhraseManager.insert(
-                    context, text, label,
-                    shortcut = shortcut.trim().lowercase(),
-                    category = category, tags = tags, variables = vars,
-                )
-            } else {
-                PhraseManager.update(
-                    context,
-                    phrase.copy(
-                        text = text, label = label,
+            val ok = runCatching {
+                if (phrase == null) {
+                    PhraseManager.insert(
+                        context, text, label,
                         shortcut = shortcut.trim().lowercase(),
                         category = category, tags = tags, variables = vars,
-                    ),
-                )
+                    ) > 0
+                } else {
+                    PhraseManager.update(
+                        context,
+                        phrase.copy(
+                            text = text, label = label,
+                            shortcut = shortcut.trim().lowercase(),
+                            category = category, tags = tags, variables = vars,
+                        ),
+                    )
+                }
+            }.getOrDefault(false)
+            saving = false
+            if (ok) {
+                onSaved()
+            } else {
+                android.widget.Toast.makeText(
+                    context, R.string.ai_instruction_save_failed,
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
             }
-            onSaved()
         }
     }
 
@@ -297,102 +441,109 @@ private fun PhraseEditPage(
         ),
         onBack = onBack,
     ) {
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
-            value = text,
-            onValueChange = { text = it },
-            label = { Text(stringResource(R.string.phrase_text_hint)) },
-            placeholder = { Text(stringResource(R.string.phrase_input_hint)) },
-            minLines = 2,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
-            value = label,
-            onValueChange = { label = it },
-            label = { Text(stringResource(R.string.phrase_label_hint)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
-            value = shortcut,
-            onValueChange = {
-                shortcut = it.lowercase()
-                shortcutError = null
-            },
-            label = { Text(stringResource(R.string.phrase_shortcut_label)) },
-            placeholder = { Text(stringResource(R.string.phrase_shortcut_hint)) },
-            singleLine = true,
-            isError = shortcutError != null,
-            supportingText = shortcutError?.let { { Text(stringResource(it)) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
-            value = category,
-            onValueChange = { category = it },
-            label = { Text(stringResource(R.string.phrase_category_label)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
-            value = tags,
-            onValueChange = { tags = it },
-            label = { Text(stringResource(R.string.phrase_tags_label)) },
-            placeholder = { Text(stringResource(R.string.phrase_tags_hint)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.phrase_variables_label),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(
-            text = stringResource(R.string.phrase_variables_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(8.dp))
-        variables.forEachIndexed { index, draft ->
-            VariableRow(
-                draft = draft,
-                onRemove = { variables.removeAt(index) },
-            )
-            Spacer(Modifier.height(8.dp))
-        }
-        TextButton(onClick = { variables.add(VariableDraft("", "", false)) }) {
-            Icon(Icons.Filled.Add, contentDescription = null)
-            Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.phrase_add))
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            TextButton(
-                onClick = { save() },
-                enabled = text.isNotBlank(),
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.phrase_text_hint)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(stringResource(R.string.phrase_save))
-            }
-            Spacer(Modifier.width(8.dp))
-            if (phrase != null) {
-                TextButton(
-                    onClick = { showDeleteConfirm = true },
-                ) {
-                    Text(
-                        stringResource(R.string.phrase_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                PrismTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(stringResource(R.string.phrase_text_hint)) },
+                    placeholder = { Text(stringResource(R.string.phrase_input_hint)) },
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                PrismTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    label = { Text(stringResource(R.string.phrase_label_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.phrase_shortcut_title)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PrismTextField(
+                    value = shortcut,
+                    onValueChange = {
+                        shortcut = it.lowercase()
+                        shortcutError = null
+                    },
+                    label = { Text(stringResource(R.string.phrase_shortcut_label)) },
+                    placeholder = { Text(stringResource(R.string.phrase_shortcut_hint)) },
+                    singleLine = true,
+                    isError = shortcutError != null,
+                    supportingText = shortcutError?.let { { Text(stringResource(it)) } },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Ascii,
+                        imeAction = ImeAction.Done,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                PrismTextField(
+                    value = category,
+                    onValueChange = { category = it },
+                    label = { Text(stringResource(R.string.phrase_category_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                PrismTextField(
+                    value = tags,
+                    onValueChange = { tags = it },
+                    label = { Text(stringResource(R.string.phrase_tags_label)) },
+                    placeholder = { Text(stringResource(R.string.phrase_tags_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.phrase_variables_label)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.phrase_variables_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = prismColors.secondaryLabel,
+                )
+                variables.forEachIndexed { index, draft ->
+                    VariableRow(
+                        draft = draft,
+                        onRemove = { variables.removeAt(index) },
+                    )
+                    if (index < variables.lastIndex) ScreenComponent.GroupDivider()
+                }
+                PrismSmallButton(
+                    text = stringResource(R.string.phrase_add),
+                    leadingIcon = Icons.Filled.Add,
+                    onClick = { variables.add(VariableDraft("", "", false)) },
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        PrismWideButton(
+            text = stringResource(R.string.phrase_save),
+            onClick = { save() },
+            enabled = text.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (phrase != null) {
+            Spacer(Modifier.height(12.dp))
+            PrismWideButton(
+                text = stringResource(R.string.phrase_delete),
+                onClick = { showDeleteConfirm = true },
+                primary = false,
+                contentColor = MaterialTheme.colorScheme.error,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
     }
 
     if (showDeleteConfirm && phrase != null) {
@@ -429,37 +580,128 @@ private fun VariableRow(
     draft: VariableDraft,
     onRemove: () -> Unit,
 ) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
+        PrismTextField(
             value = draft.key,
             onValueChange = { draft.key = it },
             label = { Text("key") },
             singleLine = true,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.width(8.dp))
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
+        PrismTextField(
             value = draft.value,
             onValueChange = { draft.value = it },
             label = { Text("value") },
             singleLine = true,
-            modifier = Modifier.weight(1f),
+            // 安全：isSecure 变量按其定义掩码显示，不在编辑页明文暴露。
+            visualTransformation = if (draft.isSecure) {
+                PasswordVisualTransformation()
+            } else {
+                VisualTransformation.None
+            },
+            modifier = Modifier.fillMaxWidth(),
         )
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Switch(checked = draft.isSecure, onCheckedChange = { draft.isSecure = it })
-            Text(
-                text = stringResource(R.string.sensitive_label),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PrismRow(
+                title = stringResource(R.string.sensitive_label),
+                onClick = { draft.isSecure = !draft.isSecure },
+                horizontalPadding = 0.dp,
+                showChevron = false,
+                modifier = Modifier.weight(1f),
+                trailing = {
+                    PrismSwitch(checked = draft.isSecure, onCheckedChange = { draft.isSecure = it })
+                },
+            )
+            PrismIconButton(
+                icon = Icons.Filled.Delete,
+                contentDescription = stringResource(R.string.phrase_delete),
+                onClick = onRemove,
             )
         }
-        IconButton(onClick = onRemove) {
-            Icon(Icons.Filled.Delete, contentDescription = null)
+    }
+}
+
+
+/** 外部皮肤式筛选 chip（⭐收藏 / 分类）：描边药丸，选中时强调色底。 */
+/** 常用语卡片：内容＋标签徽标＋⋮（点按编辑、长按置顶/取消置顶）。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PhraseCard(
+    phrase: PhraseManager.Phrase,
+    pinnedLabel: String,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onMore: (DpOffset, Dp) -> Unit,
+) {
+    val density = LocalDensity.current
+    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    HcCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords = it }
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = phrase.text,
+                    style = prismType.callout,
+                    color = prismColors.label,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val badges = buildList {
+                    if (phrase.pinned) add(pinnedLabel)
+                    if (phrase.category.isNotBlank()) add(phrase.category.trim())
+                    if (phrase.shortcut.isNotBlank()) add(phrase.shortcut)
+                    phrase.tags.split(',', '，', ' ')
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .forEach { add(it) }
+                }
+                if (badges.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        badges.take(4).forEach { badge ->
+                            Text(
+                                text = badge,
+                                style = prismType.footnote,
+                                color = prismColors.secondaryLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(prismColors.fill)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            PrismMoreButton(
+                contentDescription = stringResource(R.string.more),
+                onClick = {
+                    val c = coords
+                    if (c != null) {
+                        with(density) {
+                            val right = c.positionInRoot().x.toDp() + c.size.width.toDp()
+                            val bottom = c.positionInRoot().y.toDp() + c.size.height.toDp()
+                            val top = c.positionInRoot().y.toDp()
+                            onMore(DpOffset(right, bottom), top)
+                        }
+                    }
+                },
+            )
         }
     }
 }

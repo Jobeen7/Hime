@@ -1,20 +1,29 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package com.jobeen.hime.ui.screen
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Gesture
-import androidx.compose.material.icons.filled.Style
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,846 +32,903 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.jobeen.hime.R
-import com.jobeen.hime.base.feedback.InputFeedbacks
+import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.manager.KeyboardManager
-import com.jobeen.hime.data.merge.MergeFeatureGate
-import com.jobeen.hime.data.merge.MergeWiring
-import com.jobeen.hime.input.AutoPunctPrefs
-import com.jobeen.hime.input.SymbolPairingPrefs
-import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
-import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
-import com.jobeen.hime.input.keyboard.window.OneHandMode
-import com.jobeen.hime.skin.layout.SplitConfiguration
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
-import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
-import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
-import kotlin.math.roundToInt
+import com.jobeen.hime.input.KeyboardPagePrefs
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 
-/** 键盘设置内部分类（2026-10-29 批量第 3 项）：原“按键设置”大组按
- * 参考分类拆为 6 类，先列分类、点进分类页；偏好键与回调一律不动。 */
-private enum class KeyboardCategory {
-    SOUND, HAPTICS, GESTURE, DISPLAY, LAYOUT, BEHAVIOR,
+/**
+ * 键盘设置页（按外部皮肤「键盘设置」长页 1:1 重画）：
+ * 候选文字卡（重置＋预览＋预编辑字符/候选索引/候选 Comment/候选字滑块＋候选文字间距步进器）／
+ * 内嵌输入模式（双栏预览）／候选字显示模式（水平/纵向双栏预览）／
+ * 候选字分页模式（候选栏预览）／脱字符（‸）（双栏预览）／
+ * 划动调整预编辑光标位置（候选栏预览）／
+ * 按键气泡・Shift 状态锁定・键盘高度设置・滑动参数设置・键盘日志（独立单行卡）。
+ */
+@Composable
+fun KeyboardSettingsScreen(onBack: () -> Unit, initialCategory: String? = null) {
+    val context = LocalContext.current
+    var showIndex by remember { mutableStateOf(CandidateManager.isShowIndex(context)) }
+    var showComment by remember { mutableStateOf(CandidateManager.isShowComment(context)) }
+    var inlineInputMode by remember { mutableStateOf(CandidateManager.isInlineInputModeEnabled(context)) }
+    var spacing by remember {
+        mutableFloatStateOf(
+            CandidateManager.getCandidateSpacingDp(context)
+                ?: CandidateManager.CANDIDATE_SPACING_BAR_DEFAULT_DP,
+        )
+    }
+    var candidateScale by remember { mutableFloatStateOf(CandidateManager.getCandidateScale(context)) }
+    var swipePaging by remember { mutableStateOf(CandidateManager.isSwipePagingEnabled(context)) }
+    var preeditPercent by remember { mutableIntStateOf(KeyboardPagePrefs.preeditFontPercent(context)) }
+    var indexPercent by remember { mutableIntStateOf(KeyboardPagePrefs.indexFontPercent(context)) }
+    var commentPercent by remember { mutableIntStateOf(KeyboardPagePrefs.commentFontPercent(context)) }
+    var displayVertical by remember { mutableStateOf(KeyboardPagePrefs.isDisplayVertical(context)) }
+    var caretEnabled by remember { mutableStateOf(KeyboardPagePrefs.isCaretEnabled(context)) }
+    var swipePreeditCursor by remember {
+        mutableStateOf(KeyboardPagePrefs.isSwipePreeditCursorEnabled(context))
+    }
+    var keyBubble by remember { mutableStateOf(KeyboardPagePrefs.isKeyBubbleEnabled(context)) }
+    var shiftLock by remember { mutableStateOf(KeyboardPagePrefs.isShiftLockEnabled(context)) }
+    var floatingKeyboard by remember { mutableStateOf(com.jobeen.hime.data.merge.MergeWiring.isFloatingOn(context)) }
+    var keyboardLog by remember { mutableStateOf(KeyboardPagePrefs.isKeyboardLogEnabled(context)) }
+    var keyboardHeight by remember {
+        mutableIntStateOf(KeyboardManager.Keyboard.getHeightPercent(context))
+    }
+    var swipePage by rememberSaveable { mutableStateOf(false) }
+    var showHeightDialog by remember { mutableStateOf(false) }
+
+    if (swipePage) {
+        BackHandler { swipePage = false }
+        SwipeParamsScreen(onBack = { swipePage = false })
+        return
+    }
+
+    val preeditPreview = stringResource(R.string.kb_page_preview_preedit)
+    val noCaretPreview = stringResource(R.string.kb_page_preview_no_caret)
+    val candidateText = stringResource(R.string.kb_page_preview_candidate)
+    val onLabel = stringResource(R.string.kb_page_on)
+    val offLabel = stringResource(R.string.kb_page_off)
+    val horizontalLabel = stringResource(R.string.kb_page_display_horizontal)
+    val verticalLabel = stringResource(R.string.kb_page_display_vertical)
+
+    SettingsPageScaffold(
+        title = stringResource(R.string.keyboard_settings),
+        onBack = onBack,
+    ) {
+        // ---- 卡 1：候选文字 ----
+        HcCard {
+            HcHeaderRow(
+                title = stringResource(R.string.kb_page_candidate_text),
+                trailing = {
+                    HcPillAction(
+                        text = stringResource(R.string.about_reset_action),
+                        icon = Icons.Filled.Refresh,
+                        onClick = {
+                            // 重置补全 7 项：三字号比例、索引/Comment
+                            // 显隐、候选缩放、间距（删键回默认，不
+                            // 写显式值压皮肤/横条默认）。
+                            preeditPercent = KeyboardPagePrefs.FONT_PERCENT_DEFAULT
+                            KeyboardPagePrefs.setPreeditFontPercent(context, preeditPercent)
+                            indexPercent = KeyboardPagePrefs.FONT_PERCENT_DEFAULT
+                            KeyboardPagePrefs.setIndexFontPercent(context, indexPercent)
+                            commentPercent = KeyboardPagePrefs.FONT_PERCENT_DEFAULT
+                            KeyboardPagePrefs.setCommentFontPercent(context, commentPercent)
+                            showIndex = true
+                            CandidateManager.setShowIndex(context, true)
+                            showComment = false
+                            CandidateManager.setShowComment(context, false)
+                            candidateScale = CandidateManager.CANDIDATE_SCALE_DEFAULT
+                            CandidateManager.setCandidateScale(context, candidateScale)
+                            spacing = CandidateManager.CANDIDATE_SPACING_BAR_DEFAULT_DP
+                            CandidateManager.clearCandidateSpacingDp(context)
+                        },
+                    )
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+            HcPreviewBox {
+                // 预览按当前状态渲染：预编辑比例、索引/Comment
+                // 显隐与比例、候选缩放、间距。
+                Text(
+                    text = "hime shu ru fa‸",
+                    style = prismType.footnote.copy(
+                        fontSize = prismType.footnote.fontSize * (preeditPercent / 100f),
+                    ),
+                    color = prismColors.secondaryLabel,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showIndex) {
+                        Text(
+                            text = "1",
+                            style = prismType.footnote.copy(
+                                fontSize = prismType.footnote.fontSize *
+                                    (indexPercent / 100f) * candidateScale,
+                            ),
+                            color = prismColors.secondaryLabel,
+                        )
+                        Spacer(Modifier.width(spacing.dp))
+                    }
+                    HcCandidateChip(text = candidateText, fontScale = candidateScale)
+                    if (showComment) {
+                        Spacer(Modifier.width(spacing.dp))
+                        Text(
+                            text = "comment",
+                            style = prismType.footnote.copy(
+                                fontSize = prismType.footnote.fontSize *
+                                    (commentPercent / 100f) * candidateScale,
+                            ),
+                            color = prismColors.secondaryLabel,
+                        )
+                    }
+                }
+            }
+            HcSliderBlock(
+                title = stringResource(R.string.kb_page_preedit_char),
+                value = preeditPercent.toFloat(),
+                range = 30f..100f,
+                steps = 6,
+                onValueChange = {
+                    preeditPercent = it.toInt()
+                    KeyboardPagePrefs.setPreeditFontPercent(context, it.toInt())
+                },
+            )
+            HcSwitchRow(
+                title = stringResource(R.string.kb_page_candidate_index),
+                checked = showIndex,
+                onCheckedChange = {
+                    showIndex = it
+                    CandidateManager.setShowIndex(context, it)
+                },
+            )
+            HcSliderBlock(
+                title = null,
+                value = indexPercent.toFloat(),
+                range = 30f..100f,
+                steps = 6,
+                onValueChange = {
+                    indexPercent = it.toInt()
+                    KeyboardPagePrefs.setIndexFontPercent(context, it.toInt())
+                },
+            )
+            HcSwitchRow(
+                title = stringResource(R.string.kb_page_candidate_comment),
+                checked = showComment,
+                onCheckedChange = {
+                    showComment = it
+                    CandidateManager.setShowComment(context, it)
+                },
+            )
+            HcSliderBlock(
+                title = null,
+                value = commentPercent.toFloat(),
+                range = 30f..100f,
+                steps = 6,
+                onValueChange = {
+                    commentPercent = it.toInt()
+                    KeyboardPagePrefs.setCommentFontPercent(context, it.toInt())
+                },
+            )
+            HcSliderBlock(
+                title = stringResource(R.string.kb_page_candidate_word),
+                value = candidateScale * 100f,
+                range = CandidateManager.CANDIDATE_SCALE_MIN * 100f..
+                    CandidateManager.CANDIDATE_SCALE_MAX * 100f,
+                steps = 6,
+                onValueChange = {
+                    candidateScale = it / 100f
+                    CandidateManager.setCandidateScale(context, it / 100f)
+                },
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.kb_page_candidate_spacing),
+                    style = prismType.callout,
+                    color = prismColors.label,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "%.1f".format(spacing),
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
+                )
+                Spacer(Modifier.width(12.dp))
+                HcStepper(
+                    value = spacing,
+                    min = CandidateManager.CANDIDATE_SPACING_MIN_DP,
+                    max = CandidateManager.CANDIDATE_SPACING_MAX_DP,
+                    step = 1f,
+                    onChange = {
+                        spacing = it
+                        CandidateManager.setCandidateSpacingDp(context, it)
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 卡 2：内嵌输入模式 ----
+        HcCard {
+            HcHeaderRow(
+                title = stringResource(R.string.candidate_inline_input_mode),
+                trailing = {
+                    com.jobeen.hime.ui.theme.prism.PrismSwitch(
+                        checked = inlineInputMode,
+                        onCheckedChange = {
+                            inlineInputMode = it
+                            CandidateManager.setInlineInputModeEnabled(context, it)
+                        },
+                    )
+                },
+            )
+            HcTwoPanels(
+                leftLabel = onLabel,
+                rightLabel = offLabel,
+                selectedLeft = inlineInputMode,
+                onSelectLeft = {
+                    inlineInputMode = true
+                    CandidateManager.setInlineInputModeEnabled(context, true)
+                },
+                onSelectRight = {
+                    inlineInputMode = false
+                    CandidateManager.setInlineInputModeEnabled(context, false)
+                },
+                left = {
+                    HcPreviewBox {
+                        Text(
+                            text = preeditPreview,
+                            style = prismType.footnote,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    HcCandidateChip(text = candidateText)
+                },
+                right = {
+                    HcPreviewBox {
+                        Text(
+                            text = preeditPreview,
+                            style = prismType.footnote,
+                            color = prismColors.secondaryLabel,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    HcCandidateChip(text = candidateText)
+                },
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 卡 3：候选字显示模式 ----
+        HcCard {
+            HcHeaderRow(
+                title = stringResource(R.string.kb_page_display_mode),
+                trailing = {
+                    HcDropdownText(
+                        text = if (displayVertical) verticalLabel else horizontalLabel,
+                        onClick = {
+                            displayVertical = !displayVertical
+                            KeyboardPagePrefs.setDisplayVertical(context, displayVertical)
+                        },
+                    )
+                },
+            )
+            HcTwoPanels(
+                leftLabel = horizontalLabel,
+                rightLabel = verticalLabel,
+                selectedLeft = !displayVertical,
+                onSelectLeft = {
+                    displayVertical = false
+                    KeyboardPagePrefs.setDisplayVertical(context, false)
+                },
+                onSelectRight = {
+                    displayVertical = true
+                    KeyboardPagePrefs.setDisplayVertical(context, true)
+                },
+                left = {
+                    // 水平=候选横条（真实行为）。
+                    HcPreviewBox {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(text = "1", style = prismType.footnote, color = prismColors.secondaryLabel)
+                            Spacer(Modifier.width(6.dp))
+                            Text(text = candidateText, style = prismType.callout, color = Color.White)
+                            Spacer(Modifier.width(12.dp))
+                            Text(text = "2", style = prismType.footnote, color = prismColors.secondaryLabel)
+                            Spacer(Modifier.width(6.dp))
+                            Text(text = candidateText, style = prismType.callout, color = Color.White)
+                        }
+                    }
+                },
+                right = {
+                    // 纵向=展开网格（真实行为），非单候选上下排。
+                    HcPreviewBox {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(text = "1", style = prismType.footnote, color = prismColors.secondaryLabel)
+                                Spacer(Modifier.width(6.dp))
+                                Text(text = candidateText, style = prismType.callout, color = Color.White)
+                                Spacer(Modifier.width(12.dp))
+                                Text(text = "2", style = prismType.footnote, color = prismColors.secondaryLabel)
+                                Spacer(Modifier.width(6.dp))
+                                Text(text = candidateText, style = prismType.callout, color = Color.White)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(text = "3", style = prismType.footnote, color = prismColors.secondaryLabel)
+                                Spacer(Modifier.width(6.dp))
+                                Text(text = candidateText, style = prismType.callout, color = Color.White)
+                                Spacer(Modifier.width(12.dp))
+                                Text(text = "4", style = prismType.footnote, color = prismColors.secondaryLabel)
+                                Spacer(Modifier.width(6.dp))
+                                Text(text = candidateText, style = prismType.callout, color = Color.White)
+                            }
+                        }
+                    }
+                },
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 卡 4：候选字分页模式 ----
+        HcCard {
+            HcHeaderRow(
+                title = stringResource(R.string.kb_page_paging_mode),
+                trailing = {
+                    HcDropdownText(
+                        text = stringResource(
+                            if (swipePaging) R.string.kb_page_paging_swipe
+                            else R.string.kb_page_paging_native,
+                        ),
+                        onClick = {
+                            swipePaging = !swipePaging
+                            CandidateManager.setSwipePagingEnabled(context, swipePaging)
+                        },
+                    )
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+            HcCandidateBarPreview(
+                preedit = "hao‸",
+                showCursor = false,
+                candidates = stringResource(R.string.kb_page_preview_paging_candidates),
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 卡 5：脱字符（‸） ----
+        HcCard {
+            HcHeaderRow(
+                title = stringResource(R.string.kb_page_caret),
+                trailing = {
+                    com.jobeen.hime.ui.theme.prism.PrismSwitch(
+                        checked = caretEnabled,
+                        onCheckedChange = {
+                            caretEnabled = it
+                            KeyboardPagePrefs.setCaretEnabled(context, it)
+                        },
+                    )
+                },
+            )
+            Text(
+                text = stringResource(R.string.kb_page_caret_desc),
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
+            )
+            Spacer(Modifier.height(8.dp))
+            HcTwoPanels(
+                leftLabel = onLabel,
+                rightLabel = offLabel,
+                selectedLeft = caretEnabled,
+                onSelectLeft = {
+                    caretEnabled = true
+                    KeyboardPagePrefs.setCaretEnabled(context, true)
+                },
+                onSelectRight = {
+                    caretEnabled = false
+                    KeyboardPagePrefs.setCaretEnabled(context, false)
+                },
+                left = {
+                    HcPreviewBox {
+                        Text(
+                            text = preeditPreview,
+                            style = prismType.footnote,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    HcCandidateChip(text = candidateText)
+                },
+                right = {
+                    HcPreviewBox {
+                        Text(
+                            text = noCaretPreview,
+                            style = prismType.footnote,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    HcCandidateChip(text = candidateText)
+                },
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 卡 6：划动调整预编辑光标位置 ----
+        HcCard {
+            HcHeaderRow(
+                title = stringResource(R.string.kb_page_swipe_preedit_cursor),
+                trailing = {
+                    com.jobeen.hime.ui.theme.prism.PrismSwitch(
+                        checked = swipePreeditCursor,
+                        onCheckedChange = {
+                            swipePreeditCursor = it
+                            KeyboardPagePrefs.setSwipePreeditCursorEnabled(context, it)
+                        },
+                    )
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+            HcCandidateBarPreview(
+                preedit = noCaretPreview,
+                showCursor = true,
+                candidates = stringResource(R.string.kb_page_preview_cursor_candidates),
+                showAdd = true,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 独立单行卡 ----
+        HcSingleRowCard(
+            title = stringResource(R.string.kb_page_key_bubble),
+            icon = Icons.Outlined.ChatBubbleOutline,
+            checked = keyBubble,
+            onCheckedChange = {
+                keyBubble = it
+                KeyboardPagePrefs.setKeyBubbleEnabled(context, it)
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+        HcSingleRowCard(
+            title = stringResource(R.string.kb_page_shift_lock),
+            icon = Icons.Outlined.ArrowUpward,
+            checked = shiftLock,
+            onCheckedChange = {
+                shiftLock = it
+                KeyboardPagePrefs.setShiftLockEnabled(context, it)
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+        HcSingleRowCard(
+            title = stringResource(R.string.merged_floating_title),
+            checked = floatingKeyboard,
+            onCheckedChange = {
+                floatingKeyboard = it
+                com.jobeen.hime.data.merge.MergeWiring.setFloatingOn(context, it)
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+        HcSingleRowCard(
+            title = stringResource(R.string.kb_page_height_setting),
+            onClick = { showHeightDialog = true },
+            trailing = {
+                HcPillAction(
+                    text = stringResource(R.string.input_behavior_settings),
+                    onClick = { showHeightDialog = true },
+                )
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+        HcSingleRowCard(
+            title = stringResource(R.string.kb_page_swipe_setting),
+            onClick = { swipePage = true },
+            trailing = {
+                HcPillAction(
+                    text = stringResource(R.string.input_behavior_settings),
+                    onClick = { swipePage = true },
+                )
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+        HcSingleRowCard(
+            title = stringResource(R.string.kb_page_keyboard_log),
+            icon = Icons.Outlined.Description,
+            checked = keyboardLog,
+            onCheckedChange = {
+                keyboardLog = it
+                KeyboardPagePrefs.setKeyboardLogEnabled(context, it)
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+        HcSingleRowCard(
+            title = stringResource(R.string.kb_extra_title),
+            onClick = {
+                context.startActivity(
+                    android.content.Intent(
+                        context,
+                        com.jobeen.hime.ui.ExtraKeyboardSettingsActivity::class.java,
+                    ),
+                )
+            },
+        )
+        Spacer(Modifier.height(20.dp))
+    }
+
+    if (showHeightDialog) {
+        KeyboardHeightDialog(
+            onDismiss = { showHeightDialog = false },
+            onPortraitChanged = { keyboardHeight = it },
+        )
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 键盘高度可视化调节：SettingsDialog 主题体系（深浅可读），
+ * 弹窗内迷你键盘预览随滑杆实时变高，竖/横两档，滑杆即时落盘
+ * （监听链即时重排真实键盘）；皮肤高度覆盖时明示由皮肤决定，
+ * 预览按覆盖百分比画。布局分档覆盖经 HeightDecision 决议
+ * 快照明示（键盘显示过后才有快照，未显示时不猜）。
+ */
 @Composable
-fun KeyboardSettingsScreen(onBack: () -> Unit) {
+private fun KeyboardHeightDialog(
+    onDismiss: () -> Unit,
+    onPortraitChanged: (Int) -> Unit,
+) {
     val context = LocalContext.current
+    var landscape by remember { mutableStateOf(false) }
+    var portrait by remember {
+        mutableIntStateOf(KeyboardManager.Keyboard.getHeightPercent(context))
+    }
+    var landscapePercent by remember {
+        mutableIntStateOf(KeyboardManager.Keyboard.getHeightPercentLandscape(context))
+    }
+    val isTablet = androidx.compose.ui.platform.LocalConfiguration.current
+        .smallestScreenWidthDp >= 600
+    val skinPercent = remember(landscape, isTablet) {
+        runCatching {
+            com.jobeen.hime.data.keyboard.theme.KeyboardColors.resolve(context)
+                // isTablet 真值（与 KeyboardWindowView 同口径 smallestScreenWidthDp>=600），
+                // 写死 false 时平板取错皮肤高度档。
+                .keyboardHeight?.percentFor(
+                    isTablet = isTablet,
+                    isLandscape = landscape,
+                )
+        }.getOrNull()
+    }
+    val percent = if (landscape) landscapePercent else portrait
+    // 布局分档优先于皮肤与 App 设置：决议快照方向/设备档与
+    // 当前页签一致时才明示，避免拿横屏决议套竖屏页签。
+    val layoutPercent = com.jobeen.hime.input.keyboard.window.HeightDecision.last
+        ?.takeIf { it.isLandscape == landscape && it.isTablet == isTablet }
+        ?.layoutPercent
+    val overridePercent = layoutPercent ?: skinPercent?.toInt()
+    val shownPercent = overridePercent ?: percent
+    val previewHeight by androidx.compose.animation.core.animateDpAsState(
+        targetValue = (shownPercent * 4).dp,
+        label = "kbHeightPreview",
+    )
+    SettingsDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.kb_page_height_dialog_title),
+        // 百分比只在滑杆下出现一次（此前 description 与滑杆下
+        // 重复两遍，Lee 2026-12-20 点名）；覆盖时只明示来源。
+        description = if (layoutPercent != null) {
+            stringResource(R.string.kb_page_height_layout_decides, layoutPercent)
+        } else if (skinPercent != null) {
+            stringResource(R.string.kb_page_height_skin_decides, skinPercent.toInt())
+        } else {
+            null
+        },
+        body = {
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HcPillAction(
+                        text = stringResource(R.string.kb_page_height_portrait),
+                        onClick = { landscape = false },
+                        selected = !landscape,
+                    )
+                    HcPillAction(
+                        text = stringResource(R.string.kb_page_height_landscape),
+                        onClick = { landscape = true },
+                        selected = landscape,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                // 真实键盘预览（Lee 2026-12-20：「键盘在哪里？
+                // 这样怎么看的清楚键盘高度？」此前纯黑格子无字母）：
+                // 当前皮肤配色/背景图 + 26 键字母行，随滑杆实时
+                // 缩放高度。配色经 KeyboardColors.resolve 整链取
+                // 生效值，风景底图直接铺预览底。
+                val scheme = remember {
+                    runCatching {
+                        com.jobeen.hime.data.keyboard.theme.KeyboardColors
+                            .resolve(context)
+                    }.getOrNull()
+                }
+                val previewBitmap = remember(scheme?.backgroundImageAsset) {
+                    val asset = scheme?.backgroundImageAsset
+                    if (asset == null) {
+                        null
+                    } else {
+                        runCatching {
+                            context.assets.open("skin/$asset").use { input ->
+                                android.graphics.BitmapFactory.decodeStream(input)
+                            }
+                        }.getOrNull()
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(previewHeight)
+                        .background(
+                            scheme?.let { Color(it.background) }
+                                ?: prismColors.card,
+                            RoundedCornerShape(12.dp),
+                        )
+                        .border(0.6.dp, prismColors.separator, RoundedCornerShape(12.dp)),
+                ) {
+                    if (previewBitmap != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = previewBitmap.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight()
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val rows = listOf(
+                            "qwertyuiop".map { it.toString() },
+                            "asdfghjkl".map { it.toString() },
+                            listOf("⇧") + "zxcvbnm".map { it.toString() } + listOf("⌫"),
+                            listOf("?123", ",", "空格", ".", "⏎"),
+                        )
+                        rows.forEachIndexed { rowIndex, row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                row.forEach { label ->
+                                    val special = rowIndex == 3 ||
+                                        label == "⇧" || label == "⌫"
+                                    val accent = label == "⏎"
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(if (label == "空格") 3f else 1f)
+                                            .fillMaxHeight()
+                                            .background(
+                                                when {
+                                                    accent && scheme != null ->
+                                                        Color(scheme.accentKeyBackground)
+                                                    special && scheme != null ->
+                                                        Color(scheme.specialKeyBackground)
+                                                    scheme != null ->
+                                                        Color(scheme.keyBackground)
+                                                    else -> prismColors.block
+                                                },
+                                                RoundedCornerShape(6.dp),
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = when {
+                                                accent && scheme != null ->
+                                                    Color(scheme.accentKeyText)
+                                                special && scheme != null ->
+                                                    Color(scheme.specialKeyText)
+                                                scheme != null ->
+                                                    Color(scheme.keyText)
+                                                else -> prismColors.label
+                                            },
+                                            style = prismType.subheadline,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                HcSlider(
+                    // 皮肤覆盖时滑杆位置=皮肤值且禁用，避免写用户值
+                    // 与预览脱节；明示文案已在弹窗 description。
+                    value = shownPercent.toFloat(),
+                    enabled = overridePercent == null,
+                    range = if (landscape) 30f..70f else 20f..50f,
+                    onValueChange = { v ->
+                        // 真机 dt07–dt10：拖动即落盘、返回取消不回滚。
+                        // 滑杆只改草稿（预览随草稿变高），确定才落盘；
+                        // 取消/返回直接丢弃草稿，真实高度不变。
+                        val value = v.toInt()
+                        if (landscape) {
+                            landscapePercent = value
+                        } else {
+                            portrait = value
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = stringResource(R.string.kb_page_height_percent, shownPercent),
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
+                )
+            }
+        },
+        actions = listOf(
+            SettingsDialogAction(
+                text = stringResource(R.string.about_reset_action),
+                enabled = overridePercent == null,
+                onClick = {
+                    // 重置同样只改草稿，确定才落盘（取消可回滚）。
+                    if (landscape) {
+                        landscapePercent = 44
+                    } else {
+                        portrait = 24
+                    }
+                },
+            ),
+            SettingsDialogAction(
+                text = stringResource(R.string.kb_page_confirm),
+                onClick = {
+                    // 确定才落盘竖/横两档草稿（confirmHeight）。
+                    KeyboardManager.Keyboard.setHeightPercent(context, portrait)
+                    KeyboardManager.Keyboard
+                        .setHeightPercentLandscape(context, landscapePercent)
+                    onPortraitChanged(portrait)
+                    onDismiss()
+                },
+            ),
+        ),
+    )
+}
 
-    var keySoundEnabled by remember {
-        mutableStateOf(KeyboardManager.Keyboard.Feedback.getSoundEnabled(context))
-    }
-    var keyVibrationEnabled by remember {
-        mutableStateOf(KeyboardManager.Keyboard.Feedback.getVibrationEnabled(context))
-    }
-    var vibrationFollowSystem by remember {
-        mutableStateOf(KeyboardManager.Keyboard.Feedback.getVibrationFollowSystem(context))
-    }
-    var vibrationAmplitude by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.Feedback.getVibrationAmplitude(context).toFloat())
-    }
+/** 外部皮肤「滑动参数设置」页：按键滑动手势设置卡（重置＋滑动最小距离/滑动最小速度＋说明）。 */
+@Composable
+private fun SwipeParamsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     var swipeThreshold by remember {
         mutableFloatStateOf(KeyboardManager.Keyboard.SwipeThreshold.getDp(context))
-    }
-    val symbolPairingSettings = remember { SymbolPairingPrefs.load(context) }
-    var symbolPairingEnabled by remember {
-        mutableStateOf(symbolPairingSettings.enabled)
-    }
-    var symbolPairingHalfWidth by remember {
-        mutableStateOf(symbolPairingSettings.halfWidth)
-    }
-    var symbolPairingFullWidth by remember {
-        mutableStateOf(symbolPairingSettings.fullWidth)
-    }
-    // 自动标点（E06）：总开关，默认关；模型未装时开了也不触发。
-    var autoPunctEnabled by remember {
-        mutableStateOf(AutoPunctPrefs.load(context).enabled)
-    }
-    var mnemonicEnabled by remember {
-        mutableStateOf(KeyboardManager.Keyboard.Mnemonic.isEnabled(context))
-    }
-    var decorationEnabled by remember {
-        mutableStateOf(KeyboardManager.Keyboard.Decoration.isEnabled(context))
-    }
-    var keyBorderEnabled by remember {
-        mutableStateOf(KeyboardManager.Keyboard.KeyBorderStroke.isEnabled(context))
-    }
-    var keyXGap by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.Gap.getHorizontalDp(context).toFloat())
-    }
-    var keyYGap by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.Gap.getVerticalDp(context).toFloat())
-    }
-    var keyboardHeight by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.getHeightPercent(context).toFloat())
-    }
-    var keyboardHeightLandscape by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.getHeightPercentLandscape(context).toFloat())
-    }
-    var horizontalPadding by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.Padding.getHorizontalDp(context).toFloat())
-    }
-    var bottomPadding by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.Padding.getBottomDp(context).toFloat())
-    }
-    var ignoreInsets by remember {
-        mutableStateOf(KeyboardManager.Keyboard.getIgnoreInsets(context))
-    }
-    var keyRadius by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.KeyRadius.getDp(context).toFloat())
-    }
-    var rippleEnabled by remember {
-        mutableStateOf(KeyboardManager.Keyboard.RippleEffect.isEnabled(context))
-    }
-    var expandBorder by remember {
-        mutableStateOf(KeyboardManager.Keyboard.ExpandBorder.isEnabled(context))
-    }
-    var soundVolume by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.Feedback.getSoundVolume(context).toFloat())
-    }
-    var customSoundEnabled by remember {
-        mutableStateOf(KeyboardManager.Keyboard.Feedback.isCustomSoundEnabled(context))
-    }
-    var customSoundPath by remember {
-        mutableStateOf(KeyboardManager.Keyboard.Feedback.getCustomSoundPath(context))
-    }
-    var customSoundError by remember { mutableStateOf(false) }
-    var vibrationDurationMs by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.Feedback.getVibrationDurationMs(context).toFloat())
-    }
-    var releaseVibrationEnabled by remember {
-        mutableStateOf(KeyboardManager.Keyboard.Feedback.isReleaseVibrationEnabled(context))
     }
     var swipeVelocity by remember {
         mutableFloatStateOf(KeyboardManager.Keyboard.Gesture.getMinSwipeVelocityPxPerSec(context).toFloat())
     }
-    var longPressTimeoutMs by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.Gesture.getLongPressTimeoutMs(context).toFloat())
-    }
-    var repeatIntervalMs by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.Gesture.getRepeatIntervalMs(context).toFloat())
-    }
-    var doubleTapTimeoutMs by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.Gesture.getDoubleTapTimeoutMs(context).toFloat())
-    }
-    var slideStepChars by remember {
-        mutableFloatStateOf(KeyboardManager.Keyboard.Gesture.getSlideStepChars(context).toFloat())
-    }
-    // 空格滑行移光标（C20，G10）：默认开，与现状行为一致。
-    var spaceCursorDragEnabled by remember {
-        mutableStateOf(MergeWiring.isSpaceCursorDragEnabled(context))
-    }
-    // 上屏回退（E01，G09）：总开关默认开；单次最多回退默认 500 码点。
-    var commitRollbackEnabled by remember {
-        mutableStateOf(MergeWiring.isCommitRollbackEnabled(context))
-    }
-    var rollbackMax by remember {
-        mutableFloatStateOf(MergeWiring.commitRollbackMaxCodePoints(context).toFloat())
-    }
-    val rollbackMaxFormat = stringResource(R.string.commit_rollback_max_format)
-    // 悬浮与分体（F07，G05）：分体激活态／单手模式／横屏居中。
-    var splitActivation by remember {
-        mutableStateOf(MergeWiring.splitConfiguration(context).activation)
-    }
-    var oneHandMode by remember { mutableStateOf(MergeWiring.oneHandMode(context)) }
-    var landscapeCentered by remember {
-        mutableStateOf(MergeWiring.isLandscapeCentered(context))
-    }
-    var showSplitDialog by remember { mutableStateOf(false) }
-    var showOneHandDialog by remember { mutableStateOf(false) }
-    val splitAutoText = stringResource(R.string.split_activation_auto)
-    val splitOnText = stringResource(R.string.split_activation_on)
-    val splitOffText = stringResource(R.string.split_activation_off)
-    val oneHandOffText = stringResource(R.string.one_hand_off)
-    val oneHandLeftText = stringResource(R.string.one_hand_left)
-    val oneHandRightText = stringResource(R.string.one_hand_right)
-    val splitOptions = listOf(splitAutoText, splitOnText, splitOffText)
-    val splitValues = listOf(
-        SplitConfiguration.Activation.AUTOMATIC,
-        SplitConfiguration.Activation.ALWAYS,
-        SplitConfiguration.Activation.OFF,
-    )
-    val oneHandOptions = listOf(oneHandOffText, oneHandLeftText, oneHandRightText)
-    val oneHandValues = listOf(OneHandMode.OFF, OneHandMode.LEFT, OneHandMode.RIGHT)
-    // 双拼提示独立页（C19，G01）：入口在显示分类，副标题写当前预设名；
-    // 回页时刷新一次快照，副标题与开关态同步。
-    var shuangpinOpen by remember { mutableStateOf(false) }
-    var shuangpinRefresh by remember { mutableIntStateOf(0) }
-    val shuangpinSnapshot = remember(shuangpinRefresh) {
-        MergeWiring.shuangpinSnapshot(context)
-    }
-    val shuangpinEntryPreset =
-        shuangpinSnapshot.preset(shuangpinSnapshot.selectedPresetId)
-    val shuangpinPresetCountFormat = stringResource(R.string.shuangpin_hints_preset_count)
-    val shuangpinEntrySubtitle = shuangpinEntryPreset?.let {
-        shuangpinPresetCountFormat.format(it.name, it.hints.size)
-    } ?: stringResource(R.string.shuangpin_hints_no_preset)
-    var hideSymbol by remember {
-        mutableStateOf(KeyboardManager.Keyboard.Display.isHideSymbol(context))
-    }
-    var hideHint by remember {
-        mutableStateOf(KeyboardManager.Keyboard.Display.isHideHint(context))
-    }
-
-    // 自定义音效文件选择：复制进应用私有目录（不持有外部 uri 权限），≤5MB
-    val soundPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        customSoundError = false
-        val imported = runCatching {
-            val input = context.contentResolver.openInputStream(uri) ?: return@runCatching null
-            input.use { stream ->
-                val out = java.io.ByteArrayOutputStream()
-                val buf = ByteArray(8192)
-                var total = 0L
-                var overflow = false
-                while (true) {
-                    val n = stream.read(buf)
-                    if (n < 0) break
-                    total += n
-                    if (total > 5L * 1024 * 1024) {
-                        overflow = true
-                        break
-                    }
-                    out.write(buf, 0, n)
-                }
-                if (overflow) return@runCatching null
-                val mime = context.contentResolver.getType(uri)
-                val ext = when (mime) {
-                    "audio/mpeg" -> "mp3"
-                    "audio/wav", "audio/x-wav" -> "wav"
-                    "audio/ogg" -> "ogg"
-                    else -> uri.lastPathSegment
-                        ?.substringAfterLast('.', "")
-                        ?.lowercase()
-                        .orEmpty()
-                        .ifEmpty { "bin" }
-                }
-                val file = java.io.File(context.filesDir, "custom_key_sound.$ext")
-                file.writeBytes(out.toByteArray())
-                file.absolutePath
-            }
-        }.getOrNull()
-        if (imported != null) {
-            val old = customSoundPath
-            if (old.isNotEmpty() && old != imported) runCatching { java.io.File(old).delete() }
-            customSoundPath = imported
-            KeyboardManager.Keyboard.Feedback.setCustomSoundPath(context, imported)
-        } else {
-            customSoundError = true
-        }
-    }
-
-    var category by remember { mutableStateOf<KeyboardCategory?>(null) }
-    BackHandler(enabled = category != null) { category = null }
-
-    // 双拼提示独立页（C19，G01）：与 AboutScreen 嵌 LicenseScreen
-    // 同款就地子页（无新 Activity／路由），回页即刷新入口副标题。
-    if (shuangpinOpen) {
-        ShuangpinHintsScreen(
-            onBack = {
-                shuangpinOpen = false
-                shuangpinRefresh++
-            },
-        )
-        return
-    }
 
     SettingsPageScaffold(
-        title = stringResource(R.string.keyboard_settings),
-        onBack = { if (category != null) category = null else onBack() },
+        title = stringResource(R.string.kb_page_swipe_setting),
+        onBack = onBack,
     ) {
-        val open = category
-        if (open == null) {
-            GroupCard {
-                KeyboardCategory.entries.forEach { cat ->
-                    NavRow(
-                        title = categoryTitle(cat),
-                        subtitle = categorySubtitle(cat),
-                        onClick = { category = cat },
-                        icon = categoryIcon(cat),
-                    )
-                }
-            }
-            Spacer(Modifier.height(20.dp))
-        } else {
-            SettingsGroup(title = categoryTitle(open)) {
-                when (open) {
-                        KeyboardCategory.SOUND -> {
-                            SwitchRow(
-                                title = stringResource(R.string.key_sound),
-                                checked = keySoundEnabled,
-                                onCheckedChange = {
-                                    keySoundEnabled = it
-                                    KeyboardManager.Keyboard.Feedback.setSoundEnabled(context, it)
-                                },
+        HcCard {
+            HcHeaderRow(
+                title = stringResource(R.string.kb_page_swipe_card_title),
+                trailing = {
+                    HcPillAction(
+                        text = stringResource(R.string.about_reset_action),
+                        icon = Icons.Filled.Refresh,
+                        onClick = {
+                            swipeThreshold = KeyboardManager.Keyboard.SwipeThreshold.DEFAULT_DP
+                            swipeVelocity = 0f
+                            KeyboardManager.Keyboard.SwipeThreshold.setDp(
+                                context,
+                                KeyboardManager.Keyboard.SwipeThreshold.DEFAULT_DP,
                             )
-                            SliderRow(
-                                title = stringResource(R.string.key_sound_volume),
-                                value = soundVolume,
-                                defaultValue = 100f,
-                                valueLabel = "${soundVolume.toInt()}%",
-                                range = 0f..100f,
-                                enabled = keySoundEnabled,
-                                onValueChange = {
-                                    soundVolume = it
-                                    KeyboardManager.Keyboard.Feedback.setSoundVolume(context, it.toInt())
-                                },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.key_custom_sound),
-                                checked = customSoundEnabled,
-                                enabled = keySoundEnabled,
-                                onCheckedChange = {
-                                    customSoundEnabled = it
-                                    KeyboardManager.Keyboard.Feedback.setCustomSoundEnabled(context, it)
-                                },
-                            )
-                            ActionRow(
-                                title = stringResource(R.string.key_custom_sound_pick),
-                                subtitle = if (customSoundPath.isNotEmpty()) {
-                                    java.io.File(customSoundPath).name
-                                } else {
-                                    stringResource(R.string.key_custom_sound_none)
-                                },
-                                trailing = {
-                                    Button(
-                                        onClick = { soundPicker.launch(arrayOf("audio/*")) },
-                                        enabled = keySoundEnabled && customSoundEnabled,
-                                        shape = MaterialTheme.shapes.large,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.key_custom_sound_pick),
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                },
-                            )
-                            if (customSoundPath.isNotEmpty()) {
-                                ActionRow(
-                                    title = stringResource(R.string.key_custom_sound_clear),
-                                    trailing = {
-                                        Button(
-                                            onClick = {
-                                                runCatching { java.io.File(customSoundPath).delete() }
-                                                customSoundPath = ""
-                                                KeyboardManager.Keyboard.Feedback.setCustomSoundPath(context, "")
-                                            },
-                                            shape = MaterialTheme.shapes.large,
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                        ) {
-                                            Text(
-                                                stringResource(R.string.key_custom_sound_clear),
-                                                fontSize = 13.sp,
-                                                maxLines = 1,
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                            ActionRow(
-                                title = stringResource(R.string.key_sound_preview),
-                                trailing = {
-                                    Button(
-                                        onClick = { InputFeedbacks.previewSoundEffect(context) },
-                                        enabled = keySoundEnabled,
-                                        shape = MaterialTheme.shapes.large,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.key_sound_preview),
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                },
-                            )
-                            if (customSoundError) {
-                                Text(
-                                    text = stringResource(R.string.key_custom_sound_error),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                        KeyboardCategory.HAPTICS -> {
-                            SwitchRow(
-                                title = stringResource(R.string.key_vibration),
-                                checked = keyVibrationEnabled,
-                                onCheckedChange = {
-                                    keyVibrationEnabled = it
-                                    KeyboardManager.Keyboard.Feedback.setVibrationEnabled(context, it)
-                                },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.key_vibration_follow_system),
-                                checked = vibrationFollowSystem,
-                                enabled = keyVibrationEnabled,
-                                onCheckedChange = {
-                                    vibrationFollowSystem = it
-                                    KeyboardManager.Keyboard.Feedback.setVibrationFollowSystem(context, it)
-                                },
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.key_vibration_amplitude),
-                                value = vibrationAmplitude,
-                                defaultValue = 100f,
-                                valueLabel = "${vibrationAmplitude.toInt()}%",
-                                range = 1f..100f,
-                                enabled = keyVibrationEnabled && !vibrationFollowSystem,
-                                onValueChange = {
-                                    vibrationAmplitude = it
-                                    KeyboardManager.Keyboard.Feedback.setVibrationAmplitude(context, it.toInt())
-                                },
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.key_vibration_duration),
-                                value = vibrationDurationMs,
-                                defaultValue = 15f,
-                                valueLabel = "${vibrationDurationMs.toInt()} ms",
-                                range = 5f..100f,
-                                enabled = keyVibrationEnabled,
-                                onValueChange = {
-                                    vibrationDurationMs = it
-                                    KeyboardManager.Keyboard.Feedback.setVibrationDurationMs(context, it.toInt())
-                                },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.key_release_vibration),
-                                checked = releaseVibrationEnabled,
-                                enabled = keyVibrationEnabled,
-                                onCheckedChange = {
-                                    releaseVibrationEnabled = it
-                                    KeyboardManager.Keyboard.Feedback.setReleaseVibrationEnabled(context, it)
-                                },
-                            )
-                        }
-                        KeyboardCategory.GESTURE -> {
-                            SliderRow(
-                                title = stringResource(R.string.swipe_trigger_distance),
-                                value = swipeThreshold,
-                                defaultValue = 36f,
-                                valueLabel = "${swipeThreshold.toInt()}dp",
-                                range = 16f..80f,
-                                onValueChange = {
-                                    swipeThreshold = it
-                                    KeyboardManager.Keyboard.SwipeThreshold.setDp(context, it)
-                                },
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.gesture_swipe_velocity),
-                                value = swipeVelocity,
-                                defaultValue = 0f,
-                                valueLabel = if (swipeVelocity.toInt() == 0) {
-                                    stringResource(R.string.gesture_swipe_velocity_unlimited)
-                                } else {
-                                    "${swipeVelocity.toInt()} px/s"
-                                },
-                                range = 0f..5000f,
-                                onValueChange = {
-                                    swipeVelocity = it
-                                    KeyboardManager.Keyboard.Gesture.setMinSwipeVelocityPxPerSec(context, it.toInt())
-                                },
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.gesture_long_press_timeout),
-                                value = longPressTimeoutMs,
-                                defaultValue = 250f,
-                                valueLabel = "${longPressTimeoutMs.toInt()} ms",
-                                range = 100f..1000f,
-                                onValueChange = {
-                                    longPressTimeoutMs = it
-                                    KeyboardManager.Keyboard.Gesture.setLongPressTimeoutMs(context, it.toInt())
-                                },
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.gesture_repeat_interval),
-                                value = repeatIntervalMs,
-                                defaultValue = 100f,
-                                valueLabel = "${repeatIntervalMs.toInt()} ms",
-                                range = 50f..500f,
-                                onValueChange = {
-                                    repeatIntervalMs = it
-                                    KeyboardManager.Keyboard.Gesture.setRepeatIntervalMs(context, it.toInt())
-                                },
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.gesture_double_tap_timeout),
-                                value = doubleTapTimeoutMs,
-                                defaultValue = 250f,
-                                valueLabel = "${doubleTapTimeoutMs.toInt()} ms",
-                                range = 100f..1000f,
-                                onValueChange = {
-                                    doubleTapTimeoutMs = it
-                                    KeyboardManager.Keyboard.Gesture.setDoubleTapTimeoutMs(context, it.toInt())
-                                },
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.gesture_slide_step),
-                                value = slideStepChars,
-                                defaultValue = 1f,
-                                valueLabel = stringResource(R.string.gesture_slide_step_unit, slideStepChars.toInt()),
-                                range = 1f..5f,
-                                onValueChange = {
-                                    slideStepChars = it
-                                    KeyboardManager.Keyboard.Gesture.setSlideStepChars(context, it.toInt())
-                                },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.space_cursor_drag),
-                                subtitle = stringResource(R.string.space_cursor_drag_desc),
-                                checked = spaceCursorDragEnabled,
-                                onCheckedChange = {
-                                    spaceCursorDragEnabled = it
-                                    MergeWiring.setSpaceCursorDragEnabled(context, it)
-                                },
-                            )
-                        }
-                        KeyboardCategory.DISPLAY -> {
-                            SwitchRow(
-                                title = stringResource(R.string.mnemonic_hints),
-                                checked = mnemonicEnabled,
-                                onCheckedChange = {
-                                    mnemonicEnabled = it
-                                    KeyboardManager.Keyboard.Mnemonic.setEnabled(context, it)
-                                },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.decoration_effects),
-                                checked = decorationEnabled,
-                                onCheckedChange = {
-                                    decorationEnabled = it
-                                    KeyboardManager.Keyboard.Decoration.setEnabled(context, it)
-                                },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.key_ripple_effect),
-                                checked = rippleEnabled,
-                                onCheckedChange = {
-                                    rippleEnabled = it
-                                    KeyboardManager.Keyboard.RippleEffect.setEnabled(context, it)
-                                },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.key_border_show),
-                                checked = keyBorderEnabled,
-                                onCheckedChange = {
-                                    keyBorderEnabled = it
-                                    KeyboardManager.Keyboard.KeyBorderStroke.setEnabled(context, it)
-                                },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.expand_border),
-                                checked = expandBorder,
-                                onCheckedChange = {
-                                    expandBorder = it
-                                    KeyboardManager.Keyboard.ExpandBorder.setEnabled(context, it)
-                                },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.display_hide_symbol),
-                                checked = hideSymbol,
-                                onCheckedChange = {
-                                    hideSymbol = it
-                                    KeyboardManager.Keyboard.Display.setHideSymbol(context, it)
-                                },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.display_hide_hint),
-                                checked = hideHint,
-                                onCheckedChange = {
-                                    hideHint = it
-                                    KeyboardManager.Keyboard.Display.setHideHint(context, it)
-                                },
-                            )
-                            Text(
-                                text = stringResource(R.string.display_hide_symbol_note),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = stringResource(R.string.display_hide_hint_note),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.key_corner_radius),
-                                value = keyRadius,
-                                defaultValue = 9f,
-                                valueLabel = "${keyRadius.toInt()} dp",
-                                range = 0f..32f,
-                                onValueChange = {
-                                    keyRadius = it
-                                    KeyboardManager.Keyboard.KeyRadius.setDp(context, it.toInt())
-                                },
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.key_x_gap),
-                                value = keyXGap,
-                                defaultValue = 4f,
-                                valueLabel = "${keyXGap.toInt()} dp",
-                                range = 0f..16f,
-                                onValueChange = {
-                                    keyXGap = it
-                                    KeyboardManager.Keyboard.Gap.setHorizontalDp(context, it.toInt())
-                                },
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.key_y_gap),
-                                value = keyYGap,
-                                defaultValue = 3f,
-                                valueLabel = "${keyYGap.toInt()} dp",
-                                range = 0f..16f,
-                                onValueChange = {
-                                    keyYGap = it
-                                    KeyboardManager.Keyboard.Gap.setVerticalDp(context, it.toInt())
-                                },
-                            )
-                            NavRow(
-                                title = stringResource(R.string.shuangpin_hints_title),
-                                subtitle = shuangpinEntrySubtitle,
-                                onClick = { shuangpinOpen = true },
-                            )
-                        }
-                        KeyboardCategory.LAYOUT -> {
-                            SliderRow(
-                                title = stringResource(R.string.keyboard_height),
-                                value = keyboardHeight,
-                                defaultValue = 24f,
-                                valueLabel = "${keyboardHeight.toInt()}%",
-                                range = 20f..50f,
-                                onValueChange = {
-                                    keyboardHeight = it
-                                    KeyboardManager.Keyboard.setHeightPercent(context, it.toInt())
-                                },
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.keyboard_height_landscape),
-                                value = keyboardHeightLandscape,
-                                defaultValue = 44f,
-                                valueLabel = "${keyboardHeightLandscape.toInt()}%",
-                                range = 30f..70f,
-                                onValueChange = {
-                                    keyboardHeightLandscape = it
-                                    KeyboardManager.Keyboard.setHeightPercentLandscape(context, it.toInt())
-                                },
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.horizontal_padding),
-                                value = horizontalPadding,
-                                defaultValue = 4f,
-                                valueLabel = "${horizontalPadding.toInt()} dp",
-                                range = 0f..20f,
-                                onValueChange = {
-                                    horizontalPadding = it
-                                    KeyboardManager.Keyboard.Padding.setHorizontalDp(context, it.toInt())
-                                },
-                            )
-                            SliderRow(
-                                title = stringResource(R.string.bottom_padding),
-                                value = bottomPadding,
-                                defaultValue = 4f,
-                                valueLabel = "${bottomPadding.toInt()} dp",
-                                range = 0f..40f,
-                                onValueChange = {
-                                    bottomPadding = it
-                                    KeyboardManager.Keyboard.Padding.setBottomDp(context, it.toInt())
-                                },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.ignore_system_insets),
-                                checked = ignoreInsets,
-                                onCheckedChange = {
-                                    ignoreInsets = it
-                                    KeyboardManager.Keyboard.setIgnoreInsets(context, it)
-                                },
-                            )
-                        }
-                        KeyboardCategory.BEHAVIOR -> {
-                            SwitchRow(
-                                title = stringResource(R.string.symbol_pairing),
-                                subtitle = stringResource(R.string.symbol_pairing_desc),
-                                checked = symbolPairingEnabled,
-                                onCheckedChange = {
-                                    symbolPairingEnabled = it
-                                    SymbolPairingPrefs.setEnabled(context, it)
-                                },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.symbol_pairing_half_width),
-                                subtitle = stringResource(R.string.symbol_pairing_half_width_desc),
-                                checked = symbolPairingHalfWidth,
-                                onCheckedChange = {
-                                    symbolPairingHalfWidth = it
-                                    SymbolPairingPrefs.setHalfWidth(context, it)
-                                },
-                                enabled = symbolPairingEnabled,
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.symbol_pairing_full_width),
-                                subtitle = stringResource(R.string.symbol_pairing_full_width_desc),
-                                checked = symbolPairingFullWidth,
-                                onCheckedChange = {
-                                    symbolPairingFullWidth = it
-                                    SymbolPairingPrefs.setFullWidth(context, it)
-                                },
-                                enabled = symbolPairingEnabled,
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.auto_punct),
-                                subtitle = stringResource(R.string.auto_punct_desc),
-                                checked = autoPunctEnabled,
-                                onCheckedChange = {
-                                    autoPunctEnabled = it
-                                    AutoPunctPrefs.setEnabled(context, it)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-            // 上屏回退（E01，G09）：手势分类下独立一组，总开关＋
-            // 单次最多回退滑杆＋说明行；滑杆拖动只改显示，确定才落盘。
-            if (open == KeyboardCategory.GESTURE) {
-                SettingsGroup(title = stringResource(R.string.commit_rollback_group)) {
-                    SwitchRow(
-                        title = stringResource(R.string.commit_rollback_enable),
-                        subtitle = stringResource(R.string.commit_rollback_enable_desc),
-                        checked = commitRollbackEnabled,
-                        onCheckedChange = {
-                            commitRollbackEnabled = it
-                            MergeWiring.setCommitRollbackEnabled(context, it)
+                            KeyboardManager.Keyboard.Gesture.setMinSwipeVelocityPxPerSec(context, 0)
                         },
                     )
-                    SliderRow(
-                        title = stringResource(R.string.commit_rollback_max),
-                        value = rollbackMax,
-                        defaultValue = 500f,
-                        valueLabel = rollbackMaxFormat.format(rollbackMax.toInt()),
-                        range = 50f..1000f,
-                        steps = 18,
-                        enabled = commitRollbackEnabled,
-                        onValueChange = { rollbackMax = it },
-                        onValueChangeFinished = {
-                            val snapped = ((rollbackMax / 50f).roundToInt() * 50)
-                                .coerceIn(50, 1000)
-                            rollbackMax = snapped.toFloat()
-                            MergeWiring.setCommitRollbackMaxCodePoints(context, snapped)
-                        },
-                    )
-                    if (!commitRollbackEnabled) {
-                        Text(
-                            text = stringResource(R.string.commit_rollback_disabled_reason),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    Text(
-                        text = stringResource(
-                            R.string.commit_rollback_note,
-                            stringResource(R.string.commit_rollback_empty),
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            // 悬浮与分体（F07，G05）：布局分类下独立一组，悬浮总开关＋
-            // 分体三档／单手三档／横屏居中开关；点下立即生效，行副标题同步当前档。
-            if (open == KeyboardCategory.LAYOUT) {
-                SettingsGroup(title = stringResource(R.string.split_layout_group)) {
-                    // 悬浮总开关（原合并页分流）。
-                    MergedGateRow(MergeFeatureGate.Feature.FLOATING)
-                    NavRow(
-                        title = stringResource(R.string.split_activation),
-                        subtitle = splitOptions[splitValues.indexOf(splitActivation)],
-                        onClick = { showSplitDialog = true },
-                    )
-                    NavRow(
-                        title = stringResource(R.string.one_hand_mode),
-                        subtitle = oneHandOptions[oneHandValues.indexOf(oneHandMode)],
-                        onClick = { showOneHandDialog = true },
-                    )
-                    SwitchRow(
-                        title = stringResource(R.string.landscape_center),
-                        subtitle = stringResource(R.string.landscape_center_desc),
-                        checked = landscapeCentered,
-                        onCheckedChange = {
-                            landscapeCentered = it
-                            MergeWiring.setLandscapeCentered(context, it)
-                        },
-                    )
-                }
-            }
-            if (showSplitDialog) {
-                SingleChoiceDialog(
-                    title = stringResource(R.string.split_activation),
-                    options = splitOptions,
-                    selectedIndex = splitValues.indexOf(splitActivation),
-                    onSelect = { index ->
-                        val value = splitValues[index]
-                        splitActivation = value
-                        MergeWiring.setSplitActivation(context, value)
-                        showSplitDialog = false
-                    },
-                    onDismiss = { showSplitDialog = false },
-                )
-            }
-            if (showOneHandDialog) {
-                SingleChoiceDialog(
-                    title = stringResource(R.string.one_hand_mode),
-                    options = oneHandOptions,
-                    selectedIndex = oneHandValues.indexOf(oneHandMode),
-                    onSelect = { index ->
-                        val value = oneHandValues[index]
-                        oneHandMode = value
-                        MergeWiring.setOneHandMode(context, value)
-                        showOneHandDialog = false
-                    },
-                    onDismiss = { showOneHandDialog = false },
-                )
-            }
+                },
+            )
+            SwipeParamSlider(
+                title = stringResource(R.string.kb_page_swipe_min_distance),
+                valueLabel = swipeThreshold.toInt().toString(),
+                value = swipeThreshold,
+                range = 16f..80f,
+                onValueChange = {
+                    swipeThreshold = it
+                    KeyboardManager.Keyboard.SwipeThreshold.setDp(context, it)
+                },
+            )
+            SwipeParamSlider(
+                title = stringResource(R.string.kb_page_swipe_min_velocity),
+                valueLabel = swipeVelocity.toInt().toString(),
+                value = swipeVelocity,
+                range = 0f..5000f,
+                onValueChange = {
+                    swipeVelocity = it
+                    KeyboardManager.Keyboard.Gesture.setMinSwipeVelocityPxPerSec(context, it.toInt())
+                },
+            )
+            Text(
+                text = stringResource(R.string.kb_page_swipe_distance_note),
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Text(
+                text = stringResource(R.string.kb_page_swipe_velocity_note),
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            Text(
+                text = stringResource(R.string.kb_page_swipe_both_note),
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+        Spacer(Modifier.height(20.dp))
     }
 }
 
+/** 滑动参数页滑块块：标题＋右侧数值＋通栏滑块（无两端「字」）。 */
 @Composable
-private fun categoryTitle(category: KeyboardCategory): String = when (category) {
-    KeyboardCategory.SOUND -> stringResource(R.string.kb_cat_sound)
-    KeyboardCategory.HAPTICS -> stringResource(R.string.kb_cat_haptics)
-    KeyboardCategory.GESTURE -> stringResource(R.string.kb_cat_gesture)
-    KeyboardCategory.DISPLAY -> stringResource(R.string.kb_cat_display)
-    KeyboardCategory.LAYOUT -> stringResource(R.string.keyboard_layout)
-    KeyboardCategory.BEHAVIOR -> stringResource(R.string.kb_cat_behavior)
-}
-
-@Composable
-private fun categorySubtitle(category: KeyboardCategory): String = when (category) {
-    KeyboardCategory.SOUND -> stringResource(R.string.kb_cat_sound_desc)
-    KeyboardCategory.HAPTICS -> stringResource(R.string.kb_cat_haptics_desc)
-    KeyboardCategory.GESTURE -> stringResource(R.string.kb_cat_gesture_desc)
-    KeyboardCategory.DISPLAY -> stringResource(R.string.kb_cat_display_desc)
-    KeyboardCategory.LAYOUT -> stringResource(R.string.kb_cat_layout_desc)
-    KeyboardCategory.BEHAVIOR -> stringResource(R.string.kb_cat_behavior_desc)
-}
-
-private fun categoryIcon(category: KeyboardCategory): ImageVector = when (category) {
-    KeyboardCategory.SOUND -> Icons.Filled.VolumeUp
-    KeyboardCategory.HAPTICS -> Icons.Filled.Vibration
-    KeyboardCategory.GESTURE -> Icons.Filled.Gesture
-    KeyboardCategory.DISPLAY -> Icons.Filled.Style
-    KeyboardCategory.LAYOUT -> Icons.Filled.AspectRatio
-    KeyboardCategory.BEHAVIOR -> Icons.Filled.Tune
+private fun SwipeParamSlider(
+    title: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .rowAnchor(title),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = prismType.callout,
+                color = prismColors.label,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = valueLabel,
+                style = prismType.subheadline,
+                color = prismColors.secondaryLabel,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        HcSlider(
+            value = value,
+            range = range,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }

@@ -45,6 +45,8 @@ object VoiceUndoLedger {
         val combinedText: String,
         val prefix: String,
         val entries: List<Entry>,
+        /** 撤销发生时刻：恢复单元与账本条目同享 EXPIRE_MS 保留界。 */
+        val atMs: Long,
     )
 
     private val entries = ArrayDeque<Entry>()
@@ -141,6 +143,7 @@ object VoiceUndoLedger {
                     combinedText = window.takeLast(totalLen),
                     prefix = buildRedoPrefix(window, totalLen),
                     entries = popped.reversed(),
+                    atMs = System.currentTimeMillis(),
                 )
             )
             while (redoUnits.size > MAX_ENTRIES) redoUnits.removeFirst()
@@ -177,7 +180,10 @@ object VoiceUndoLedger {
     fun tryRedo(ic: InputConnection): Boolean {
         val selected = runCatching { ic.getSelectedText(0) }.getOrNull()
         if (!selected.isNullOrEmpty()) return false
-        val unit = synchronized(this) { redoUnits.lastOrNull() } ?: return false
+        val unit = synchronized(this) {
+            pruneExpired()
+            redoUnits.lastOrNull()
+        } ?: return false
         val before = runCatching {
             ic.getTextBeforeCursor(unit.prefix.length + unit.combinedText.length, 0)?.toString()
         }.getOrNull()
@@ -278,13 +284,22 @@ object VoiceUndoLedger {
             beforeText.endsWith(prefix)
     }
 
-    /** 清掉已过期条目（队首最旧，过期必在队首一段连续区间内） */
+    /**
+     * 清掉已过期条目与恢复单元（队首最旧，过期必在队首一段
+     * 连续区间内）。恢复单元存的是已被删掉的语音文本，保留
+     * 界与账本条目一致，过期即清，不无限期留在内存里。
+     */
     private fun pruneExpired() {
         val now = System.currentTimeMillis()
         while (true) {
-            val first = entries.firstOrNull() ?: return
-            if (now - first.atMs <= EXPIRE_MS) return
+            val first = entries.firstOrNull() ?: break
+            if (now - first.atMs <= EXPIRE_MS) break
             entries.removeFirst()
+        }
+        while (true) {
+            val first = redoUnits.firstOrNull() ?: return
+            if (now - first.atMs <= EXPIRE_MS) return
+            redoUnits.removeFirst()
         }
     }
 }

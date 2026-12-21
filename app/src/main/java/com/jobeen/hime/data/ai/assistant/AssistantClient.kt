@@ -88,6 +88,12 @@ class AssistantClient(
             val destination = AssistantProtocol.endpoint(connection)
             if (!authorized(connection)) throw AssistantFailure("connection_changed")
             val key = secret()?.takeIf { it.isNotBlank() } ?: throw AssistantFailure("key")
+            // 读密钥后复核授权：保存新连接时先吊销 revision 再
+            // 写新密钥，若密钥轮换恰插在上面两步之间，这里读到
+            // 的是新密钥而 destination 还是旧端点——复核不过即
+            // 停，绝不把新密钥发给旧端点。复核通过后密钥与
+            // 端点都已固定，后续保存改不了本请求。
+            if (!authorized(connection)) throw AssistantFailure("connection_changed")
             val body = AssistantProtocol.request(connection, system, messages).toString()
             val request = Request.Builder()
                 .url(destination)

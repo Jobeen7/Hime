@@ -18,7 +18,9 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -108,6 +110,16 @@ class PluginHost(
     /** 音频积压毫秒数（已投递未完成，含正在跑的一块）：投递线程增、工作线程完成时减；超上限直接丢弃，不进工作队列。 */
     private val audioBacklog = AtomicInteger(0)
 
+    /**
+     * 入站 WS 排队量（条数＋字符/字节数）：工作线程逐帧跑脚本
+     * （每帧至多 50ms 预算），远慢于网络到达；不设界时洪泛
+     * 服务端能把队列撑到 OOM。超界即关 socket 并 failSession，
+     * 与音频积压上限同口径。计数在投递线程增、工作线程减。
+     */
+    private val wsQueuedCount = AtomicInteger(0)
+    private val wsQueuedSize = AtomicLong(0)
+    private val wsOverflowed = AtomicBoolean(false)
+
     /** 累计丢弃的音频块数（拥塞可观察：节流日志＋测试可读计数）。 */
     private val audioDropped = AtomicLong(0)
 
@@ -159,6 +171,9 @@ class PluginHost(
                 listener.onReady()
             } catch (e: ScriptBudgetExceeded) {
                 onBudgetExceeded("start")
+            } catch (e: OutOfMemoryError) {
+                // 脚本分配炸弹：与超预算同口径杀实例并停用插件。
+                onBudgetExceeded("start")
             } catch (e: Exception) {
                 Timber.w(
                     "cloudVoice session failed plugin=%s op=start err=%s",
@@ -193,6 +208,8 @@ class PluginHost(
                     currentOp = "audio"
                     current.callFunction("audio", arrayOf(buildAudioCtx(pcmBase64)), EVENT_BUDGET_MS)
                 } catch (e: ScriptBudgetExceeded) {
+                    onBudgetExceeded("audio")
+                } catch (e: OutOfMemoryError) {
                     onBudgetExceeded("audio")
                 } catch (e: Exception) {
                     Timber.w(
@@ -253,6 +270,8 @@ class PluginHost(
                 session?.callFunction("stop", arrayOf(buildSimpleCtx()), BACKGROUND_BUDGET_MS)
             } catch (e: ScriptBudgetExceeded) {
                 onBudgetExceeded("stop")
+            } catch (e: OutOfMemoryError) {
+                onBudgetExceeded("stop")
             } catch (e: Exception) {
                 Timber.w(
                     "cloudVoice session stop failed plugin=%s err=%s",
@@ -277,6 +296,8 @@ class PluginHost(
                 currentOp = "stop"
                 session?.callFunction("stop", arrayOf(buildSimpleCtx()), BACKGROUND_BUDGET_MS)
             } catch (e: ScriptBudgetExceeded) {
+                listener.onBudgetDisabled()
+            } catch (e: OutOfMemoryError) {
                 listener.onBudgetDisabled()
             } catch (e: Exception) {
                 Timber.w(
@@ -460,6 +481,9 @@ class PluginHost(
     }
 
     private fun netWebsocketConnect(args: Array<Any?>): NativeObject {
+        // 并发 socket 上限：脚本不得无限建连耗尽 socket/线程，
+        // 也不得借宿主代附凭证放大对已批准域名的连接负载。
+        if (openSockets.size >= MAX_OPEN_SOCKETS) return errorResult("too_many_sockets")
         val url = asJsString(args.getOrNull(0)) ?: return errorResult("bad_args")
         val headers = readHeaders(args.getOrNull(1)) ?: return errorResult("bad_args")
         val shim = NetworkShim(
@@ -468,23 +492,55 @@ class PluginHost(
             secretResolver = { field -> secrets.get(plugin.meta.id, field) },
             transport = transport,
         )
+        val handleRef = AtomicReference<NetworkTransport.WsHandle?>(null)
         val handle = try {
             shim.websocket(url, headers, object : NetworkTransport.WsListener {
                 override fun onMessage(text: String?, bytes: okio.ByteString?) {
-                    post { dispatchWsMessage(text, bytes) }
+                    val size = (text?.length ?: bytes?.size ?: 0).toLong()
+                    if (wsQueuedCount.incrementAndGet() > MAX_WS_QUEUED_MESSAGES ||
+                        wsQueuedSize.addAndGet(size) > MAX_WS_QUEUED_SIZE
+                    ) {
+                        wsQueuedCount.decrementAndGet()
+                        wsQueuedSize.addAndGet(-size)
+                        if (wsOverflowed.compareAndSet(false, true)) {
+                            Timber.w(
+                                "cloudVoice ws inbound queue overflow plugin=%s",
+                                plugin.meta.id,
+                            )
+                            runCatching { handleRef.get()?.close() }
+                            post { failSession("ws_queue_overflow") }
+                        }
+                        return
+                    }
+                    val posted = post {
+                        wsQueuedCount.decrementAndGet()
+                        wsQueuedSize.addAndGet(-size)
+                        if (!wsOverflowed.get()) dispatchWsMessage(text, bytes)
+                    }
+                    if (!posted) {
+                        wsQueuedCount.decrementAndGet()
+                        wsQueuedSize.addAndGet(-size)
+                    }
                 }
 
                 override fun onClosed() {
-                    post { dispatchSocketClosed() }
+                    post {
+                        handleRef.get()?.let { openSockets.remove(it) }
+                        dispatchSocketClosed()
+                    }
                 }
 
                 override fun onFailure() {
-                    post { dispatchSocketClosed() }
+                    post {
+                        handleRef.get()?.let { openSockets.remove(it) }
+                        dispatchSocketClosed()
+                    }
                 }
             })
         } catch (e: NetworkException) {
             return errorResult(e.reason)
         }
+        handleRef.set(handle)
         openSockets.add(handle)
         val ws = NativeObject()
         ws.put("send", ws, BridgeFunction { sendArgs ->
@@ -556,6 +612,8 @@ class PluginHost(
             current.callFunction(fn, arrayOf(ctx), EVENT_BUDGET_MS)
         } catch (e: ScriptBudgetExceeded) {
             onBudgetExceeded("onMessage")
+        } catch (e: OutOfMemoryError) {
+            onBudgetExceeded("onMessage")
         } catch (e: Exception) {
             Timber.w(
                 "cloudVoice session failed plugin=%s op=onMessage err=%s",
@@ -572,6 +630,8 @@ class PluginHost(
             currentOp = "socket_closed"
             current.callFunction("onSocketClosed", arrayOf(buildSimpleCtx()), EVENT_BUDGET_MS)
         } catch (e: ScriptBudgetExceeded) {
+            onBudgetExceeded("onSocketClosed")
+        } catch (e: OutOfMemoryError) {
             onBudgetExceeded("onSocketClosed")
         } catch (e: Exception) {
             Timber.w(
@@ -957,6 +1017,13 @@ class PluginHost(
 
         /** 网络执行器队列容量（任务数）：满了直接拒，桥接返 network_busy。 */
         const val NETWORK_QUEUE_CAPACITY = 4
+
+        /** 每会话并发 WebSocket 上限。 */
+        const val MAX_OPEN_SOCKETS = 4
+
+        /** 入站 WS 排队上限：条数与总字符/字节数双界，先到者触发。 */
+        const val MAX_WS_QUEUED_MESSAGES = 32
+        const val MAX_WS_QUEUED_SIZE = 4L * 1024 * 1024
 
         const val MAX_CRYPTO_MESSAGE_CHARS = 4096
 

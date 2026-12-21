@@ -145,8 +145,10 @@ class ClearUrlsFilterTest {
         val providers = ClearUrlsFilter.parseProviders(json)
         assertEquals(1, providers.size)
         val parsed = ClearUrlsFilter.Engine(providers, ClearUrlsFilter.RuleSource.BUILTIN)
+        // referralMarketing（ref_ 等推荐/归因参数）不洗：站内也作
+        // 正经用途，删掉会打开错的页面；只洗 rules 里的追踪参数。
         assertEquals(
-            "https://demo.example/p?x=1",
+            "https://demo.example/p?ref_=b&x=1",
             parsed.clean("https://demo.example/p?utm_source=a&ref_=b&x=1"),
         )
         assertEquals(
@@ -225,5 +227,104 @@ class ClearUrlsFilterTest {
         assertEquals(listOf(original, cleaned), planned)
         assertEquals(original, planned.first())
         assertEquals(cleaned, planned.last())
+    }
+
+    // ── 功能参数误伤回归（内置 206 家规则集实测样本）：
+    // 只洗追踪参数，功能参数（身份/类型/活动/搜索/回跳/令牌）
+    // 必须保留，否则清洗后打开的不是想要的网页。 ──
+
+    private fun bundledEngine(): ClearUrlsFilter.Engine {
+        val file = File("src/main/assets/clearurls/data.min.json")
+        assertTrue("bundled clearurls asset missing", file.exists())
+        return ClearUrlsFilter.Engine(
+            ClearUrlsFilter.parseProviders(file.readText()),
+            ClearUrlsFilter.RuleSource.BUNDLED_ASSET,
+        )
+    }
+
+    @Test
+    fun bundled_referralParamsKept_trackingStripped() {
+        val e = bundledEngine()
+        assertEquals(
+            "https://example.com/docs?ref=main&version=2",
+            e.clean("https://example.com/docs?ref=main&version=2&utm_source=x"),
+        )
+        assertEquals(
+            "https://example.com/login?referrer=https://example.com/dashboard",
+            e.clean(
+                "https://example.com/login?referrer=https://example.com/dashboard&utm_source=x",
+            ),
+        )
+        assertEquals(
+            "https://www.bing.com/search?q=cat&form=QBLH",
+            e.clean("https://www.bing.com/search?q=cat&form=QBLH&cvid=abc"),
+        )
+    }
+
+    @Test
+    fun bundled_functionalParamsKept_trackingStripped() {
+        val e = bundledEngine()
+        val cases = listOf(
+            // 搜索类型 + 访问令牌上下文保留，分享追踪删掉
+            "https://www.xiaohongshu.com/search_result?keyword=cat&type=51" +
+                "&xsec_token=abc&xsec_source=pc_search&share_id=xyz" to
+                "https://www.xiaohongshu.com/search_result?keyword=cat&type=51" +
+                "&xsec_token=abc&xsec_source=pc_search",
+            // 活动/店铺身份保留，spm 追踪删掉
+            "https://detail.tmall.com/item.htm?id=123&activity_id=456" +
+                "&user_number_id=789&spm=a1z10" to
+                "https://detail.tmall.com/item.htm?id=123&activity_id=456&user_number_id=789",
+            // 分 P/进度/作者身份保留，分享追踪删掉
+            "https://www.bilibili.com/video/BV1xx411c7mD/?p=2&t=30&mid=123&up_id=456" +
+                "&vd_source=abc&share_source=copy_link" to
+                "https://www.bilibili.com/video/BV1xx411c7mD/?p=2&t=30&mid=123&up_id=456",
+            // 推荐标签/搜索词/卖家/收藏夹保留
+            "https://www.amazon.com/dp/B0123?tag=aff-20&keywords=cat&smid=A1" +
+                "&colid=XYZ&th=1&psc=1" to
+                "https://www.amazon.com/dp/B0123?tag=aff-20&keywords=cat&smid=A1" +
+                "&colid=XYZ&psc=1",
+            // 邮件令牌保留（删掉即失效的链接）
+            "https://github.com/o/r/issues/1?email_token=abc123" to
+                "https://github.com/o/r/issues/1?email_token=abc123",
+            // 站内搜索限定保留，ved 追踪删掉
+            "https://www.google.com/search?q=cat&site=example.com&ved=abc&hl=zh-CN" to
+                "https://www.google.com/search?q=cat&site=example.com&hl=zh-CN",
+            // 场景/应用/价格保留，spm 删掉
+            "https://item.taobao.com/item.htm?id=123&scene=taobao_shop&app=chrome" +
+                "&price=99&spm=a21" to
+                "https://item.taobao.com/item.htm?id=123&scene=taobao_shop&app=chrome&price=99",
+            "https://weibo.com/123/abc?weibo_id=456&utm_source=x" to
+                "https://weibo.com/123/abc?weibo_id=456",
+            // 页面身份保留，站内 ref/mibextid 追踪仍删
+            "https://www.facebook.com/profile.php?id=123&pageid=456&ref=tn&mibextid=abc" to
+                "https://www.facebook.com/profile.php?id=123&pageid=456",
+            // 视频/列表/进度保留，si/feature 追踪删掉
+            "https://www.youtube.com/watch?v=abc&list=PL1&t=42&si=xyz&feature=share" to
+                "https://www.youtube.com/watch?v=abc&list=PL1&t=42",
+        )
+        for ((input, expected) in cases) {
+            assertEquals(input, expected, e.clean(input))
+        }
+    }
+
+    @Test
+    fun bundled_pureAnchorFragmentKept() {
+        val e = bundledEngine()
+        // 纯锚点片段不是参数表：#ref/#type/#spm 是页面锚点，删掉
+        // 就跳不到目标位置。
+        assertEquals("https://example.com/page#ref", e.clean("https://example.com/page#ref"))
+        assertEquals(
+            "https://www.xiaohongshu.com/explore/abc#type",
+            e.clean("https://www.xiaohongshu.com/explore/abc#type"),
+        )
+        assertEquals("https://example.com/page#spm", e.clean("https://example.com/page#spm"))
+    }
+
+    @Test
+    fun providerPatternInsideQuery_doesNotStripOuterParams() {
+        val e = bundledEngine()
+        // 提供商域名只出现在查询值里时，不许拿它的规则洗外层链接。
+        val url = "https://example.com/?src=keep&next=https://www.shutterstock.com/image"
+        assertEquals(url, e.clean(url))
     }
 }

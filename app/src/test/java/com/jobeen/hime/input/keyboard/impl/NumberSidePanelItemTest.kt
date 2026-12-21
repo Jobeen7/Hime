@@ -39,18 +39,18 @@ class NumberSidePanelItemTest {
     }
 
     @Test
-    fun buildSidePanelItemDefs_appendsCustomEntry_singleItemDoesNot() {
+    fun buildSidePanelItemDefs_symbolsPlusCustomEntry() {
+        // 列表构建在末尾追加“自定义”入口（单项构造不带，数字板
+        // 仍恰好 8 项）：符号项逐项提交，入口不提交符号。
         val defs = buildSidePanelItemDefs(numberSymbols)
         assertEquals(numberSymbols.size + 1, defs.size)
-        assertEquals(numberSymbols, defs.dropLast(1).map {
+        assertEquals(numberSymbols + "⊕\n自定义", defs.map {
             (it.appearance as KeyDef.Appearance.Text).displayText
         })
-        // 末项是“自定义”入口（12sp、Variant.Normal，点开符号设置页）。
+        assertTrue(defs.dropLast(1).map { pressCommit(it) } == numberSymbols)
+        assertEquals(null, pressCommit(defs.last()))
         val entry = defs.last().appearance as KeyDef.Appearance.Text
         assertEquals(12f, entry.textSize)
         assertEquals(KeyDef.Appearance.Variant.Normal, entry.variant)
-        assertTrue(
-            defs.dropLast(1).map { pressCommit(it) } == numberSymbols,
-        )
     }
 }

@@ -19,6 +19,9 @@ data class DiskSchema(
 /** 九宫格布局兜底的分段匹配：t9 或 t9i 必须自成一段（以 _ 分隔或位于首尾）。 */
 private val T9_LAYOUT_SEGMENT = Regex("(^|_)(t9|t9i)($|_)", RegexOption.IGNORE_CASE)
 
+/** 方案 yaml 读取上限：超限按解析失败/空档处理，不整读进内存。 */
+internal const val MAX_SCHEMA_YAML_BYTES = 4L * 1024 * 1024
+
 /**
  * 把单个 schema yaml 文件解析为 [DiskSchema]。
  *
@@ -36,6 +39,7 @@ private val T9_LAYOUT_SEGMENT = Regex("(^|_)(t9|t9i)($|_)", RegexOption.IGNORE_C
  */
 fun parseSchemaFile(file: File): DiskSchema? {
     if (!file.isFile || !file.canRead()) return null
+    if (file.length() > MAX_SCHEMA_YAML_BYTES) return null
 
     val lines = try {
         file.readLines()
@@ -191,7 +195,7 @@ fun effectiveEnabledIds(dir: File, sharedDir: File, diskIds: List<String>): List
     }
     fun readCustom(file: File): List<String> {
         return try {
-            if (file.isFile && file.canRead()) {
+            if (file.isFile && file.canRead() && file.length() <= MAX_SCHEMA_YAML_BYTES) {
                 SchemePackageImport.parseSchemaListFromCustomYaml(file.readText())
             } else {
                 emptyList()
@@ -202,7 +206,7 @@ fun effectiveEnabledIds(dir: File, sharedDir: File, diskIds: List<String>): List
     }
     fun readDefault(file: File): List<String> {
         return try {
-            if (file.isFile && file.canRead()) {
+            if (file.isFile && file.canRead() && file.length() <= MAX_SCHEMA_YAML_BYTES) {
                 parseDefaultYamlSchemaList(file.readText())
             } else {
                 emptyList()

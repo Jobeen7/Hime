@@ -10,20 +10,22 @@ import org.junit.Test
  * toolbarStyle / toolbarLayout 全仓零赋值点（解析函数已随 v3 死壳删除），
  * 构造点从不传入。决定：删除死壳，只留图标主题覆盖（toolbar.* 槽位）。
  * 源码扫描口径（沿 IconThemeSwitchWiringTest 既有做法）。
+ * 外部皮肤现通过 ExternalPanelStyle 的单行按钮/槽位声明进入现有
+ * renderer，不恢复旧 ToolbarSkinResolution 死壳。
  */
 class ToolbarSkinRemovedTest {
 
-    @Test fun skinToolbarSymbols_haveNoProductionReferences() {
+    @Test fun obsoleteToolbarResolution_hasNoProductionReferences() {
         val mainRoot = resolveMainRoot()
         val hits = mainRoot.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
+            .filter {
+                it.isFile && it.extension == "kt"
+            }
             .flatMap { file ->
                 file.readLines().mapIndexed { i, line -> "${file.name}:${i + 1}: $line" }
             }
             .filter { line ->
-                line.contains("toolbarStyle") ||
-                    line.contains("toolbarLayout") ||
-                    line.contains("ToolbarSkinResolution")
+                line.contains("ToolbarSkinResolution")
             }
             .toList()
         assertTrue(
@@ -32,17 +34,11 @@ class ToolbarSkinRemovedTest {
         )
     }
 
-    @Test fun centerButtons_useFallbackActionsDirectly() {
-        val source = File(
-            resolveMainRoot(),
-            "input/panel/toolbar/ToolbarRenderer.kt",
-        ).readText()
-        // E2 m5：直接用出厂默认动作，但图标解不到的按钮 mapNotNull 过滤，
-        // 不建空白可触发按钮；仍不经死壳分流。
-        assertTrue(
-            "中央区按钮应直接用出厂默认动作，不经死壳分流",
-            source.contains("fallbackCenterActions.mapNotNull { action ->"),
-        )
+    @Test fun importedActionsKeepOrderAndExplicitEmptyDoesNotRestoreDefaults() {
+        org.junit.Assert.assertEquals(ToolbarConfig.DEFAULT_ACTIONS, ToolbarConfig.actionsFor(null))
+        org.junit.Assert.assertEquals(emptyList<com.jobeen.hime.input.panel.PanelAction>(), ToolbarConfig.actionsFor(emptyList()))
+        org.junit.Assert.assertEquals(listOf(com.jobeen.hime.input.panel.PanelAction.Paste,
+            com.jobeen.hime.input.panel.PanelAction.Copy), ToolbarConfig.actionsFor(listOf("paste", "unknown", "copy")))
     }
 
     private fun resolveMainRoot(): File {

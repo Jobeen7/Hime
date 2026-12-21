@@ -32,9 +32,15 @@ object LearningRunner {
         val settings = SmartLearningSettings.fromContext(context)
         val dir = File(context.filesDir, "learning")
         val log = CommitLearningLog(dir)
+        // 新词自动入库关时以不可达阈值跑聚合：词频/bigram/语料照常
+        // 更新，只是不产生达阈值候选、不往用户词典导入。
         val aggregator = LearningAggregator(
             dir,
-            threshold = settings.newWordThreshold,
+            threshold = if (settings.newWordEnabled) {
+                settings.newWordThreshold
+            } else {
+                Int.MAX_VALUE
+            },
             corpusEnabled = settings.corpusEnabled,
         )
         val session = RimeDaemon.createSession(SESSION_NAME)
@@ -48,7 +54,11 @@ object LearningRunner {
             settings.lastLearningTime = System.currentTimeMillis()
             settings.lastImportedCount = result.newlyImported.size
             settings.lastLearningDetail = result.detail
-            settings.learnedWordCount = aggregator.learnedWords().size
+            // 已学词数按真实阈值统计，不受上面的入库门控阈值影响。
+            settings.learnedWordCount = LearningAggregator(
+                dir,
+                threshold = settings.newWordThreshold,
+            ).learnedWords().size
             if (result.skippedReason == null && result.newlyImported.isNotEmpty()) {
                 val lastEntry = log.lastEntryTimeMs()
                 if (LearningScheduler.shouldDeploy(lastEntry, System.currentTimeMillis())) {

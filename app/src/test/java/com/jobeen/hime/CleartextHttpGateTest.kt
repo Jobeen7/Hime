@@ -51,16 +51,20 @@ class CleartextHttpGateTest {
         val fixtureDir = repoFile("app/src/test/resources/ci-gates")
         for (workflow in listOf("ci.yml", "release.yml")) {
             val step = httpGateStep(workflow)
-            // 按门实际配置跑：有 -i 才大小写不敏感；无 -i 时大写夹具漏网即失败。
-            val flag = if (step.contains("grep -rni 'http://[A-Za-z0-9]'")) "-rni" else "-rn"
-            val proc = ProcessBuilder(
-                "grep", flag, "http://[A-Za-z0-9]", fixtureDir.absolutePath,
-            ).redirectErrorStream(true).start()
-            val output = proc.inputStream.bufferedReader().readText()
-            proc.waitFor()
-            assertTrue("$workflow 的门须拦住 HTTP:// 夹具", output.contains("http-uppercase"))
-            assertTrue("$workflow 的门须拦住 Http:// 夹具", output.contains("http-mixedcase"))
-            assertTrue("$workflow 的门不得误拦 https 夹具", !output.contains("http-clean"))
+            // JVM regex 执行 grep 的同一 pattern/flags，避免依赖本机是否装了 GNU grep。
+            val grep = Regex("grep\\s+-([a-z]+)\\s+'([^']+)'").find(step)
+                ?: throw AssertionError("$workflow 明文 http 门的 grep 命令无法解析")
+            val flags = grep.groupValues[1]
+            val pattern = Regex(
+                grep.groupValues[2],
+                if ('i' in flags) setOf(RegexOption.IGNORE_CASE) else emptySet(),
+            )
+            val hits = fixtureDir.walkTopDown().filter { it.isFile }
+                .filter { file -> file.readLines().any { pattern.containsMatchIn(it) } }
+                .map { it.name }.toSet()
+            assertTrue("$workflow 的门须拦住 HTTP:// 夹具", hits.contains("http-uppercase.kt"))
+            assertTrue("$workflow 的门须拦住 Http:// 夹具", hits.contains("http-mixedcase.kt"))
+            assertTrue("$workflow 的门不得误拦 https 夹具", !hits.contains("http-clean.kt"))
         }
     }
 }

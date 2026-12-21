@@ -215,8 +215,19 @@ class PerformancePanelView(
      * 工具栏齐平。顶线（发丝线＋透镜亮线）与圆角顶已删：2026-12-09 真机
      * 验收——亮线在平底上成了一条发白横带、圆角在顶角露出窗口底色成缺口。
      */
+    /** 生效面是否深色：以键面文字亮度判定（白字=深面）。 */
+    private fun isDarkSurface(): Boolean {
+        val c = colors.keyText
+        val lum = (0.2126 * ((c shr 16) and 0xFF) +
+            0.7152 * ((c shr 8) and 0xFF) +
+            0.0722 * (c and 0xFF)) / 255.0
+        return lum > 0.5
+    }
+
     private fun applyGlassChrome() {
-        val dark = SkinColorMode.isDark(context)
+        // 深浅按生效皮肤面决议，不按系统颜色模式：深色风景主题
+        // 在浅色模式下仍是深面，旧口径给浅灰字压深红底看不清。
+        val dark = isDarkSurface()
         val density = context.resources.displayMetrics.density
         val page = colors.panel.background
         val solid = glassFallbackArgb(page, menuTintArgb(page, dark))
@@ -261,7 +272,9 @@ class PerformancePanelView(
             summaryLine = formatSummaryLine(snapshot.totalPssKb, snapshot.cpuPercent, reportLabels),
         )
         writeReportFile(snapshot.reportPath, currentReportText)
-        val dark = SkinColorMode.isDark(context)
+        // 深浅按生效皮肤面决议，不按系统颜色模式：深色风景主题
+        // 在浅色模式下仍是深面，旧口径给浅灰字压深红底看不清。
+        val dark = isDarkSurface()
         rowsContainer.removeAllViews()
         for (section in sections) {
             rowsContainer.addView(sectionHeaderView(section.title, dark))

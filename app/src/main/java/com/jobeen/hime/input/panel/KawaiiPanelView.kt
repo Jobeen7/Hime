@@ -29,7 +29,7 @@ import com.jobeen.hime.input.panel.toolbar.ToolbarRenderer
 import com.jobeen.hime.input.panel.toolbar.ToolbarToggleState
 import com.jobeen.hime.input.panel.toolbar.ToolbarUserStore
 import com.jobeen.hime.input.panel.toolbar.voiceInputEnabled
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.input.panel.toolbar.ToolbarConfig
@@ -230,6 +230,7 @@ class KawaiiPanelView(context: Context) : View(context) {
         userBarBitmap?.let { if (!it.isRecycled) it.recycle() }
         userBarBitmap = null
         userBarBackground = null
+        toolbarBgDesiredKey = null
         // 新一次压层：进行中的栏背景解码以此代次为准，过期即丢弃。
         toolbarImageGeneration++
         val skinId = ToolbarUserStore.BUILTIN_SKIN_KEY
@@ -264,7 +265,10 @@ class KawaiiPanelView(context: Context) : View(context) {
         // 上传图片值（image:<basename>）在此解码成 Drawable 传过去，
         // 解码失败（文件丢了／坏了）时该项不传、按钮回落默认图标。
         // 只处理列内池钮的覆盖，自定义钮图标走定义本身、悬空项忽略。
-        val stringIconOverrides = mutableMapOf<String, String>()
+        // 图标主题覆盖垫底，用户逐钮覆盖在上：用户自定义工具栏时
+        // 主题图标仍生效，用户显式换过的钮以用户为准。
+        val stringIconOverrides = IconThemeManager.toolbarOverrides(context)
+            .toMutableMap()
         val drawableIconOverrides = mutableMapOf<String, Drawable>()
         for (item in items) {
             val pool = item as? ToolbarRenderer.UserCenterItem.Pool ?: continue
@@ -354,18 +358,23 @@ class KawaiiPanelView(context: Context) : View(context) {
      * 进入即丢弃并回收——入口处回收只管已挂上的旧图，在途解出
      * 的旧图到此才丢弃，不回收即泄漏）。解出前栏背景回落渐变底。
      */
+    private var toolbarBgInFlightKey: String? = null
+    private var toolbarBgDesiredKey: String? = null
+
     private fun decodeToolbarBackgroundAsync(file: File) {
-        val generation = toolbarImageGeneration
+        val key = toolbarImageCacheKey(file)
+        toolbarBgDesiredKey = key
+        if (toolbarBgInFlightKey == key) return
+        toolbarBgInFlightKey = key
         toolbarImageExecutor.execute {
             val bitmap = decodeToolbarImage(file, "background")
             longPressHandler.post {
-                if (bitmap != null &&
-                    shouldApplyDeferredCandidates(generation, toolbarImageGeneration)
-                ) {
+                if (toolbarBgInFlightKey == key) toolbarBgInFlightKey = null
+                if (bitmap != null && toolbarBgDesiredKey == key) {
+                    userBarBitmap?.let { if (it !== bitmap && !it.isRecycled) it.recycle() }
                     userBarBitmap = bitmap
                     invalidate()
                 } else {
-                    // 过期解码结果无主：不进缓存、无人再画它，直接回收。
                     bitmap?.recycle()
                 }
             }
@@ -377,7 +386,10 @@ class KawaiiPanelView(context: Context) : View(context) {
     private val screenDensity = resources.displayMetrics.density
 
     init {
+        // 候选表面图异步加载完成时重绘横条（解出前药丸底走纯色）。
+        paints.onCandidateSurfaceChanged = { invalidate() }
         paints.updateColors(context)
+        barSharedBackground = paints.windowBackgroundShared
         paints.applyDensity(screenDensity)
         val hPad = KeyboardManager.Keyboard.Padding.getHorizontalDp(context).toFloat()
         currentRenderer = ToolbarRenderer(
@@ -392,15 +404,22 @@ class KawaiiPanelView(context: Context) : View(context) {
                 context.getDrawable(R.drawable.ic_toolbar_copy),
                 context.getDrawable(R.drawable.ic_toolbar_paste),
                 context.getDrawable(R.drawable.ic_keyboard_search),
+                symbol = context.getDrawable(R.drawable.ic_keyboard_symbol),
+                cursor = context.getDrawable(R.drawable.ic_keyboard_cursor_move),
+                palette = context.getDrawable(R.drawable.ic_keyboard_palette),
+                commandPanel = context.getDrawable(R.drawable.ic_toolbar_command_panel),
+                assistantPanel = context.getDrawable(R.drawable.ic_toolbar_assistant_panel),
                 traditionalChinese = context.getDrawable(R.drawable.ic_keyboard_traditional_ch),
                 voice = context.getDrawable(R.drawable.ic_keyboard_voice),
                 voicePlugin = context.getDrawable(R.drawable.ic_keyboard_tune),
                 kbScreenshot = context.getDrawable(R.drawable.ic_toolbar_screenshot),
+            randomTheme = context.getDrawable(R.drawable.ic_keyboard_palette),
             ),
             hPad,
-            centerActions = ToolbarConfig.DEFAULT_ACTIONS,
+            centerActions = ToolbarConfig.actionsFor(panelSkinSnapshot(context, null)?.style?.externalPanel?.toolbarIds),
             // C25 图标主题：活动主题的工具栏覆盖（内存缓存，无 IO）。
             centerIconOverrides = IconThemeManager.toolbarOverrides(context),
+            fixedIconOverrides = IconThemeManager.fixedOverrides(context),
             // Symbol 名解析接线（参考项）：中央按钮 icon 不是
             // 包内资产 id 时查 Material Symbols 注册表。
             symbolIconProvider = { name ->
@@ -408,11 +427,17 @@ class KawaiiPanelView(context: Context) : View(context) {
                     context, name, (24f * screenDensity).toInt().coerceAtLeast(1),
                 )
             },
+            iconValueProvider = IconThemeManager.toolbarIconValueProvider(context),
+            toolbarInkColorProvider = {
+                runCatching { KeyboardColors.resolve(context).panel.toolbarIcon }
+                    .getOrNull()
+            },
             // 开关启用判定（E6）：与菜单网格同口径。
             toggleActive = { action -> ToolbarToggleState.isActive(context, action) },
             // 语音入口可见判定（H2-13）：总开关关时工具栏语音键隐藏。
             voiceEnabled = { voiceInputEnabled(context) },
         ).also { renderer ->
+            renderer.applyExternalPanel(panelSkinSnapshot(context, null)?.style?.externalPanel)
             // 其后用户覆盖层再压一层（有用户配置则胜出，无则不动既有路）。
             // P4：锁定通知样式解析用当前配色方案（与 refreshTheme 同步）。
             renderer.scheme = KeyboardColors.resolve(context)
@@ -422,18 +447,32 @@ class KawaiiPanelView(context: Context) : View(context) {
 
     fun refreshTheme(type: String? = null) {
         paints.updateColors(context, type)
+        (currentRenderer as? ComposingRenderer)?.let { renderer ->
+            val panel = panelSkinSnapshot(context, type)?.style?.externalPanel
+            renderer.areaStyle = panel?.horizontal
+            renderer.expandLeft = panel?.expandLeft ?: false
+            renderer.showsExpand = panel?.showsExpand ?: true
+            renderer.fillsAvailableWidth = panel?.horizontalFillsAvailableWidth ?: false
+        }
         // 字号随皮肤切换即时生效（updateColors 只同步字号变量，
         // 实际 Paint 字号由 applyDensity 写；此前 refreshTheme 不刷
         // 密度，皮肤字号字段须追加这一行）。
         paints.applyDensity(resources.displayMetrics.density)
-        // 全局样式已删：栏共用背景／栏模糊是纯全局值，无主题／皮肤来源，取默认值。
-        barSharedBackground = false
+        // 窗口有背景图时栏共享窗口背景（图横跨工具栏/候选条/键盘），
+        // 不自绘不透明渐变底盖图；无图时栏自绘主题底（旧行为）。
+        barSharedBackground = paints.windowBackgroundShared
         barBlurAlpha = 255
         // 工具栏配置可能刚被设置页改过、或皮肤刚应用/切换：长驻
         // 渲染器在此重抉择（有皮肤构成用皮肤，否则回落出厂默认）。
         // 其后用户覆盖层再压一层（工具栏编辑轮，分层：用户＞皮肤＞默认）。
         (currentRenderer as? ToolbarRenderer)?.let { renderer ->
-            renderer.updateCenterActions(ToolbarConfig.DEFAULT_ACTIONS, emptyMap())
+            val panel = panelSkinSnapshot(context, type)?.style?.externalPanel
+            renderer.applyExternalPanel(panel)
+            renderer.updateCenterActions(
+                ToolbarConfig.actionsFor(panel?.toolbarIds),
+                IconThemeManager.toolbarOverrides(context),
+                IconThemeManager.fixedOverrides(context),
+            )
             // P4：锁定通知样式解析用当前配色方案（主题变化时同步；
             // G1：有类型样式集时取类型色板）。
             renderer.scheme = panelColorScheme(context, type)

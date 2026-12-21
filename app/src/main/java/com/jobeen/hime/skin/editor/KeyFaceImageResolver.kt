@@ -64,18 +64,27 @@ object KeyFaceImageResolver {
         )
         val appearance = def.appearance
         val nextFace: SkinImageRef? = face ?: appearance.skinFaceSpriteRef
+        val nextMode = if (face != null) faceStyle.imageContentModeFor(pressed = false)
+            ?: appearance.skinFaceContentMode else appearance.skinFaceContentMode
+        val pressedMode = faceStyle.imageContentModeFor(pressed = true)
         // 按压选型与常态选型相同时不另写按压槽（KeyView 沿用常态面层）。
         val nextPressed: SkinImageRef? =
-            if (pressed != null && pressed != face) pressed
+            if (pressed != null && (pressed != face || pressedMode != nextMode)) pressed
             else appearance.skinPressedFaceSpriteRef
+        val nextPressedMode = if (nextPressed != null && pressed != null) pressedMode
+            ?: appearance.skinPressedFaceContentMode else appearance.skinPressedFaceContentMode
         if (nextFace == appearance.skinFaceSpriteRef &&
-            nextPressed == appearance.skinPressedFaceSpriteRef
+            nextPressed == appearance.skinPressedFaceSpriteRef &&
+            nextMode == appearance.skinFaceContentMode &&
+            nextPressedMode == appearance.skinPressedFaceContentMode
         ) {
             return def
         }
         val copy = KeyPatchApplier.copyAppearance(appearance)
         copy.skinFaceSpriteRef = nextFace
         copy.skinPressedFaceSpriteRef = nextPressed
+        copy.skinFaceContentMode = nextMode
+        copy.skinPressedFaceContentMode = nextPressedMode
         return KeyDef(copy, def.behaviors, def.popups, def.id).also { it.copyDefVarsFrom(def) }
     }
 

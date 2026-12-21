@@ -18,12 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +37,36 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import android.content.ClipData
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
+import com.jobeen.hime.ui.theme.prism.PrismHairline
+import com.jobeen.hime.ui.theme.prism.PrismMoreButton
+import com.jobeen.hime.ui.theme.prism.prismType
 import com.jobeen.hime.R
 import com.jobeen.hime.base.speech.cloud.SharedPrefsStore
 import com.jobeen.hime.data.merge.BundledJsApps
@@ -55,9 +82,15 @@ import com.jobeen.hime.data.merge.JsToolbarRuntime
 import com.jobeen.hime.data.merge.JsToolbarSecretStore
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+
+/** 收藏标记的偏好键（存插件命名空间 prefs，不碰全局设置）。 */
+private fun favoriteKey(id: String): String = "favorite.$id"
 
 /** 列表一行：已装记录 + 是否内置预设（内置预设不可删除）。 */
 private data class PluginListEntry(val record: JsPluginRecord, val isBundled: Boolean) {
@@ -71,6 +104,14 @@ private data class PendingImport(
     val replacesExisting: Boolean,
     val script: String,
     val sourceName: String,
+)
+
+/** 试运行结果（▶ 运行后展示：输入取自剪贴板文本，输出／失败原因如实显示）。 */
+private data class ScriptRunDisplay(
+    val title: String,
+    val input: String,
+    val output: String?,
+    val error: String?,
 )
 
 /**
@@ -107,6 +148,14 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
     var deleteTarget by remember { mutableStateOf<PluginListEntry?>(null) }
     var pendingImport by remember { mutableStateOf<PendingImport?>(null) }
     var selectField by remember { mutableStateOf<JsPluginField?>(null) }
+    var query by remember { mutableStateOf("") }
+    var favOnly by remember { mutableStateOf(false) }
+    var favorites by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var menuEntry by remember { mutableStateOf<PluginListEntry?>(null) }
+    var menuAnchor by remember { mutableStateOf<Pair<DpOffset, Dp>?>(null) }
+    var runningId by remember { mutableStateOf<String?>(null) }
+    var runDisplay by remember { mutableStateOf<ScriptRunDisplay?>(null) }
+    var runConfirm by remember { mutableStateOf<PluginListEntry?>(null) }
 
     // 组合期预取的文案（lint 禁回调里调 stringResource；协程里只用此 val）。
     val gateOffText = stringResource(R.string.js_plugins_gate_off)
@@ -123,6 +172,11 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
     val reasonLoadFailed = stringResource(R.string.js_plugins_reason_load_failed)
     val importFailedFormat = stringResource(R.string.js_plugins_import_failed)
     val secretSaveFailedText = stringResource(R.string.js_plugins_secret_save_failed)
+    val runDeniedFormat = stringResource(R.string.script_run_denied)
+    val runFailedFormat = stringResource(R.string.script_run_failed)
+    val runMissingText = stringResource(R.string.script_run_missing)
+    val runEmptyOutputText = stringResource(R.string.script_run_empty_output)
+    val copiedText = stringResource(R.string.script_copied)
 
     fun importFailureText(reason: JsPluginImportPolicy.Reason, detail: String): String {
         val reasonText = when (reason) {
@@ -153,6 +207,61 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                 ).sortedBy { it.record.meta.displayName }
             entries = merged
             bundledFailures = failures
+            favorites = merged.map { it.record.meta.id }
+                .filter { prefs.getBoolean(favoriteKey(it), false) }
+                .toSet()
+        }
+    }
+
+    fun toggleFavorite(id: String) {
+        if (!gateOn) { notice = gateOffText; return }
+        val next = if (id in favorites) favorites - id else favorites + id
+        prefs.putBoolean(favoriteKey(id), id in next)
+        favorites = next
+    }
+
+    /** 试运行：输入取当前剪贴板文本，用已保存的插件设置与密钥在沙箱里真跑一遍。 */
+    fun runEntry(entry: PluginListEntry) {
+        if (runningId != null) return
+        if (!gateOn) {
+            notice = gateOffText
+            return
+        }
+        runningId = entry.providerId
+        scope.launch {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val input = runCatching {
+                cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+            }.getOrNull().orEmpty().take(JsToolbarRuntime.MAX_INPUT_CHARS)
+            val display = withContext(Dispatchers.IO) {
+                val script = if (entry.isBundled) {
+                    BundledJsApps.readScript(context, entry.record.meta.id)
+                } else {
+                    store.readScript(entry.record.meta.id)
+                }
+                val name = entry.record.meta.displayName
+                if (script == null) {
+                    ScriptRunDisplay(name, input, null, runMissingText)
+                } else {
+                    val values = JsPluginValues.values(prefs, entry.providerId)
+                    val runtime = JsToolbarRuntime(
+                        secretLookup = { pid, field -> secretStore.get(pid, field) },
+                    )
+                    val outcome = runCatching {
+                        runtime.preview(entry.record.meta, script, input, values)
+                    }.getOrElse { JsToolbarRuntime.RunOutcome.Failed(it.javaClass.simpleName, -1) }
+                    when (outcome) {
+                        is JsToolbarRuntime.RunOutcome.Success ->
+                            ScriptRunDisplay(name, input, outcome.output, null)
+                        is JsToolbarRuntime.RunOutcome.Denied ->
+                            ScriptRunDisplay(name, input, null, String.format(runDeniedFormat, outcome.reason))
+                        is JsToolbarRuntime.RunOutcome.Failed ->
+                            ScriptRunDisplay(name, input, null, String.format(runFailedFormat, outcome.kind))
+                    }
+                }
+            }
+            runningId = null
+            runDisplay = display
         }
     }
 
@@ -183,17 +292,20 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
     }
 
     fun savePlainValue(field: JsPluginField, value: String) {
+        if (!gateOn) { notice = gateOffText; return }
         val entry = detail ?: return
         JsPluginValues.setValue(prefs, entry.providerId, field.key, value.ifEmpty { null })
         detailValues = JsPluginValues.values(prefs, entry.providerId)
     }
 
     fun saveSecret(field: JsPluginField, value: String) {
+        if (!gateOn) { notice = gateOffText; return }
         val entry = detail ?: return
         // 掩码 = 未改动，不写；空 = 清除；其余 = 新密钥。
         if (value == JsPluginSecrets.MASK) return
+        val cleaned = value.removePrefix(JsPluginSecrets.MASK)
         val ok = JsPluginSecrets.setSecret(
-            secretStore, entry.providerId, field.key, value.ifEmpty { null },
+            secretStore, entry.providerId, field.key, cleaned.ifEmpty { null },
         )
         if (ok) {
             detailSecretStates = detailSecretStates + (
@@ -259,12 +371,89 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
         detail = null
     }
 
+    val visibleEntries = entries.filter { entry ->
+        val meta = entry.record.meta
+        val hitFav = !favOnly || meta.id in favorites
+        val q = query.trim()
+        val hitQuery = q.isEmpty() || listOf(
+            meta.displayName, meta.id, meta.version, entry.record.sourceName,
+        ).any { it.contains(q, ignoreCase = true) }
+        hitFav && hitQuery
+    }
+
     SettingsPageScaffold(
-        title = stringResource(R.string.js_plugins_title),
+        title = stringResource(R.string.script_manager_title),
         onBack = onBack,
-        actions = {
-            TextButton(onClick = { importLauncher.launch(arrayOf("text/javascript", "application/javascript", "text/plain", "*/*")) }) {
-                Text(stringResource(R.string.layout_editor_import))
+        overlay = {
+            val target = menuEntry
+            PrismGlassMenu(
+                expanded = target != null,
+                onDismiss = { menuEntry = null },
+                anchor = menuAnchor?.first,
+                anchorTopY = menuAnchor?.second,
+                items = buildList {
+                    add(
+                        PrismGlassMenuItem(
+                            stringResource(
+                                if (target != null && target.record.meta.id in favorites) {
+                                    R.string.script_unfav
+                                } else {
+                                    R.string.clipboard_fav_chip
+                                },
+                            ),
+                        ) {
+                            menuEntry = null
+                            target?.let { toggleFavorite(it.record.meta.id) }
+                        },
+                    )
+                    add(
+                        PrismGlassMenuItem(stringResource(R.string.script_detail)) {
+                            menuEntry = null
+                            target?.let { openDetail(it) }
+                        },
+                    )
+                    if (target != null && !target.isBundled) {
+                        add(
+                            PrismGlassMenuItem(stringResource(R.string.js_plugins_delete)) {
+                                menuEntry = null
+                                deleteTarget = target
+                            },
+                        )
+                    }
+                },
+            )
+            // 外部皮肤式右下角「＋ 新增」按钮：导入 JS 插件（真实文件选择）。
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = 112.dp)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .clickable {
+                        if (!gateOn) {
+                            notice = gateOffText
+                            return@clickable
+                        }
+                        importLauncher.launch(
+                            arrayOf("text/javascript", "application/javascript", "text/plain", "*/*"),
+                        )
+                    }
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.script_add),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
             }
         },
     ) {
@@ -273,13 +462,12 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
             ScreenComponent.WarningCard {
                 Text(noticeText)
             }
-            Spacer(Modifier.height(12.dp))
         }
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_script_title)) {
-            // 脚本扩展开关：有意与合并设置页复用同一偏好键
-            // （merge_script_allow；去重检查 D4 已核、保留，勿拆，
-            // 2026-12-03，PR #161）。两处开关改的是同一个值。
-            ScreenComponent.SwitchRow(
+        // 脚本扩展开关：有意与合并设置页复用同一偏好键
+        // （merge_script_allow；去重检查 D4 已核、保留，勿拆，
+        // 2026-12-03，PR #161）。两处开关改的是同一个值。
+        HcCard {
+            HcSwitchRow(
                 title = stringResource(R.string.merged_script_title),
                 subtitle = stringResource(R.string.js_plugins_gate_sub),
                 checked = gateOn,
@@ -290,39 +478,91 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                 },
             )
         }
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.js_plugins_installed)) {
-            if (bundledFailures.isNotEmpty()) {
+        if (!gateOn) {
+            Spacer(Modifier.height(12.dp))
+            ScreenComponent.WarningCard { Text(gateOffText) }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (bundledFailures.isNotEmpty()) {
+            Text(
+                text = String.format(
+                    stringResource(R.string.js_plugins_bundled_failed),
+                    bundledFailures.size,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        PrismTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.script_search_hint)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = prismColors.tertiaryLabel,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HcFilterChip(
+                label = stringResource(R.string.clipboard_fav_chip),
+                selected = favOnly,
+                star = true,
+                onClick = { favOnly = !favOnly },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        if (visibleEntries.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    text = String.format(
-                        stringResource(R.string.js_plugins_bundled_failed),
-                        bundledFailures.size,
+                    text = stringResource(
+                        if (entries.isEmpty()) R.string.js_plugins_empty else R.string.script_no_match,
                     ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = prismColors.secondaryLabel,
                 )
             }
-            if (entries.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.js_plugins_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                entries.forEach { entry ->
-                    val version = entry.record.meta.version
-                    val source = if (entry.isBundled) {
-                        stringResource(R.string.js_plugins_builtin_source)
-                    } else {
-                        entry.record.sourceName
-                    }
-                    ScreenComponent.NavRow(
-                        title = entry.record.meta.displayName,
-                        subtitle = if (version.isBlank()) source else "$version · $source",
+        } else {
+            HcCard(modifier = Modifier.fillMaxWidth()) {
+                visibleEntries.forEachIndexed { index, entry ->
+                    ScriptRow(
+                        entry = entry,
+                        sourceText = if (entry.isBundled) {
+                            stringResource(R.string.js_plugins_builtin_source)
+                        } else {
+                            entry.record.sourceName
+                        },
+                        running = runningId == entry.providerId,
                         onClick = { openDetail(entry) },
+                        onRun = { if (gateOn) runConfirm = entry else notice = gateOffText },
+                        onMore = { anchor, top ->
+                            menuAnchor = anchor to top
+                            menuEntry = entry
+                        },
                     )
+                    if (index < visibleEntries.lastIndex) PrismHairline()
                 }
             }
         }
+        // 尾部留白：滚到底时最后一行能露出右下 FAB 之上。
+        Spacer(Modifier.height(88.dp))
     }
 
     // 详情对话框：分节显示声明；有密钥声明的每密钥一行文本输入
@@ -375,7 +615,7 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                     Text(
                         text = stringResource(R.string.js_plugins_bundled_note),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -396,22 +636,24 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                         Text(
                             text = stringResource(R.string.js_plugins_detail_loading),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                     fields.isEmpty() -> {
                         Text(
                             text = stringResource(R.string.js_plugins_detail_no_fields),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                     else -> {
                         visibleFields.forEach { field ->
-                            key(field.key) {
+                            // 按插件+字段隔离状态，同名字段不串插件。
+                            key(entry.providerId, field.key) {
                                 when (field.kind) {
                                     JsPluginField.KIND_SECRET -> {
                                         FieldTextRow(
+                                            ownerKey = entry.providerId,
                                             field = field,
                                             initialValue = JsPluginSecrets.displayValue(
                                                 secretStore, entry.providerId, field.key,
@@ -443,7 +685,7 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                                                 Text(
                                                     text = JsPluginFields.displayValue(field, current),
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    color = prismColors.secondaryLabel,
                                                 )
                                             }
                                         }
@@ -464,6 +706,7 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                                     }
                                     else -> {
                                         FieldTextRow(
+                                            ownerKey = entry.providerId,
                                             field = field,
                                             initialValue = detailValues[field.key]
                                                 ?: field.defaultValue,
@@ -640,6 +883,171 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
             ),
         )
     }
+    runConfirm?.let { entry ->
+        SettingsConfirmDialog(
+            onDismissRequest = { runConfirm = null },
+            title = stringResource(R.string.script_run_title),
+            text = stringResource(R.string.script_run_confirm),
+            confirmText = stringResource(R.string.script_run),
+            onConfirm = {
+                runConfirm = null
+                runEntry(entry)
+            },
+            dismissText = stringResource(R.string.cancel),
+        )
+    }
+    // 试运行结果：如实显示输入（剪贴板文本）与输出／失败原因。
+    runDisplay?.let { result ->
+        val inputSection: @Composable () -> Unit = {
+            Text(
+                text = result.input.ifEmpty { stringResource(R.string.script_run_empty_input) },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        val outputSection: @Composable () -> Unit = {
+            Text(
+                text = result.output?.ifEmpty { runEmptyOutputText } ?: result.error.orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (result.error != null) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    prismColors.label
+                },
+            )
+        }
+        SettingsDialog(
+            onDismissRequest = { runDisplay = null },
+            title = "${stringResource(R.string.script_run_title)} · ${result.title}",
+            sections = listOf(
+                stringResource(R.string.script_run_input) to inputSection,
+                stringResource(R.string.script_run_output) to outputSection,
+            ),
+            actions = buildList {
+                val out = result.output
+                if (out != null) {
+                    add(
+                        SettingsDialogAction(
+                            text = stringResource(R.string.script_copy_output),
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("hime", out))
+                                Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
+                            },
+                        ),
+                    )
+                }
+                add(
+                    SettingsDialogAction(
+                        text = stringResource(R.string.close),
+                        onClick = { runDisplay = null },
+                    ),
+                )
+            },
+        )
+    }
+
+}
+
+/** 脚本行（外部皮肤式）：圆形图标＋名称／版本来源＋圆形 ▶ 运行＋⋮。 */
+@Composable
+private fun ScriptRow(
+    entry: PluginListEntry,
+    sourceText: String,
+    running: Boolean,
+    onClick: () -> Unit,
+    onRun: () -> Unit,
+    onMore: (DpOffset, Dp) -> Unit,
+) {
+    val density = LocalDensity.current
+    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val accent = MaterialTheme.colorScheme.primary
+    val meta = entry.record.meta
+    val icon = if (meta.id.contains("translate", true) || meta.id.contains("llm", true)) {
+        Icons.Outlined.Translate
+    } else {
+        Icons.Outlined.Code
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords = it }
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .background(accent.copy(alpha = 0.22f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = prismColors.label,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = meta.displayName,
+                style = prismType.callout,
+                color = prismColors.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val sub = listOf(meta.version, sourceText)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+            if (sub.isNotEmpty()) {
+                Text(
+                    text = sub,
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        val runDesc = stringResource(R.string.script_run)
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .background(
+                    accent.copy(alpha = if (running) 0.38f else 0.22f),
+                    CircleShape,
+                )
+                .clickable(enabled = !running, onClick = onRun),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (running) {
+                Text(text = "…", style = prismType.footnote, color = prismColors.label)
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = runDesc,
+                    tint = prismColors.label,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        PrismMoreButton(
+            contentDescription = stringResource(R.string.more),
+            onClick = {
+                val c = coords
+                if (c != null) {
+                    with(density) {
+                        val right = c.positionInRoot().x.toDp() + c.size.width.toDp()
+                        val bottom = c.positionInRoot().y.toDp() + c.size.height.toDp()
+                        val top = c.positionInRoot().y.toDp()
+                        onMore(DpOffset(right, bottom), top)
+                    }
+                }
+            },
+        )
+    }
 }
 
 /** 声明行：标签小字 + 值正文（与本页各对话框共用）。 */
@@ -649,7 +1057,7 @@ private fun DeclRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         Text(
             text = value,
@@ -661,37 +1069,36 @@ private fun DeclRow(label: String, value: String) {
 /** 文本／密钥输入行：失焦保存；密钥默认掩码显示，不回显明文。 */
 @Composable
 private fun FieldTextRow(
+    ownerKey: String,
     field: JsPluginField,
     initialValue: String,
     isSecret: Boolean,
     summary: String?,
     onSave: (String) -> Unit,
 ) {
-    var text by remember(field.key) { mutableStateOf(initialValue) }
-    var visible by remember(field.key) { mutableStateOf(false) }
+    var text by remember(ownerKey, field.key, initialValue) { mutableStateOf(initialValue) }
     Column(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
+        PrismTextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = { input ->
+                // 掩码后追加输入不得把掩码存成密钥：剥掉掩码前缀。
+                text = if (isSecret && input.startsWith(JsPluginSecrets.MASK) &&
+                    input.length > JsPluginSecrets.MASK.length
+                ) {
+                    input.removePrefix(JsPluginSecrets.MASK)
+                } else {
+                    input
+                }
+            },
             label = { Text(field.label) },
             singleLine = true,
-            visualTransformation = if (isSecret && !visible) {
+            visualTransformation = if (isSecret) {
                 PasswordVisualTransformation()
             } else {
                 VisualTransformation.None
             },
-            trailingIcon = if (isSecret) {
-                {
-                    IconButton(onClick = { visible = !visible }) {
-                        Icon(
-                            imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = null,
-                        )
-                    }
-                }
-            } else {
-                null
-            },
+            // 无眼睛钮：框内是固定掩码不是真密钥，可见切换是假 affordance。
+            trailingIcon = null,
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { state ->
@@ -702,14 +1109,14 @@ private fun FieldTextRow(
             Text(
                 text = field.description,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         if (summary != null) {
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         Spacer(Modifier.height(8.dp))

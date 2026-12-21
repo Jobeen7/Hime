@@ -225,23 +225,25 @@ object AssistantMarkdownParser {
             fontFamily = FontFamily.Monospace,
             color = androidx.compose.ui.graphics.Color(style.bodyText),
         )
+        // 行数封顶：至多物化 MAX_PARSED_LINES 行，余下整段作
+        // 一个纯文本行保留（不丢内容）。不限行数时，数十万行
+        // 的短行代码/diff 会逐行建对象冻住或撑爆进程。
+        val parts = source.split('\n', limit = MAX_PARSED_LINES + 1)
         if (plan.tokens.isEmpty()) {
-            return source.split('\n').map {
+            return parts.map {
                 AssistantCodeLine(AnnotatedString(it, mono))
             }
         }
         // 按行切 token：行底色（diff 行）与前景高亮分开给渲染层。
-        val lineStarts = ArrayList<Int>().apply {
-            add(0)
-            var index = source.indexOf('\n')
-            while (index >= 0) {
-                add(index + 1)
-                index = source.indexOf('\n', index + 1)
+        var offset = 0
+        return parts.map { text ->
+            val start = offset
+            val end = start + text.length
+            offset = end + 1
+            if ('\n' in text) {
+                // 封顶后的余段：整段纯文本，不再逐行高亮。
+                return@map AssistantCodeLine(AnnotatedString(text, mono))
             }
-        }
-        return lineStarts.mapIndexed { lineIndex, start ->
-            val end = if (lineIndex + 1 < lineStarts.size) lineStarts[lineIndex + 1] - 1 else source.length
-            val text = source.substring(start, end)
             val builder = AnnotatedString.Builder()
             builder.pushStyle(mono)
             builder.append(text)

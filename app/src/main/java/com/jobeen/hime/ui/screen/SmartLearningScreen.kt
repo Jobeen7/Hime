@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -14,14 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,7 +24,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -45,8 +39,15 @@ import com.jobeen.hime.data.UserFiles
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.RimeEngine
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismRowDivider
+import com.jobeen.hime.ui.theme.prism.PrismChip
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismCard
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -106,38 +107,59 @@ fun SmartLearningScreen(
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = stringResource(R.string.smart_learning_privacy_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             GroupCard {
-                SwitchRow(
-                    title = stringResource(R.string.smart_learning_enabled),
-                    subtitle = stringResource(R.string.smart_learning_enabled_desc),
-                    checked = learningEnabled,
-                    onCheckedChange = {
-                        learningEnabled = it
-                        settings.learningEnabled = it
-                        if (it) LearningScheduler.schedule(context) else LearningScheduler.cancel(context)
+                Text(
+                    text = stringResource(R.string.smart_learning_privacy_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+            GroupCard {
+                val enabledTitle = stringResource(R.string.smart_learning_enabled)
+                val onEnabledChange: (Boolean) -> Unit = {
+                    learningEnabled = it
+                    settings.learningEnabled = it
+                    if (it) LearningScheduler.schedule(context) else LearningScheduler.cancel(context)
+                }
+                PrismRow(
+                    horizontalPadding = 0.dp,
+                    title = enabledTitle,
+                    modifier = Modifier.rowAnchor(enabledTitle),
+                    onClick = { onEnabledChange(!learningEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(checked = learningEnabled, onCheckedChange = onEnabledChange)
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.smart_learning_new_word),
-                    subtitle = stringResource(R.string.smart_learning_new_word_desc),
-                    checked = newWordEnabled,
-                    onCheckedChange = {
-                        newWordEnabled = it
-                        settings.newWordEnabled = it
+                val newWordTitle = stringResource(R.string.smart_learning_new_word)
+                val onNewWordChange: (Boolean) -> Unit = {
+                    newWordEnabled = it
+                    settings.newWordEnabled = it
+                }
+                PrismRow(
+                    horizontalPadding = 0.dp,
+                    title = newWordTitle,
+                    modifier = Modifier.rowAnchor(newWordTitle),
+                    onClick = { onNewWordChange(!newWordEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(checked = newWordEnabled, onCheckedChange = onNewWordChange)
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.smart_learning_corpus),
-                    subtitle = stringResource(R.string.smart_learning_corpus_desc),
-                    checked = corpusEnabled,
-                    onCheckedChange = {
-                        corpusEnabled = it
-                        settings.corpusEnabled = it
+                val corpusTitle = stringResource(R.string.smart_learning_corpus)
+                val onCorpusChange: (Boolean) -> Unit = {
+                    corpusEnabled = it
+                    settings.corpusEnabled = it
+                }
+                PrismRow(
+                    horizontalPadding = 0.dp,
+                    title = corpusTitle,
+                    modifier = Modifier.rowAnchor(corpusTitle),
+                    onClick = { onCorpusChange(!corpusEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(checked = corpusEnabled, onCheckedChange = onCorpusChange)
                     },
                 )
             }
@@ -149,25 +171,28 @@ fun SmartLearningScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (option in SmartLearningSettings.THRESHOLD_OPTIONS) {
                         val label = "$option" + stringResource(R.string.smart_learning_threshold_times)
-                        if (option == threshold) {
-                            Button(onClick = { settings.newWordThreshold = option }) { Text(label) }
-                        } else {
-                            OutlinedButton(onClick = {
+                        PrismChip(
+                            selected = option == threshold,
+                            onClick = {
                                 threshold = option
                                 settings.newWordThreshold = option
-                            }) { Text(label) }
-                        }
+                            },
+                            label = { Text(label) },
+                        )
                     }
                 }
             }
             GroupCard {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                    PrismWideButton(
+                        text = if (running) stringResource(R.string.smart_learning_learning)
+                            else stringResource(R.string.smart_learning_learn_now),
+                        modifier = Modifier.weight(1f),
                         enabled = !running,
                         onClick = {
                             if (!settings.learningEnabled) {
                                 ToastUtil.showToast(context, enableFirstText)
-                                return@Button
+                                return@PrismWideButton
                             }
                             running = true
                             scope.launch {
@@ -182,33 +207,34 @@ fun SmartLearningScreen(
                                 )
                             }
                         },
-                    ) {
-                        Text(
-                            if (running) stringResource(R.string.smart_learning_learning)
-                            else stringResource(R.string.smart_learning_learn_now),
-                        )
-                    }
-                    OutlinedButton(onClick = { showClearConfirm = true }) {
-                        Text(stringResource(R.string.smart_learning_clear))
-                    }
+                    )
+                    // 安全：聚合轮运行中不开放清除，避免清后被轮次写回。
+                    PrismSmallButton(
+                        text = stringResource(R.string.smart_learning_clear),
+                        onClick = { showClearConfirm = true },
+                        enabled = !running,
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = summary,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 if (lastDetail.isNotEmpty()) {
                     Text(
                         text = lastDetail,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
             GroupCard {
-                NavRow(
-                    title = stringResource(R.string.smart_learning_learned_words),
+                val learnedWordsTitle = stringResource(R.string.smart_learning_learned_words)
+                PrismRow(
+                    horizontalPadding = 0.dp,
+                    title = learnedWordsTitle,
+                    modifier = Modifier.rowAnchor(learnedWordsTitle),
                     onClick = onManageLearnedWords,
                 )
             }
@@ -216,28 +242,26 @@ fun SmartLearningScreen(
     }
 
     if (showClearConfirm) {
-        AlertDialog(
+        SettingsConfirmDialog(
             onDismissRequest = { showClearConfirm = false },
-            text = { Text(stringResource(R.string.smart_learning_clear_confirm)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showClearConfirm = false
-                    scope.launch {
-                        withContext(Dispatchers.IO) {
-                            // DUP-2 合并清除：一次清两库（搭配＋自学习六文件）。
-                            clearAllLearningData(context.filesDir) { clearUserCollocations(context) }
-                        }
-                        settings.learnedWordCount = 0
-                        refresh++
-                        ToastUtil.showToast(context, clearText)
+            title = stringResource(R.string.smart_learning_clear),
+            text = stringResource(R.string.smart_learning_clear_confirm),
+            confirmText = stringResource(R.string.smart_learning_confirm),
+            confirmColor = MaterialTheme.colorScheme.error,
+            onConfirm = {
+                showClearConfirm = false
+                scope.launch {
+                    val cleared = withContext(Dispatchers.IO) {
+                        // DUP-2 合并清除：一次清两库（搭配＋自学习六文件）。
+                        clearAllLearningData(context.filesDir) { clearUserCollocations(context) }
                     }
-                }) { Text(stringResource(R.string.smart_learning_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
-                    Text(stringResource(R.string.smart_learning_cancel))
+                    // 安全：搭配清除失败不得谎报已清除。
+                    if (cleared) settings.learnedWordCount = 0
+                    refresh++
+                    ToastUtil.showToast(context, if (cleared) clearText else failedText)
                 }
             },
+            dismissText = stringResource(R.string.smart_learning_cancel),
         )
     }
 }
@@ -263,42 +287,40 @@ fun LearnedWordsScreen(onBack: () -> Unit) {
         title = stringResource(R.string.smart_learning_learned_words),
         onBack = onBack,
     ) {
-        LazyColumn(modifier = Modifier.fillMaxWidth()) {
-            item {
+        Column(Modifier.fillMaxSize()) {
+            GroupCard {
                 Text(
                     text = stringResource(R.string.smart_learning_learned_count, words.size),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
-            if (words.isEmpty()) {
-                item {
+            Spacer(Modifier.height(16.dp))
+            PrismCard(modifier = Modifier.weight(1f)) {
+                if (words.isEmpty()) {
                     Text(
                         text = stringResource(R.string.smart_learning_learned_words_empty),
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                     )
-                }
-            }
-            items(words, key = { it.word }) { learned ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = learned.word, style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = "${learned.code} · ${learned.count}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = { pendingDelete = learned.word }) {
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = stringResource(R.string.smart_learning_delete_word),
-                        )
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(words, key = { it.word }) { learned ->
+                            PrismRow(
+                                title = learned.word,
+                                subtitle = "${learned.code} · ${learned.count}",
+                                showChevron = false,
+                                trailing = {
+                                    PrismIconButton(
+                                        icon = Icons.Filled.Delete,
+                                        contentDescription = stringResource(R.string.smart_learning_delete_word),
+                                        onClick = { pendingDelete = learned.word },
+                                    )
+                                },
+                            )
+                            PrismRowDivider()
+                        }
                     }
                 }
             }
@@ -307,26 +329,23 @@ fun LearnedWordsScreen(onBack: () -> Unit) {
 
     val toDelete = pendingDelete
     if (toDelete != null) {
-        AlertDialog(
+        SettingsConfirmDialog(
             onDismissRequest = { pendingDelete = null },
-            text = { Text(stringResource(R.string.smart_learning_delete_confirm, toDelete)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingDelete = null
-                    scope.launch {
-                        val result = runCatching {
-                            withContext(Dispatchers.IO) { LearningRunner.removeWord(context, toDelete) }
-                        }.getOrNull()
-                        refresh++
-                        ToastUtil.showToast(context, result?.detail ?: toDelete)
-                    }
-                }) { Text(stringResource(R.string.smart_learning_delete)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
-                    Text(stringResource(R.string.smart_learning_cancel))
+            title = stringResource(R.string.smart_learning_delete_word),
+            text = stringResource(R.string.smart_learning_delete_confirm, toDelete),
+            confirmText = stringResource(R.string.smart_learning_delete),
+            confirmColor = MaterialTheme.colorScheme.error,
+            onConfirm = {
+                pendingDelete = null
+                scope.launch {
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) { LearningRunner.removeWord(context, toDelete) }
+                    }.getOrNull()
+                    refresh++
+                    ToastUtil.showToast(context, result?.detail ?: toDelete)
                 }
             },
+            dismissText = stringResource(R.string.smart_learning_cancel),
         )
     }
 }

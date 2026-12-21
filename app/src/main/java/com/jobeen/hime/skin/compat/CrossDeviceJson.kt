@@ -8,6 +8,7 @@ import com.jobeen.hime.skin.layout.SplitConfiguration
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.SkinBackgroundGradient
 import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.model.skinReadIssue
 import kotlinx.serialization.builtins.MapSerializer
@@ -63,6 +64,11 @@ object CrossDeviceJson {
 
     /** 布局文档上限，与 F10 直读同口径（1 MB）。 */
     const val MAX_LAYOUT_BYTES = 1024 * 1024
+    const val MAX_ROWS = 64
+    const val MAX_KEYS_TOTAL = 1024
+    const val MAX_KEYS_PER_ROW = 128
+    const val MAX_AUX_AREAS = 8
+    const val MAX_LONG_PRESS = 32
 
     /** 外观文档上限（无图 256 KB、带图 2 MB），与 F10 直读同口径。 */
     const val MAX_APPEARANCE_BYTES = 256 * 1024
@@ -99,6 +105,7 @@ object CrossDeviceJson {
         val longPress: List<WireOption>? = null,
         val titleMode: String? = null,
         val codes: String? = null,
+        val iconSlot: String? = null,
     ) {
         val widthWeight: Double get() = width ?: 1.0
     }
@@ -194,6 +201,7 @@ object CrossDeviceJson {
                         swipeDown = null,
                         longPress = longPress,
                         secondaryLabel = key.secondaryLabel,
+                        iconSlot = key.iconSlot,
                     )
                 }
             }
@@ -244,13 +252,16 @@ object CrossDeviceJson {
         if (schemaID == null && builtinLayout == null) return null
         val input = WireInput(schemaID, builtinLayout)
         val rowsNode = tree["rows"]?.asSafeArray() ?: return null
-        if (rowsNode.isEmpty()) return null
+        if (rowsNode.isEmpty() || rowsNode.size > MAX_ROWS) return null
         // FMT-m32：issues 表提前建（decodeKey 的宽度 issue 在此收集）。
         val issues = mutableListOf<SkinIssue>()
         val rows = mutableListOf<WireRow>()
+        var totalKeys = 0
         for (rowNode in rowsNode) {
             val keysNode = (rowNode as? JsonObject)?.get("keys")?.asSafeArray() ?: return null
-            if (keysNode.isEmpty()) return null
+            if (keysNode.isEmpty() || keysNode.size > MAX_KEYS_PER_ROW) return null
+            totalKeys += keysNode.size
+            if (totalKeys > MAX_KEYS_TOTAL) return null
             val keys = mutableListOf<WireKey>()
             for (keyNode in keysNode) {
                 keys += decodeKey(keyNode as? JsonObject ?: return null, issues) ?: return null
@@ -258,7 +269,8 @@ object CrossDeviceJson {
             rows += WireRow(keys)
         }
         val isPhone = builtinLayout == "phone9"
-        val auxiliaryAreas = (tree["auxiliaryAreas"] as? JsonArray)?.map { areaNode ->
+        val auxiliaryAreas = (tree["auxiliaryAreas"] as? JsonArray)
+            ?.takeIf { it.size <= MAX_AUX_AREAS }?.map { areaNode ->
             val area = areaNode as? JsonObject ?: return null
             val position = area["position"]?.asSafePrimitive()?.contentOrNull ?: return null
             val role = area["role"]?.asSafePrimitive()?.contentOrNull ?: return null
@@ -266,6 +278,9 @@ object CrossDeviceJson {
             if (role != "punctuation" && role != "editing" && role != "disambiguation") return null
             // 消歧侧栏是动态引擎区，静态键不合法。
             val keysNode = area["keys"]?.asSafeArray() ?: return null
+            if (keysNode.size > MAX_KEYS_PER_ROW) return null
+            totalKeys += keysNode.size
+            if (totalKeys > MAX_KEYS_TOTAL) return null
             val keys = mutableListOf<WireKey>()
             for (keyNode in keysNode) {
                 keys += decodeKey(keyNode as? JsonObject ?: return null, issues) ?: return null
@@ -360,7 +375,9 @@ object CrossDeviceJson {
             widthRaw
         }
         val action = decodeAction(obj["action"] as? JsonObject ?: return null) ?: return null
-        val longPress = (obj["longPress"] as? JsonArray)?.map { item ->
+        val longPressNode = obj["longPress"] as? JsonArray
+        if (longPressNode != null && longPressNode.size > MAX_LONG_PRESS) return null
+        val longPress = longPressNode?.map { item ->
             val opt = item as? JsonObject ?: return null
             val optLabel = opt["label"]?.asSafePrimitive()?.contentOrNull.orEmpty()
             if (optLabel.isEmpty()) return null
@@ -377,6 +394,8 @@ object CrossDeviceJson {
             longPress = longPress,
             titleMode = titleMode,
             codes = obj["codes"]?.asSafePrimitive()?.contentOrNull,
+            iconSlot = obj["iconSlot"]?.asSafePrimitive()?.contentOrNull
+                ?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -506,6 +525,7 @@ object CrossDeviceJson {
             width = key.widthWeight.takeIf { it != 1.0 },
             action = action,
             longPress = longPress,
+            iconSlot = key.iconSlot,
         )
     }
 
@@ -635,6 +655,7 @@ object CrossDeviceJson {
         val out = mutableMapOf<String, JsonElement>()
         out["label"] = JsonPrimitive(key.label)
         key.secondaryLabel?.let { out["secondaryLabel"] = JsonPrimitive(it) }
+        key.iconSlot?.let { out["iconSlot"] = JsonPrimitive(it) }
         key.width?.let { out["width"] = num(it, sourceKey?.get("width")) }
         val action = mutableMapOf<String, JsonElement>()
         action["type"] = JsonPrimitive(key.action.type)
@@ -764,7 +785,8 @@ object CrossDeviceJson {
             out["skin"] = skinTree
             doc.candidateBar?.let { out["candidateBar"] = it }
         } else {
-            val knownKeys = setOf("formatVersion", "id", "name", "variants", "typography", "keycap", "spacing")
+            val knownKeys = setOf("formatVersion", "id", "name", "variants", "typography", "keycap", "spacing",
+                "explicitBackgroundVariants")
             out = doc.sourceTree.filterKeys { it !in knownKeys }.toMutableMap()
             out["formatVersion"] = JsonPrimitive(sourceFormatVersion(doc.sourceTree))
             out["id"] = JsonPrimitive(doc.id)
@@ -782,9 +804,8 @@ object CrossDeviceJson {
 
     /**
      * SkinStyle → skin 节点：只覆写样式建模的字段（颜色/背景/
-     * 字号/圆角/间距），其余源节点（如 typography.weight、
-     * keyStyles）原样保留；无源树时按解码默认值写。
-     * 样式未建模的背景（深色纯色、渐变）沿用源节点，不丢弃。
+     * 字号/字重/圆角/间距），其余源节点（如 keyStyles）原样保留；
+     * 无源树时按解码默认值写。深浅图片、纯色和渐变均从模型导出。
      */
     private fun buildSkinTree(style: SkinStyle, sourceSkin: JsonObject?, id: String, name: String): JsonObject {
         val source = sourceSkin ?: JsonObject(emptyMap())
@@ -794,11 +815,17 @@ object CrossDeviceJson {
         )
         out["id"] = JsonPrimitive(id)
         out["name"] = JsonPrimitive(name)
+        // Hime-only metadata: a missing dark background means no background for
+        // independent source variants, rather than inheriting the light image/ramp.
+        if (style.explicitBackgroundVariants) out["explicitBackgroundVariants"] = JsonPrimitive(true)
+        else out.remove("explicitBackgroundVariants")
         val sourceVariants = source["variants"]?.asSafeObject() ?: JsonObject(emptyMap())
         fun variantTree(
             colors: Map<String, String>,
             backgroundImage: String?,
             backgroundColor: String?,
+            gradient: SkinBackgroundGradient?,
+            imageAlign: String?,
             sourceVariant: JsonObject?,
         ): JsonObject {
             val variant = mutableMapOf<String, JsonElement>()
@@ -810,8 +837,15 @@ object CrossDeviceJson {
                     mapOf(
                         "type" to JsonPrimitive("image") as JsonElement,
                         "image" to JsonPrimitive(backgroundImage),
+                        "align" to JsonPrimitive(imageAlign ?: "center"),
                     ),
                 )
+            } else if (gradient != null) {
+                variant["background"] = JsonObject(mapOf(
+                    "type" to JsonPrimitive("gradient"),
+                    "colors" to JsonArray(gradient.colors.map(::JsonPrimitive)),
+                    "direction" to JsonPrimitive(gradient.direction),
+                ))
             } else if (backgroundColor != null) {
                 variant["background"] = JsonObject(
                     mapOf(
@@ -826,14 +860,16 @@ object CrossDeviceJson {
         }
         val variants = mutableMapOf<String, JsonElement>()
         val lightSource = sourceVariants["light"]?.asSafeObject()
-        if (style.colors.isNotEmpty() || style.backgroundImage != null || style.backgroundColor != null) {
-            variants["light"] = variantTree(style.colors, style.backgroundImage, style.backgroundColor, lightSource)
+        if (style.colors.isNotEmpty() || style.backgroundImage != null || style.backgroundColor != null || style.backgroundGradient != null) {
+            variants["light"] = variantTree(style.colors, style.backgroundImage, style.backgroundColor,
+                style.backgroundGradient, style.backgroundImageAlign, lightSource)
         } else if (lightSource != null) {
             variants["light"] = lightSource
         }
         val darkSource = sourceVariants["dark"]?.asSafeObject()
-        if (style.darkColors.isNotEmpty() || style.darkBackgroundImage != null) {
-            variants["dark"] = variantTree(style.darkColors, style.darkBackgroundImage, null, darkSource)
+        if (style.darkColors.isNotEmpty() || style.darkBackgroundImage != null || style.darkBackgroundColor != null || style.darkBackgroundGradient != null) {
+            variants["dark"] = variantTree(style.darkColors, style.darkBackgroundImage, style.darkBackgroundColor,
+                style.darkBackgroundGradient, style.darkBackgroundImageAlign, darkSource)
         } else if (darkSource != null) {
             variants["dark"] = darkSource
         }
@@ -847,6 +883,7 @@ object CrossDeviceJson {
             typography["candidateSize"] = num(it, fieldNode(source, "typography", "candidateSize"))
         }
         style.typography.family?.let { typography["family"] = JsonPrimitive(it) }
+        style.typography.weight?.let { typography["weight"] = JsonPrimitive(it) }
         if (typography.isNotEmpty()) out["typography"] = JsonObject(typography)
         val keycap = (source["keycap"]?.asSafeObject()?.toMutableMap() ?: mutableMapOf())
         style.keycap.cornerRadius?.let { keycap["cornerRadius"] = num(it, fieldNode(source, "keycap", "cornerRadius")) }

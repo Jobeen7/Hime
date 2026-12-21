@@ -2,6 +2,7 @@ package com.jobeen.hime.skin.diag
 
 import com.jobeen.hime.base.CrashTrap
 import com.jobeen.hime.base.JOURNAL_FILE_NAME
+import com.jobeen.hime.base.log.DiagLogCore
 import com.jobeen.hime.base.log.DiagPackage
 import com.jobeen.hime.base.util.FileStamp
 import java.io.File
@@ -11,7 +12,7 @@ import java.util.zip.ZipOutputStream
 
 /**
  * 诊断日志导出（详设十三.5）：把近期诊断日志与最近崩溃文件打成
- * 单个 .zip，供设置页经系统分享/保存直接发送。内容只含 [DiagLog]
+ * 单个 .zip，供设置页经系统分享/保存直接发送。内容只含 DiagLog
  * 的元数据日志与 CrashTrap 的崩溃堆栈，不含任何用户数据文件。
  *
  * 与关于页（DiagExport）共用 [DiagPackage] 的 diagnostic.txt
@@ -50,7 +51,7 @@ object DiagExporter {
     }
 
     /**
-     * @param logsDir [DiagLog] 的日志目录
+     * @param logsDir DiagLog 的日志目录
      * @param crashDir CrashTrap 的崩溃目录（filesDir/crash），可为 null
      * @param outDir zip 落点（须在 FileProvider 已声明的共享路径内）
      * @param performanceDir 性能报告目录（filesDir/Logs/performance），

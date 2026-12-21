@@ -2,7 +2,7 @@
 
 package com.jobeen.hime.input.keyboard.key
 
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import java.util.Locale
 
 /**

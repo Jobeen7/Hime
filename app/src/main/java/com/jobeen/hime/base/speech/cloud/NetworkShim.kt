@@ -118,6 +118,12 @@ class OkHttpNetworkTransport(
         var socket: WebSocket? = null
         val wsListener = object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
+                // 与二进制帧同口径：超限文本帧在传输层立即关
+                // socket（1009），不让后续大帧继续灌入工作队列；
+                // 本帧仍投递给宿主，由宿主 failSession。
+                if (text.length > PluginHost.MAX_WS_INBOUND_CHARS) {
+                    runCatching { webSocket.close(1009, "frame_too_large") }
+                }
                 listener.onMessage(text, null)
             }
 
@@ -248,25 +254,75 @@ private fun isPrivateOrReservedAddress(address: InetAddress): Boolean {
                 bytes[15].toInt() and 0xFF,
             )
         }
-        if (address.isLoopbackAddress || address.isLinkLocalAddress) return true
+        // NAT64 64:ff9b::/96 与 64:ff9b:1::/48、6to4 2002::/16、
+        // IPv4-translated ::ffff:0:0/96：内嵌 IPv4 决定去向，
+        // 按内嵌地址判定，内嵌私网即拦。
+        // NAT64 本地用段 64:ff9b:1::/48 内嵌位形复杂，整段按非公网拦。
+        if (bytes[0].toInt() and 0xFF == 0x00 && bytes[1].toInt() and 0xFF == 0x64 &&
+            bytes[2].toInt() and 0xFF == 0xFF && bytes[3].toInt() and 0xFF == 0x9B &&
+            bytes[4].toInt() and 0xFF == 0x00 && bytes[5].toInt() and 0xFF == 0x01
+        ) return true
+        embeddedIpv4(bytes)?.let { return isPrivateIpv4(it[0], it[1], it[2], it[3]) }
+        if (address.isLoopbackAddress || address.isLinkLocalAddress ||
+            address.isMulticastAddress
+        ) return true
         val first = bytes[0].toInt() and 0xFF
         val second = bytes[1].toInt() and 0xFF
         if (first == 0xFC || first == 0xFD) return true // fc00::/7 唯一本地
         if (first == 0xFE && (second and 0xC0) == 0xC0) return true // fec0::/10 站本地（已弃用）
+        if (first == 0xFF) return true // ff00::/8 组播
+        if (first == 0x20 && second == 0x01 &&
+            bytes[2].toInt() and 0xFF == 0x0D && bytes[3].toInt() and 0xFF == 0xB8
+        ) return true // 2001:db8::/32 文档
+        if (first == 0x01 && bytes.slice(1..7).all { it == 0.toByte() }) {
+            return true // 100::/64 丢弃
+        }
         if (bytes.all { it == 0.toByte() }) return true // :: 未指定
         return address.isSiteLocalAddress // 兜底（含实现相关的站本地判定）
     }
     return false
 }
 
-/** IPv4 私网／回环／链路本地／未指定段（任务口径＋ 0.0.0.0/8）。 */
+/**
+ * IPv6 中内嵌的 IPv4（NAT64／6to4／IPv4-translated），无内嵌
+ * 返回 null。NAT64 与 translated 的内嵌地址在末 4 字节，6to4
+ * 在第 2–5 字节。
+ */
+private fun embeddedIpv4(bytes: ByteArray): IntArray? {
+    fun u(i: Int) = bytes[i].toInt() and 0xFF
+    val nat64 = u(0) == 0x00 && u(1) == 0x64 && u(2) == 0xFF && u(3) == 0x9B &&
+        bytes.slice(4..11).all { it == 0.toByte() }
+    // ::ffff:0:0/96（IPv4-translated）：前 96 位为 0…0 ffff 0000。
+    val translated = bytes.slice(0..7).all { it == 0.toByte() } &&
+        bytes[8] == 0xFF.toByte() && bytes[9] == 0xFF.toByte() &&
+        bytes[10] == 0.toByte() && bytes[11] == 0.toByte()
+    if (nat64 || translated) return intArrayOf(u(12), u(13), u(14), u(15))
+    if (u(0) == 0x20 && u(1) == 0x02) return intArrayOf(u(2), u(3), u(4), u(5))
+    return null
+}
+
+/**
+ * IPv4 非公网段：私网／回环／链路本地／未指定之外，还含
+ * CGNAT 100.64/10（运营商级 NAT 与组网工具常用段）、基准
+ * 198.18/15、IETF 特殊 192.0.0/24、文档 TEST-NET 三段、
+ * 6to4 中继 192.88.99/24、组播 224/4 与保留 240/4（含广播）。
+ * 插件声明域名解析到这些段一律不连。
+ */
 private fun isPrivateIpv4(a: Int, b: Int, c: Int, d: Int): Boolean {
     return a == 10 ||
         (a == 172 && b in 16..31) ||
         (a == 192 && b == 168) ||
         a == 127 ||
         (a == 169 && b == 254) ||
-        a == 0
+        a == 0 ||
+        (a == 100 && b in 64..127) ||
+        (a == 198 && b in 18..19) ||
+        (a == 192 && b == 0 && c == 0) ||
+        (a == 192 && b == 0 && c == 2) ||
+        (a == 198 && b == 51 && c == 100) ||
+        (a == 203 && b == 0 && c == 113) ||
+        (a == 192 && b == 88 && c == 99) ||
+        a >= 224
 }
 
 /**

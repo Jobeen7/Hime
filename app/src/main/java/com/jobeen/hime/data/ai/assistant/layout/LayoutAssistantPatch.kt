@@ -45,7 +45,7 @@ import kotlinx.serialization.json.jsonPrimitive
  *   layer 目标，switch_layout 只认 [WhitelistAction.isLayoutTarget]；
  *   没有文本编辑网格（Hime 无此布局），rowSpan/spanCol 只按
  *   LayoutModel 的字段规则校验；没有横屏高度字段，set_height
- *   只认 portrait（50–200，沿用 [LayoutEditorValidator] 的域），
+ *   只认 portrait（20–200，沿用 [LayoutEditorValidator] 的域），
  *   landscape 直接拒绝；键不能调 JS 工具栏应用（Hime 键动作里
  *   没有这一路，见去重表），kind "app" 由编解码直接拒掉。
  * - 结果统一过 [LayoutEditorValidator.validate]：行宽和 ≤1.0、
@@ -180,7 +180,7 @@ object LayoutAssistantPatch {
                     } else {
                         (value as? JsonPrimitive)?.doubleOrNull?.also {
                             require(it in LayoutEditorValidator.MIN_HEIGHT_PERCENT..LayoutEditorValidator.MAX_HEIGHT_PERCENT) {
-                                "Height must be 50–200"
+                                "Height must be 20–200"
                             }
                         } ?: fail("value must be a number")
                     }
@@ -302,8 +302,26 @@ object LayoutAssistantPatch {
      * 编解码之外的补丁级动作校验：编解码只认形状，这里补长度、
      * 目标与组合规模上限（来源 macro 的 1–64 步口径）。
      */
-    private fun validateAction(action: SkinAction, depth: Int = 0) {
+    /** 一次按键动作树的总预算：叶子动作数与累计延迟。 */
+    private class ActionBudget {
+        var leafActions = 0
+        var totalDelayMs = 0L
+    }
+
+    private fun validateAction(
+        action: SkinAction,
+        depth: Int = 0,
+        budget: ActionBudget = ActionBudget(),
+    ) {
         require(depth <= 3) { "Action nesting is too deep" }
+        // 只限每层扇出与深度时，嵌套 combine 可展开成数千个
+        // 叶子动作（每层 64、深 3 层），一次按键占满动作管线
+        // 或向宿主灌数千事件。按整棵树封顶：叶子 ≤64、累计
+        // 延迟 ≤1000ms（与单动作延迟上限同量级）。
+        if (action !is SkinAction.Combine) {
+            budget.leafActions++
+            require(budget.leafActions <= 64) { "Too many actions in one key slot" }
+        }
         when (action) {
             is SkinAction.Text -> require(action.value.length <= 16384) { "Action text too long" }
             is SkinAction.Command -> {
@@ -326,12 +344,16 @@ object LayoutAssistantPatch {
             is SkinAction.KeyboardType -> require(action.type.isNotBlank() && action.type.length <= 256) {
                 "Invalid keyboard type"
             }
-            is SkinAction.Delay -> require(action.ms in 0..LayoutActionJson.SkinActionDelayMax) {
-                "Invalid delay"
+            is SkinAction.Delay -> {
+                require(action.ms in 0..LayoutActionJson.SkinActionDelayMax) {
+                    "Invalid delay"
+                }
+                budget.totalDelayMs += action.ms
+                require(budget.totalDelayMs <= 1000L) { "Total delay too long" }
             }
             is SkinAction.Combine -> {
                 require(action.actions.size in 1..64) { "A combined action needs 1–64 parts" }
-                action.actions.forEach { validateAction(it, depth + 1) }
+                action.actions.forEach { validateAction(it, depth + 1, budget) }
             }
             is SkinAction.SendKeys -> {
                 require(action.keys.size in 1..16) { "Expected 1–16 key references" }

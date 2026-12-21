@@ -30,14 +30,11 @@ object KeyActionMapping {
      * .cskin 的 numericSymbols 类型节点）：转换器只产一个空键
      * （label ""、tap none、rowSpan 3），集合内容在 skin.json 顶层
      * numericSymbols（转换器 A③补发，App SkinValidator 解析进快照）。
-     * 有皮肤内容为准；皮肤未声明时按源包 13 项（"()" 是一整项，
-     * "*" 的提交字符就是 "*"，显示 "×" 只是源包前景写法）。
+     * 左竖栏内容为用户数字独立符号列（默认计算器符号，可自定义，
+     * 与中文九键两份数据），不再按皮肤 numericSymbols 喂项。
      * 皮肤若自带前景层（覆写写了 foregroundLayers）则以皮肤为准，不合成。
      */
     const val NUMERIC_SYMBOLS_COLLECTION_STABLE_ID = "numericSymbolsCollection"
-    val NUMERIC_SYMBOLS_COLLECTION_DEFAULT = listOf(
-        "+", "-", "*", "/", "()", ".", "@", ",", "#", ":", "_", "?", "￥",
-    )
 
     /**
      * 动态文字刷新取值（纯函数）：动态值非空取动态值，否则回退
@@ -74,16 +71,17 @@ object KeyActionMapping {
     /** 强类型动作 → 运行时动作（详设 §3.2 映射表；占位类型不得到达此处）。 */
     fun toRuntime(action: SkinAction): KeyboardAction = when (action) {
         is SkinAction.Text -> KeyboardAction.KeySequenceAction(action.value)
-        is SkinAction.SendKeys -> KeyboardAction.SendKeysAction(action.keys)
+        is SkinAction.SendKeys -> KeyboardAction.SendKeysAction(action.keys.take(32))
         is SkinAction.SendKeyEvent -> KeyboardAction.AppKeyEventAction(
             action.keyCode, action.ctrl, action.shift, action.alt, action.meta,
         )
-        is SkinAction.Combine -> KeyboardAction.CombineAction(action.actions.map { toRuntime(it) })
+        is SkinAction.Combine ->
+            KeyboardAction.CombineAction(action.actions.take(64).map { toRuntime(it) })
         is SkinAction.KeyboardType ->
             KeyboardAction.SwitchKeyboardTypeAction(action.type)
         is SkinAction.RimeOption -> KeyboardAction.ToggleRimeOptionAction(action.name)
         is SkinAction.Snippet -> KeyboardAction.SnippetAction(action.template)
-        is SkinAction.Delay -> KeyboardAction.DelayAction(action.ms)
+        is SkinAction.Delay -> KeyboardAction.DelayAction(action.ms.coerceIn(0, 1000))
         is SkinAction.Command -> when (action.action) {
             WhitelistAction.COMMIT_DIRECT ->
                 KeyboardAction.LiteralCommitAction(requireNotNull(action.value))
@@ -169,7 +167,6 @@ object KeyActionMapping {
             WhitelistAction.HASH_TOGGLE_EMBEDDED_INPUT -> KeyboardAction.ToggleEmbeddedInputAction
             WhitelistAction.HASH_CLEAR_CLIPBOARD ->
                 KeyboardAction.ClipboardAction(KeyboardAction.ClipboardAction.Kind.CLEAR)
-            WhitelistAction.HASH_TOGGLE_SYMBOL_BAR -> KeyboardAction.ToggleSymbolBarAction
             WhitelistAction.HASH_KEYBOARD_MENU -> KeyboardAction.KeyboardMenuAction
             WhitelistAction.HASH_TOGGLE_COMMAND_VIEW -> KeyboardAction.ToggleCommandViewAction
             // 通知动作补齐（P3；值已在通知解析期校验，此处非法只
@@ -202,9 +199,15 @@ object KeyActionMapping {
             WhitelistAction.RIME_OPTION ->
                 KeyboardAction.ToggleRimeOptionAction(requireNotNull(action.value))
             WhitelistAction.DELAY ->
-                KeyboardAction.DelayAction(action.value?.toIntOrNull() ?: 0)
+                KeyboardAction.DelayAction(
+                    (action.value?.toIntOrNull() ?: 0).coerceIn(0, 1000),
+                )
             WhitelistAction.SNIPPET ->
                 KeyboardAction.SnippetAction(requireNotNull(action.value))
+            WhitelistAction.TOGGLE_FLOATING -> KeyboardAction.ToggleFloatingAction
+            WhitelistAction.TOGGLE_SPLIT -> KeyboardAction.ToggleSplitAction
+            WhitelistAction.SET_SKIN_STATE ->
+                KeyboardAction.SetSkinStateAction(requireNotNull(action.value))
         }
         SkinAction.SequencePlaceholder ->
             error("sequence 占位不得转运行时动作（详设 §3.6）")

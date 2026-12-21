@@ -40,11 +40,17 @@ object ToolbarConfig {
         Item("undo", PanelAction.Undo, "撤销"),
         Item("redo", PanelAction.Redo, "重做"),
         Item("palette", PanelAction.Palette, "主题"),
+        Item("random_theme", PanelAction.RandomTheme, "随机主题"),
         Item("traditional_chinese", PanelAction.ToggleTraditionalChinese, "简繁"),
         Item("command_panel", PanelAction.CommandPanel, "命令面板"),
         Item("assistant_panel", PanelAction.AssistantPanel, "AI 助手"),
         Item("voice_plugin", PanelAction.VoicePlugin, "语音插件"),
         Item("kb_screenshot", PanelAction.KbScreenshot, "截屏"),
+        Item("schema_settings", PanelAction.SchemaSettings, "方案"),
+        Item("performance", PanelAction.Performance, "性能"),
+        Item("cut", PanelAction.Cut, "剪切"),
+        Item("toggle_split", PanelAction.ToggleSplit, "分体"),
+        Item("toggle_floating", PanelAction.ToggleFloating, "悬浮"),
     )
 
     private val BY_ID: Map<String, Item> = POOL.associateBy { it.id }
@@ -59,11 +65,22 @@ object ToolbarConfig {
             spec.apps.map { app -> PanelAction.JsPluginApp(spec.providerId, app.id) }
         }.take(room.coerceAtLeast(0))
 
+    /**
+     * 固定槽（真机 dt37/dt14：键盘上 7 图标、设置列表只有中央
+     * 5 项对不上）：首尾菜单/收起不在中央区编辑列表内，设置页
+     * 须明示这两槽，7 = 菜单 + 中央项 + 收起。
+     */
+    val FIXED_SLOT_LABELS: List<String> = listOf("菜单", "收起")
+
     /** 出厂默认 = 固定五项，顺序不变。 */
     val DEFAULT_IDS: List<String> =
         listOf("emoji", "select_all", "copy", "paste", "clipboard")
 
     val DEFAULT_ACTIONS: List<PanelAction> = DEFAULT_IDS.map { BY_ID.getValue(it).action }
+
+    /** Imported empty lists intentionally hide the middle buttons. */
+    fun actionsFor(ids: List<String>?): List<PanelAction> =
+        ids?.take(MAX_ITEMS)?.mapNotNull { BY_ID[it]?.action } ?: DEFAULT_ACTIONS
 
     fun item(id: String): Item? = BY_ID[id]
 }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  进入页面的窗口转场：只淡入，不做左右位移。
+
+  为什么不用系统默认的滑动：Hime 的四个页签是同一个 Activity 的四个页，
+  但设置子页都是独立 Activity，且**每个 Activity 都自己画一条底栏**。
+  滑动转场时前一页与后一页并排出现，屏幕上就同时有两条底栏在平移，
+  看着像「玻璃条被撕成两条」。交叉淡入淡出时两页叠在同一位置，
+  两条底栏也完全重合，视觉上只剩一条 —— 这就是「视觉问题」的 B 方案：
+  保留过渡（不是硬切），但不让两页并排。
+
+  时长与 Jime 的页签进场（PrismMotion.TabSlideMs 同量级）对齐，
+  返回时不会比内容层的动画更慢。
+-->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="180"
+    android:fromAlpha="0.0"
+    android:interpolator="@android:interpolator/fast_out_slow_in"
+    android:toAlpha="1.0" />

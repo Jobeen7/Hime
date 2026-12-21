@@ -1,0 +1,5 @@
+SnakeYAML 2.0 (org.yaml:snakeyaml:2.0)
+Source of this offline copy: the locally installed Gradle 9.3.1 distribution, lib/plugins/snakeyaml-2.0.jar.
+SHA-256: 880c9d896e4b74a06c549c15ca496450165d6909fa15d7e662bee8f6a66d7afa
+License: Apache License 2.0; see snakeyaml-LICENSE.txt and the JAR metadata.
+Used only for bounded YAML node composition. External skin import never constructs arbitrary Java classes.

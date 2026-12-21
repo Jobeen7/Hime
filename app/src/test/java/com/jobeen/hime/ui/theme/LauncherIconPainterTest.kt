@@ -83,13 +83,25 @@ class LauncherIconPainterTest {
             val rel = file.relativeTo(root).path
             for ((arg, line) in painterArgs(source)) {
                 val argSingle = arg.replace("\n", " ").trim()
-                if ("iconRes" in arg || "mipmap" in arg) {
+                if ("mipmap" in arg ||
+                    ("iconRes" in arg && "KeyboardMenuEntries.iconRes" !in arg)
+                ) {
                     violations += "$rel:$line: dynamic mipmap lookup reaches painterResource " +
                         "(adaptive-icon XML on API 26+): $argSingle"
                     continue
                 }
+                // KeyboardMenuEntries.iconRes 的全部返回值在此逐个验矢量，
+                // 不凭函数名放行。
+                val argSource = if ("KeyboardMenuEntries.iconRes" in arg) {
+                    File(
+                        root,
+                        "java/com/jobeen/hime/input/panel/menu/KeyboardMenuEntries.kt",
+                    ).readText(Charsets.UTF_8)
+                } else {
+                    arg
+                }
                 val refs = Regex("R\\.(drawable|mipmap)\\.([A-Za-z0-9_]+)")
-                    .findAll(arg).map { it.groupValues[1] to it.groupValues[2] }.toList()
+                    .findAll(argSource).map { it.groupValues[1] to it.groupValues[2] }.toList()
                 if (refs.isEmpty()) {
                     violations += "$rel:$line: unresolvable painterResource arg " +
                         "(cannot prove VectorDrawable/raster): $argSingle"

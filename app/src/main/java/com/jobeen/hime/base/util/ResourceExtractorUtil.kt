@@ -146,6 +146,8 @@ object ResourceExtractorUtil {
     internal fun writeEntryFile(zip: ZipInputStream, destFile: File, budget: ByteBudget): Boolean {
         destFile.parentFile?.mkdirs()
         val tmpFile = File(destFile.parentFile, "${destFile.name}.tmp")
+        // 预植的 .tmp 符号链接不得跟随写出：先删链接本身再写。
+        if (tmpFile.canonicalFile != tmpFile.absoluteFile) tmpFile.delete()
         var entryTooLarge = false
         try {
             tmpFile.outputStream().use { out ->

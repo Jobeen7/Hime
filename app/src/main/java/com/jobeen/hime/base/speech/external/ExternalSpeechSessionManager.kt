@@ -54,6 +54,8 @@ class ExternalSpeechSessionManager(
     private data class SessionRecord(
         val session: ExternalSpeechSession,
         val ownerUid: Int,
+        /** mock 联通会话：不录音，忙判定与真会话分开计数。 */
+        val isMock: Boolean,
         /** 调用方包名：只作诊断记录，校验只比 uid。 */
         val ownerPackage: String?,
     )
@@ -93,13 +95,15 @@ class ExternalSpeechSessionManager(
             )
             return CreateResult.Err(ExternalSpeechContract.StartError.UNSUPPORTED_VENDOR)
         }
-        // mock 联通测试不录音、不碰引擎：权限与忙检查对它不适用，
-        // 但开关检查已在上面走过（关闭时连联通测试也拒绝）。
+        // mock 联通测试不录音、不碰引擎：权限检查对它不适用，
+        // 但开关检查已在上面走过（关闭时连联通测试也拒绝）；
+        // 并发数单独封顶，防反复建 mock 会话刷会话 id 与登记表。
         if (vendor is ExternalSpeechContract.VendorResolution.Mock) {
             return createSessionLocked(
                 sink = sink,
                 pushPcm = pushPcm,
                 callerPackage = callerPackage,
+                isMock = true,
                 engineFactory = { _, listener -> MockExternalSpeechEngine(listener) },
             )
         }
@@ -111,15 +115,13 @@ class ExternalSpeechSessionManager(
             )
             return CreateResult.Err(ExternalSpeechContract.StartError.NO_PERMISSION)
         }
-        synchronized(lock) {
-            if (sessions.values.any { it.session.isRecording }) {
-                return CreateResult.Err(ExternalSpeechContract.StartError.BUSY)
-            }
-        }
+        // 忙判定与登记在同一临界区内完成（见 createSessionLocked）：
+        // 已建未启的会话同样占位，分开判定会被并发/连发绕过。
         return createSessionLocked(
             sink = sink,
             pushPcm = pushPcm,
             callerPackage = callerPackage,
+            isMock = false,
             engineFactory = { id, listener -> engineFactory(id, pushPcm, listener) },
         )
     }
@@ -184,11 +186,24 @@ class ExternalSpeechSessionManager(
         sink: ExternalSpeechSink,
         pushPcm: Boolean,
         callerPackage: String?,
+        isMock: Boolean,
         engineFactory: (sessionId: Int, listener: ExternalSpeechEngineListener) -> ExternalSpeechEngine,
     ): CreateResult {
         val sessionId: Int
         val session: ExternalSpeechSession
         synchronized(lock) {
+            // 一次只许一个未终结的真会话（含已建未启）：忙判定
+            // 与登记同锁，连发/并发建会话只有一个能过。mock 不
+            // 录音、不与真会话互斥，但自身并发封顶。
+            val busy = if (isMock) {
+                sessions.values.count { it.isMock && !it.session.isFinished } >=
+                    MAX_CONCURRENT_MOCK_SESSIONS
+            } else {
+                sessions.values.any { !it.isMock && !it.session.isFinished }
+            }
+            if (busy) {
+                return CreateResult.Err(ExternalSpeechContract.StartError.BUSY)
+            }
             sessionId = nextId++
             val forwardingSink = ForwardingSink(sessionId, sink)
             // 引擎后于会话构造：listener 须指向已构造好的会话，
@@ -204,7 +219,8 @@ class ExternalSpeechSessionManager(
             )
             holder.engine = engineFactory(sessionId, s)
             session = s
-            sessions[sessionId] = SessionRecord(session, callingUid(), callerPackage)
+            sessions[sessionId] =
+                SessionRecord(session, callingUid(), isMock, callerPackage)
         }
         return CreateResult.Ok(sessionId, session)
     }
@@ -242,6 +258,11 @@ class ExternalSpeechSessionManager(
             removeSession(sessionId)
             outer.onSessionDone(sessionId)
         }
+    }
+
+    companion object {
+        /** mock 联通会话并发上限（不录音，只防刷 id 与登记表）。 */
+        const val MAX_CONCURRENT_MOCK_SESSIONS = 4
     }
 
     /**

@@ -41,7 +41,7 @@ class IconThemeParserTest {
             listOf("无题", "四色", "长日将烬", "普蓝", "水彩"),
             packs.map { it.name },
         )
-        assertEquals(listOf(5, 40, 39, 71, 126), packs.map { it.iconCount })
+        assertEquals(listOf(5, 40, 39, 70, 125), packs.map { it.iconCount })
         // 键名分四族 keys./toolbar./system./text_editor.；普蓝/水彩有作者，其余作者为空。
         val sise = packs.first { it.iconThemeId == "icon:sise" }
         // 键名分四族：keys./toolbar./system./text_editor.（不是全 keys.）。
@@ -111,6 +111,19 @@ class IconThemeParserTest {
         IconThemeRegistry.clearCache()
     }
 
+    @Test fun svgForRespectsDisabledCategories() {
+        // 对端口径：分类禁用时该类槽位回退默认图标（取图返回 null），
+        // 其余分类照常取图；键面与工具栏同口径。
+        IconThemeRegistry.clearCache()
+        val bytes = """{"name":"t","version":1,"disabled_categories":["letters","toolbar"],
+            "icons":{"keys.letter.a":"<svg/>","keys.space":"<svg/>","toolbar.theme":"<svg/>"}}"""
+            .toByteArray(Charsets.UTF_8)
+        assertNull(IconThemeRegistry.svgFor("icon:t", "h1", bytes, "keys.letter.a"))
+        assertNull(IconThemeRegistry.svgFor("icon:t", "h1", bytes, "toolbar.theme"))
+        assertNotNull(IconThemeRegistry.svgFor("icon:t", "h1", bytes, "keys.space"))
+        IconThemeRegistry.clearCache()
+    }
+
     @Test fun parseIconsRejectsBadBytes() {
         assertNull(IconThemeRegistry.parseIcons("not json".toByteArray()))
         assertNull(IconThemeRegistry.parseIcons("""{"name": "X"}""".toByteArray()))
@@ -145,5 +158,25 @@ class IconThemeParserTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test fun previewSvgUsesThumbnailThenRepresentativeIcon() {
+        // 有 thumbnail_svg：预览取它（随包 5 套均有）。
+        val pulan = IconThemeParser.parse(
+            resourceBytes("pulan.json"), "icon:pulan",
+            "skin/bundled/icon_themes/pulan.json",
+        )
+        assertTrue(pulan is IconThemeResult.Ok)
+        val preview = (pulan as IconThemeResult.Ok).pack.previewSvg
+        assertNotNull(preview)
+        assertTrue(preview!!.contains("<svg"))
+        // 无 thumbnail_svg：回落代表槽位图标，不留空预览。
+        val noThumb = IconThemeParser.parse(
+            """{"name": "X", "icons": {"keys.letter.a": "<svg>a</svg>", "keys.emoji": "<svg>e</svg>"}}"""
+                .toByteArray(),
+            "icon:x", "skin/bundled/icon_themes/x.json",
+        )
+        assertTrue(noThumb is IconThemeResult.Ok)
+        assertEquals("<svg>e</svg>", (noThumb as IconThemeResult.Ok).pack.previewSvg)
     }
 }

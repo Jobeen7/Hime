@@ -10,6 +10,7 @@ import com.jobeen.hime.skin.layout.LayoutEditorValidator
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.KeyStyleRole
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.SkinAction
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -63,6 +64,11 @@ object LayoutModelJson {
 
     /** 单文件上限，与 [CustomLayoutStore] 同口径（1MB）。 */
     const val MAX_FILE_BYTES = 1024L * 1024L
+    const val MAX_ROWS = 64
+    const val MAX_KEYS_TOTAL = 1024
+    const val MAX_KEYS_PER_ROW = 128
+    const val MAX_LONG_PRESS = 16
+    const val MAX_ISSUES = 100
 
     /**
      * 读入诊断（G3-P2-2）：解码是纯函数、无 Resources，文案不直接拼中文；
@@ -91,28 +97,38 @@ object LayoutModelJson {
     }
 
     fun decodeTree(tree: JsonObject, layoutId: String): DecodedLayout? {
-        val issues = mutableListOf<LayoutDecodeIssue>()
+        val issues = CappedIssues()
         val name = tree["name"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() } ?: layoutId
-        /** 总高分档字段（D 项）：域 50–200，越界记 issue 后忽略（null）。 */
-        fun heightTier(field: String, template: Int): Double? =
+        /**
+         * 总高分档字段（D 项）：域 20–200，越界记 issue 后忽略
+         * （null）；远超方向上限的已落盘旧值解析即自愈
+         * （KeyboardHeightTiers.healTier），不要求删包重导。
+         */
+        fun heightTier(field: String, template: Int, max: Double): Double? =
             tree[field]?.asSafePrimitive()?.doubleOrNull?.let { h ->
-                if (h in 50.0..200.0) h else {
+                if (h in 20.0..200.0) KeyboardHeightTiers.healTier(h, max) else {
                     issues += LayoutDecodeIssue(template, listOf(h))
                     null
                 }
             }
-        val heightPercent = heightTier("heightPercent", R.string.layout_issue_height_percent)
+        val heightPercent = heightTier(
+            "heightPercent", R.string.layout_issue_height_percent,
+            KeyboardHeightTiers.MAX_PORTRAIT,
+        )
         val heightPercentLandscape = heightTier(
             "heightPercentLandscape",
             R.string.layout_issue_height_percent_landscape,
+            KeyboardHeightTiers.MAX_LANDSCAPE,
         )
         val heightPercentTablet = heightTier(
             "heightPercentTablet",
             R.string.layout_issue_height_percent_tablet,
+            KeyboardHeightTiers.MAX_PORTRAIT,
         )
         val heightPercentTabletLandscape = heightTier(
             "heightPercentTabletLandscape",
             R.string.layout_issue_height_percent_tablet_landscape,
+            KeyboardHeightTiers.MAX_LANDSCAPE,
         )
         val patchOf = tree["patchOf"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() }
         // aux_bar 左侧栏（14 键）：顶层 __meta__.aux_bar；无则 null。
@@ -159,10 +175,15 @@ object LayoutModelJson {
             },
         )
         val rowsNode = tree["rows"]?.asSafeArray() ?: return null
+        if (rowsNode.size > MAX_ROWS) return null
         val rawRows = mutableListOf<List<RawKey>>()
+        var totalKeys = 0
         for ((rowIdx, rowNode) in rowsNode.withIndex()) {
             val rowObj = rowNode as? JsonObject ?: continue
             val keysNode = rowObj["keys"]?.asSafeArray() ?: continue
+            if (keysNode.size > MAX_KEYS_PER_ROW) return null
+            totalKeys += keysNode.size
+            if (totalKeys > MAX_KEYS_TOTAL) return null
             val rawKeys = mutableListOf<RawKey>()
             for ((colIdx, keyNode) in keysNode.withIndex()) {
                 val keyObj = keyNode as? JsonObject ?: continue
@@ -171,6 +192,7 @@ object LayoutModelJson {
             if (rawKeys.isNotEmpty()) rawRows += rawKeys
         }
         if (rawRows.isEmpty()) return null
+        val rowHeightWeights = decodeRowHeightWeights(tree["rowHeightWeights"], rawRows.size)
         // 宽度口径：行和 > 1.0 说明是旧文件的任意权重，按行归一成占比；
         // 行和 ≤ 1.0 已是占比，原样保留——编辑器自有文件往返不改宽。
         // 非法宽度在 decodeKey 里记 issue 并置哨兵 -1.0，此处先按
@@ -198,6 +220,7 @@ object LayoutModelJson {
                 heightPercentTabletLandscape = heightPercentTabletLandscape,
                 patchOf = patchOf,
                 auxBar = auxBar,
+                rowHeightWeights = rowHeightWeights,
             ),
             sourceTree = tree,
             issues = issues,
@@ -205,6 +228,19 @@ object LayoutModelJson {
     }
 
     private data class RawKey(val model: LayoutKeyModel, val widthWeight: Double)
+
+    /** Invalid/misaligned row heights are ignored so legacy layouts remain equal-height. */
+    private fun decodeRowHeightWeights(node: JsonElement?, rowCount: Int): List<Double>? {
+        val array = node as? JsonArray ?: return null
+        if (array.size != rowCount) return null
+        val weights = array.map { item ->
+            (item as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() && it > 0.0 }
+                ?: return null
+        }
+        val total = weights.sum()
+        if (!total.isFinite() || total <= 0.0) return null
+        return weights.map { it / total }
+    }
 
     private fun decodeKey(
         keyObj: JsonObject,
@@ -256,7 +292,7 @@ object LayoutModelJson {
                 return null
             }
             val out = mutableListOf<SkinAction>()
-            for (item in arr) {
+            for (item in arr.take(MAX_LONG_PRESS)) {
                 val decoded = LayoutActionJson.decode(item)
                 if (decoded == null) issues += LayoutDecodeIssue(
                     R.string.layout_issue_action_item_unparsable,
@@ -312,6 +348,14 @@ object LayoutModelJson {
                 listOf(rowIdx + 1, label, spanRaw),
             )
         }
+        val spanStartRaw = keyObj["spanStart"]?.asSafePrimitive()?.doubleOrNull
+        val spanStart = spanStartRaw?.takeIf { it.isFinite() && it in 0.0..1.0 }
+        if (keyObj["spanStart"] != null && spanStart == null) {
+            issues += LayoutDecodeIssue(
+                R.string.layout_issue_span_invalid,
+                listOf(rowIdx + 1, label, "spanStart=$spanStartRaw"),
+            )
+        }
         val model = LayoutKeyModel(
             stableId = stableId,
             label = label,
@@ -320,6 +364,7 @@ object LayoutModelJson {
             alignSpanEnd = keyObj["alignSpanEnd"]?.asSafePrimitive()?.booleanOrNull ?: false,
             spanCol = spanColRaw.takeIf { spanValid },
             spanColEnd = spanColEndRaw.takeIf { spanValid },
+            spanStart = spanStart,
             tap = tap,
             swipeUp = action("swipeUp"),
             swipeDown = action("swipeDown"),
@@ -334,11 +379,73 @@ object LayoutModelJson {
             uppercasedTap = action("uppercasedTap"),
             repeat = action("repeat"),
             landscapeWidthWeight = keyObj["landscapeWidthWeight"]?.asSafePrimitive()?.doubleOrNull,
+            splitWidthWeight = keyObj["splitWidthWeight"]?.asSafePrimitive()?.doubleOrNull
+                ?.takeIf { it.isFinite() && it in 0.001..1.0 },
             styleRef = keyObj["styleRef"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() },
+            iconSlot = keyObj["iconSlot"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() },
+            secondaryLabel = keyObj["secondaryLabel"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() },
             styleOverrides = styleOverrides,
+            variants = decodeVariants(keyObj["variants"]),
         )
         return RawKey(model, width)
     }
+
+    /**
+     * variants 解码（补缺批）：`[{all_of:[],any_of:[],none_of:[],
+     * styleOverrides:{角色:色串},label:""}]`；坏条目逐条丢弃，
+     * 不拒整键。角色名与 styleOverrides 同口径（枚举名）。
+     */
+    private fun decodeVariants(
+        node: JsonElement?,
+    ): List<com.jobeen.hime.skin.runtime.KeyVariant> {
+        val arr = node as? JsonArray ?: return emptyList()
+        fun atoms(obj: JsonObject, field: String): List<String> =
+            (obj[field] as? JsonArray)?.mapNotNull {
+                it.asSafePrimitive()?.contentOrNull?.takeIf { s -> s.isNotBlank() }
+            }?.take(16).orEmpty()
+        return arr.take(16).mapNotNull { item ->
+            val obj = item as? JsonObject ?: return@mapNotNull null
+            val overrides = (obj["styleOverrides"] as? JsonObject)?.entries
+                ?.mapNotNull { (roleName, value) ->
+                    val role = runCatching { KeyStyleRole.valueOf(roleName) }
+                        .getOrNull() ?: return@mapNotNull null
+                    role to (value.asSafePrimitive()?.contentOrNull
+                        ?: return@mapNotNull null)
+                }?.toMap().orEmpty()
+            com.jobeen.hime.skin.runtime.KeyVariant(
+                condition = com.jobeen.hime.skin.runtime.VariantCondition(
+                    allOf = atoms(obj, "all_of"),
+                    anyOf = atoms(obj, "any_of"),
+                    noneOf = atoms(obj, "none_of"),
+                ),
+                styleOverrides = overrides,
+                label = obj["label"]?.asSafePrimitive()?.contentOrNull,
+            )
+        }
+    }
+
+    private fun encodeVariants(
+        variants: List<com.jobeen.hime.skin.runtime.KeyVariant>,
+    ): JsonArray = JsonArray(variants.map { variant ->
+        val out = mutableMapOf<String, JsonElement>()
+        fun putAtoms(field: String, atoms: List<String>) {
+            if (atoms.isNotEmpty()) {
+                out[field] = JsonArray(atoms.map { JsonPrimitive(it) })
+            }
+        }
+        putAtoms("all_of", variant.condition.allOf)
+        putAtoms("any_of", variant.condition.anyOf)
+        putAtoms("none_of", variant.condition.noneOf)
+        if (variant.styleOverrides.isNotEmpty()) {
+            out["styleOverrides"] = JsonObject(
+                variant.styleOverrides.entries.associate { (role, value) ->
+                    role.name to JsonPrimitive(value)
+                },
+            )
+        }
+        variant.label?.let { out["label"] = JsonPrimitive(it) }
+        JsonObject(out)
+    })
 
     fun encode(model: LayoutModel, baseTree: JsonObject? = null): String {
         val root = (baseTree?.toMutableMap() ?: mutableMapOf()).toMutableMap()
@@ -353,6 +460,16 @@ object LayoutModelJson {
         else root.remove("heightPercentTabletLandscape")
         if (model.patchOf != null) root["patchOf"] = JsonPrimitive(model.patchOf)
         else root.remove("patchOf")
+        val rowHeights = model.rowHeightWeights?.takeIf { weights ->
+            weights.size == model.rows.size && weights.all { it.isFinite() && it > 0.0 } &&
+                weights.sum().isFinite() && weights.sum() > 0.0
+        }
+        if (rowHeights != null) {
+            val total = rowHeights.sum()
+            root["rowHeightWeights"] = JsonArray(rowHeights.map { JsonPrimitive(it / total) })
+        } else {
+            root.remove("rowHeightWeights")
+        }
         // aux_bar：模型有栏时写回 __meta__.aux_bar（与原树 __meta__ 其余字段合并，
         // 不剥除）；模型无栏时原树 __meta__ 原样保留（未知节点不剥除口径）。
         if (model.auxBar != null) {
@@ -393,7 +510,8 @@ object LayoutModelJson {
             "swipeLeft", "swipeRight", "longPress", "preeditTap", "preeditSwipeUp",
             "preeditSwipeDown", "preeditSwipeLeft", "preeditSwipeRight",
             "uppercasedTap", "repeat", "rowSpan", "alignSpanEnd", "spanCol",
-            "spanColEnd", "landscapeWidthWeight", "styleRef", "styleOverrides",
+            "spanColEnd", "spanStart", "landscapeWidthWeight", "splitWidthWeight", "styleRef", "styleOverrides", "iconSlot", "variants",
+            "secondaryLabel",
         )
         val out = (base?.filterKeys { it !in known } ?: emptyMap()).toMutableMap()
         out["stableId"] = JsonPrimitive(key.stableId)
@@ -427,9 +545,16 @@ object LayoutModelJson {
         out["alignSpanEnd"] = JsonPrimitive(key.alignSpanEnd)
         key.spanCol?.let { out["spanCol"] = JsonPrimitive(it) } ?: out.remove("spanCol")
         key.spanColEnd?.let { out["spanColEnd"] = JsonPrimitive(it) } ?: out.remove("spanColEnd")
+        key.spanStart?.takeIf { it.isFinite() && it in 0.0..1.0 }
+            ?.let { out["spanStart"] = JsonPrimitive(it) } ?: out.remove("spanStart")
         key.landscapeWidthWeight?.let { out["landscapeWidthWeight"] = JsonPrimitive(it) }
             ?: out.remove("landscapeWidthWeight")
+        key.splitWidthWeight?.let { out["splitWidthWeight"] = JsonPrimitive(it) }
+            ?: out.remove("splitWidthWeight")
         key.styleRef?.let { out["styleRef"] = JsonPrimitive(it) } ?: out.remove("styleRef")
+        key.iconSlot?.let { out["iconSlot"] = JsonPrimitive(it) } ?: out.remove("iconSlot")
+        key.secondaryLabel?.let { out["secondaryLabel"] = JsonPrimitive(it) }
+            ?: out.remove("secondaryLabel")
         if (key.styleOverrides != null) {
             out["styleOverrides"] = JsonObject(
                 key.styleOverrides.entries.associate { (role, value) -> role.name to JsonPrimitive(value) },
@@ -437,6 +562,26 @@ object LayoutModelJson {
         } else {
             out.remove("styleOverrides")
         }
+        if (key.variants.isNotEmpty()) {
+            out["variants"] = encodeVariants(key.variants)
+        } else {
+            out.remove("variants")
+        }
         return JsonObject(out)
     }
+
+    /** issue 收集上限：超限后丢弃新 issue，不让诊断表随键数膨胀。 */
+    private class CappedIssues(
+        private val delegate: MutableList<LayoutDecodeIssue> = mutableListOf(),
+    ) : MutableList<LayoutDecodeIssue> by delegate {
+        override fun add(element: LayoutDecodeIssue): Boolean =
+            if (delegate.size >= MAX_ISSUES) false else delegate.add(element)
+
+        override fun addAll(elements: Collection<LayoutDecodeIssue>): Boolean {
+            var changed = false
+            for (e in elements) changed = add(e) || changed
+            return changed
+        }
+    }
+
 }

@@ -8,7 +8,7 @@
 #   5. dex 名单         —— native 按名查找的方法/类被 R8 改名即闪退
 #                         （v1.0.986 教训）；已删符号残留说明删除未落盘
 #   6. resource 清单     —— 清单与 resource.zip 必须成对（见生成器 --check）
-#   7. foxlet/sherpa AAR —— 仓内 AAR 的 SHA-256 须与常量一致（防误换/篡改）
+#   7. sherpa AAR —— 仓内 AAR 的 SHA-256 须与常量一致（防误换/篡改）
 #   8. 动态查表资源存活 —— LauncherIcon 动态查表的 42 中文名与 42 图标图
 #                         须在 APK 资源表内（防 shrinkResources 剥掉）
 #   9. 构建类型与风味   —— 发版包须为 full 风味 release 包：不可调试、
@@ -62,19 +62,16 @@ EXPECTED_VERSION_CODE="${3:?usage: verify_release.sh <apk> <versionName> <versio
 EXPECTED_SIGNER_SHA256="3b7c73facdfe4e2c53b6dc1aafe249662d2d5fd211a65ec6d938e118eb074c5a"
 # 2026-11-28 修正：原常量 511831… 原常量与当前仓库签名不一致
 # Hime 自有证书：CN=Hime, OU=Hime, O=Jobeen7, L=Shanghai, ST=Shanghai, C=CN。CI keystore 固定，包之间可覆盖升级。
-EXPECTED_RESOURCE_SHA256="3a70d50ee3ca5c79dfbf6f3c3ae2adc3dee0af4566f49cf812dcc2b1181d1d48"
+EXPECTED_RESOURCE_SHA256="ccf5b62560f59b822a6907f295fff05b46e58c16d742bbb32b8e449ff6544f13"
 # 自编 sherpa-onnx 库（关 TTS）在 APK lib/arm64-v8a 下的未压缩字节数
 EXPECTED_SHERPA_JNI=3514248
 EXPECTED_SHERPA_CAPI=3265488
 EXPECTED_SHERPA_CXXAPI=440744
 # P2-2：仓内 sherpa-onnx 自编 AAR 的 SHA-256（实测
 # app/libs/sherpa-onnx-1.13.5-qnn.aar；与 app/build.gradle.kts 注释
-# 一致）。只核 .so 字节数拦不住同大小换包，故与 Foxlet 侧同口径，
+# 一致）。只核 .so 字节数拦不住同大小换包，故加核 AAR 本身哈希，
 # 发版时核 AAR 本身哈希；换 AAR 须同步更新。
 EXPECTED_SHERPA_AAR_SHA256="49fb0cb0e8ff126471080886f47cae6e71fc253ce0e348036da4c7ca7dd74f3a"
-# P1-7：仓内 Foxlet 重编版 AAR 的 SHA-256（上游原版 SHA 与补丁说明见
-# app/build.gradle.kts 与 THIRD_PARTY_NOTICES.md；换版须同步更新）。
-EXPECTED_FOXLET_AAR_SHA256="93a13a1a016c3a82aeae9f42cf1db88a9b39c31ff09410e4e4edff5df5567986"
 
 # P3-3：工具路径不再写死发布机绝对路径。优先级：位置参数 >
 # BUILDTOOLS/JAVA_HOME 环境变量 > ANDROID_HOME 推导 >
@@ -141,10 +138,14 @@ check "versionName" $? "got=$GOT_NAME expected=$EXPECTED_VERSION_NAME"
 check "versionCode" $? "got=$GOT_CODE expected=$EXPECTED_VERSION_CODE"
 
 # 2. 签名指纹（apksigner 证书 SHA-256）
-GOT_SIGNER="$("$APKSIGNER" verify --print-certs "$APK" 2>/dev/null \
+APKSIGNER_OUT="$("$APKSIGNER" verify --print-certs "$APK" 2>/dev/null)"
+APKSIGNER_RC=$?
+GOT_SIGNER="$(printf '%s' "$APKSIGNER_OUT" \
     | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ' ')"
-[ "$GOT_SIGNER" = "$EXPECTED_SIGNER_SHA256" ]
-check "signer SHA-256" $? "got=$GOT_SIGNER"
+# 指纹对上还不够：apksigner 校验本身必须成功（退出码 0），否则内容被
+# 篡改但证书行还在的包会只靠指纹字符串蒙混过关。
+[ "$APKSIGNER_RC" -eq 0 ] && [ "$GOT_SIGNER" = "$EXPECTED_SIGNER_SHA256" ]
+check "signer SHA-256" $? "got=$GOT_SIGNER apksigner_rc=$APKSIGNER_RC"
 
 # 3. resource.zip 哈希（APK 内 assets/resource.zip 与期望值比对）
 TMPDIR_V="$(mktemp -d)"
@@ -156,7 +157,7 @@ check "resource.zip SHA-256" $? "got=$GOT_RESOURCE"
 
 # 4. sherpa 三库字节（APK 内 lib/arm64-v8a 未压缩大小）+ AAR 本身哈希
 #    （P2-2：字节数只防误换大小不同的库，同字节数不同内容的 AAR 仍
-#    可通过，故与 Foxlet 侧同口径，加核仓内 AAR 的 SHA-256）。
+#    可通过，故加核仓内 AAR 的 SHA-256）。
 lib_size() { unzip -l "$APK" "lib/arm64-v8a/$1" | awk -v n="$1" '$4 == "lib/arm64-v8a/" n {print $1}'; }
 GOT_JNI="$(lib_size libsherpa-onnx-jni.so)"
 GOT_CAPI="$(lib_size libsherpa-onnx-c-api.so)"
@@ -169,7 +170,7 @@ check "libsherpa-onnx-c-api.so bytes" $? "got=$GOT_CAPI expected=$EXPECTED_SHERP
 check "libsherpa-onnx-cxx-api.so bytes" $? "got=$GOT_CXXAPI expected=$EXPECTED_SHERPA_CXXAPI"
 
 # 4b. sherpa AAR 供应链（P2-2）：仓内自编 AAR 的 SHA-256 须与常量一致
-#     （防误换／篡改），与 Foxlet 步同口径。
+#     （防误换／篡改）。
 SHERPA_AAR="app/libs/sherpa-onnx-1.13.5-qnn.aar"
 if [ -f "$SHERPA_AAR" ]; then
     GOT_SHERPA_AAR="$(sha256sum "$SHERPA_AAR" | cut -d' ' -f1)"
@@ -250,21 +251,6 @@ elif [ "$ALLOW_MISSING_MANIFEST" -eq 1 ]; then
 else
     check "resource-manifest matches resource.zip" 1 "manifest or resource.zip absent (manifest=$MANIFEST zip=$SRC_ZIP)"
 fi
-
-# 7. foxlet AAR 供应链（P1-7）：仓内重编版 AAR 的 SHA-256 须与常量一致
-#    （防误换／篡改），且 APK 内须含 libfoxlet.so（缺失即离线翻译回归）。
-#    只核对哈希与在位，不核字节数（无已发布 APK 实测值，不编造）。
-FOXLET_AAR="app/libs/foxlet-v0.5.0.aar"
-if [ -f "$FOXLET_AAR" ]; then
-    GOT_FOXLET_AAR="$(sha256sum "$FOXLET_AAR" | cut -d' ' -f1)"
-    [ "$GOT_FOXLET_AAR" = "$EXPECTED_FOXLET_AAR_SHA256" ]
-    check "foxlet AAR SHA-256" $? "got=$GOT_FOXLET_AAR"
-else
-    check "foxlet AAR SHA-256" 1 "$FOXLET_AAR not found"
-fi
-GOT_FOXLET_SO="$(lib_size libfoxlet.so)"
-[ -n "$GOT_FOXLET_SO" ] && [ "$GOT_FOXLET_SO" -gt 0 ]
-check "APK has libfoxlet.so" $? "bytes=$GOT_FOXLET_SO"
 
 # 8. 动态查表资源存活（P1-4）：LauncherIcon.displayName/iconRes 用
 #    Resources.getIdentifier 动态查 hime_icon_<slug> 中文名与

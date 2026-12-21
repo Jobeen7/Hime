@@ -70,7 +70,7 @@ data class KeyboardTheme(
         fun byId(id: String): KeyboardTheme {
             val found = KeyboardThemePresets.ALL.find { it.id == id }
             if (found == null) {
-                com.jobeen.hime.skin.diag.DiagLog.w(
+                com.jobeen.hime.base.log.DiagLog.w(
                     "theme", "theme_id_unknown_fallback_default",
                     mapOf("id" to id),
                 )

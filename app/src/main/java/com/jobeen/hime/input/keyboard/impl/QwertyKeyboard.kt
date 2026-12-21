@@ -16,11 +16,12 @@ import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.TextKeyView
 import com.jobeen.hime.input.keyboard.key.KeyIds
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.icon.KeyIconSlotMap
 import com.jobeen.hime.skin.model.StyleStatePriority
 import com.jobeen.hime.skin.runtime.SkinColorMode
 import com.jobeen.hime.input.keyboard.key.alphabetKey
+import com.jobeen.hime.input.keyboard.key.qwertyRowInset
 import com.jobeen.hime.input.keyboard.key.backspaceKey
 import com.jobeen.hime.input.keyboard.key.capsLockKey
 import com.jobeen.hime.input.keyboard.key.layoutSwitchKey
@@ -83,10 +84,12 @@ class QwertyKeyboard(
             action: KeyboardAction,
             capsState: CapsState,
             fullWidthPunctuation: Boolean,
+            /** Shift 状态锁定：开时双击 Shift 锁定大写（单击 Once、再点 Lock、再点解除）；关时双击不锁定。 */
+            shiftLock: Boolean = true,
         ): Pair<KeyboardAction?, CapsState?> = when (action) {
             is KeyboardAction.CapsAction -> null to when (capsState) {
                 CapsState.None -> CapsState.Once
-                CapsState.Once -> CapsState.Lock
+                CapsState.Once -> if (shiftLock) CapsState.Lock else CapsState.None
                 CapsState.Lock -> CapsState.None
                 // 按住期间 caps 键不改状态（Momentary 只由抬手结束）。
                 CapsState.Momentary -> CapsState.Momentary
@@ -169,10 +172,10 @@ class QwertyKeyboard(
                     letter("p", "0", id = KeyIds.Qwerty.KEY_P),
                 ),
                 listOf(
-                    // A 行：首尾键各 0.15、中间 7 键各 0.1，行和 1.0
-                    // （与皮肤 26 键 A② 同款；旧实现 9 键各
-                    // 0.1＝0.9，行内键被 spanScale 拉伸 11%，见 N4）。
-                    letter("a", "~", id = KeyIds.Qwerty.KEY_A, percentWidth = 0.15f),
+                    // Nine equal letter keys stay centered beneath Q..P.
+                    // Real invisible insets preserve the row sum without widening A/L.
+                    qwertyRowInset(),
+                    letter("a", "~", id = KeyIds.Qwerty.KEY_A),
                     letter("s", "!", id = KeyIds.Qwerty.KEY_S),
                     letter("d", "@", id = KeyIds.Qwerty.KEY_D),
                     letter("f", "#", id = KeyIds.Qwerty.KEY_F),
@@ -180,7 +183,8 @@ class QwertyKeyboard(
                     letter("h", "%", id = KeyIds.Qwerty.KEY_H),
                     letter("j", "^", id = KeyIds.Qwerty.KEY_J, altTextTranslationY = 4),
                     letter("k", "&", id = KeyIds.Qwerty.KEY_K),
-                    letter("l", "*", id = KeyIds.Qwerty.KEY_L, altTextTranslationY = 4, percentWidth = 0.15f),
+                    letter("l", "*", id = KeyIds.Qwerty.KEY_L, altTextTranslationY = 4),
+                    qwertyRowInset(),
                 ),
                 listOf(
                     capsLockKey(id = KeyIds.Qwerty.KEY_CAPS),
@@ -195,7 +199,7 @@ class QwertyKeyboard(
                 ),
                 listOf(
                     layoutSwitchKey("?123", NumberKeyboard.NAME, percentWidth = 0.15f, id = KeyIds.Qwerty.KEY_LAYOUT_NUMBER),
-                    peroidKey(percentWidth = 0.13f, id = KeyIds.Qwerty.KEY_PERIOD),
+                    peroidKey(percentWidth = 0.13f, id = KeyIds.Qwerty.KEY_PERIOD, pressOpensSymbol = true),
                     spaceKey(percentWidth = 0.44f, id = KeyIds.Qwerty.KEY_SPACE),
                     schemaSwitchKey(0.13f, id = KeyIds.Qwerty.KEY_SCHEMA),
                     returnKey(percentWidth = 0.15f, variant = returnVariant, id = KeyIds.Qwerty.KEY_ENTER),
@@ -249,8 +253,9 @@ class QwertyKeyboard(
             )
             return
         }
+        val shiftLock = com.jobeen.hime.input.KeyboardPagePrefs.isShiftLockEnabled(context)
         val (transformed, capsTarget) = transformAction(
-            action, capsState, punctuationState == PunctuationMode.FullWidth,
+            action, capsState, punctuationState == PunctuationMode.FullWidth, shiftLock,
         )
         if (capsTarget != null) switchCapsState(capsTarget)
         if (transformed == null) return
@@ -291,15 +296,17 @@ class QwertyKeyboard(
         // B3 大小写主题图标：按 3 态取槽位，有图则画主题图标，
         // 无图则清主题图标、回落既有 3 态工厂图标。
         val capsView = capsKeyView ?: return
-        val themeDrawable = keyIconResolver.drawableFor(
-            action = KeyboardAction.CapsAction,
+        if (capsView.def.skinHidePrimaryText) return
+        val themeDrawable = capsView.let { view -> keyDefsByView[view]?.let { def ->
+            keyIconResolver.drawableInfoForKey(
+            def = def,
             capsState = capsIconStateOf(state),
-            tintColor = capsView.themeIconTintColor,
-            baseWidthPx = capsView.themeIconBasePx,
-            baseHeightPx = capsView.themeIconBasePx,
-        )
+            tintColor = view.themeIconTintColor,
+            baseWidthPx = view.themeIconBasePx,
+            baseHeightPx = view.themeIconBasePx,
+        ) } }
         if (themeDrawable != null) {
-            capsView.applyThemeIcon(themeDrawable)
+            capsView.applyThemeIcon(themeDrawable, capsView.themeIconTintColor)
         } else {
             capsView.clearThemeIcon()
             capsView.img.setImageResource(

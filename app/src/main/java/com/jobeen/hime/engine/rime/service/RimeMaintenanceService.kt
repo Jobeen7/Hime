@@ -40,7 +40,8 @@ class RimeMaintenanceService : Service() {
         RimeMaintenanceExecutor(
             ops = EngineRimeMaintenanceOps(),
             deployTimeoutMs = maintenanceDeployTimeout(applicationContext),
-            lockDir = DataManager.userDataDir,
+            lockDirProvider = { DataManager.userDataDir },
+            deployTimeoutProvider = { maintenanceDeployTimeout(applicationContext) },
         )
     }
 

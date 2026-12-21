@@ -20,7 +20,7 @@ import androidx.core.graphics.withSave
 import com.jobeen.hime.base.util.slideUpCollapse
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.CandidateLinePolicy
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.manager.CandidateSpacingPolicy
 import com.jobeen.hime.engine.CandidatePagingMode
@@ -65,7 +65,7 @@ internal data class BottomRowButton(val label: String, val kind: BottomRowButton
  */
 internal fun bottomRowButtons(spec: VerticalBottomRowSpec?): List<BottomRowButton> {
     if (spec == null || !spec.hasAny) return emptyList()
-    return buildList {
+    val declared = buildList {
         if (spec.pageUp) add(BottomRowButton("▲", BottomRowButtonKind.PAGE_UP))
         if (spec.pageDown) add(BottomRowButton("▼", BottomRowButtonKind.PAGE_DOWN))
         if (spec.returnOrCollapse) {
@@ -75,6 +75,9 @@ internal fun bottomRowButtons(spec: VerticalBottomRowSpec?): List<BottomRowButto
         }
         if (spec.backspace) add(BottomRowButton("⌫", BottomRowButtonKind.BACKSPACE))
     }
+    if (spec.order.isEmpty()) return declared
+    return spec.order.mapNotNull { requested -> declared.firstOrNull { it.kind.name == requested.name } }
+        .distinctBy { it.kind }
 }
 
 /**
@@ -106,6 +109,11 @@ class CandidateGridView(
     var lineMax: Int = 5
     var lineAutoShrink: Boolean = true
     var fullDisplay: Boolean = true
+    private var importedExpandedMode: String? = null
+    private var importedExpandedColumns: Int = 2
+    private var importedRowSpacingDp: Float = 0f
+    private var importedColumnSpacingDp: Float = 0f
+    private var importedFullRowTextLength: Int = 8
     /**
      * 候选间距／缩放（H2-3）：syncLinePolicy 按偏好同步；未设定
      * 间距时 null，refreshAreaGeometry 回落皮肤值／竖网格默认 8dp；
@@ -113,6 +121,15 @@ class CandidateGridView(
      */
     var userWordSpaceDp: Float? = null
     var candidateScale: Float = 1f
+    /** 主题候选字号（sp；refreshTheme 同步，未指定回落 18 基线）。 */
+    var themeCandidateTextSizeDp: Float =
+        com.jobeen.hime.input.panel.Paints.CANDIDATE_TEXT_DP
+    /**
+     * 悬浮候选表面图（主题带表面图时 refreshTheme 异步加载，点九
+     * 开关决定切片/拉伸）；null = 网格底走纯色。
+     */
+    var floatingSurfaceDrawable: android.graphics.drawable.Drawable? = null
+    private var floatingSurfaceKey: String? = null
 
     /** 按偏好同步行策略（候选到达时调用，偏好变化下次候选到达生效） */
     private fun syncLinePolicy() {
@@ -144,7 +161,7 @@ class CandidateGridView(
 
     /** 自然行高 = 网格最小行高 32dp（与画布 onSizeChanged 同值） */
     fun naturalRowHeightPx(): Int =
-        (32f * resources.displayMetrics.density).roundToInt()
+        ((minRowHeightDp ?: 32f) * resources.displayMetrics.density).roundToInt()
 
     /**
      * 竖网格底部钮行（对端 verticalCandidatesLayout 第二行）：
@@ -511,6 +528,17 @@ class CandidateGridView(
             var i = 0
             var row = 0
 
+            val importedMode = importedExpandedMode
+            if (importedMode != null) {
+                val cells = com.jobeen.hime.skin.model.ExternalCandidateGeometry.expanded(
+                    rawWidths,
+                    IntArray(allCandidates.size) { allCandidates[it].text.codePointCount(0, allCandidates[it].text.length) },
+                    IntArray(allCandidates.size) { allCandidates[it].comment.codePointCount(0, allCandidates[it].comment.length) },
+                    rowWidth, importedMode, importedExpandedColumns,
+                    importedColumnSpacingDp * resources.displayMetrics.density, importedFullRowTextLength,
+                )
+                cells.forEach { tempPositions += WordPos(it.row, it.left, it.width, it.extraWide) }
+            } else {
             while (i < allCandidates.size) {
                 val firstW = rawWidths[i]
                 // 超宽词：独自一行，可水平滚动
@@ -558,6 +586,7 @@ class CandidateGridView(
                 }
                 row++
             }
+            }
 
             positions = tempPositions
             // 行首下标表：行数 = 最大行号 + 1
@@ -594,7 +623,7 @@ class CandidateGridView(
             // 候选字号（H2-3）：缩放后字号单源在此写（onSizeChanged
             // 同走这里；1.0 时与旧写死值逐值一致）。
             textPaint.textSize = CandidateSpacingPolicy.scaledTextSizeDp(
-                com.jobeen.hime.input.panel.Paints.CANDIDATE_TEXT_DP, candidateScale,
+                themeCandidateTextSizeDp, candidateScale,
             ) * d
             // 候选项内边距单源：尺寸变化与主题刷新都走这里重算，
             // 避免 onSizeChanged 与 refreshTheme 各写一份漂移。
@@ -607,7 +636,8 @@ class CandidateGridView(
             effH = (h - (areaInsets.top + areaInsets.bottom) * d).coerceAtLeast(0f)
             val minRowH = (minRowHeightDp ?: 32f) * d
             visibleRows = (effH / minRowH).toInt().coerceIn(1, maxVisibleRow)
-            rowH = if (visibleRows > 0) effH / visibleRows else 0f
+            rowH = if (importedExpandedMode != null) minRowH + importedRowSpacingDp * d
+                else if (visibleRows > 0) effH / visibleRows else 0f
             maxScrollCache = null
             recomputeLayout()
             invalidate()
@@ -634,6 +664,11 @@ class CandidateGridView(
         override fun onDraw(canvas: Canvas) {
             if (width <= 0 || height <= 0) return
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+            // 悬浮表面图盖在纯色底之上（解出前/无图时纯色，永不空白）。
+            floatingSurfaceDrawable?.let { surface ->
+                surface.setBounds(0, 0, width, height)
+                surface.draw(canvas)
+            }
 
             // 区样式内缩（审计 B 项）：内容在 (leftPx, topPx) 平移后的
             // 网格坐标系内绘制，裁剪到可用区；拖动图一并在系内画。
@@ -642,6 +677,7 @@ class CandidateGridView(
             val topPx = areaInsets.top * insetDensity
             val rowWidth = if (effW > 0f) effW else width.toFloat()
             val h = if (effH > 0f) effH else height.toFloat()
+            val cellH = (rowH - importedRowSpacingDp * insetDensity).coerceAtLeast(1f)
 
             val firstRow = (scrollOffsetY / rowH).toInt().coerceAtLeast(0)
             val yOff = -(scrollOffsetY - firstRow * rowH) + stretch
@@ -688,7 +724,7 @@ class CandidateGridView(
                         if (i == pressedIndex) {
                             val d = resources.displayMetrics.density
                             canvas.drawRoundRect(
-                                pos.xStart + shakeOff, y, pos.xStart + pos.width + shakeOff, y + rowH,
+                                pos.xStart + shakeOff, y, pos.xStart + pos.width + shakeOff, y + cellH,
                                 candidateRadiusDp * d, candidateRadiusDp * d, pressPaint,
                             )
                         } else if (i == 0 && preferredEnabled && preferredBgColor != null) {
@@ -696,7 +732,7 @@ class CandidateGridView(
                             val oldPressColor = pressPaint.color
                             pressPaint.color = preferredBgColor
                             canvas.drawRoundRect(
-                                pos.xStart + shakeOff, y, pos.xStart + pos.width + shakeOff, y + rowH,
+                                pos.xStart + shakeOff, y, pos.xStart + pos.width + shakeOff, y + cellH,
                                 candidateRadiusDp * d, candidateRadiusDp * d, pressPaint,
                             )
                             pressPaint.color = oldPressColor
@@ -705,15 +741,15 @@ class CandidateGridView(
                         if (pos.extraWide) {
                             val sx = rowScrollX[pos.row] ?: 0f
                             canvas.withSave {
-                                clipRect(0f, y, rowWidth, y + rowH)
+                                clipRect(0f, y, rowWidth, y + cellH)
                                 if (isTarget) {
                                     val d = resources.displayMetrics.density
                                     canvas.drawRoundRect(
-                                        0f, y, rowWidth, y + rowH, candidateRadiusDp * d, candidateRadiusDp * d, pressPaint
+                                        0f, y, rowWidth, y + cellH, candidateRadiusDp * d, candidateRadiusDp * d, pressPaint
                                     )
                                 }
                                 val textX = cellPad - sx + shakeOff
-                                val textY = y + rowH / 2f - textCenterDy
+                                val textY = y + cellH / 2f - textCenterDy
                                 if (shakeAngle != 0f) {
                                     val cx = textX + tw / 2f
                                     val cy = textY
@@ -730,23 +766,23 @@ class CandidateGridView(
                             if (isTarget) {
                                 val d = resources.displayMetrics.density
                                 canvas.drawRoundRect(
-                                    rectLeft, y, rectRight, y + rowH, candidateRadiusDp * d, candidateRadiusDp * d, pressPaint
+                                    rectLeft, y, rectRight, y + cellH, candidateRadiusDp * d, candidateRadiusDp * d, pressPaint
                                 )
                             }
                             // 完整显示开：整词原样画（格宽已按文本伸展）。
                             // 完整显示关：长候选先缩字号再两行，不截断
                             // （超宽独行词走横向滚动，不进这里）。
-                            if (fullDisplay) {
+                            if (fullDisplay && importedExpandedMode !in setOf("grid", "list")) {
                                 val textX = (pos.xStart + shakeOff + (pos.width - tw) / 2f)
                                     .coerceAtLeast(rectLeft)
-                                val textY = y + rowH / 2f - textCenterDy
+                                val textY = y + cellH / 2f - textCenterDy
                                 drawCandidateLine(canvas, c.text, textX, textY, tw, shakeAngle)
                             } else {
                                 val avail = pos.width - cellPad * 2f
                                 // 两行须塞进单行格：下限字号按行高再钳一次
                                 // （行高 32dp、行高 21.5dp 时下限约 0.7；行矮
                                 // 时下限再降，底线 0.5，保证两行能塞下）
-                                val twoLineCap = if (baseLineH > 0f) rowH / (2f * baseLineH) else 0.7f
+                                val twoLineCap = if (baseLineH > 0f) cellH / (2f * baseLineH) else 0.7f
                                 val floor = minOf(0.7f, twoLineCap).coerceAtLeast(0.5f)
                                 val layout = CandidateLinePolicy.layoutLongCandidate(
                                     c.text, avail, textPaint::measureText, minScale = floor,
@@ -757,12 +793,12 @@ class CandidateGridView(
                                 val centerDyS = textCenterDy * layout.scale
                                 layout.lines.forEachIndexed { li, line ->
                                     val lw = textPaint.measureText(line)
-                                    val lx = (pos.xStart + shakeOff + (pos.width - lw) / 2f)
+                                    val lx = (pos.xStart + shakeOff + if (importedExpandedMode == "list") cellPad else (pos.width - lw) / 2f)
                                         .coerceAtLeast(rectLeft)
                                     val ly = if (layout.lines.size == 1) {
-                                        y + rowH / 2f - centerDyS
+                                        y + cellH / 2f - centerDyS
                                     } else {
-                                        y + rowH / 2f + (li - 0.5f) * lineH - centerDyS
+                                        y + cellH / 2f + (li - 0.5f) * lineH - centerDyS
                                     }
                                     drawCandidateLine(canvas, line, lx, ly, lw, shakeAngle)
                                 }
@@ -776,7 +812,7 @@ class CandidateGridView(
                         val nextPos = positions[i + 1]
                         if (nextPos.row == pos.row) {
                             val sepX = pos.xStart + pos.width
-                            val cy = y + rowH / 2f
+                            val cy = y + cellH / 2f
                             val lh = textPaint.textSize * 0.8f
                             canvas.drawLine(sepX, cy - lh / 2f, sepX, cy + lh / 2f, sepPaint)
                         }
@@ -869,6 +905,7 @@ class CandidateGridView(
             // 由纵坐标直接定位行，只扫该行候选（原实现每个 MOVE 事件全量线性扫描）
             val adjustedY = ay + scrollOffsetY
             val row = (adjustedY / rowH).toInt()
+            if (importedExpandedMode != null && adjustedY - row * rowH > rowH - importedRowSpacingDp * d) return -1
             if (row < 0 || row >= rowStartIndex.size) return -1
             var i = rowStartIndex[row]
             if (i >= positions.size) return -1
@@ -1414,24 +1451,57 @@ class CandidateGridView(
 
     private fun mES(size: Int, mode: Int) = MeasureSpec.makeMeasureSpec(size, mode)
 
+    private fun syncFloatingSurface(
+        context: Context,
+        panel: KeyboardColors.ColorScheme.PanelColors,
+    ) {
+        val asset = panel.floatingSurfaceImageAsset?.takeIf { it.isNotBlank() }
+        val key = asset?.let { "$it|${panel.floatingCandidatesUseNinePatch}" }
+        if (key == floatingSurfaceKey) return
+        floatingSurfaceKey = key
+        floatingSurfaceDrawable = null
+        if (asset == null) return
+        com.jobeen.hime.skin.image.requestSurfaceDrawable(
+            context, asset, panel.floatingCandidatesUseNinePatch,
+        ) { drawable ->
+            if (floatingSurfaceKey == key) {
+                floatingSurfaceDrawable = drawable
+                gridCanvas.invalidate()
+            }
+        }
+    }
+
     fun refreshTheme(context: Context, type: String? = null) {
         val colors = panelColorScheme(context, type)
+        val external = com.jobeen.hime.input.panel.panelSkinSnapshot(context, type)?.style?.externalPanel
+        val area = external?.vertical
+        themeCandidateTextSizeDp = external?.verticalText?.textSize ?: colors.candidateTextSizeSp
+            ?: com.jobeen.hime.input.panel.Paints.CANDIDATE_TEXT_DP
+        syncFloatingSurface(context, colors.panel)
         refreshTheme(colors)
         candidateRadiusDp = 6f
         // 区样式（审计 B 项）：insets 变化但尺寸不变时，onSizeChanged
         // 不跑，须显式重算画布几何（不重置滚动）。皮肤 v3 死壳删除后
         // 全部皮肤区样式恒缺席，走包级默认值。
-        areaInsets = AreaInsets()
-        areaBackground = null
-        cellPadDp = null
-        minWordSpaceDp = null
-        minRowHeightDp = null
-        skinMaxRows = null
-        skinMaxColumns = null
+        areaInsets = area?.insets ?: AreaInsets()
+        areaBackground = area?.background
+        cellPadDp = area?.cellPadDp
+        minWordSpaceDp = area?.minWordSpaceDp
+        // 外观 collapsed.height sizes the strip only; the expanded grid uses
+        // a declared vertical-area height or its existing local default.
+        minRowHeightDp = com.jobeen.hime.skin.model.ExternalCandidateGeometry
+            .expandedMinRowHeightDp(external)
+        importedExpandedMode = external?.expandedMode
+        importedExpandedColumns = external?.expandedColumns ?: 2
+        importedRowSpacingDp = external?.expandedRowSpacingDp ?: 0f
+        importedColumnSpacingDp = external?.expandedColumnSpacingDp ?: 0f
+        importedFullRowTextLength = external?.expandedFullRowTextLength ?: 8
+        skinMaxRows = external?.verticalMaxRows
+        skinMaxColumns = external?.verticalMaxColumns
         // 底部钮行：规范变化时重建钮条并重新布局（网格内高重分）；
         // 颜色变化时同样重建（钮色取当前主题色）。
         // 皮肤 v3 死壳删除后快照恒为 null，底部钮行恒缺席。
-        val newBottomRowSpec: VerticalBottomRowSpec? = null
+        val newBottomRowSpec: VerticalBottomRowSpec? = external?.verticalBottomRow
         val bottomSpecChanged = newBottomRowSpec != bottomRowSpec
         bottomRowSpec = newBottomRowSpec
         rebuildBottomStrip()
@@ -1447,7 +1517,13 @@ class CandidateGridView(
             requestLayout()
         }
 
-        gridCanvas.updateColors(colors.panel)
+        val text = external?.verticalText
+        gridCanvas.updateColors(colors.panel.copy(
+            candidateText = text?.textColor ?: colors.panel.candidateText,
+            candidatePressed = text?.highlightBackgroundColor ?: colors.panel.candidatePressed,
+            preferredBackground = text?.preferredBackgroundColor ?: colors.panel.preferredBackground,
+            preferredText = text?.preferredTextColor ?: colors.panel.preferredText,
+        ))
         gridCanvas.refreshAreaGeometry()
         sidePanelKey.refreshTheme(colors)
         invalidate()

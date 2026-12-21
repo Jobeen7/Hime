@@ -45,8 +45,15 @@ class GlossaryStripView(context: Context) : LinearLayout(context) {
         val rowHPad = (12 * density).toInt()
         val rowVPad = (6 * density).toInt()
         val wordEndPad = (8 * density).toInt()
-        val primary = resolveColor(android.R.attr.textColorPrimary, 0xFF000000.toInt())
-        val secondary = resolveColor(android.R.attr.textColorSecondary, 0xFF666666.toInt())
+        // 文字色随生效皮肤（深色风景主题白字），不随系统主题：
+        // 系统浅色下黑字压深红底图看不清（同类扫查）。
+        val scheme = runCatching {
+            com.jobeen.hime.data.keyboard.theme.KeyboardColors.resolve(context)
+        }.getOrNull()
+        val primary = scheme?.panel?.candidateText
+            ?: resolveColor(android.R.attr.textColorPrimary, 0xFF000000.toInt())
+        val secondary = scheme?.panel?.candidateIndex
+            ?: resolveColor(android.R.attr.textColorSecondary, 0xFF666666.toInt())
         for (entry in entries) {
             val row = LinearLayout(context).apply {
                 orientation = HORIZONTAL

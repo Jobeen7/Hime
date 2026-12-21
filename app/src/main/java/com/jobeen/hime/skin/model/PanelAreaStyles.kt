@@ -1,5 +1,7 @@
 package com.jobeen.hime.skin.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * 面板区域样式规格（自 AreaStyles.kt 迁出的活声明；
  * JSON 解析函数随皮肤 v3 死壳删除，规格本身仍被候选区／
@@ -9,6 +11,7 @@ package com.jobeen.hime.skin.model
  */
 
 /** 四边内边距（dp）：节点缺失的边为 0（对端 insets 只列非零边）。 */
+@Serializable
 data class AreaInsets(
     val left: Float = 0f,
     val top: Float = 0f,
@@ -23,6 +26,7 @@ data class AreaInsets(
  * 多行（VStack）不在 Hime 单行条的形态内，不接受（见报告）。
  * M-R3：皮肤布局定制已删，排列恒为出厂排列（左菜单、中央区、右收起）。
  */
+@Serializable
 enum class ToolbarSlot { MENU, CENTER, CLOSE }
 
 /**
@@ -30,6 +34,7 @@ enum class ToolbarSlot { MENU, CENTER, CLOSE }
  * `menuAction` 决定——缺失／非法回落 MENU（原 16 项菜单；默认皮肤无此字段，故不改），
  * 自定义皮肤写 `"panel"` 即把 MENU 绑到 8 钮快捷面板（皮肤可配）。
  */
+@Serializable
 enum class MenuAction { MENU, PANEL }
 
 
@@ -110,6 +115,7 @@ fun toolbarSlotGeometry(
  * insets.top/bottom 不消费（药丸在其自身高度内垂直居中，
  * 无条内偏移语义——见报告）。
  */
+@Serializable
 data class PreeditStyleSpec(
     val heightDp: Float? = null,
     val cornerRadiusDp: Float? = null,
@@ -135,6 +141,7 @@ data class PreeditStyleSpec(
  *   minWordSpaceDp / minRowHeightDp。字段写错节点时被消费点
  *   忽略（两节点共用一规格类型，解析不分节点）。
  */
+@Serializable
 data class CandidateAreaStyleSpec(
     val insets: AreaInsets = AreaInsets(),
     val background: Int? = null,
@@ -157,6 +164,7 @@ data class CandidateAreaStyleSpec(
  * 翻页 → 纵向翻页动作，返回或收起 → 候选栏展开／收起切换，
  * 退格 → 退格。
  */
+@Serializable
 data class VerticalBottomRowSpec(
     val pageUp: Boolean = false,
     val pageDown: Boolean = false,
@@ -164,10 +172,15 @@ data class VerticalBottomRowSpec(
     val backspace: Boolean = false,
     /** 返回钮文案（转换器原值）；判定归属只认 [VerticalBottomRowNames]。 */
     val returnLabel: String? = null,
+    /** Empty preserves the legacy order; imported rows retain their declared order. */
+    val order: List<VerticalBottomRowAction> = emptyList(),
 ) {
     /** 任一钮声明时为真（全否 = 无钮行，与缺失同效）。 */
     val hasAny: Boolean get() = pageUp || pageDown || returnOrCollapse || backspace
 }
+
+@Serializable
+enum class VerticalBottomRowAction { PAGE_UP, PAGE_DOWN, RETURN_OR_COLLAPSE, BACKSPACE }
 
 
 /**

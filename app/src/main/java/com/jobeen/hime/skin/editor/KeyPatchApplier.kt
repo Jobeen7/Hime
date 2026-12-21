@@ -120,6 +120,7 @@ object KeyPatchApplier {
                 alignSpanEnd = source.alignSpanEnd,
                 spanCol = source.spanCol,
                 spanColEnd = source.spanColEnd,
+                spanStart = source.spanStart,
             )
             is KeyDef.Appearance.ImageText -> KeyDef.Appearance.ImageText(
                 displayText = source.displayText,
@@ -135,6 +136,7 @@ object KeyPatchApplier {
                 alignSpanEnd = source.alignSpanEnd,
                 spanCol = source.spanCol,
                 spanColEnd = source.spanColEnd,
+                spanStart = source.spanStart,
             )
             is KeyDef.Appearance.Image -> KeyDef.Appearance.Image(
                 src = source.src,
@@ -171,6 +173,7 @@ object KeyPatchApplier {
                 alignSpanEnd = source.alignSpanEnd,
                 spanCol = source.spanCol,
                 spanColEnd = source.spanColEnd,
+                spanStart = source.spanStart,
             )
         }
         copy.skinFaceColor = source.skinFaceColor
@@ -214,11 +217,20 @@ object KeyPatchApplier {
         copy.skinFaceContentMode = source.skinFaceContentMode
         copy.skinFaceSpriteRef = source.skinFaceSpriteRef
         copy.skinTopText = source.skinTopText
+        copy.skinAltTextFromSkin = source.skinAltTextFromSkin
         copy.skinKeyAnimation = source.skinKeyAnimation
         copy.skinContentBiasX = source.skinContentBiasX
         copy.skinContentBiasY = source.skinContentBiasY
         copy.skinHeightFactor = source.skinHeightFactor
         copy.skinForegroundLayers = source.skinForegroundLayers
+        copy.skinCskinLayers = source.skinCskinLayers
+        copy.skinFontSnapshot = source.skinFontSnapshot
+        copy.skinFontFamily = source.skinFontFamily
+        copy.skinAltFontFamily = source.skinAltFontFamily
+        copy.skinFontWeight = source.skinFontWeight
+        copy.skinAltFontWeight = source.skinAltFontWeight
+        copy.skinHidePrimaryText = source.skinHidePrimaryText
+        copy.skinSpriteMaps = source.skinSpriteMaps
         copy.symbolZoneSymbols = source.symbolZoneSymbols
         copy.skinHintSymbolsStyle = source.skinHintSymbolsStyle
         copy.skinHintSymbolsGridStyle = source.skinHintSymbolsGridStyle

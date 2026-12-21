@@ -6,8 +6,6 @@ import com.jobeen.hime.data.manager.RareCharPolicy
 import com.jobeen.hime.data.merge.ContactCandidates
 import com.jobeen.hime.data.merge.ContactIndex
 import com.jobeen.hime.data.merge.ContactItem
-import com.jobeen.hime.data.merge.IdsIndex
-import com.jobeen.hime.data.merge.IdsLookup
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.PoetryLookup
 import com.jobeen.hime.data.merge.PoetryStore
@@ -18,29 +16,72 @@ import com.jobeen.hime.input.calculator.CalculatorExpression
 
 /**
  * D8：候选前缀注入（自 RimeEngine 抽出，行为不变）——
- * 候选栏首部各路前缀候选的纯构造：计算器／诗词／部件反查／联系人／
+ * 候选栏首部各路前缀候选的纯构造：计算器／诗词／联系人／
  * 生僻字补字帧／native 分页帧。门控与插入位置由调用方 [RimeEngine]
  * 在 restoreCandidates 里判定，本文件只做查询与成帧本身。
  */
 
 /**
  * F15 计算器候选的纯函数本体（restoreCandidates 的可测部分）：
- * 全部音节原始输入拼接（缺时回落组字串）为四则表达式且可求值时返回单条候选，
- * text=结果、comment=表达式、type/index 见 [Candidate]；
- * 非算式、除零或超长返回空列表（普通组字零影响）。
+ * 全部音节原始输入拼接（缺时回落组字串）为四则表达式且可求值时返回两个候选：
+ * 候选 1 text=结果、comment=表达式；候选 2 text=算式=结果、comment 为空；
+ * type/index 见 [Candidate]；非算式、除零或超长返回空列表（普通组字零影响）。
  */
 internal fun calculatorPrefixCandidates(rawInput: String, preedit: String): List<Candidate> {
     // P2-3：多音节算式的原始输入在分段处可带用户分词符 '（如 "12'+34"），
-    // 算式本身不含该字符，求值前去掉（与 ContactIndex.digitsOf 跳过 ' 同口径）。
+    // 算式本身不含该字符，求值前去掉。
     val input = rawInput.ifBlank { preedit }.filterNot { it == UserSegmentSymbol }
     val result = CalculatorExpression.resolveCandidate(input) ?: return emptyList()
+    val expression = input.trim()
     return listOf(
         Candidate(
             index = Candidate.CALCULATOR_INDEX_BASE,
             text = result,
-            comment = input.trim(),
+            comment = expression,
             type = Candidate.TYPE_CALCULATOR,
-        )
+        ),
+        Candidate(
+            index = Candidate.CALCULATOR_INDEX_BASE + 1,
+            text = "$expression=$result",
+            comment = "",
+            type = Candidate.TYPE_CALCULATOR,
+        ),
+    )
+}
+
+/**
+ * 点选计算器候选前、删已上屏算式用的算式文本：候选 1 取 comment（即算式）；
+ * 候选 2 的 comment 为空（算式已在 text 的 `=` 之前），从 text 取；都取不到
+ * 返回空串（调用方不删，只上屏候选文本）。
+ */
+internal fun calculatorExpressionToDelete(candidate: Candidate): String =
+    candidate.comment.ifEmpty { candidate.text.substringBefore('=', "") }
+
+/**
+ * F15 计算器直送提交后补线的纯函数本体（calculatorCandidateAfterCommit
+ * 的可测部分）：已上屏算式 [resolved] 求值后返回两个候选：候选 1 text=结果、
+ * comment=算式；候选 2 text=算式=结果、comment 为空；两个候选的
+ * committedLength 都等于算式长度（点选任一候选都先删掉已上屏的算式，
+ * 再上屏该候选的 text）。
+ */
+internal fun calculatorCommittedCandidates(
+    resolved: CalculatorExpression.CommittedCalculator,
+): List<Candidate> {
+    return listOf(
+        Candidate(
+            index = Candidate.CALCULATOR_INDEX_BASE,
+            text = resolved.result,
+            comment = resolved.expression,
+            type = Candidate.TYPE_CALCULATOR,
+            committedLength = resolved.expression.length,
+        ),
+        Candidate(
+            index = Candidate.CALCULATOR_INDEX_BASE + 1,
+            text = "${resolved.expression}=${resolved.result}",
+            comment = "",
+            type = Candidate.TYPE_CALCULATOR,
+            committedLength = resolved.expression.length,
+        ),
     )
 }
 
@@ -88,36 +129,6 @@ internal fun poetryPrefixCandidates(
             text = hit.text,
             comment = hit.packTitle,
             type = Candidate.TYPE_POETRY,
-        )
-    }
-}
-
-/**
- * 部件反查 IDS 候选（E08，纯函数）：组字码以 `I` 开头且能切出部件时反查
- * （汉字部件/拼音混打，如 `I木木`→林、`I木口`→杏、`Imumu`→林）；
- * 无数据（loaded 为 null）/ 非反查输入 / 无命中返回空表。
- * text=字、comment=该字的 IDS 拆分式（无式时回退查询尾）；序号自
- * [Candidate.IDS_LOOKUP_INDEX_BASE] 起排，与 Rime 序号永不相撞。
- * 门控（[MergeFeatureGate.Feature.IDS_LOOKUP]）由调用方 [RimeEngine]
- * 在 restoreCandidates 里判定，本函数只做查询本身。
- */
-internal fun idsLookupPrefixCandidates(
-    code: String,
-    loaded: IdsIndex.Loaded?,
-    maxResults: Int = 20,
-): List<Candidate> {
-    if (loaded == null) return emptyList()
-    val query = code.trim()
-    if (!IdsLookup.isIdsQuery(query)) return emptyList()
-    val chars = IdsLookup.lookup(query, loaded.index)
-    if (chars.isEmpty()) return emptyList()
-    val tail = query.substring(1)
-    return chars.take(maxResults).mapIndexed { position, char ->
-        Candidate(
-            index = Candidate.IDS_LOOKUP_INDEX_BASE + position,
-            text = char,
-            comment = loaded.formulas[char] ?: tail,
-            type = Candidate.TYPE_IDS_LOOKUP,
         )
     }
 }

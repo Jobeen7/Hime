@@ -27,9 +27,10 @@ class IconThemeSwitchWiringTest {
         val source = windowViewSource()
         assertTrue(
             "onConfigChanged 缺图标主题分支（BL-6）：切图标主题后已建键盘不刷新",
-            source.contains(
-                "SkinLibraryPrefs.KEY_ACTIVE_ICON_THEME -> scheduleRefreshDisplaySettings()",
-            ),
+            source.contains("SkinLibraryPrefs.KEY_ACTIVE_ICON_THEME") &&
+                source.contains(
+                    "SkinLibraryPrefs.KEY_ICON_THEME_REVISION -> scheduleRefreshDisplaySettings()",
+                ),
         )
         assertFalse(
             "图标主题分支走了普通配色路：配色未变会被门控挡下，键盘不重建",
@@ -48,6 +49,31 @@ class IconThemeSwitchWiringTest {
         assertFalse(
             "KEY_ACTIVE_ICON_THEME 仍是私有常量，onConfigChanged 分支无法引用",
             source.contains("private const val KEY_ACTIVE_ICON_THEME"),
+        )
+    }
+
+    @Test fun optionPreferenceListenerFollowsWindowLifecycle() {
+        val source = windowViewSource()
+        val attached = source.indexOf("override fun onAttachedToWindow()")
+        val detached = source.indexOf("override fun onDetachedFromWindow()")
+        assertTrue("窗口缺少 attach 生命周期入口", attached >= 0)
+        assertTrue("窗口缺少 detach 生命周期入口", detached > attached)
+
+        val attachedBody = source.substring(attached, detached)
+        assertTrue(
+            "窗口重新挂载时必须注册选项偏好监听，否则复用窗口后切换方案不刷新",
+            attachedBody.contains("registerOptionPrefsListener()"),
+        )
+
+        val detachedBody = source.substring(detached)
+        assertTrue(
+            "窗口销毁时必须注销选项偏好监听，避免泄漏与重复刷新",
+            detachedBody.contains("unregisterOptionPrefsListener()"),
+        )
+        assertTrue(
+            "选项偏好监听必须触发异步状态刷新",
+            source.contains("OptionsApplier.isOptionDependency(key)") &&
+                source.contains("refreshOptionStateAsync()"),
         )
     }
 

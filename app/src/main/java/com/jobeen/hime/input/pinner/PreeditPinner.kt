@@ -8,9 +8,9 @@ import android.view.View
 import android.view.WindowManager
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.input.panel.panelColorScheme
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 
-class PreeditPinner(context: Context) : IPinner {
+class PreeditPinner(private val context: Context) : IPinner {
 
     override val view: PreeditPinnerView = PreeditPinnerView(context)
 
@@ -46,7 +46,11 @@ class PreeditPinner(context: Context) : IPinner {
     }
 
     override fun refreshTheme(context: Context) {
-        val pinner = panelColorScheme(context, panelType).pinner
+        val raw = panelColorScheme(context, panelType).pinner
+        val pinner = guardPinnerColors(raw.background, raw.textColor, raw.secondaryTextColor)
+        // 预编辑字号比例：真实百分比 30–100，默认 100。
+        val preeditPct = com.jobeen.hime.input.KeyboardPagePrefs.preeditFontPercent(context)
+        view.fontScale = (preeditPct / 100f).coerceIn(0.3f, 1f)
         val textSize = 15f * context.resources.displayMetrics.density
         view.applyTheme(pinner.background, pinner.textColor, pinner.secondaryTextColor, textSize)
         // 药丸高度（审计 B 项）：顶层 preeditHeight 优先（vh 按
@@ -54,13 +58,20 @@ class PreeditPinner(context: Context) : IPinner {
         // 样式其余项在 applyTheme 之后覆盖令牌值。
         val density = context.resources.displayMetrics.density
         val screenHeightDp = context.resources.displayMetrics.heightPixels / density
-        view.applySkinStyle(null)
-        view.pillHeightDp = 30f
+        val style = com.jobeen.hime.input.panel.panelSkinSnapshot(context, panelType)?.style?.externalPanel?.preedit
+        view.applySkinStyle(style)
+        view.pillHeightDp = style?.heightDp ?: 30f
         // 主题变化可能改变尺寸，失效 measure 缓存
         lastMeasuredItems = null
     }
 
     override fun updateDynamicPreedit(items: List<EngineMessage.DynamicPreedit.DynamicPreeditItem>) {
+        // 外部皮肤「键盘设置 · 脱字符（‸）」：开关变化时重测宽（宽含 ‸）。
+        val caret = com.jobeen.hime.input.KeyboardPagePrefs.isCaretEnabled(context)
+        if (view.showCaret != caret) {
+            view.showCaret = caret
+            lastMeasuredItems = null
+        }
         view.preeditItems = items
         view.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
         if (items.isEmpty()) lastMeasuredItems = null
@@ -144,7 +155,7 @@ class PreeditPinner(context: Context) : IPinner {
             gravity = Gravity.TOP or Gravity.START
             format = PixelFormat.TRANSLUCENT
             flags =
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_SECURE
             this.token = token
             type = WindowManager.LayoutParams.TYPE_APPLICATION_PANEL
         }
@@ -200,5 +211,44 @@ class PreeditPinner(context: Context) : IPinner {
         lastW = Int.MIN_VALUE
         lastH = Int.MIN_VALUE
         lastToken = null
+    }
+}
+
+
+/**
+ * 组字药丸配色守卫（真机 dt15：组字区黑块、字看不见）。
+ * 底色近透明（alpha<0x40）时窗口表面呈黑、文字压黑不可见；
+ * 底/字对比 <3 时同样不可读。命中任一时按文字明暗回落
+ * 深底白字/浅底深字，保证组字串始终可读；正常配色原样。
+ */
+internal fun guardPinnerColors(
+    background: Int,
+    textColor: Int,
+    secondaryTextColor: Int,
+): com.jobeen.hime.data.keyboard.theme.KeyboardColors.ColorScheme.PinnerColors {
+    fun lum(argb: Int): Double {
+        fun lin(c: Int): Double {
+            val v = c / 255.0
+            return if (v <= 0.03928) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * lin((argb shr 16) and 0xFF) +
+            0.7152 * lin((argb shr 8) and 0xFF) + 0.0722 * lin(argb and 0xFF)
+    }
+    val alpha = (background ushr 24) and 0xFF
+    val bgLum = lum(background)
+    val textLum = lum(textColor)
+    val contrast = (maxOf(bgLum, textLum) + 0.05) / (minOf(bgLum, textLum) + 0.05)
+    if (alpha >= 0x40 && contrast >= 3.0) {
+        return com.jobeen.hime.data.keyboard.theme.KeyboardColors
+            .ColorScheme.PinnerColors(background, textColor, secondaryTextColor)
+    }
+    return if (textLum > 0.35) {
+        com.jobeen.hime.data.keyboard.theme.KeyboardColors.ColorScheme.PinnerColors(
+            0xE61C1418.toInt(), 0xFFFFFFFF.toInt(), 0xFFD6DEEC.toInt(),
+        )
+    } else {
+        com.jobeen.hime.data.keyboard.theme.KeyboardColors.ColorScheme.PinnerColors(
+            0xE6FFFFFF.toInt(), 0xFF192D50.toInt(), 0xFF6482AA.toInt(),
+        )
     }
 }

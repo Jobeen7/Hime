@@ -4,7 +4,7 @@ package com.jobeen.hime.data.merge
 
 import android.content.Context
 import android.net.Uri
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import java.io.File
 
 /**
@@ -50,6 +50,9 @@ object PoetryStore {
     data class Hit(val packId: String, val packTitle: String, val type: Int, val text: String)
 
     private val packs = ArrayList<PoetryPack>()
+
+    /** 同时载入的包数上限（内置 9 + 用户导入余量）。 */
+    const val MAX_PACKS = 32
 
     @Volatile
     private var loaded = false
@@ -109,7 +112,7 @@ object PoetryStore {
             val files = runCatching {
                 dir.listFiles { file -> file.isFile && file.name.endsWith(PoetryPack.SUFFIX) }
             }.getOrNull() ?: emptyArray()
-            for (file in files.sortedBy { it.name }) {
+            for (file in files.sortedBy { it.name }.take(MAX_PACKS)) {
                 PoetryPack.open(file)?.let { packs.add(it) }
             }
             loaded = true
@@ -142,8 +145,10 @@ object PoetryStore {
         if (key.isEmpty()) return emptyList()
         val out = ArrayList<Hit>()
         val seen = HashSet<String>()
-        synchronized(this) {
-            for (pack in packs) {
+        // 锁内只取快照，查询不持锁（重载 IO 也不挡候选路径）。
+        val snapshot = synchronized(this) { packs.toList() }
+        run {
+            for (pack in snapshot) {
                 if (!enabled(pack.name)) continue
                 for (hit in runCatching { pack.lookup(key) }.getOrDefault(emptyList())) {
                     if (!seen.add(hit.text)) continue
@@ -180,6 +185,19 @@ object PoetryStore {
      * 分隔符与空白；必须以 `.bwx` 结尾；清洗后空串或只剩后缀返回 null。
      * 显示名一律走包内标题，不走文件名。
      */
+    /** 流式拷贝上限：超过 [PoetryPack.MAX_PACK_BYTES] 立即停，不先填满存储。 */
+    internal fun copyCapped(input: java.io.InputStream, output: java.io.OutputStream): Boolean {
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) return total > 0
+            total += n
+            if (total > PoetryPack.MAX_PACK_BYTES) return false
+            output.write(buf, 0, n)
+        }
+    }
+
     fun sanitizeImportName(displayName: String?): String? {
         if (displayName.isNullOrBlank()) return null
         val base = displayName.substringAfterLast('/').substringAfterLast('\\').trim()
@@ -204,14 +222,16 @@ object PoetryStore {
     fun importPack(context: Context, uri: Uri, displayName: String?): ImportResult {
         val name = sanitizeImportName(displayName)
             ?: "import-${System.currentTimeMillis()}${PoetryPack.SUFFIX}"
+        // 内置包 id 不许导入覆盖冒充（同名文件会被当内置包启用）。
+        if (name.removeSuffix(PoetryPack.SUFFIX) in BUILTIN_IDS) return ImportResult.InvalidPack
         val dir = builtinDir(context.filesDir)
         if (!dir.exists() && !dir.mkdirs()) return ImportResult.Failed
         val target = File(dir, name)
         val tmp = File(dir, ".$name.tmp")
         val copied = runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
-                tmp.outputStream().use { output -> input.copyTo(output) }
-            } != null && tmp.length() in 1..PoetryPack.MAX_PACK_BYTES
+                tmp.outputStream().use { output -> copyCapped(input, output) }
+            } == true && tmp.length() in 1..PoetryPack.MAX_PACK_BYTES
         }.getOrDefault(false)
         if (!copied) {
             runCatching { tmp.delete() }

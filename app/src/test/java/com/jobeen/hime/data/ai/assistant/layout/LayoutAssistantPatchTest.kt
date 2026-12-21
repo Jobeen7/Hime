@@ -203,7 +203,7 @@ class LayoutAssistantPatchTest {
         assertThrows(IllegalArgumentException::class.java) {
             LayoutAssistantPatch.apply(
                 twoRowModel(),
-                opsJson("""{"type":"set_height","orientation":"portrait","value":49}"""),
+                opsJson("""{"type":"set_height","orientation":"portrait","value":19}"""),
             )
         }
     }

@@ -6,11 +6,6 @@
         android:tag="@string/empty_attribution_tag"
         android:label="@string/attribution_label" />
 
-    <!-- F12b：Foxlet AAR 的 minSdk 为 28，高于本工程 24——仅做清单合并放行，
-         运行时以 FoxletGate.supported()（Android 9+ 且 64 位 ARM）门控，
-         绝不在不支持的设备上初始化 Foxlet；在线翻译不受影响。 -->
-    <uses-sdk tools:overrideLibrary="io.github.yinvoker.foxlet" />
-
     <!-- App 内自更新：下载正式版 APK 后调起系统安装 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -29,11 +24,11 @@
 
     <!-- 外部调用面（WO52 4.1）：仅与 Hime 同签名的应用可调起 ExternalActionActivity -->
     <permission
-        android:name="com.jobeen.hime.permission.EXTERNAL_ACTION"
+        android:name="${applicationId}.permission.EXTERNAL_ACTION"
         android:protectionLevel="signature" />
     <!-- D05 外部语音输入接口：仅与 Hime 同签名的应用可绑定 ExternalSpeechService -->
     <permission
-        android:name="com.jobeen.hime.permission.EXTERNAL_SPEECH"
+        android:name="${applicationId}.permission.EXTERNAL_SPEECH"
         android:protectionLevel="signature" />
     <!-- 后台定期同步：跨重启持久化任务需此权限（JobScheduler setPersisted） -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -42,8 +37,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- P1-5 未闭合：largeHeap 自初版即有、无留存理由；抽查的同类开源
-         输入法当前清单均不设 largeHeap，且原生库（librime/sherpa/
-         foxlet）走 native 堆、不受此项影响。删除前须先在真机上实测
+         输入法当前清单均不设 largeHeap，且原生库（librime/sherpa
+         ）走 native 堆、不受此项影响。删除前须先在真机上实测
          内存峰值（尤其大图全分辨率解码路径），无实测不得删。 -->
 
     <application
@@ -59,10 +54,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Ime">
 
+        <!-- 2026-12-11 singleTop → singleTask：主页是任务的根页，singleTop 只在
+            它正好位于栈顶时才复用，从二级页/桌面图标再进来会另起一个实例。
+            栈里出现两个主页时，返回会落到那个「页签还停在别的页」的旧实例上
+             —— 用户看到的就是「左滑返回回到错的页」。singleTask 保证全进程
+             只有一个主页实例，重复进入走 onNewIntent（deep link / 页签 extra
+             都在那里处理）。 -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.Ime">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -655,6 +656,27 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.InputBehaviorActivity"
+            android:exported="false"
+            android:label="@string/kb_cat_behavior"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
+            android:name=".ui.ExtraKeyboardSettingsActivity"
+            android:exported="false"
+            android:label="@string/kb_extra_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
+            android:name=".ui.SoundHapticsActivity"
+            android:exported="false"
+            android:label="@string/settings_sound_haptics"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name=".ui.ToolbarActivity"
             android:exported="false"
             android:label="@string/toolbar_title"
@@ -669,12 +691,6 @@
             android:theme="@style/Theme.Ime" />
 
 
-        <activity
-            android:name=".ui.HardwareKeyboardSettingsActivity"
-            android:exported="false"
-            android:label="@string/hardware_keyboard_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
 
 
@@ -708,7 +724,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
-            android:permission="com.jobeen.hime.permission.EXTERNAL_ACTION"
+            android:permission="${applicationId}.permission.EXTERNAL_ACTION"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="com.jobeen.hime.action.DEPLOY" />
@@ -750,13 +766,6 @@
             android:theme="@style/Theme.Ime" />
 
 
-        <activity
-            android:name=".ui.RimeActivity"
-            android:exported="false"
-            android:label="@string/rime_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
-
         <!-- F21 外部目录页 -->
 
         <provider
@@ -771,6 +780,20 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
+
+        <activity
+            android:name=".ui.UtilityFilesActivity"
+            android:exported="false"
+            android:label="@string/file_cleanup_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
+            android:name=".ui.UtilityToolsActivity"
+            android:exported="false"
+            android:label="@string/command_panel_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name=".ui.ClipboardActivity"
@@ -795,12 +818,6 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.TranslationPacksActivity"
-            android:exported="false"
-            android:label="@string/translation_packs_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name=".ui.LayoutEditorActivity"
@@ -881,12 +898,6 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.PerformanceSettingsActivity"
-            android:exported="false"
-            android:label="@string/performance_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name=".ui.CloudVoicePluginsActivity"
@@ -925,7 +936,7 @@
         <service
             android:name=".base.speech.external.ExternalSpeechService"
             android:exported="true"
-            android:permission="com.jobeen.hime.permission.EXTERNAL_SPEECH">
+            android:permission="${applicationId}.permission.EXTERNAL_SPEECH">
             <intent-filter>
                 <action android:name="com.jobeen.hime.action.EXTERNAL_SPEECH" />
             </intent-filter>

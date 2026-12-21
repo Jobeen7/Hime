@@ -2,7 +2,7 @@
 
 package com.jobeen.hime.data
 
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -46,6 +46,16 @@ internal object RimeAssistantInstall {
 
     private fun transaction(root: File) = File(root, DIRECTORY)
 
+    /**
+     * 事务目录及其成员不得是符号链接：规范路径的父目录必须恰为
+     * 预期父目录，否则恢复会跟随链接删/写到目录外。
+     */
+    private fun requireDirectChild(parent: File, child: File) {
+        require(child.canonicalFile.parentFile == parent.canonicalFile) {
+            "Rime assistant path escapes its directory: $child"
+        }
+    }
+
     private fun copy(source: File, target: File) {
         val parent = target.parentFile
         check(parent != null && (parent.isDirectory || parent.mkdirs())) {
@@ -67,7 +77,9 @@ internal object RimeAssistantInstall {
         val tx = transaction(root)
         if (!tx.exists()) return
         require(tx.isDirectory) { "Invalid Rime assistant recovery directory" }
+        requireDirectChild(root, tx)
         val owner = File(tx, "owner")
+        if (owner.exists()) requireDirectChild(tx, owner)
         if (!owner.exists() && tx.list().isNullOrEmpty()) {
             check(tx.delete())
             return
@@ -76,6 +88,7 @@ internal object RimeAssistantInstall {
             "Rime assistant recovery directory is not owned by this installer; original files were preserved: $tx"
         }
         val manifest = File(tx, "journal.json")
+        if (manifest.exists()) requireDirectChild(tx, manifest)
         if (manifest.exists()) {
             require(manifest.isFile && manifest.length() <= 4 * 1024 * 1024) { "Invalid Rime assistant recovery journal" }
             val journal = Json.decodeFromString<Journal>(manifest.readText())
@@ -87,8 +100,14 @@ internal object RimeAssistantInstall {
                 if (!journal.committed) {
                     val target = File(root, entry.path)
                     require(!target.exists() || target.isFile) { "Recovery destination is not a file" }
-                    if (entry.existed) require(File(tx, "old/${entry.path}").isFile) {
-                        "Rime assistant recovery backup is missing; keep $tx and retry"
+                    if (target.exists()) requireDirectChild(root, target)
+                    if (entry.existed) {
+                        val backup = File(tx, "old/${entry.path}")
+                        require(backup.isFile) {
+                            "Rime assistant recovery backup is missing; keep $tx and retry"
+                        }
+                        requireDirectChild(tx, File(tx, "old"))
+                        requireDirectChild(File(tx, "old"), backup)
                     }
                 }
             }
@@ -98,6 +117,7 @@ internal object RimeAssistantInstall {
                     if (entry.existed) {
                         // Retain backups until the complete rollback is durable, so recovery is repeatable.
                         val pending = File(tx, "restore.pending")
+                        if (pending.exists()) requireDirectChild(tx, pending)
                         copy(File(tx, "old/${entry.path}"), pending)
                         AtomicFiles.write(target, pending.readBytes())
                         check(pending.delete())

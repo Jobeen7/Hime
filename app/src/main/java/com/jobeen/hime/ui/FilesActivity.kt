@@ -1,76 +1,138 @@
 package com.jobeen.hime.ui
 
-import android.content.Intent
-import android.provider.DocumentsContract
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.screen.ExternalRimeDirScreen
-import com.jobeen.hime.ui.screen.ParentSectionList
-import com.jobeen.hime.ui.screen.ParentSectionRow
+import com.jobeen.hime.ui.screen.SettingsPageScaffold
+import com.jobeen.hime.ui.screen.HcCard
+import com.jobeen.hime.ui.screen.rememberSectionNav
+import com.jobeen.hime.ui.screen.rowAnchor
+import com.jobeen.hime.ui.settings.RimeFileBrowserContent
+import com.jobeen.hime.ui.theme.prism.PrismChevron
+import com.jobeen.hime.ui.theme.prism.PrismHairline
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 
 /** 文件页（分类迁移）：父页＋子页（方案文件／外部目录）。 */
 class FilesActivity : ImeActivity() {
     @Composable
     override fun Content() {
-        var section by rememberSaveable {
-            mutableStateOf(intent.getStringExtra(EXTRA_SECTION))
-        }
-        BackHandler(enabled = section != null) { section = null }
+        val nav = rememberSectionNav(intent.getStringExtra(EXTRA_SECTION)) { finish() }
+        val section = nav.current
         when (section) {
-            "external_dir" -> ExternalRimeDirScreen(onBack = { section = null })
-            else -> ParentSectionList(
+            // 方案文件应用内直达文件浏览（根为用户数据目录）。
+            // 旧实现以外部 Intent 打开文档根 URI，系统无处理方、
+            // 点了打不开，不再外跳。
+            "scheme_files" -> RimeFileBrowserContent(onBack = { nav.back { finish() } })
+            "external_dir" -> ExternalRimeDirScreen(onBack = { nav.back { finish() } })
+            // 按外部皮肤「文件管理」页重画：分组标题「位置」＋一张卡（图标行＋›）
+            // ＋底部灰色说明。
+            else -> SettingsPageScaffold(
                 title = stringResource(R.string.schema_files),
                 onBack = { finish() },
-                rows = listOf(
-                    ParentSectionRow(
+            ) {
+                Text(
+                    text = stringResource(R.string.files_group_location),
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                )
+                HcCard {
+                    FilesNavRow(
+                        icon = Icons.Outlined.Folder,
                         title = stringResource(R.string.files_scheme_title),
                         subtitle = stringResource(R.string.row_sub_files),
-                        onClick = { openSchemeFiles() },
-                    ),
-                    ParentSectionRow(
+                        onClick = { nav.open("scheme_files") },
+                    )
+                    PrismHairline()
+                    FilesNavRow(
+                        icon = Icons.Outlined.FolderOpen,
                         title = stringResource(R.string.external_rime_dir_title),
                         subtitle = stringResource(R.string.row_sub_external_rime_dir),
-                        onClick = { section = "external_dir" },
-                    ),
-                ),
-            )
-        }
-    }
-
-    /** 方案文件入口：浏览目录根（不是选单个文件）；无处理方时 Toast。 */
-    private fun openSchemeFiles() {
-        val intent = Intent(
-            Intent.ACTION_VIEW,
-            DocumentsContract.buildRootUri(
-                AppFilesDocumentsProvider.AUTHORITY,
-                AppFilesDocumentsProvider.ROOT_ID,
-            ),
-        )
-        if (intent.resolveActivity(packageManager) == null) {
-            Toast.makeText(
-                this,
-                R.string.schema_files_no_handler,
-                Toast.LENGTH_SHORT,
-            ).show()
-        } else {
-            runCatching { startActivity(intent) }.onFailure {
-                Toast.makeText(
-                    this,
-                    R.string.schema_files_no_handler,
-                    Toast.LENGTH_SHORT,
-                ).show()
+                        onClick = { nav.open("external_dir") },
+                    )
+                }
+                Spacer(Modifier.height(36.dp))
+                Text(
+                    text = stringResource(R.string.files_location_note),
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
             }
         }
     }
 
     companion object {
         const val EXTRA_SECTION = "section"
+    }
+}
+
+/** 文件管理卡内一行：强调色图标＋标题（＋副标题）＋›。 */
+@Composable
+private fun FilesNavRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .rowAnchor(title)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = prismType.callout,
+                color = prismColors.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        PrismChevron()
     }
 }

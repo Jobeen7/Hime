@@ -10,7 +10,6 @@ import com.jobeen.hime.data.ai.OkHttpAiChatClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -156,18 +155,38 @@ class AiEditPromptSelector(
         ) {
             return PromptSelectionResult.Failed(PromptSelectionFailReason.INVALID_CONFIG, false)
         }
-        val provider = source.getDefaultProvider()
+        // 已停用的默认服务商不发请求（与润色路径同口径）。
+        val provider = source.getDefaultProvider()?.takeIf { it.isEnabled }
             ?: return PromptSelectionResult.Failed(PromptSelectionFailReason.INVALID_CONFIG, false)
         if (provider.apiToken.isBlank()) {
             return PromptSelectionResult.Failed(PromptSelectionFailReason.INVALID_CONFIG, false)
         }
-        val modelId = provider.defaultModelId?.let { source.getModelById(it)?.modelID }
+        val modelId = provider.defaultModelId
+            ?.let { source.getModelById(it)?.takeIf { m -> m.isEnabled }?.modelID }
             ?: source.getModelsByProviderId(provider.id).firstOrNull { it.isEnabled }?.modelID
             ?: return PromptSelectionResult.Failed(PromptSelectionFailReason.MODEL_UNAVAILABLE, false)
-        val events = try {
+        // 分类输出只应是一个短 id：流式累积封顶，超限即停收，
+        // 不把端点的兆级输出整段攒进内存再判格式。
+        val output = StringBuilder()
+        var streamFailed = false
+        try {
             withTimeout(timeoutMs) {
-                client.stream(provider, modelId, buildClassificationMessages(text, candidates)).toList()
+                client.stream(provider, modelId, buildClassificationMessages(text, candidates))
+                    .collect { event ->
+                        when (event) {
+                            is AiStreamEvent.Delta -> {
+                                output.append(event.text)
+                                if (output.length > MAX_SELECTION_OUTPUT_CHARS) {
+                                    throw SelectionOutputTooLongException()
+                                }
+                            }
+                            is AiStreamEvent.Error -> streamFailed = true
+                            else -> Unit
+                        }
+                    }
             }
+        } catch (e: SelectionOutputTooLongException) {
+            return PromptSelectionResult.Failed(PromptSelectionFailReason.INVALID_OUTPUT, true)
         } catch (e: TimeoutCancellationException) {
             return PromptSelectionResult.Failed(PromptSelectionFailReason.TIMEOUT, true)
         } catch (e: CancellationException) {
@@ -179,11 +198,10 @@ class AiEditPromptSelector(
         } catch (_: Exception) {
             return PromptSelectionResult.Failed(PromptSelectionFailReason.REQUEST_FAILED, true)
         }
-        if (events.filterIsInstance<AiStreamEvent.Error>().firstOrNull() != null) {
+        if (streamFailed) {
             return PromptSelectionResult.Failed(PromptSelectionFailReason.REQUEST_FAILED, true)
         }
-        val output = events.filterIsInstance<AiStreamEvent.Delta>().joinToString("") { it.text }
-        val hit = parseSelection(output, candidates.map { it.id })
+        val hit = parseSelection(output.toString(), candidates.map { it.id })
             ?: return PromptSelectionResult.Failed(PromptSelectionFailReason.INVALID_OUTPUT, true)
         val candidate = candidates.first { it.id == hit }
         return if (candidate.presetId == null) {
@@ -193,3 +211,8 @@ class AiEditPromptSelector(
         }
     }
 }
+
+/** 分类输出长度上限：合法输出只是一个短候选 id。 */
+private const val MAX_SELECTION_OUTPUT_CHARS = 4096
+
+private class SelectionOutputTooLongException : Exception()

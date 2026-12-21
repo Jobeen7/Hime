@@ -54,8 +54,8 @@ class PoetryLookupTest {
     @Test fun query_dedupesSameText() {
         val dup = mapOf(
             "静夜思" to listOf(
-                hit("a", PoetryPack.TYPE_TITLE, "同文"),
-                hit("b", PoetryPack.TYPE_TITLE, "同文"),
+                hit("a", PoetryPack.TYPE_TITLE, "外部"),
+                hit("b", PoetryPack.TYPE_TITLE, "外部"),
             ),
         )
         val out = PoetryLookup.query(listOf("静夜思"), { dup[it].orEmpty() })

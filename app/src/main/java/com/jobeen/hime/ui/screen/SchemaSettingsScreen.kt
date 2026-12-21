@@ -32,8 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -41,24 +39,14 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -100,6 +89,7 @@ import com.jobeen.hime.base.speech.cloud.KeystoreCrypto
 import com.jobeen.hime.base.speech.cloud.KeystoreStringCodec
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.base.update.WanxiangUpdateManager
+import com.jobeen.hime.engine.rime.core.Rime
 import com.jobeen.hime.engine.rime.core.RimeConfig
 import com.jobeen.hime.engine.rime.core.IRimeJob
 import com.jobeen.hime.engine.rime.data.CrossProcessUserDataLock
@@ -126,7 +116,20 @@ import com.jobeen.hime.engine.rime.core.SchemaItem
 import com.jobeen.hime.ui.screen.ScreenComponent.barFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismBackButton
+import com.jobeen.hime.ui.theme.prism.PrismChevron
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismMoreButton
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
+import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.ui.screen.ScreenComponent.rowFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import kotlin.math.roundToInt
@@ -210,17 +213,6 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     val importPrefs = remember {
         context.getSharedPreferences(SchemePackageImport.PREFS_NAME, Context.MODE_PRIVATE)
     }
-    /** P1-2 carryover：禁用方案脚本开关（默认关＝允许脚本，与现状一致）。 */
-    var luaScriptsDisabled by remember {
-        mutableStateOf(
-            importPrefs.getBoolean(
-                SchemePackageImport.KEY_DISABLE_LUA_SCRIPTS,
-                SchemePackageImport.DEFAULT_DISABLE_LUA_SCRIPTS,
-            ),
-        )
-    }
-    /** P1-2 carryover：开关开启时含脚本包被拒，弹明确提示（不静默跳过）。 */
-    var luaDisabledNotice by remember { mutableStateOf(false) }
     // ---- 第三期远程下载：条目列表 / 新增表单 / 下载进度 / 下载错误 ----
     // 下载条目只存方案名 + URL（SchemeDownload 偏好）；Header 随条目加密
     // 保存（per-entry 键，SecretStore AES-GCM），Keystore 不可用时不回退
@@ -280,7 +272,6 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     val msgImportNoSchema = stringResource(R.string.schema_import_error_no_schema)
     val msgImportInvalidPackage = stringResource(R.string.schema_import_error_invalid_package)
     val msgImportInstall = stringResource(R.string.schema_import_error_install)
-    val msgImportLuaDisabled = stringResource(R.string.schema_import_lua_disabled_message)
     // 导入失败种类 → toast 文案（部署失败/超时均已回滚指针，见 runImport），
     // 回调内不可用 stringResource，提前在组合阶段解析（P3-30）。
     fun importFailureText(failure: ImportFailure): String = when (failure) {
@@ -291,7 +282,6 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         ImportFailure.IO_ERROR -> msgImportIo
         ImportFailure.DEPLOY_FAILED -> msgImportInstall
         ImportFailure.DEPLOY_TIMEOUT -> msgManageDeployTimeout
-        ImportFailure.LUA_DISABLED -> msgImportLuaDisabled
     }
 
     // 方案列表来自磁盘发现（当前目录根＋shared 根，绝不递归），不再读引擎实时表：
@@ -365,12 +355,21 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             } else {
                 runCatching {
                     (EngineFactory.current() as? IRimeJob)?.awaitJob(emptyMap<String, String>()) {
-                        allItems.associate { item ->
-                            item.id to runCatching {
-                                RimeConfig.openSchema(item.id).use {
-                                    it.getString("schema/version").orEmpty()
+                        // 安全：openSchema 是 native 入口，必须走 rime-main
+                        // 串行线（jobs 线程直调与 finalize 形成 UAF 窗口）；
+                        // 方案 id 先验纯 id 形态，畸形 id 不进 native。
+                        Rime.runOnRimeMain {
+                            allItems.associate { item ->
+                                item.id to if (!isPlainSchemaId(item.id)) {
+                                    ""
+                                } else {
+                                    runCatching {
+                                        RimeConfig.openSchema(item.id).use {
+                                            it.getString("schema/version").orEmpty()
+                                        }
+                                    }.getOrDefault("")
                                 }
-                            }.getOrDefault("")
+                            }
                         }
                     } ?: emptyMap()
                 }.getOrDefault(emptyMap()).also {
@@ -597,9 +596,6 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             selectSchema = { id ->
                 EngineFactory.current()?.selectSchema(id)
             },
-            // P2-A：开关在部署/运行期再生效一次（事务内硬检查）——
-            // UI 层的 runImportWithLuaCheck 已先拦，这里是防绕过底线。
-            luaScriptsDisabled = luaScriptsDisabled,
             registry = registry,
             onRegistryUpdated = { updated ->
                 importPrefs.edit()
@@ -645,14 +641,9 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
      */
     suspend fun runImportWithLuaCheck(zipFile: File, fallbackName: String) {
         val hasLua = withContext(Dispatchers.IO) {
-            SchemePackageImport.zipHasLuaScripts(zipFile)
-        }
-        // P1-2 carryover：开关开启时含脚本包整单拒绝、弹明确提示
-        // （不走确认框、不静默跳过脚本文件）；暂存 zip 由调用方
-        // finally 删，importBusy 由调用方 finally 复位。
-        if (SchemePackageImport.shouldRejectLuaPackage(hasLua, luaScriptsDisabled)) {
-            luaDisabledNotice = true
-            return
+            // 安全：顶层 rime.lua（及任意位置 *.lua）同为可执行脚本，
+            // 只查 lua/ 前缀会被单文件 rime.lua 绕过信任确认。
+            SchemePackageImport.zipHasLuaScripts(zipFile) || zipHasAnyLuaScript(zipFile)
         }
         if (!hasLua) {
             runImport(zipFile, fallbackName)
@@ -683,8 +674,11 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         if (importBusy || EngineDeployState.isRunning() || dirSwitching || updateBusy()) return
         importBusy = true
         scope.launch {
-            val tmpZip = File(context.cacheDir, IMPORT_TMP_ZIP_NAME)
-            val partZip = File(context.cacheDir, "$IMPORT_TMP_ZIP_NAME.part")
+            // 安全：每次导入唯一暂存名，检查与导入绑定同一份字节，
+            // 并发流程不能换掉已确认的包。
+            val tmpName = "scheme-import-${java.util.UUID.randomUUID()}.zip"
+            val tmpZip = File(context.cacheDir, tmpName)
+            val partZip = File(context.cacheDir, "$tmpName.part")
             try {
                 val displayName = withContext(Dispatchers.IO) {
                     runCatching {
@@ -918,8 +912,10 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         downloadProgressTotal = -1L
         downloadProgressName = entryName
         val job = appScope.launch {
+            val tmpZip = File(
+                context.cacheDir, "scheme-import-${java.util.UUID.randomUUID()}.zip",
+            )
             try {
-                val tmpZip = File(context.cacheDir, IMPORT_TMP_ZIP_NAME)
                 val outcome = withContext(Dispatchers.IO) {
                     downloadToFile(url, headers, tmpZip) { bytes, total ->
                         downloadProgressBytes = bytes
@@ -946,7 +942,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                File(context.cacheDir, IMPORT_TMP_ZIP_NAME).delete()
+                tmpZip.delete()
                 // 取消后 isActive 为 false：不报网络错。
                 if (isActive) {
                     downloadError = DownloadErrorState(
@@ -1006,6 +1002,10 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 downloadPrefs.edit {
                     if (enc != null) {
                         putString(key, enc)
+                    } else {
+                        // 安全：加密失败时删旧密文，旧 secret 不得绑到
+                        // 本次编辑可能已更换的新 URL 上继续发送。
+                        remove(key)
                     }
                     // 改名：清旧键（若新旧不同）。
                     if (oldEntryName != null && oldEntryName != name) {
@@ -1033,6 +1033,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
      * 不动已装方案与登记。
      */
     fun deleteDownloadEntry(entry: SchemeDownload.DownloadEntry) {
+        // 安全：删条目同时取消其在途下载，不让已删凭据继续导入方案。
+        if (downloadRunning && downloadProgressName == entry.name) cancelDownload()
         downloadEntries.remove(entry)
         saveDownloadEntries()
         appScope.launch {
@@ -1052,7 +1054,15 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         if (uri != null) runImportPick(uri)
     }
 
+    // 顶栏换脚手架口径（组 D 续）：GlassPageRoot＋透明 Scaffold＋
+    // CenterAlignedTopAppBar 居中标题、PrismBackButton 返回、
+    // PrismMoreButton 横三点、PrismGlassMenu 玻璃菜单（文字不淡入）；
+    // 旧竖三点＋Material DropdownMenu（独立 Popup、文字淡入）删除。
+    // 菜单本体挂页根 Box 浮层（要铺满整页采样背板）。
+    GlassPageRoot {
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             // 导入进行中顶栏跟随流程态：标题为导入方案（下载交接的导入
             // 进行中标题为下载方案）；返回在导入进行中禁用（导入跑完
@@ -1060,7 +1070,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             val inImportFlow = importBusy
             val inDownloadFlow = downloadPage || downloadFormOpen ||
                 downloadRunning || downloadError != null
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
                     Text(
                         stringResource(
@@ -1074,123 +1084,73 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                             },
                         ),
                         fontSize = barFontSize,
-                        // 顶栏标题字重与通用脚手架统一取 Medium（P2-9）。
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = prismColors.label,
                     )
                 },
                 navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            when {
-                                downloadFormOpen -> {
-                                    downloadFormOpen = false
-                                    downloadFormError = null
-                                }
-                                // 下载进行中返回即取消（尚未安装，取消安全）。
-                                downloadRunning -> cancelDownload()
-                                downloadError != null -> downloadError = null
-                                downloadPage -> downloadPage = false
-                                // 目录浏览：详情先回列表，列表再关浏览页。
-                                dirDetail != null -> dirDetail = null
-                                dirBrowser -> dirBrowser = false
-                                // 管理页返回即放弃草稿（保存 pill 才是提交口）。
-                                editMode -> editMode = false
-                                else -> {
-                                    saveOrder(prefs, currentDir, enabledSchemas)
-                                    onBack()
-                                }
-                            }
-                        },
-                        enabled = !importBusy && !dirSwitching,
-                    ) {
-                        // 返回键与脚手架一致：无缩放、无 tint、标签为 R.string.back。
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                    Box(Modifier.padding(start = 12.dp)) {
+                        PrismBackButton(
                             contentDescription = stringResource(R.string.back),
+                            onClick = {
+                                when {
+                                    downloadFormOpen -> {
+                                        downloadFormOpen = false
+                                        downloadFormError = null
+                                    }
+                                    // 下载进行中返回即取消（尚未安装，取消安全）。
+                                    downloadRunning -> cancelDownload()
+                                    downloadError != null -> downloadError = null
+                                    downloadPage -> downloadPage = false
+                                    // 目录浏览：详情先回列表，列表再关浏览页。
+                                    dirDetail != null -> dirDetail = null
+                                    dirBrowser -> dirBrowser = false
+                                    // 管理页返回即放弃草稿（保存 pill 才是提交口）。
+                                    editMode -> editMode = false
+                                    else -> {
+                                        saveOrder(prefs, currentDir, enabledSchemas)
+                                        onBack()
+                                    }
+                                }
+                            },
+                            enabled = !importBusy && !dirSwitching,
                         )
                     }
                 },
-                // 顶栏底色与脚手架统一取 background（P2-9）；默认 surface
-                // 会把顶栏和内容切成两块。
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                 ),
                 actions = {
-                    // 下载列表页右上角 ＋：新增下载条目（表单页 / 进行中 /
-                    // 错误页不给，防流程中途切走）。
-                    if (downloadPage && !importBusy &&
-                        !downloadFormOpen &&
-                        !downloadRunning && downloadError == null
+                    // 动作槽右缩 12dp 与脚手架同口径（圆钮右缘与卡片
+                    // 右边框、玻璃菜单右缘同线）。
+                    Row(
+                        modifier = Modifier.padding(end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = { openDownloadForm(null) }) {
-                            Icon(
-                                Icons.Filled.Add,
-                                contentDescription = stringResource(R.string.schema_download_add),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    } else if (inImportFlow || inDownloadFlow || dirBrowser) {
-                        // 导入 / 下载流程页与目录浏览页不给菜单与编辑入口，
-                        // 防流程中途切走状态。
-                    } else if (!editMode) {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(
-                                Icons.Filled.MoreVert,
-                                contentDescription = stringResource(R.string.schema_menu_more),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            // 菜单卡面＝莫奈色（2026-10-30 莫奈色轮）。
-                            containerColor = LocalMonetCardColor.current,
+                        // 下载列表页右上角 ＋：新增下载条目（表单页 /
+                        // 进行中 / 错误页不给，防流程中途切走）。
+                        // 裸 Add 换同芯玻璃圆钮（38dp／命中 48dp）。
+                        if (downloadPage && !importBusy &&
+                            !downloadFormOpen &&
+                            !downloadRunning && downloadError == null
                         ) {
-                            // 第三期新增「下载方案」：打开已保存下载条目列表。
-                            // 切换 / 部署 / 导入校验 / 下载进行中禁用。
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.schema_download)) },
-                                enabled = !dirSwitching && !deployRunning && !importBusy &&
-                                    !downloadRunning,
-                                onClick = {
-                                    menuExpanded = false
-                                    loadDownloadEntries()
-                                    downloadPage = true
-                                },
+                            PrismIconButton(
+                                icon = Icons.Filled.Add,
+                                contentDescription = stringResource(
+                                    R.string.schema_download_add,
+                                ),
+                                onClick = { openDownloadForm(null) },
                             )
-                            // 第二期新增「导入方案」：SAF 选 zip，走暂存校验流程。
-                            // 切换 / 部署进行中禁用（维护期守卫与一期同口径）。
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.schema_import)) },
-                                enabled = !dirSwitching && !deployRunning && !importBusy &&
-                                    !downloadRunning,
-                                onClick = {
-                                    menuExpanded = false
-                                    // MIME 放宽到 */*：部分文件管理器给 zip
-                                    // 标别的类型会拦选；非 zip 由复制后的
-                                    // magic 校验拦（NOT_ZIP），.cskin 本身
-                                    // 是 zip、过 magic 后走正常校验流程。
-                                    importLauncher.launch(arrayOf("*/*"))
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.schema_list_edit)) },
-                                onClick = {
-                                    menuExpanded = false
-                                    editMode = true
-                                },
-                            )
-                            // 多目录新增「方案目录切换」：浏览根下各方案目录，
-                            // 点“使用此文件夹”整套切换并重新部署。
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.schema_dir_switch)) },
-                                enabled = !dirSwitching && !deployRunning && !importBusy &&
-                                    !downloadRunning,
-                                onClick = {
-                                    menuExpanded = false
-                                    dirDetail = null
-                                    dirBrowser = true
-                                },
+                        } else if (inImportFlow || inDownloadFlow || dirBrowser) {
+                            // 导入 / 下载流程页与目录浏览页不给菜单与编辑
+                            // 入口，防流程中途切走状态。
+                        } else if (!editMode) {
+                            PrismMoreButton(
+                                contentDescription = stringResource(
+                                    R.string.schema_menu_more,
+                                ),
+                                onClick = { menuExpanded = true },
                             )
                         }
                     }
@@ -1210,7 +1170,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 Text(
                     stringResource(R.string.schema_import_installing),
                     fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -1258,16 +1218,14 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 stringResource(R.string.schema_download_header),
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
+                                style = prismType.subheadline,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.weight(1f))
-                            TextButton(
+                            PrismTextButton(
+                                text = stringResource(R.string.schema_download_add_header),
                                 onClick = { downloadFormHeaders.add("" to "") },
-                            ) {
-                                Text(stringResource(R.string.schema_download_add_header))
-                            }
+                            )
                         }
                         downloadFormHeaders.forEachIndexed { index, header ->
                             if (index > 0) {
@@ -1303,20 +1261,12 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                         },
                                     )
                                 }
-                                IconButton(
+                                PrismIconButton(
+                                    icon = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.schema_download_header_remove),
                                     onClick = { downloadFormHeaders.removeAt(index) },
                                     enabled = downloadFormHeaders.size > 1,
-                                    modifier = Modifier.size(40.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        contentDescription = stringResource(
-                                            R.string.schema_download_header_remove,
-                                        ),
-                                        modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                                )
                             }
                         }
                     }
@@ -1325,33 +1275,25 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         downloadFormErrorText(downloadFormError!!),
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
+                        style = prismType.subheadline,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                Button(
+                PrismWideButton(
+                    text = stringResource(R.string.schema_download_save),
                     onClick = { submitDownloadForm() },
                     enabled = !downloadSavingHeaders,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.inverseSurface,
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    ),
-                ) {
-                    Text(stringResource(R.string.schema_download_save))
-                }
-                TextButton(
+                )
+                PrismTextButton(
+                    text = stringResource(R.string.schema_download_cancel),
                     onClick = {
                         downloadFormOpen = false
                         downloadFormError = null
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.schema_download_cancel))
-                }
+                )
                 Spacer(Modifier.height(16.dp))
             }
             return@Scaffold
@@ -1375,7 +1317,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 Text(
                     stringResource(R.string.schema_download_downloading),
                     fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 Spacer(Modifier.height(8.dp))
                 if (downloadProgressTotal > 0) {
@@ -1391,7 +1333,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                         formatSize(downloadProgressBytes) + " / " +
                             formatSize(downloadProgressTotal),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 } else {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -1399,13 +1341,11 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     Text(
                         formatSize(downloadProgressBytes),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { cancelDownload() }) {
-                    Text(stringResource(R.string.schema_download_cancel_download))
-                }
+                PrismSmallButton(text = stringResource(R.string.schema_download_cancel_download), onClick = { cancelDownload() })
             }
             return@Scaffold
         }
@@ -1424,9 +1364,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.error,
                 )
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { downloadError = null }) {
-                    Text(stringResource(R.string.schema_banner_close))
-                }
+                PrismSmallButton(text = stringResource(R.string.schema_banner_close), onClick = { downloadError = null })
             }
             return@Scaffold
         }
@@ -1444,7 +1382,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     Text(
                         stringResource(R.string.schema_download_empty),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 } else {
                     // 下载列表：一张分组卡片，行 = 名 + 中间截断 URL +
@@ -1463,7 +1401,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             entry.name,
-                                            fontSize = 16.sp,
+                                            style = prismType.callout,
                                             lineHeight = 21.sp,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
@@ -1472,9 +1410,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             entry.url,
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = prismType.subheadline,
+                                            color = prismColors.secondaryLabel,
                                             maxLines = 1,
                                             overflow = TextOverflow.MiddleEllipsis,
                                         )
@@ -1497,14 +1434,11 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                             tint = MaterialTheme.colorScheme.onPrimary,
                                         )
                                     }
-                                    IconButton(onClick = { deleteDownloadEntry(entry) }) {
-                                        Icon(
-                                            Icons.Filled.Delete,
-                                            contentDescription = null,
-                                            modifier = Modifier.scale(0.8f),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
+                                    PrismIconButton(
+                                        icon = Icons.Filled.Delete,
+                                        contentDescription = stringResource(R.string.schema_download_header_remove),
+                                        onClick = { deleteDownloadEntry(entry) },
+                                    )
                                 }
                                 if (index < downloadEntries.lastIndex) {
                                     GroupDivider()
@@ -1517,8 +1451,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         downloadHeaderNotice!!,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
+                        style = prismType.subheadline,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
@@ -1555,31 +1488,22 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             // ensureMigrated 后刷新显示；成功时偏好里的原因已被清除，
             // 卡片随之消失）。最小 UI，不另起页面。
             val migrationError = migrationErrorText
-            // 迁移失败卡用 errorContainer，本色即语义，不走 GroupCard
-            // （莫奈色会丢掉错误含义）。
+            // 迁移失败卡走共享 ErrorCard（errorContainer 色相玻璃，
+            // 与全应用卡面同构，错误语义不丢）。
             if (migrationError != null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                    ),
-                ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                ScreenComponent.ErrorCard {
                         Text(
                             stringResource(R.string.schema_dir_migration_failed),
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            style = prismType.subheadline,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                         Text(
                             DeepErrorMapper.userMessageForMessage(context, migrationError),
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            style = prismType.subheadline,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
-                        TextButton(onClick = {
+                        PrismTextButton(text = stringResource(R.string.schema_switch_retry), onClick = {
                             scope.launch {
                                 withContext(Dispatchers.IO) {
                                     SchemeDirs.ensureMigrated(
@@ -1589,39 +1513,15 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                 }
                                 migrationErrorText = SchemeDirs.migrationError(context)
                             }
-                        }) {
-                            Text(stringResource(R.string.schema_switch_retry))
-                        }
-                    }
+                        })
                 }
             }
             if (schemasEmpty) {
                 Text(
                     stringResource(R.string.schema_dir_empty_schemes),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
                 )
-            }
-            // P1-2 carryover：禁用方案脚本开关——开则含 lua/ 的包整单
-            // 拒绝导入（不静默跳过脚本文件）；默认关，与现状一致。
-            GroupCard {
-                SwitchRow(
-                        title = stringResource(R.string.schema_import_lua_disable_title),
-                        subtitle = stringResource(
-                            R.string.schema_import_lua_disable_subtitle,
-                        ),
-                        checked = luaScriptsDisabled,
-                        onCheckedChange = {
-                            luaScriptsDisabled = it
-                            importPrefs.edit {
-                                putBoolean(
-                                    SchemePackageImport.KEY_DISABLE_LUA_SCRIPTS,
-                                    it,
-                                )
-                            }
-                        },
-                    )
             }
             if (editMode) {
                 // 管理页：已选卡（勾选 + 拖拽合一）+ 全部方案区；草稿只在
@@ -1747,20 +1647,19 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         schema.name.ifBlank { schema.id },
-                                        fontSize = 16.sp,
+                                        style = prismType.callout,
                                         lineHeight = 21.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = prismColors.label,
                                     )
                                     if (schema.name.isNotBlank()) {
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             schema.id,
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = prismType.subheadline,
+                                            color = prismColors.secondaryLabel,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -1776,13 +1675,59 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     stringResource(R.string.schema_enabled_only_footnote),
-                    fontSize = 12.sp,
+                    style = prismType.caption1,
                     lineHeight = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
 
         }
+    }
+    // 顶栏 ⋯ 玻璃菜单（页根浮层）：四项顺序／禁用口径与旧菜单一致。
+    PrismGlassMenu(
+        expanded = menuExpanded,
+        onDismiss = { menuExpanded = false },
+        offset = topBarMenuOffset(),
+        items = listOf(
+            // 第三期新增「下载方案」：打开已保存下载条目列表。
+            // 切换 / 部署 / 导入校验 / 下载进行中禁用。
+            PrismGlassMenuItem(
+                label = stringResource(R.string.schema_download),
+                enabled = !dirSwitching && !deployRunning && !importBusy &&
+                    !downloadRunning,
+            ) {
+                loadDownloadEntries()
+                downloadPage = true
+            },
+            // 第二期新增「导入方案」：SAF 选 zip，走暂存校验流程。
+            PrismGlassMenuItem(
+                label = stringResource(R.string.schema_import),
+                enabled = !dirSwitching && !deployRunning && !importBusy &&
+                    !downloadRunning,
+            ) {
+                // MIME 放宽到 */*：部分文件管理器给 zip 标别的类型会
+                // 拦选；非 zip 由复制后的 magic 校验拦（NOT_ZIP），
+                // .cskin 本身是 zip、过 magic 后走正常校验流程。
+                importLauncher.launch(arrayOf("*/*"))
+            },
+            PrismGlassMenuItem(
+                label = stringResource(R.string.schema_list_edit),
+            ) {
+                editMode = true
+            },
+            // 多目录新增「方案目录切换」：浏览根下各方案目录，
+            // 点“使用此文件夹”整套切换并重新部署。
+            PrismGlassMenuItem(
+                label = stringResource(R.string.schema_dir_switch),
+                enabled = !dirSwitching && !deployRunning && !importBusy &&
+                    !downloadRunning,
+            ) {
+                dirDetail = null
+                dirBrowser = true
+            },
+        ),
+    )
+    }
     }
 
     // 管理页保存的部署进度框：部署中不可关闭；失败时明示并可关闭
@@ -1796,7 +1741,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     Text(
                         stringResource(R.string.schema_manage_deploying),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                     Spacer(Modifier.height(8.dp))
                     LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -1833,17 +1778,6 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             dismissText = stringResource(R.string.schema_import_lua_cancel),
         )
     }
-    // P1-2 carryover：开关开启时含脚本包被拒的明确提示（与上面
-    // 确认框同一口径，单确认钮；导入已整单放弃，不删用户原包）。
-    if (luaDisabledNotice) {
-        SettingsConfirmDialog(
-            onDismissRequest = { luaDisabledNotice = false },
-            title = stringResource(R.string.schema_import_lua_disabled_title),
-            text = stringResource(R.string.schema_import_lua_disabled_message),
-            confirmText = stringResource(R.string.schema_banner_close),
-            onConfirm = { luaDisabledNotice = false },
-        )
-    }
 }
 
 /** 分组卡片内的输入框：上方小字标签 + 无框输入行（表单卡片语言）。 */
@@ -1857,9 +1791,9 @@ private fun InCardTextField(
     Column {
         Text(
             text = label,
-            fontSize = 12.sp,
+            style = prismType.caption1,
             lineHeight = 17.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         Spacer(Modifier.height(2.dp))
         BasicTextField(
@@ -1867,10 +1801,9 @@ private fun InCardTextField(
             onValueChange = onValueChange,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            textStyle = TextStyle(
-                fontSize = 16.sp,
+            textStyle = prismType.callout.copy(
                 lineHeight = 21.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = prismColors.label,
             ),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier.fillMaxWidth(),
@@ -1909,20 +1842,17 @@ private fun SchemaManageContent(
         ) {
             Text(
                 text = stringResource(R.string.schema_manage_selected),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                style = prismType.subheadline,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             Spacer(Modifier.weight(1f))
-            Button(
+            PrismSmallButton(
+                text = stringResource(R.string.schema_manage_save),
                 onClick = { onSave(draftEnabled.toList()) },
                 enabled = draftEnabled.isNotEmpty(),
-                shape = MaterialTheme.shapes.large,
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
-            ) {
-                Text(stringResource(R.string.schema_manage_save), fontSize = 14.sp)
-            }
+                selected = true,
+            )
         }
         Spacer(Modifier.height(4.dp))
         GroupCard {
@@ -1934,10 +1864,9 @@ private fun SchemaManageContent(
         Spacer(Modifier.height(12.dp))
         Text(
             text = stringResource(R.string.schema_manage_all),
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            style = prismType.subheadline,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         Spacer(Modifier.height(4.dp))
@@ -1957,7 +1886,7 @@ private fun SchemaManageContent(
                                 .clip(CircleShape)
                                 .border(
                                     1.5.dp,
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    prismColors.secondaryLabel.copy(alpha = 0.6f),
                                     CircleShape,
                                 ),
                         )
@@ -1965,7 +1894,7 @@ private fun SchemaManageContent(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 item.name.ifBlank { item.id },
-                                fontSize = 16.sp,
+                                style = prismType.callout,
                                 lineHeight = 21.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
@@ -1975,9 +1904,8 @@ private fun SchemaManageContent(
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     item.id,
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = prismType.subheadline,
+                                    color = prismColors.secondaryLabel,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1993,9 +1921,9 @@ private fun SchemaManageContent(
         Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.schema_manage_footnote),
-            fontSize = 12.sp,
+            style = prismType.caption1,
             lineHeight = 17.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
     }
 }
@@ -2083,7 +2011,7 @@ private fun ManageEnabledList(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 schema.name.ifBlank { schema.id },
-                                fontSize = 16.sp,
+                                style = prismType.callout,
                                 lineHeight = 21.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
@@ -2093,9 +2021,8 @@ private fun ManageEnabledList(
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     schema.id,
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = prismType.subheadline,
+                                    color = prismColors.secondaryLabel,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -2115,7 +2042,7 @@ private fun ManageEnabledList(
                                 Icons.Default.DragHandle,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = prismColors.secondaryLabel,
                             )
                         }
                     }
@@ -2177,7 +2104,7 @@ private fun downloadErrorText(error: DownloadErrorState): String = when (error.k
         stringResource(R.string.schema_download_error_http, error.httpCode)
     SchemeDownload.DownloadErrorKind.REDIRECT_DOWNGRADE ->
         stringResource(R.string.schema_download_error_redirect)
-    // 体积上限与导入同口径、同文案（zip ≤ 256MiB）。
+    // 体积上限与导入同口径、外部案（zip ≤ 256MiB）。
     SchemeDownload.DownloadErrorKind.TOO_LARGE ->
         stringResource(R.string.schema_import_error_too_large)
     SchemeDownload.DownloadErrorKind.INCOMPLETE ->
@@ -2186,6 +2113,23 @@ private fun downloadErrorText(error: DownloadErrorState): String = when (error.k
 
 /** SAF 选包后复制到的临时 zip 文件名（cacheDir 下，用完即删）。 */
 private const val IMPORT_TMP_ZIP_NAME = "scheme-import.zip"
+
+/** 方案 id 纯形态（字母/数字/下划线/连字符/点，无路径分隔与 ..）。 */
+internal fun isPlainSchemaId(id: String): Boolean =
+    id.isNotEmpty() && id.length <= 128 && !id.contains("..") &&
+        id.all { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' }
+
+/** 包内任意位置是否存在 *.lua 条目（含顶层 rime.lua）。读失败按无处理，后继导入自会报错。 */
+internal fun zipHasAnyLuaScript(zipFile: File): Boolean {
+    if (!zipFile.isFile) return false
+    return runCatching {
+        java.util.zip.ZipFile(zipFile).use { zip ->
+            zip.entries().asSequence().any {
+                !it.isDirectory && it.name.lowercase().endsWith(".lua")
+            }
+        }
+    }.getOrDefault(false)
+}
 
 /**
  * SAF 复制失败是否空间不足（WO36，纯函数可单测）：
@@ -2241,7 +2185,7 @@ private fun SchemeDirBrowserContent(
                     Text(
                         stringResource(R.string.schema_dir_empty),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 } else {
                     GroupCard {
@@ -2260,13 +2204,13 @@ private fun SchemeDirBrowserContent(
                                         Icons.Filled.Folder,
                                         contentDescription = null,
                                         modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = prismColors.secondaryLabel,
                                     )
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             dirDisplayName(name),
-                                            fontSize = 16.sp,
+                                            style = prismType.callout,
                                             lineHeight = 21.sp,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
@@ -2275,26 +2219,24 @@ private fun SchemeDirBrowserContent(
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             stringResource(R.string.schema_dir_schemes, count),
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = prismType.subheadline,
+                                            color = prismColors.secondaryLabel,
                                         )
                                     }
                                     if (name == currentDir) {
                                         Text(
                                             stringResource(R.string.schema_dir_current_badge),
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
+                                            style = prismType.subheadline,
                                             color = MaterialTheme.colorScheme.primary,
                                         )
                                         Spacer(Modifier.width(8.dp))
                                     }
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    // 行尾自绘圆润折线（组 D 续），
+                                    // 不用尖角 KeyboardArrowRight。
+                                    PrismChevron(
+                                        tint = prismColors.secondaryLabel
                                             .copy(alpha = 0.3f),
+                                        size = 20.dp,
                                     )
                                 }
                                 if (index < dirs.lastIndex) {
@@ -2308,9 +2250,8 @@ private fun SchemeDirBrowserContent(
                 val schemes = SchemeDirs.schemesInDir(File(root, detailDir))
                 Text(
                     stringResource(R.string.schema_dir_breadcrumb, dirDisplayName(detailDir)),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -2318,7 +2259,7 @@ private fun SchemeDirBrowserContent(
                     Text(
                         stringResource(R.string.schema_dir_empty_schemes),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 } else {
                     GroupCard {
@@ -2326,7 +2267,7 @@ private fun SchemeDirBrowserContent(
                             schemes.forEachIndexed { index, id ->
                                 Text(
                                     id,
-                                    fontSize = 16.sp,
+                                    style = prismType.callout,
                                     lineHeight = 21.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
@@ -2349,9 +2290,8 @@ private fun SchemeDirBrowserContent(
         if (switching) {
             Text(
                 stringResource(R.string.schema_dir_switching),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = prismType.subheadline,
+                color = prismColors.secondaryLabel,
             )
             Spacer(Modifier.height(4.dp))
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -2365,19 +2305,17 @@ private fun SchemeDirBrowserContent(
         ) {
             Text(
                 stringResource(R.string.schema_dir_current, dirDisplayName(currentDir)),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                style = prismType.subheadline,
                 modifier = Modifier.weight(1f),
             )
-            Button(
+            PrismSmallButton(
+                text = stringResource(R.string.schema_dir_use),
                 onClick = {
-                    val target = detailDir ?: return@Button
+                    val target = detailDir ?: return@PrismSmallButton
                     onUseDir(target)
                 },
                 enabled = detailDir != null && detailDir != currentDir && !switching,
-            ) {
-                Text(stringResource(R.string.schema_dir_use))
-            }
+            )
         }
     }
 }

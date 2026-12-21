@@ -36,18 +36,13 @@ import com.jobeen.hime.skin.model.KeyboardTypes
 import com.jobeen.hime.skin.symbol.BoardAutoReturn
 import com.jobeen.hime.skin.symbol.SymbolItem
 import com.jobeen.hime.skin.symbol.SymbolItemActionResolver
-import com.jobeen.hime.skin.symbol.SharedPrefsSymbolBarTypeStore
-import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
-import com.jobeen.hime.skin.symbol.UserSymbolBarOps
 import com.jobeen.hime.skin.symbol.SubClassifiedBoardState
 import com.jobeen.hime.skin.symbol.SubClassifiedSymbols
-import com.jobeen.hime.skin.symbol.SymbolBarState
+import com.jobeen.hime.skin.symbol.SymbolBarKind
 import com.jobeen.hime.skin.symbol.SymbolGridResolver
 import com.jobeen.hime.skin.symbol.SymbolGridSpec
 import com.jobeen.hime.skin.symbol.SymbolParentCategory
 import com.jobeen.hime.skin.symbol.SymbolSubCategory
-import com.jobeen.hime.skin.symbol.UserSymbolBarStore
-import com.jobeen.hime.ui.SymbolBarSettingsActivity
 import splitties.dimensions.dp
 import splitties.views.dsl.core.lParams
 import splitties.views.dsl.core.matchParent
@@ -82,8 +77,7 @@ class SymbolKeyboard(
 
         /**
          * 左侧竖栏单项（M4：与 NumberKeyboard 数字板 8 符号同形构造的
-         * 共用实现；单项本身不带“自定义”入口，入口只由
-         * [buildSidePanelItemDefs] 在末尾追加）。
+         * 共用实现）。
          */
         internal fun sidePanelItemDef(display: String): KeyDef = KeyDef(
             appearance = KeyDef.Appearance.Text(
@@ -94,17 +88,18 @@ class SymbolKeyboard(
         )
 
         /**
-         * 左侧竖栏项（WO43 v7，纯函数，可 JVM 单测）：用户符号
-         * （15sp、Variant.Alternative）＋末尾“自定义”入口（第 17 项，
-         * 12sp、Variant.Normal，点开符号设置页），与九宫格左竖栏
-         * 同口径；入口随列表一起滑，滑到底才看见。
+         * 左侧竖栏项（纯函数，可 JVM 单测）：用户符号（15sp、
+         * Variant.Alternative）＋末尾“自定义”入口（12sp、
+         * Variant.Normal，点开左侧符号栏设置页）；入口随列表一起滑，
+         * 滑到底才看见，不是固定底栏。
          */
         internal fun buildSidePanelItemDefs(
             displays: List<String>,
-        ): List<KeyDef> = displays.map { sidePanelItemDef(it) } + customEntryDef()
+            kind: SymbolBarKind = SymbolBarKind.T9,
+        ): List<KeyDef> = displays.map { sidePanelItemDef(it) } + customEntryDef(kind)
 
-        /** 左竖栏“自定义”入口（WO43 v7）：与九宫格左竖栏同口径（见 T9Keyboard.customEntryDef）。 */
-        internal fun customEntryDef(): KeyDef = KeyDef(
+        /** 左竖栏“自定义”入口：文案恒两行“⊕\n自定义”（见 customEntryLabel），进 [kind] 列表编辑器。 */
+        internal fun customEntryDef(kind: SymbolBarKind = SymbolBarKind.T9): KeyDef = KeyDef(
             appearance = KeyDef.Appearance.Text(
                 displayText = customEntryLabel(),
                 textSize = 12f,
@@ -112,7 +107,7 @@ class SymbolKeyboard(
                 margin = false,
                 variant = KeyDef.Appearance.Variant.Normal,
             ),
-            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.OpenSymbolBarSettingsAction)),
+            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.OpenSymbolBarSettingsAction(kind))),
         )
         /** P1-7 附加父类标签：数字符号集／九宫格符号集（各一“全部”子类）。 */
         private const val NUMERIC_PARENT_LABEL = "数字"
@@ -136,8 +131,7 @@ class SymbolKeyboard(
     override var keyActionListener: KeyActionListener? = null
 
     /**
-     * 左侧竖栏（2026-11-12 符号栏重做，WO43 v7）：显示用户自定义符号列
-     * （默认 16 符号＋末尾“自定义”入口，共 17 项，随列表一起滑）；
+     * 左侧竖栏：显示固定 16 符号（随列表一起滑）；
      * 一屏 4 格，每格高等于主行高（contentH/5），与主行逐格对齐，
      * 格间无分割线；底部返回钮固定占一格（contentH/5）。
      * 不再显示分类——分类切换走顶部栏的类型切换钮。
@@ -184,7 +178,8 @@ class SymbolKeyboard(
     private val sideReturnBtn =
         TextKeyView(context, colors, returnKeyDef.appearance as KeyDef.Appearance.Text)
 
-    private val barState = SymbolBarState(SharedPrefsSymbolBarTypeStore(context))
+    /** 当前符号分类（仅内存记忆，不持久化；分类切换走顶部栏与左右滑）。 */
+    private var currentCategory: String? = null
     private var barView: LinearLayout? = null
     private var barSwitchBtn: TextView? = null
     private val barPopup = KeyboardPopup(context)
@@ -200,9 +195,6 @@ class SymbolKeyboard(
     private var popupAnchor: View? = null
     private var popupOriginX = 0f
     private var popupInitialMove = true
-
-    /** 用户自定义符号（2026-11-12 符号栏重做）：竖栏数据源，设置页改动下次打开即生效。 */
-    private val userSymbolStore: UserSymbolBarStore = SharedPrefsUserSymbolBarStore(context)
 
     /**
      * 标点模式（WO30 §3(9) 续）：竖栏显示／提交按此换算；默认全角，
@@ -266,9 +258,13 @@ class SymbolKeyboard(
 
         sidePanelKey.setOnItemActionListener { action ->
             if (action is KeyboardAction.OpenSymbolBarSettingsAction) {
-                // “自定义”入口就地处理：直接起符号设置页，不下发引擎、
-                // 不进服务分发（与 T9Keyboard.onAction 同口径）。
-                val intent = Intent(context, SymbolBarSettingsActivity::class.java)
+                // “自定义”入口就地处理：直接起左侧符号栏设置页，
+                // 不下发引擎、不进服务分发。
+                val intent = Intent(context, com.jobeen.hime.ui.SymbolBarSettingsActivity::class.java)
+                    .putExtra(
+                        com.jobeen.hime.ui.SymbolBarSettingsActivity.EXTRA_KIND,
+                        action.kind.name,
+                    )
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(intent) }
             } else if (action is KeyboardAction.CommitAction) {
@@ -294,6 +290,7 @@ class SymbolKeyboard(
     private fun applyCategory(label: String) {
         val index = boardState.parentLabels.indexOf(label)
         if (index < 0) return
+        currentCategory = label
         boardState.selectParent(index)
         gridView.setItems(boardState.visibleItems.map { keyDef(it) })
         // 2026-11-12：竖栏不再显示分类，无需 selectIndex；分类切换
@@ -316,14 +313,14 @@ class SymbolKeyboard(
     /**
      * 左右滑切分类（WO30 §3(5)）：
      * 翻页（pageSubCollection）到端无动作时才走到这里；到端停，
-     * 不循环绕回。与顶栏按钮同款：先记 barState.currentType 再
+     * 不循环绕回。与顶栏按钮同款：先记 currentCategory 再
      * applyCategory（网格＋切换钮文案＋子条一起换）。
      */
     fun swipeCategory(forward: Boolean): Boolean {
         val changed = if (forward) boardState.nextParent() else boardState.prevParent()
         if (changed) {
             val label = boardState.parentLabels[boardState.parentIndex]
-            barState.switchType(label)
+            currentCategory = label
             applyCategory(label)
         }
         return changed
@@ -518,19 +515,9 @@ class SymbolKeyboard(
         }
     }
 
-    /**
-     * 左侧竖栏重建（2026-11-12 符号栏重做，WO43 v7）：显示用户自定义符号列
-     * （默认 16 符号＋末尾“自定义”入口，共 17 项），点格提交。init 与 onAttach
-     * 都调用——板实例复用时设置改动下次打开符号面板即生效。WO30 §3(9) 续：
-     * 显示与提交都按标点模式换算（与九宫格竖栏同口径）；「、」半角出「､」
-     * （U+FF64，WO33 核实补入换算表）、全角回「、」。
-     */
+    /** 左侧竖栏重建：固定 16 符号，显示与提交按标点模式换算。 */
     private fun rebuildSidePanelSymbols() {
-        val displays = UserSymbolBarOps.sidePanelSymbols(
-            userSymbolStore.load().symbols,
-            punctuationMode,
-        )
-        sidePanelItemDefs = buildSidePanelItemDefs(displays)
+        sidePanelItemDefs = SidePanelSymbols.items(context, punctuationMode)
         sidePanelKey.updateItems(sidePanelItemDefs)
     }
 
@@ -685,8 +672,8 @@ class SymbolKeyboard(
     }
 
     fun reset() {
-        // 接线轮 R5：类型记忆恢复（存过且仍在父类表内时），否则首类。
-        val restored = barState.currentType
+        // 分类记忆恢复（本实例内切过且仍在父类表内时），否则首类。
+        val restored = currentCategory
         if (restored != null && boardState.parentLabels.contains(restored)) {
             applyCategory(restored)
         } else {

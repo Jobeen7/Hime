@@ -52,6 +52,43 @@ class RimeDaemonDeferredRestartTest {
     }
 
     @Test
+    fun lifecycleBusy_actionDeferredNotRunOnCaller() = runBlocking {
+        val (scope, executor) = callerScope()
+        val lock = java.util.concurrent.locks.ReentrantLock()
+        val ran = AtomicBoolean(false)
+        // 锁须由另一线程持有：同线程 tryLock 会重入成功、测不出延期。
+        val locked = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val holder = Thread {
+            lock.lock()
+            locked.countDown()
+            release.await()
+            lock.unlock()
+        }
+        try {
+            holder.start()
+            locked.await()
+            val job = RimeDaemon.runLifecycleOrDefer(lock, scope) { ran.set(true) }
+            // 锁被占：调用方不排队等，动作尚未执行
+            assertTrue(job != null)
+            assertFalse(ran.get())
+            release.countDown()
+            withTimeout(10_000) { job!!.join() }
+            assertTrue(ran.get())
+            // 锁空闲：当场执行、无延期任务
+            val ranNow = AtomicBoolean(false)
+            val immediate = RimeDaemon.runLifecycleOrDefer(lock, scope) { ranNow.set(true) }
+            assertTrue(immediate == null)
+            assertTrue(ranNow.get())
+        } finally {
+            release.countDown()
+            holder.join(10_000)
+            scope.cancel()
+            executor.shutdown()
+        }
+    }
+
+    @Test
     fun deferredRestart_skippedWhenNotReady() = runBlocking {
         val (scope, executor) = callerScope()
         val restarted = AtomicBoolean(false)

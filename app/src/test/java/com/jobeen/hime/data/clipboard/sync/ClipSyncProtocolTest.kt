@@ -26,6 +26,6 @@ class ClipSyncProtocolTest {
     @Test fun groupIdPassthrough() {
         val grouped = ClipSyncItem("g", ClipKind.TEXT, "x", "", "dev", 1, groupId = 7L)
         assertEquals(7L, grouped.groupId)
-        assertEquals("excluded_group:7", ClipSyncFilter.rejectReason(grouped, ClipSyncFilterRules(excludedGroupIds = setOf(7L))))
+        assertNull(ClipSyncFilter.rejectReason(grouped, ClipSyncFilterRules()))
     }
 }

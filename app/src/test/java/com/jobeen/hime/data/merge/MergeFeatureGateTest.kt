@@ -94,7 +94,6 @@ class MergeFeatureGateTest {
     @Test
     fun mergePrefsDefaultFor_gateKeys_matchPrefsDefaults() {
         // defaultFor 须覆盖全部有默认值的门控键，与各 Prefs.DEFAULT_ENABLED 同口径。
-        assertEquals("false", MergePrefs.defaultFor(MergePrefs.KEY_IDS_LOOKUP))
         assertEquals("false", MergePrefs.defaultFor(MergePrefs.KEY_POETRY))
         assertEquals("false", MergePrefs.defaultFor(MergePrefs.KEY_KB_SCREENSHOT))
         assertEquals("false", MergePrefs.defaultFor(MergePrefs.KEY_CONTACTS_SUGGEST))

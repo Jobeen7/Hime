@@ -7,6 +7,7 @@ import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.input.keyboard.key.AltTextKeyView
+import com.jobeen.hime.input.keyboard.key.ImageTextKeyView
 import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyView
@@ -16,8 +17,6 @@ import com.jobeen.hime.input.panel.component.PinYinKeyDefCache
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.StyleStatePriority
 import com.jobeen.hime.skin.runtime.KeyActionMapping
-import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
-import com.jobeen.hime.skin.symbol.UserSymbolBarStore
 
 /**
  * 通用布局键盘（B3 详设 §3.1/§3.3）：自创布局的运行时载体，
@@ -35,8 +34,8 @@ import com.jobeen.hime.skin.symbol.UserSymbolBarStore
  * - T9 布局：无候选时喂用户 16 符号＋末尾“自定义”入口（共 17 项，
  *   与出厂 T9Keyboard 同款，经 SymbolKeyboard.buildSidePanelItemDefs）；
  *   有候选拼音时喂拼音候选（PinYinKeyDefCache，与出厂同款）；
- * - 数字布局：恒喂数字符号集（皮肤 numericSymbols 为准，未声明时
- *   按源包 13 项），＋末尾“自定义”入口，与 T9 符号栏同交互；
+ * - 数字布局：恒喂数字独立符号列（与中文九键两份数据、各改各的，
+ *   默认计算器符号）＋末尾“自定义”入口，与 T9 竖栏同交互；
  * - aux_bar 布局（14 键）：恒喂布局 `__meta__.aux_bar` 的符号项
  *   （无显式 keys 时为默认 7 符号），点按直提（CommitAction）；
  * - 无集合键的布局不喂面板。
@@ -60,7 +59,12 @@ class GenericLayoutKeyboard(
      * 不吃拼音候选）。
      */
     auxBarDefs: List<KeyDef>? = null,
-) : BaseKeyboard(context, colors, keyLayout, layoutName), ISidePanelKeyboard {
+    /** Optional per-row proportions from source column layouts; null keeps equal rows. */
+    rowHeightWeights: List<Float>? = null,
+) : BaseKeyboard(
+    context, colors, keyLayout, layoutName,
+    rowHeightWeights = rowHeightWeights,
+), ISidePanelKeyboard {
 
     override fun name(): String = layoutName
 
@@ -75,12 +79,9 @@ class GenericLayoutKeyboard(
     private val panelMode: PanelMode =
         if (auxBarItems.isNotEmpty()) PanelMode.AUX_BAR else detectPanelMode(keyLayout)
 
-    private val userSymbolStore: UserSymbolBarStore = SharedPrefsUserSymbolBarStore(context)
 
     private var punctuationState: PunctuationMode = PunctuationMode.FullWidth
 
-    /** T9 左竖栏用户符号项（M1 共用 holder）。 */
-    private val sidePanelUserSymbols = SidePanelUserSymbols(userSymbolStore)
     /** M-H4：自定义布局的大写态（复用 Qwerty 的状态机与图标槽位口径；引擎侧不消费 CapsAction，自定义布局此前按大写键完全无状态）。 */
     private var capsState = QwertyKeyboard.CapsState.None
 
@@ -101,14 +102,14 @@ class GenericLayoutKeyboard(
 
     /**
      * T9 左竖栏项缓存：按标点模式两份（全角／半角）。每份记下
-     * 构建时的换算后符号列；用户改符号栏后符号列变化即失效
+     * 构建时的换算后符号列；符号列变化即失效
      * 重建，只标点模式变化不丢另一份。
      */
     private val t9PanelCache =
         mutableMapOf<PunctuationMode, Pair<List<String>, List<KeyDef>>>()
 
     init {
-        setSidePanelItemListener { action -> onAction(action) }
+        setSidePanelItemListener { action -> onSidePanelAction(action) }
         // M-H4：按 Press 动作找大写键（自定义布局的大写键图标未必
         // 是出厂 none 图，不按 drawable src 认；文字键亦可作大写键）。
         // 视图只持 KeyDef.Appearance（无 behaviors），故按模型 keyLayout
@@ -248,17 +249,22 @@ class GenericLayoutKeyboard(
         capsView: KeyView,
         state: QwertyKeyboard.CapsState,
     ) {
-        val themeDrawable = keyIconResolver.drawableFor(
-            action = KeyboardAction.CapsAction,
-            capsState = QwertyKeyboard.capsIconStateOf(state),
-            tintColor = capsView.themeIconTintColor,
-            baseWidthPx = capsView.themeIconBasePx,
-            baseHeightPx = capsView.themeIconBasePx,
-        )
+        if (capsView.def.skinHidePrimaryText) return
+        val themeDrawable = keyDefsByView[capsView]?.let { def ->
+            keyIconResolver.drawableInfoForKey(
+                def = def,
+                capsState = QwertyKeyboard.capsIconStateOf(state),
+                tintColor = capsView.themeIconTintColor,
+                baseWidthPx = capsView.themeIconBasePx,
+                baseHeightPx = capsView.themeIconBasePx,
+            )
+        }
         if (themeDrawable != null) {
             when (capsView) {
-                is ImageKeyView -> capsView.applyThemeIcon(themeDrawable)
-                is TextKeyView -> capsView.applyThemeIcon(themeDrawable)
+                is ImageKeyView -> capsView.applyThemeIcon(themeDrawable, capsView.themeIconTintColor)
+                is TextKeyView -> capsView.applyThemeIcon(themeDrawable, capsView.themeIconTintColor)
+                is AltTextKeyView -> capsView.applyThemeIcon(themeDrawable, capsView.themeIconTintColor)
+                is ImageTextKeyView -> capsView.applyThemeIcon(themeDrawable, capsView.themeIconTintColor)
                 else -> return
             }
         } else {
@@ -276,6 +282,8 @@ class GenericLayoutKeyboard(
                     )
                 }
                 is TextKeyView -> capsView.clearThemeIcon()
+                is AltTextKeyView -> capsView.clearThemeIcon()
+                is ImageTextKeyView -> capsView.clearThemeIcon()
                 else -> Unit
             }
         }
@@ -314,19 +322,30 @@ class GenericLayoutKeyboard(
     override fun onAction(action: KeyboardAction) {
         val (transformed, capsTarget) = QwertyKeyboard.transformAction(
             action, capsState, punctuationState == PunctuationMode.FullWidth,
+            com.jobeen.hime.input.KeyboardPagePrefs.isShiftLockEnabled(context),
         )
         if (capsTarget != null) switchCapsState(capsTarget)
         if (transformed == null) return
         super.onAction(transformed)
     }
-    /** T9 左竖栏项：用户 16 符号（按标点模式换算）＋末尾“自定义”入口（共 17 项）。 */
-    private fun t9PanelItems(): List<KeyDef> = sidePanelUserSymbols.items(punctuationState)
+    /**
+     * 左竖栏动作分发：数字布局的竖栏符号不走全角标点换算（运算符
+     * 恒半角、* 显示 ×／/ 显示 ÷ 上屏同字形），直达基类分发，绕开
+     * 本类 onAction 的提交全角变换；九键／aux_bar 竖栏照旧走 onAction。
+     */
+    private fun onSidePanelAction(action: KeyboardAction) {
+        if (panelMode == PanelMode.NUMERIC) {
+            super.onAction(action)
+        } else {
+            onAction(action)
+        }
+    }
 
-    /** 数字左竖栏项：皮肤 numericSymbols 为准，未声明时按源包 13 项，＋末尾“自定义”入口。 */
-    private fun numericPanelItems(): List<KeyDef> =
-        SymbolKeyboard.buildSidePanelItemDefs(
-            KeyActionMapping.NUMERIC_SYMBOLS_COLLECTION_DEFAULT,
-        )
+    /** T9 左竖栏项：用户符号列（按标点模式换算）＋末尾“自定义”入口。 */
+    private fun t9PanelItems(): List<KeyDef> = SidePanelSymbols.items(context, punctuationState)
+
+    /** 数字左竖栏项：数字独立符号列＋末尾“自定义”入口。 */
+    private fun numericPanelItems(): List<KeyDef> = SidePanelSymbols.numberItems(context)
 
     companion object {
         /**

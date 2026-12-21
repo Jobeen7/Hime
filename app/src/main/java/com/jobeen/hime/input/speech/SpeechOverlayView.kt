@@ -331,7 +331,7 @@ class SpeechOverlayView(
         val renderDiag = (waveView.view as? RenderView)?.renderDiagnostics()
             ?: "not-render-view"
         val ampAge = android.os.SystemClock.uptimeMillis() - lastAmpUptimeMs
-        com.jobeen.hime.skin.diag.DiagLog.d(
+        com.jobeen.hime.base.log.DiagLog.d(
             "voice_wave",
             "show wave=$waveDiag render=$renderDiag lastAmp=$lastAmp ampAgeMs=$ampAge",
         )

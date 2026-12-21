@@ -55,7 +55,11 @@ object NotificationActionNames {
         is KeyboardAction.CombineAction -> "CombineAction"
         is KeyboardAction.OpenUrlAction -> "OpenUrlAction"
         is KeyboardAction.NoOpAction -> "NoOpAction"
+        is KeyboardAction.ToggleFloatingAction -> "ToggleFloatingAction"
+        is KeyboardAction.ToggleSplitAction -> "ToggleSplitAction"
+        is KeyboardAction.SetSkinStateAction -> "SetSkinStateAction"
         is KeyboardAction.SettingsAction -> "SettingsAction"
+        is KeyboardAction.OpenSymbolBarSettingsAction -> "OpenSymbolBarSettingsAction"
         is KeyboardAction.SystemSettingsAction -> "SystemSettingsAction"
         is KeyboardAction.ReturnPrimaryAction -> "ReturnPrimaryAction"
         is KeyboardAction.ReturnLastAction -> "ReturnLastAction"
@@ -69,7 +73,6 @@ object NotificationActionNames {
         is KeyboardAction.PanelShortcutAction -> "PanelShortcutAction"
         is KeyboardAction.SwitchKeyboardTypeAction -> "SwitchKeyboardTypeAction"
         is KeyboardAction.KeyboardMenuAction -> "KeyboardMenuAction"
-        is KeyboardAction.ToggleSymbolBarAction -> "ToggleSymbolBarAction"
         is KeyboardAction.ToggleCommandViewAction -> "ToggleCommandViewAction"
         is KeyboardAction.ToggleRimeOptionAction -> "ToggleRimeOptionAction"
         is KeyboardAction.SnippetAction -> "SnippetAction"
@@ -79,7 +82,6 @@ object NotificationActionNames {
         is KeyboardAction.ShowPerformanceAction -> "ShowPerformanceAction"
         is KeyboardAction.SubCollectionPageUpAction -> "SubCollectionPageUpAction"
         is KeyboardAction.SubCollectionPageDownAction -> "SubCollectionPageDownAction"
-        is KeyboardAction.OpenSymbolBarSettingsAction -> "OpenSymbolBarSettingsAction"
         is KeyboardAction.RimeDeployAction -> "RimeDeployAction"
         is KeyboardAction.RimeSyncAction -> "RimeSyncAction"
         is KeyboardAction.ToggleT9SplitNumbersSideAction -> "ToggleT9SplitNumbersSideAction"
@@ -113,6 +115,7 @@ object NotificationActionNames {
     )
 
     fun parseKeyCombo(value: String): ParsedCombo? {
+        if (value.length > 64) return null
         val tokens = value.split("+").map { it.trim().lowercase() }
         if (tokens.any { it.isEmpty() }) return null
         val keyToken = tokens.last()
@@ -135,8 +138,10 @@ object NotificationActionNames {
     }
 
     fun parseSendKeysValue(value: String): List<ParsedCombo>? {
-        if (value.isBlank()) return null
-        val combos = value.split(",").map { parseKeyCombo(it) }
+        if (value.isBlank() || value.length > 512) return null
+        val parts = value.split(",")
+        if (parts.size > 32) return null
+        val combos = parts.map { parseKeyCombo(it) }
         if (combos.any { it == null }) return null
         return combos.filterNotNull().takeIf { it.isNotEmpty() }
     }

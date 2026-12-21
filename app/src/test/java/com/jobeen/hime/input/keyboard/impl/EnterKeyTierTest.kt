@@ -7,6 +7,7 @@ import com.jobeen.hime.input.EnterField
 import com.jobeen.hime.input.EnterFieldAction
 import com.jobeen.hime.input.EnterOutcome
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -164,6 +165,94 @@ class EnterKeyTierTest {
             scheme.accentKeyBackground,
             enterKeyBackgroundFor(scheme, EnterKeyTier.Accent),
         )
+    }
+
+    @Test fun tierForegroundFollowsTierBackground() {
+        // 断环回归：底色随档位变，前景必须同档决议。普通档取普通键
+        // 图标色（回落 keyText），蓝档取重音图标色（回落 accentKeyText）。
+        val scheme = baseScheme().copy(
+            keyText = 0xFF111111.toInt(),
+            accentKeyText = 0xFF222222.toInt(),
+        )
+        assertEquals(
+            scheme.resolvedKeyIcon,
+            enterKeyForegroundFor(scheme, EnterKeyTier.Neutral),
+        )
+        assertEquals(
+            scheme.resolvedAccentKeyIcon,
+            enterKeyForegroundFor(scheme, EnterKeyTier.Accent),
+        )
+        // 图标角色优先于文字色回落（与键面 tint 同链）。
+        val withIcons = scheme.copy(
+            keyIcon = 0xFF333333.toInt(),
+            accentKeyIcon = 0xFF444444.toInt(),
+        )
+        assertEquals(
+            0xFF333333.toInt(),
+            enterKeyForegroundFor(withIcons, EnterKeyTier.Neutral),
+        )
+        assertEquals(
+            0xFF444444.toInt(),
+            enterKeyForegroundFor(withIcons, EnterKeyTier.Accent),
+        )
+    }
+
+    @Test fun explicitEnterTextRolesWinOverIconFallback() {
+        val scheme = baseScheme().copy(
+            enterKeyNeutralText = 0xFF555555.toInt(),
+            enterKeyAccentText = 0xFF666666.toInt(),
+        )
+        assertEquals(
+            0xFF555555.toInt(),
+            enterKeyForegroundFor(scheme, EnterKeyTier.Neutral),
+        )
+        assertEquals(
+            0xFF666666.toInt(),
+            enterKeyForegroundFor(scheme, EnterKeyTier.Accent),
+        )
+    }
+
+    @Test fun caramelTiersMeetIconContrast() {
+        // 截图定案色值：普通档旧前景对比度 1.15/1.05（看不见），
+        // 档位前景决议后两档均须 >= 3:1（非文本图标门槛）。
+        val ember = baseScheme().copy(
+            keyText = 0xFFF1DEDC.toInt(),
+            accentKeyText = 0xFF561E17.toInt(),
+            accentKeyBackground = 0xFFFFB4A8.toInt(),
+            enterKeyNeutralBackground = 0xFF423735.toInt(),
+            enterKeyAccentBackground = 0xFFFFB4A8.toInt(),
+        )
+        val dawn = baseScheme().copy(
+            keyText = 0xFF231918.toInt(),
+            accentKeyText = 0xFFFFFFFF.toInt(),
+            accentKeyBackground = 0xFF904A41.toInt(),
+            enterKeyNeutralBackground = 0xFFFFF8F6.toInt(),
+            enterKeyAccentBackground = 0xFF904A41.toInt(),
+        )
+        for (scheme in listOf(ember, dawn)) {
+            for (tier in EnterKeyTier.entries) {
+                val ratio = contrastRatio(
+                    enterKeyForegroundFor(scheme, tier),
+                    enterKeyBackgroundFor(scheme, tier),
+                )
+                assertTrue("tier=$tier ratio=$ratio", ratio >= 3.0)
+            }
+        }
+    }
+
+    private fun contrastRatio(fg: Int, bg: Int): Double {
+        fun lum(c: Int): Double {
+            fun ch(v: Int): Double {
+                val s = v / 255.0
+                return if (s <= 0.03928) s / 12.92
+                else Math.pow((s + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * ch((c shr 16) and 0xFF) +
+                0.7152 * ch((c shr 8) and 0xFF) +
+                0.0722 * ch(c and 0xFF)
+        }
+        val a = lum(fg); val b = lum(bg)
+        return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
     }
 
     /** 最小方案（仅档位取色断言用；其余字段取固定值）。 */

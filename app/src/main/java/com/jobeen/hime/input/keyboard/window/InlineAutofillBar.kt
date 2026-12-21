@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 
 /**
  * 内联自动填充条区是否显示（纯函数，供 JVM 测试）：
@@ -57,6 +58,63 @@ internal fun inlineAutofillShouldReplay(
 ): Boolean = hasPending && fieldActive
 
 /**
+ * 条区优先级仲裁（纯函数，供 JVM 测试）：自动填充胶囊与剪贴板提示
+ * （复制提示条／候选条胶囊，含验证码）同占条区时胶囊优先——密码框
+ * 场景下系统递送的账号建议比剪贴板提示更贴合当前字段，且两者叠画
+ * 会互相遮挡、触摸穿透到被盖住的提示。胶囊显示期间提示让位（不
+ * 标记已展示）；胶囊消失后提示仍在 F13d 新鲜期内则恢复，已过期
+ * 则丢弃，绝不重放过期验证码。
+ */
+internal enum class ClipboardPromptArbitration {
+    /** 无胶囊占用且提示新鲜：正常显示。 */
+    SHOW,
+    /** 胶囊占用条区：提示让位，待胶囊消失后按新鲜度再判。 */
+    SUPPRESS,
+    /** 胶囊已消失但提示已过期：丢弃，不恢复。 */
+    EXPIRE,
+    /** 无待显示提示：无事发生。 */
+    NONE,
+}
+
+internal fun clipboardPromptArbitration(
+    inlineAutofillVisible: Boolean,
+    hasPendingPrompt: Boolean,
+    promptFresh: Boolean,
+): ClipboardPromptArbitration = when {
+    !hasPendingPrompt -> ClipboardPromptArbitration.NONE
+    inlineAutofillVisible -> ClipboardPromptArbitration.SUPPRESS
+    promptFresh -> ClipboardPromptArbitration.SHOW
+    else -> ClipboardPromptArbitration.EXPIRE
+}
+
+/**
+ * 内联自动填充胶囊主题规格（纯映射，供 JVM 测试）：胶囊底取
+ * keyBackground、主文字取 keyText（二者深浅配套，见 PinnerColors
+ * 同款口径，绝不取 accentKeyText 白字压浅底）、副文字与图标取
+ * altText。深浅两档随当前键盘主题走，不写死颜色。
+ */
+internal data class InlineAutofillChipStyle(
+    val chipBackground: Int,
+    val titleText: Int,
+    val subtitleText: Int,
+    val iconTint: Int,
+    val titleTextSizeSp: Float,
+    val subtitleTextSizeSp: Float,
+)
+
+internal fun inlineAutofillChipStyle(
+    scheme: KeyboardColors.ColorScheme,
+): InlineAutofillChipStyle = InlineAutofillChipStyle(
+    chipBackground = scheme.keyBackground,
+    titleText = scheme.keyText,
+    subtitleText = scheme.altText,
+    iconTint = scheme.altText,
+    // 字号照来源仓三家同构段：主 14sp、副 12sp。
+    titleTextSizeSp = 14f,
+    subtitleTextSizeSp = 12f,
+)
+
+/**
  * 内联自动填充（Android 11+ IME Inline Autofill）条区覆盖层。
  *
  * 与 HIME 已有「内联建议」（PreeditPinner 幽灵文本）是两个功能：这里显示的是
@@ -82,6 +140,10 @@ internal class InlineAutofillBar(context: Context) : FrameLayout(context) {
 
     init {
         visibility = View.GONE
+        // 仲裁：本层盖住条区时吞掉空白处触摸，不穿透到被盖住的
+        // 剪贴板提示／工具栏（胶囊自身点击不受影响）。
+        isClickable = true
+        isFocusable = false
         chipScroll.addView(
             chipRow,
             LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT),

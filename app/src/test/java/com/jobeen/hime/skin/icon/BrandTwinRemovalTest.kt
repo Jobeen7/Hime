@@ -46,14 +46,15 @@ class BrandTwinRemovalTest {
         assertTrue("bundled icon themes: ${names.size}", names.size >= 14)
     }
 
-    @Test fun siseUpgradedToV196With70Icons() {
+    @Test fun siseUpgradedToV196With72Icons() {
         val sise = Json.parseToJsonElement(
             File(iconThemesDir(), "sise.json").readText(),
         ).jsonObject
         assertEquals("四色", sise["name"]?.jsonPrimitive?.content)
         assertEquals(196, sise["version"]?.jsonPrimitive?.intOrNull)
         val icons = sise["icons"]?.jsonObject ?: JsonObject(emptyMap())
-        assertEquals(70, icons.size)
+        // 69 + 工具栏补槽 3（text_editor 全选／复制／粘贴）= 72。
+        assertEquals(72, icons.size)
         val keys = icons.keys.filter { it.startsWith("keys.") }
         assertEquals(26, keys.size)
         assertTrue(icons.containsKey("keys.numpad"))

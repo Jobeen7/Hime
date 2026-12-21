@@ -2,6 +2,9 @@
 package com.jobeen.hime.skin.editor
 
 import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
+import com.jobeen.hime.skin.layout.LayoutKeyModel
+import com.jobeen.hime.skin.layout.LayoutModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,6 +84,66 @@ class KeyLayoutGeometryTest {
         assertEquals(400f, spanRects[0].height, 0.01f)
         // 第 1 行仍有两键（占位格不占 rect）。
         assertEquals(2, result.rects.count { it.path.row == 1 })
+    }
+
+    @Test
+    fun layout_sourceColumnSpansKeepAbsoluteStartsAndWeightedRowCuts() {
+        fun span(id: String, start: Double) = LayoutKeyModel(
+            stableId = id,
+            label = id,
+            widthWeight = 0.25,
+            rowSpan = 2,
+            alignSpanEnd = false,
+            spanStart = start,
+            tap = com.jobeen.hime.skin.model.SkinAction.Text(id),
+            swipeUp = null,
+            swipeDown = null,
+            longPress = null,
+        )
+        val model = LayoutModel(
+            layoutId = "columns",
+            name = "columns",
+            rows = listOf(
+                listOf(span("left", 0.0), span("right", 0.75)),
+                listOf(
+                    LayoutKeyModel(
+                        stableId = "ordinary", label = "x", widthWeight = 0.5,
+                        rowSpan = 1, alignSpanEnd = false,
+                        tap = com.jobeen.hime.skin.model.SkinAction.Text("x"),
+                        swipeUp = null, swipeDown = null, longPress = null,
+                    ),
+                ),
+                listOf(
+                    LayoutKeyModel(
+                        stableId = "last", label = "z", widthWeight = 1.0,
+                        rowSpan = 1, alignSpanEnd = false,
+                        tap = com.jobeen.hime.skin.model.SkinAction.Text("z"),
+                        swipeUp = null, swipeDown = null, longPress = null,
+                    ),
+                ),
+            ),
+            rowHeightWeights = listOf(0.25, 0.5, 0.25),
+        )
+        val defs = LayoutKeyDefBuilder.toKeyDefs(model)
+        val result = KeyLayoutGeometry.layout(
+            layoutId = model.layoutId,
+            keyLayout = defs,
+            widthPx = 1000f,
+            heightPx = 400f,
+            hMarginDp = 0f,
+            vMarginDp = 0f,
+            density = 1f,
+            rowHeightWeights = model.rowHeightWeights?.map { it.toFloat() },
+        )
+        val spanRects = result.rects.filter { it.def.appearance.rowSpan > 1 }
+            .sortedBy { it.left }
+        assertEquals(2, spanRects.size)
+        assertEquals(listOf(0f, 750f), spanRects.map { it.left })
+        assertTrue(spanRects.all { it.top == 0f && it.bottom == 300f })
+        val ordinary = result.rects.single { it.path.row == 1 }
+        assertEquals(100f, ordinary.top)
+        assertEquals(300f, ordinary.bottom)
+        assertEquals(300f, result.rects.single { it.path.row == 2 }.top)
     }
 
     @Test

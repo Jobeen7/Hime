@@ -5,7 +5,7 @@ import com.jobeen.hime.engine.rime.data.userdict.WebDavSync
 import com.jobeen.hime.input.InputFieldKey
 import com.jobeen.hime.input.OpenUrlPolicy
 import com.jobeen.hime.input.ScriptRunSession
-import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.base.util.AtomicFiles
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files

@@ -3,6 +3,7 @@ package com.jobeen.hime.input.panel
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
@@ -16,11 +17,17 @@ import com.jobeen.hime.skin.runtime.SkinColorMode
  * KeyboardStateManager（窗口层持有类型，面板只收参数）。
  */
 internal fun panelColorScheme(context: Context, type: String?): KeyboardColors.ColorScheme {
-    // 皮肤 v3 死壳删除后快照恒为 null，恒走内置主题配色。
-    return KeyboardColors.resolve(context)
+    val base = KeyboardColors.resolve(context)
+    val snapshot = panelSkinSnapshot(context, type) ?: return base
+    return KeyboardColors.applySnapshotColors(base, snapshot, SkinColorMode.isDark(context))
 }
 
-class Paints(context: Context) {
+internal fun panelSkinSnapshot(context: Context, type: String?) =
+    com.jobeen.hime.skin.runtime.KeyboardSkinRuntime.panelSnapshotFor(context, type)
+        ?: com.jobeen.hime.skin.store.SkinSnapshotFactory.peekActive()
+            ?.takeIf { it.style.externalPanel != null }
+
+class Paints(private val context: Context) {
     companion object {
         /** 候选主文字字号（dp）：三参考皮肤横条 candidateStyle.textFontSize 皆 18。 */
         const val CANDIDATE_TEXT_DP = 18f
@@ -61,6 +68,11 @@ class Paints(context: Context) {
     /** 工具栏开关启用色（E6）：updateColors 从 panel.toolbarActived 同步。 */
     var toolbarActivedColor: Int = 0
     var keyboardBackground: Int = 0
+    /**
+     * 窗口有背景图（主题图/用户图）：工具栏/候选条共享窗口背景，
+     * 不自绘不透明底盖图。updateColors 同步，onDraw 只读。
+     */
+    var windowBackgroundShared: Boolean = false
     /**
      * 工具栏按钮表面（2026-10-29 外观轮全局样式）：null＝不画
      * 按钮底（现行透明行为）；非空时按钮后画圆角底＋边框。
@@ -121,12 +133,48 @@ class Paints(context: Context) {
     var preferredText: Int? = null
     var preferredComment: Int? = null
     var preferredIndex: Int? = null
+    /**
+     * 候选表面图 drawable（主题带表面图时由 updateColors 异步加载；
+     * 点九开关决定切片/拉伸）。null = 无表面图，药丸底走纯色。
+     * 加载完成经 [onCandidateSurfaceChanged] 通知视图重绘。
+     */
+    var candidateSurfaceDrawable: Drawable? = null
+        private set
+    var onCandidateSurfaceChanged: (() -> Unit)? = null
+    private var candidateSurfaceKey: String? = null
+
+    private fun syncCandidateSurface(
+        context: Context,
+        panel: KeyboardColors.ColorScheme.PanelColors,
+    ) {
+        val asset = panel.candidateSurfaceImageAsset?.takeIf { it.isNotBlank() }
+        val key = asset?.let { "$it|${panel.candidateBarUsesNinePatch}" }
+        if (key == candidateSurfaceKey) return
+        candidateSurfaceKey = key
+        candidateSurfaceDrawable = null
+        if (asset == null) return
+        com.jobeen.hime.skin.image.requestSurfaceDrawable(
+            context, asset, panel.candidateBarUsesNinePatch,
+        ) { drawable ->
+            // 主题已再切换时丢弃过期结果（key 对不上）。
+            if (candidateSurfaceKey == key) {
+                candidateSurfaceDrawable = drawable
+                onCandidateSurfaceChanged?.invoke()
+            }
+        }
+    }
 
     fun updateColors(context: Context, type: String? = null) {
         val scheme = panelColorScheme(context, type)
         val panel = scheme.panel
+        val external = panelSkinSnapshot(context, type)?.style?.externalPanel
+        val textStyle = external?.horizontalText
         bgPaint.color = panel.background
         keyboardBackground = scheme.background
+        windowBackgroundShared = KeyboardColors.hasWindowBackgroundImage(
+            scheme,
+            com.jobeen.hime.skin.image.UserBackgroundStore.getOverrideAssetId(context),
+        )
         dividerPaint.color = panel.candidateDivider
         toolbarTextPaint.color = panel.toolbarText
         toolbarIconColor = panel.toolbarIcon
@@ -140,14 +188,16 @@ class Paints(context: Context) {
         // 默认黑色；现接线为皮肤注释色，缺失回落序号色。
         candidateCommentPaint.color = panel.candidateComment ?: panel.candidateIndex
         toolbarPressedColor = panel.toolbarPressed
-        candidateStripBg = null
+        candidateStripBg = external?.horizontal?.background
         // S10：横条分隔线可见性（未写 = 可见）。
-        candidateDividerVisible = true
+        candidateDividerVisible = external?.horizontal?.dividerVisible ?: true
         // 单元格全字段优先于旧顶层字号字段，缺失回落 Hime 默认。
-        candidateIndexSizeDp = CANDIDATE_INDEX_DP
-        candidateCommentSizeDp = CANDIDATE_COMMENT_DP
-        // 候选主文字字号（S9；主文字无旧顶层字段，只读横条样式）。
-        candidateTextSizeDp = CANDIDATE_TEXT_DP
+        candidateIndexSizeDp = textStyle?.indexSize ?: CANDIDATE_INDEX_DP
+        candidateCommentSizeDp = textStyle?.commentSize ?: CANDIDATE_COMMENT_DP
+        // 候选主文字字号：主题指定值（编辑器候选栏页滑杆，随主题走）
+        // 优先，未指定回落 18 基线；用户候选缩放再乘在其上。
+        candidateTextSizeDp = textStyle?.textSize ?: scheme.candidateTextSizeSp ?: CANDIDATE_TEXT_DP
+        syncCandidateSurface(context, panel)
         // 候选栏缩放（H2-3）：用户倍率，读 prefs（updateColors
         // 只同步变量，实际画笔字号由 applyDensity 写）。
         candidateScale = com.jobeen.hime.data.manager.CandidateManager.getCandidateScale(context)
@@ -157,6 +207,14 @@ class Paints(context: Context) {
         preferredText = panel.preferredText
         preferredComment = panel.preferredComment
         preferredIndex = panel.preferredIndex
+        textStyle?.textColor?.let { candidateTextPaint.color = it }
+        textStyle?.indexColor?.let { candidateIndexPaint.color = it }
+        textStyle?.commentColor?.let { candidateCommentPaint.color = it }
+        textStyle?.highlightBackgroundColor?.let { candidatePressedColor = it }
+        preferredBackground = textStyle?.preferredBackgroundColor ?: preferredBackground
+        preferredText = textStyle?.preferredTextColor ?: preferredText
+        preferredIndex = textStyle?.preferredIndexColor ?: preferredIndex
+        preferredComment = textStyle?.preferredCommentColor ?: preferredComment
         // 工具栏按钮表面（全局样式已删）：跟随按键，取主题／皮肤本身的值。
         // 原全局未写时即为：背景 null、半径＝生效键圆角、边框宽 1f、边框色＝键边框色。
         toolbarButtonBg = null
@@ -190,6 +248,9 @@ class Paints(context: Context) {
     fun applyDensity(density: Float) {
         dividerPaint.strokeWidth = 1f * density
         toolbarTextPaint.textSize = 16f * density
+        // 候选索引/Comment 字号比例：真实百分比 30–100，默认 100。
+        val indexPct = com.jobeen.hime.input.KeyboardPagePrefs.indexFontPercent(context)
+        val commentPct = com.jobeen.hime.input.KeyboardPagePrefs.commentFontPercent(context)
         // 候选栏缩放（H2-3）：三角色字号同乘倍率；纯函数钳范围，
         // 1.0 时与旧行为逐值一致。
         candidateTextPaint.textSize = CandidateSpacingPolicy.scaledTextSizeDp(
@@ -199,10 +260,13 @@ class Paints(context: Context) {
             candidateTextSizeDp, candidateScale,
         ) * density
         candidateIndexPaint.textSize = CandidateSpacingPolicy.scaledTextSizeDp(
-            candidateIndexSizeDp, candidateScale,
+            candidateIndexSizeDp * pctScale(indexPct), candidateScale,
         ) * density
         candidateCommentPaint.textSize = CandidateSpacingPolicy.scaledTextSizeDp(
-            candidateCommentSizeDp, candidateScale,
+            candidateCommentSizeDp * pctScale(commentPct), candidateScale,
         ) * density
     }
+
+    /** 真实百分比换算倍率：30–100 → 0.30–1.00，单调。 */
+    private fun pctScale(pct: Int): Float = (pct / 100f).coerceIn(0.3f, 1f)
 }

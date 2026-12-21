@@ -28,7 +28,15 @@ object MonetPalette {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             return if (dark) DarkFallback else LightFallback
         }
-        return runCatching { if (dark) dark(context) else light(context) }.getOrElse { if (dark) DarkFallback else LightFallback }
+        val base = runCatching { if (dark) dark(context) else light(context) }
+            .getOrElse { if (dark) DarkFallback else LightFallback }
+        // Monet 映射编辑器（E 组）：用户覆盖项套在默认方案上，
+        // 解析不到的系统资源逐角色回落默认槽位（见 MonetMapping）。
+        val mapping = MonetMappingPrefs.getMapping(context, dark)
+        if (mapping.isEmpty()) return base
+        return MonetMapping.applyTo(base, mapping) { resource ->
+            MonetSystemColors.resolve(context, resource)
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.S)

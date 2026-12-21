@@ -88,30 +88,44 @@ object JsPluginValues {
 
 /**
  * 工具栏插件的密钥存储：复用 [com.jobeen.hime.base.speech.cloud.KeystoreSecretStore]，
- * 但插件 id 另起 `toolbar-` 命名空间——语音侧别名前缀固定为 `cloudvoice_`，
- * 两边共用同一份 Keystore 时不串别名、不串值。
+ * 但插件 id 与字段名先做无歧义编码（见 [JsToolbarSecretStore.toolbarId]）——
+ * 语音侧别名前缀固定为 `cloudvoice_`，两边共用同一份 Keystore 时不串别名、不串值。
  */
 class JsToolbarSecretStore(prefs: PrefsStore) : SecretStore {
     private val delegate = com.jobeen.hime.base.speech.cloud.KeystoreSecretStore(prefs)
 
     override fun put(pluginId: String, field: String, value: String) =
-        delegate.put(toolbarId(pluginId), field, value)
+        delegate.put(toolbarId(pluginId), secretField(field), value)
 
     override fun get(pluginId: String, field: String): String? =
-        delegate.get(toolbarId(pluginId), field)
+        delegate.get(toolbarId(pluginId), secretField(field))
 
     override fun clear(pluginId: String, field: String) =
-        delegate.clear(toolbarId(pluginId), field)
+        delegate.clear(toolbarId(pluginId), secretField(field))
 
     override fun deleteForPlugin(pluginId: String) =
         delegate.deleteForPlugin(toolbarId(pluginId))
 
     override fun has(pluginId: String, field: String): Boolean =
-        delegate.has(toolbarId(pluginId), field)
+        delegate.has(toolbarId(pluginId), secretField(field))
 
     companion object {
-        /** `js:upper-case` → `toolbar-upper-case`（Keystore 别名字符集安全）。 */
+        /**
+         * 插件 id 的存储编码：`toolbar~` + id 的 UTF-8 十六进制。
+         * delegate 别名形如 `cloudvoice_<id>_<field>`，id 与 field 都可能含
+         * `_`，原样拼接会让 (a, b_c) 与 (a_b, c) 撞同一别名、串读他人密钥；
+         * 十六进制不含 `_`，拼接无歧义，按 id 前缀删除也只删本插件。
+         * `~` 不在云语音插件 id 字符集内，云插件 id 取不到这个命名空间，
+         * 两边删密钥互不销毁对方别名。旧编码的存量密钥不迁移：旧别名本身
+         * 有歧义，自动认领等于把碰撞的密钥送给先来者，用户需重新填写。
+         */
         fun toolbarId(providerId: String): String =
-            "toolbar-" + providerId.removePrefix(JsPluginMeta.PROVIDER_ID_PREFIX)
+            "toolbar~" + hex(providerId.removePrefix(JsPluginMeta.PROVIDER_ID_PREFIX))
+
+        /** 字段名的存储编码（同 [toolbarId] 的无歧义理由）。 */
+        fun secretField(field: String): String = hex(field)
+
+        private fun hex(s: String): String =
+            s.toByteArray(Charsets.UTF_8).joinToString("") { "%02x".format(it) }
     }
 }

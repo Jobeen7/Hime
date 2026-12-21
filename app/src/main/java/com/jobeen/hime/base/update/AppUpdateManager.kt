@@ -68,9 +68,14 @@ object AppUpdateManager {
         // 资产名来自远端 Release 元数据，只取 basename 拼接，防路径穿越写出更新目录
         File(updateDir(context), File(apkName).name.ifBlank { "hime-update.apk" })
 
+    /** 取消标志/activeCall/互斥抢占的共用锁。 */
+    private val stateLock = Any()
+
     fun cancelDownload() {
-        downloadCancelled = true
-        activeCall?.cancel()
+        synchronized(stateLock) {
+            downloadCancelled = true
+            activeCall?.cancel()
+        }
     }
 
     /**
@@ -78,13 +83,17 @@ object AppUpdateManager {
      * （取消发生在赋值前）立即取消，关掉取消竞态窗口。
      */
     internal fun trackDownloadCall(call: Call) {
-        activeCall = call
-        if (downloadCancelled) call.cancel()
+        synchronized(stateLock) {
+            activeCall = call
+            if (downloadCancelled) call.cancel()
+        }
     }
 
     internal fun resetCancelStateForTest() {
-        downloadCancelled = false
-        activeCall = null
+        synchronized(stateLock) {
+            downloadCancelled = false
+            activeCall = null
+        }
     }
 
     /**
@@ -120,13 +129,20 @@ object AppUpdateManager {
         var call: Call? = null
         var locked = false
         try {
-            // 新一路下载开始：先清掉上一路残留的取消标志（取消只对本次有效）。
-            // 复位必须在 tryLock 之前：复位在锁后、onCall 注册前时，该窗口内
-            // 发出的取消会被复位清掉；复位在前时，窗口内的取消立标志，
-            // 注册侧 trackDownloadCall 见标志即取消调用，窗口关闭。
-            downloadCancelled = false
-            // 已有下载在跑：直接拒绝，不覆盖在途下载的 activeCall（B-M4）
-            if (!downloadMutex.tryLock()) {
+            // 先抢互斥再复位取消标志，且与 cancelDownload 同锁：
+            // 并发第二路抢不到锁直接拒绝，不得清掉第一路的取消
+            // 标志；抢到锁后复位与取消互斥，窗口内取消要么在
+            // 复位前（属上一路，作废）要么在复位后立标志，
+            // 注册侧 trackDownloadCall 见标志即取消调用。
+            val acquired = synchronized(stateLock) {
+                if (downloadMutex.tryLock()) {
+                    downloadCancelled = false
+                    true
+                } else {
+                    false
+                }
+            }
+            if (!acquired) {
                 Timber.w("App update download already running, ignoring duplicate call")
                 return@withContext null
             }

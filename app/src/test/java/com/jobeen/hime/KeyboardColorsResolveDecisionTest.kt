@@ -96,4 +96,30 @@ class KeyboardColorsResolveDecisionTest {
         }
         throw IllegalStateException("KeyboardColors.kt not found")
     }
+
+    @Test
+    fun windowBackground_userOverrideWinsOverThemeAsset() {
+        assertEquals(
+            "user_background/background_x.png",
+            KeyboardColors.effectiveWindowBackgroundAsset(
+                "user_background/background_x.png", "scenery/ink.png",
+            ),
+        )
+    }
+
+    @Test
+    fun windowBackground_themeAssetWhenNoUserOverride() {
+        assertEquals(
+            "scenery/ink.png",
+            KeyboardColors.effectiveWindowBackgroundAsset(null, "scenery/ink.png"),
+        )
+        assertEquals(
+            null,
+            KeyboardColors.effectiveWindowBackgroundAsset(null, "  "),
+        )
+        assertEquals(
+            null,
+            KeyboardColors.effectiveWindowBackgroundAsset(null, null),
+        )
+    }
 }

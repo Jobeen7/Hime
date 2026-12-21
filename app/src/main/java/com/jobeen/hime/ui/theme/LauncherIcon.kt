@@ -150,6 +150,13 @@ object LauncherIcon {
             putBoolean(KEY_ICON_EXPLICIT, explicit)
         }
         val pm = context.packageManager
+        // debug 构建的 applicationId 带 .debug 后缀：ComponentName 的包名要用
+        // applicationId（context.packageName），类名仍是清单里按 namespace
+        // （com.jobeen.hime）声明的 .ui.IconAlias_*。原来两段都拼 packageName，
+        // debug 下变成 com.jobeen.hime.debug.ui.IconAlias_*（类不存在）→ 抛
+        // IllegalArgumentException，菜单「重置应用图标」直接崩。
+        val pkg = context.packageName
+        val classBase = pkg.removeSuffix(".debug")
         for (alias in ALL_COMPONENTS) {
             val state = if (alias == aliasName(chosen)) {
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -157,7 +164,7 @@ object LauncherIcon {
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             }
             pm.setComponentEnabledSetting(
-                ComponentName(context.packageName, context.packageName + alias),
+                ComponentName(pkg, classBase + alias),
                 state,
                 PackageManager.DONT_KILL_APP,
             )

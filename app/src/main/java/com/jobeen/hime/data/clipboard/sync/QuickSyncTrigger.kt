@@ -39,6 +39,7 @@ suspend fun quickSyncNow(context: Context): QuickSyncResult =
 fun mapQuickSyncResult(result: ClipSyncCoordinator.SyncResult): QuickSyncResult =
     when (result) {
         ClipSyncCoordinator.SyncResult.NotConfigured -> QuickSyncResult.NotConfigured
+        ClipSyncCoordinator.SyncResult.GateDisabled -> QuickSyncResult.Failed("gate_disabled")
         is ClipSyncCoordinator.SyncResult.Succeeded -> QuickSyncResult.Succeeded(
             pulled = result.pulled,
             pushed = result.pushed,

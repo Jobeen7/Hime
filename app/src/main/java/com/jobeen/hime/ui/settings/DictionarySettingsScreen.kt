@@ -2,7 +2,6 @@
 package com.jobeen.hime.ui.settings
 
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,15 +14,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,12 +30,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.merge.DictRegistry
+import com.jobeen.hime.ui.screen.GlassAlertDialog
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismRowDivider
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,8 +54,7 @@ import java.io.File
  *   点行进只读文本浏览看文件；导入词库可删（仅 IMPORTED）。
  * - 页签「查词」：[DictionaryLookupPanel]。
  * - 页签「文件」：[RimeFileBrowserContent]（Rime 用户数据目录浏览）。
- * - [WordListStatus] 作为状态行挂在「词库」页签顶部；[GlossDictionaryStatus]
- *   因 Hime 无释义词典模块而不挂载（见该文件说明）。
+ * - [WordListStatus] 作为状态行挂在「词库」页签顶部。
  * - 不做：我的短语编辑（已有 `PhraseSettingsScreen`）、删掉的候选（T9 屏蔽，
  *   属 F02/C18 范畴）、贡献入口。
  *
@@ -135,12 +134,12 @@ fun DictionarySettingsScreen(
         // 组合期预取的文案（lint 禁 LocalContext 读资源；协程里只用这些 val）。
         val msgDeleted = stringResource(R.string.dict_manage_file_deleted, entry.name)
         val msgDeleteFailed = stringResource(R.string.dict_manage_delete_failed)
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(stringResource(R.string.dict_manage_delete_file)) },
             text = { Text(stringResource(R.string.dict_manage_delete_confirm, entry.name)) },
             confirmButton = {
-                TextButton(onClick = {
+                PrismTextButton(text = stringResource(R.string.dict_manage_delete), contentColor = MaterialTheme.colorScheme.error, onClick = {
                     val target = entry
                     deleteTarget = null
                     scope.launch(Dispatchers.IO) {
@@ -154,14 +153,10 @@ fun DictionarySettingsScreen(
                             reload()
                         }
                     }
-                }) {
-                    Text(stringResource(R.string.dict_manage_delete), color = MaterialTheme.colorScheme.error)
-                }
+                })
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
+                PrismTextButton(text = stringResource(android.R.string.cancel), onClick = { deleteTarget = null })
             },
         )
     }
@@ -180,18 +175,18 @@ private fun DictListTab(
         Text(
             text = stringResource(R.string.dict_manage_enabled_note),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         )
         when {
             entries == null -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.dict_manage_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.dict_manage_loading), color = prismColors.secondaryLabel)
                 }
             }
             entries.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.dict_manage_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.dict_manage_empty), color = prismColors.secondaryLabel)
                 }
             }
             else -> {
@@ -204,47 +199,36 @@ private fun DictListTab(
                 }
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     items(entries, key = { it.source.name + "/" + it.id }) { entry ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .clickable(enabled = entry.path != null) {
-                                    entry.path?.let { onViewFile(File(it)) }
-                                }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = entry.name +
-                                        if (entry.id in collidingIds) "（${sourceLabel(entry)}）" else "",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = sourceLabel(entry) + " · " +
-                                        (entry.entryCount?.let { stringResource(R.string.dict_manage_entries, it) }
-                                            ?: stringResource(R.string.dict_manage_unknown)) +
-                                        (entry.lastModifiedMs?.let {
-                                            " · " + FileStamp.formatDisplay(it)
-                                        } ?: ""),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (entry.source == DictRegistry.Source.IMPORTED) {
-                                IconButton(onClick = { onDelete(entry) }) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = stringResource(R.string.dict_manage_delete),
-                                        tint = MaterialTheme.colorScheme.error,
+                        PrismRow(
+                            title = entry.name +
+                                if (entry.id in collidingIds) "（${sourceLabel(entry)}）" else "",
+                            subtitle = sourceLabel(entry) + " · " +
+                                (entry.entryCount?.let { stringResource(R.string.dict_manage_entries, it) }
+                                    ?: stringResource(R.string.dict_manage_unknown)) +
+                                (entry.lastModifiedMs?.let {
+                                    " · " + FileStamp.formatDisplay(it)
+                                } ?: ""),
+                            onClick = entry.path?.let { path -> { onViewFile(File(path)) } },
+                            showChevron = false,
+                            subtitleMaxLines = Int.MAX_VALUE,
+                            trailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (entry.source == DictRegistry.Source.IMPORTED) {
+                                        PrismIconButton(
+                                            icon = Icons.Default.Delete,
+                                            contentDescription = stringResource(R.string.dict_manage_delete),
+                                            onClick = { onDelete(entry) },
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                    PrismSwitch(
+                                        checked = entry.enabled,
+                                        onCheckedChange = { onToggle(entry, it) },
                                     )
                                 }
-                            }
-                            Switch(
-                                checked = entry.enabled,
-                                onCheckedChange = { onToggle(entry, it) },
-                            )
-                        }
+                            },
+                        )
+                        PrismRowDivider()
                     }
                 }
             }

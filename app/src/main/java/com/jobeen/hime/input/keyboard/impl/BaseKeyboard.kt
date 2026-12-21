@@ -16,6 +16,7 @@ import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.engine.KeyLatencyProbe
 import com.jobeen.hime.skin.layout.SplitConfiguration
+import com.jobeen.hime.skin.layout.SpanColumnPlacement
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.input.EnterDecision
 import com.jobeen.hime.input.EnterField
@@ -27,14 +28,17 @@ import com.jobeen.hime.input.keyboard.key.CustomGestureView
 import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.ImageTextKeyView
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
-import com.jobeen.hime.ui.SymbolBarSettingsActivity
 import com.jobeen.hime.input.keyboard.key.keySoundKindForPressAction
 import com.jobeen.hime.input.keyboard.key.KeyActionListener
 import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.input.keyboard.key.KeyIds
 import com.jobeen.hime.input.keyboard.key.KeyPreviewPopup
 import com.jobeen.hime.input.keyboard.key.KeyboardPopup
 import com.jobeen.hime.input.keyboard.key.KeyView
+import com.jobeen.hime.input.keyboard.key.KeyGapLightView
 import com.jobeen.hime.input.keyboard.key.KeyboardRippleView
+import com.jobeen.hime.skin.effects.KeyEffectPrefs
+import com.jobeen.hime.skin.effects.KeyGapEvent
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.input.keyboard.key.SidePanelKeyView
 import com.jobeen.hime.input.keyboard.window.FoldKeyboardGeometry
@@ -44,18 +48,20 @@ import com.jobeen.hime.input.keyboard.key.SpaceCursorDrag
 import com.jobeen.hime.input.keyboard.key.SwipeThresholds
 import com.jobeen.hime.input.keyboard.key.TextKeyView
 import com.jobeen.hime.skin.icon.KeyIconResolver
+import com.jobeen.hime.skin.image.SceneryKeycaps
 import com.jobeen.hime.skin.layout.ShuangpinHintOverlay
 import com.jobeen.hime.skin.model.StyleStatePriority
 import com.jobeen.hime.skin.runtime.KeyActionMapping
+import com.jobeen.hime.skin.runtime.KeyboardSkinRuntime
 import com.jobeen.hime.skin.store.SkinSnapshotStore
 import com.jobeen.hime.skin.symbol.SymbolGridResolver
 import com.jobeen.hime.skin.symbol.SymbolGridSpec
 import kotlin.math.abs
 import splitties.dimensions.dp
+
 import splitties.views.dsl.constraintlayout.above
 import splitties.views.dsl.constraintlayout.below
 import splitties.views.dsl.constraintlayout.bottomOfParent
-import splitties.views.dsl.constraintlayout.centerVertically
 import splitties.views.dsl.constraintlayout.constraintLayout
 import splitties.views.dsl.constraintlayout.lParams
 import splitties.views.dsl.constraintlayout.leftOfParent
@@ -66,6 +72,16 @@ import splitties.views.dsl.constraintlayout.topOfParent
 import splitties.views.dsl.core.add
 import splitties.views.imageResource
 import timber.log.Timber
+
+/**
+ * 按键气泡触发决策（纯函数）：开关开且键面有文字才弹。
+ * 来源对照：PressBubbleLayer.isPlainPress（按下、非滑动、非
+ * 长按、有文字才画气泡，松手清除）；此前 Hime 只有长按
+ * Popup.Preview 一路且无生产者构造它，气泡永不触发。
+ */
+internal fun shouldShowKeyBubble(enabled: Boolean, displayText: String?): Boolean =
+    enabled && !displayText.isNullOrBlank()
+
 
 // 长按弹窗选中条目的高亮蓝（新定值；全仓无现行选中蓝可复用）
 private const val LONG_PRESS_HIGHLIGHT_BLUE: Int = 0xFF0A84FF.toInt()
@@ -121,6 +137,20 @@ fun enterKeyBackgroundFor(colors: KeyboardColors.ColorScheme, tier: EnterKeyTier
         EnterKeyTier.Neutral -> colors.resolvedEnterKeyNeutralBackground
     }
 
+/**
+ * 档位 → 回车前景（纯函数，可单测；与 [enterKeyBackgroundFor]
+ * 成对决议）：普通档取普通档前景（包角色 enterKeyNeutralTextColor，
+ * 缺省回落 resolvedKeyIcon），蓝档取蓝档前景（包角色
+ * enterKeyAccentTextColor，缺省回落 resolvedAccentKeyIcon）。
+ * 底色随档位变、前景不随档位变是暗红压深底的断环（对比度
+ * 1.15），图标 tint 与文字标签必须同走本决议。
+ */
+fun enterKeyForegroundFor(colors: KeyboardColors.ColorScheme, tier: EnterKeyTier): Int =
+    when (tier) {
+        EnterKeyTier.Accent -> colors.resolvedEnterKeyAccentText
+        EnterKeyTier.Neutral -> colors.resolvedEnterKeyNeutralText
+    }
+
 abstract class BaseKeyboard(
     context: Context,
     protected val colors: KeyboardColors.ColorScheme,
@@ -133,6 +163,8 @@ abstract class BaseKeyboard(
      * KeyPath.layoutId 同一口径；预览与真机共用同一份打补丁代码。
      */
     private val patchLayoutId: String? = null,
+    /** Optional relative heights for imported column layouts; null keeps legacy sizing. */
+    private val rowHeightWeights: List<Float>? = null,
 ) : ConstraintLayout(context), IKeyboard {
     override var keyActionListener: KeyActionListener? = null
     private val previewPopup = KeyPreviewPopup(context)
@@ -143,11 +175,22 @@ abstract class BaseKeyboard(
     protected val keyRows: List<ConstraintLayout>
     val rippleView: KeyboardRippleView
 
+    /** 键面光效/键缝动效用户状态：构建时读一次，设置变更经窗口刷新重建键盘生效。 */
+    private val effectState = runCatching { KeyEffectPrefs.load(context) }
+        .getOrDefault(com.jobeen.hime.skin.effects.KeyEffectState())
+    /** 键缝光层：总开关关时不挂载（零挂载），开时置于键帽之下。 */
+    private var gapLightView: KeyGapLightView? = null
+    private var gapRectsWidth = -1
+    private var gapRectsHeight = -1
+
     private var spanPanelViews: List<KeyView> = emptyList()
     private var spaceKeyView: TextKeyView? = null
     /** 空格键的皮肤文案（建键时记下的布局 label；空串 = 皮肤未定义）。 */
     private var spaceKeySkinText: String? = null
     private var returnKeyView: ImageKeyView? = null
+    /** 原始回车键定义：状态图标刷新也必须遵循布局显式 iconSlot。 */
+    private var returnKeyDef: KeyDef? = null
+    /** 回车键的稳定键 ID（建键时记下；数字键盘回车恒显出厂状态字形，见 updateEditorInfo）。 */
 
     /**
      * F07 分体配置（默认读偏好）：激活态默认 automatic（仅宽面
@@ -160,7 +203,7 @@ abstract class BaseKeyboard(
     companion object {
         /**
          * 侧栏标点双表（M1：T9/Compact/T15 三处逐字相同的唯一实现；
-         * T15 只合标点表，不合喂项决策——其侧栏不走用户符号栏）。
+         * T15 只合标点表，不合喂项决策）。
          */
         internal val FULL_WIDTH_PUNCTUATIONS: List<String> =
             listOf("，", "。", "？", "！", "：", "~", "...")
@@ -170,22 +213,21 @@ abstract class BaseKeyboard(
         /**
          * 侧栏喂项决策（M1：原 T9Keyboard 与 CompactKeyboard 两处同形
          * resolveSidePanelItems 的唯一实现，纯函数）：
-         * 有候选喂拼音；无候选且有 aux_bar 项时喂 aux_bar 项＋自定义入口；
-         * 否则喂用户符号栏（回落）。未走的分支不构建（userSymbolItems
-         * 读符号存、pinyinItems 建拼音项，只在走该分支时调一次）。
+         * 有候选喂拼音；无候选且有 aux_bar 项时喂 aux_bar 项＋末尾
+         * “自定义”入口；否则喂用户符号列＋入口（回落，入口已含在
+         * symbolItems 内）。未走的分支不构建。
          * Generic 的 AUX_BAR/NUMERIC 分支口径不同（恒喂、不吃候选），
          * 不走本决策，见 GenericLayoutKeyboard。
          */
         internal fun resolveSidePanelItems(
             candidates: List<CandidatePinYin>,
             auxBarItems: List<KeyDef>,
-            customEntry: KeyDef,
-            userSymbolItems: () -> List<KeyDef>,
+            symbolItems: () -> List<KeyDef>,
             pinyinItems: () -> List<KeyDef>,
         ): List<KeyDef> = when {
             candidates.isNotEmpty() -> pinyinItems()
-            auxBarItems.isNotEmpty() -> auxBarItems + customEntry
-            else -> userSymbolItems()
+            auxBarItems.isNotEmpty() -> auxBarItems + SymbolKeyboard.customEntryDef()
+            else -> symbolItems()
         }
 
         /**
@@ -252,6 +294,23 @@ abstract class BaseKeyboard(
             }
             return elements
         }
+
+        /**
+         * 行高权重（纯函数，可单测）：显式权重合法（行数对齐、
+         * 全正有限）时归一化；否则等分。行数 0 返回空表。
+         */
+        fun effectiveRowWeights(weights: List<Float>?, rowCount: Int): List<Float> {
+            if (rowCount <= 0) return emptyList()
+            val valid = weights?.takeIf {
+                it.size == rowCount && it.all { w -> w.isFinite() && w > 0f }
+            }
+            if (valid == null) return List(rowCount) { 1f / rowCount }
+            val total = valid.sumOf { it.toDouble() }
+            if (!total.isFinite() || total <= 0.0) {
+                return List(rowCount) { 1f / rowCount }
+            }
+            return valid.map { (it.toDouble() / total).toFloat() }
+        }
     }
 
     /**
@@ -262,6 +321,8 @@ abstract class BaseKeyboard(
      * 视图只持 KeyDef.Appearance（无 behaviors），模型才是动作真相。
      */
     protected val keyViewsByDef: Map<KeyDef, KeyView>
+    /** 由视图反查动作定义，供大写等动态槽位刷新复用显式 iconSlot。 */
+    protected val keyDefsByView: Map<KeyView, KeyDef>
     /**
      * 本键盘有无专用换行键（回车精简决策输入，以键盘身份判定）：
      * 九宫格覆写为 true（第二行那颗专用换行键），其他键盘恒 false。
@@ -276,6 +337,7 @@ abstract class BaseKeyboard(
     /** 回车两档底色上次应用的视图与底色（变化才重建背景，见 updateEditorInfo）。 */
     private var lastEnterKeyView: ImageKeyView? = null
     private var lastEnterBackground: Int? = null
+    private var lastEnterForeground: Int? = null
     // m3：上次空框态（禁用字色守卫用，与底色守卫分开）。
     private var lastEnterDisabled: Boolean = false
 
@@ -357,11 +419,10 @@ abstract class BaseKeyboard(
      * tint 取键的图标染色，基准边取键的图标尺寸（无则 24dp）。
      */
     private fun applyKeyThemeIcon(view: KeyView, def: KeyDef) {
-        val action = def.behaviors.firstNotNullOfOrNull { behavior ->
-            (behavior as? KeyDef.Behavior.Press)?.action
-        } ?: return
-        val drawable = keyIconResolver.drawableFor(
-            action = action,
+        if (def.appearance.skinHidePrimaryText) return
+        // 布局显式 iconSlot 优先于动作映射（drawableForKey 内决议）。
+        val info = keyIconResolver.drawableInfoForKey(
+            def = def,
             tintColor = view.themeIconTintColor,
             baseWidthPx = view.themeIconBasePx,
             baseHeightPx = view.themeIconBasePx,
@@ -369,8 +430,10 @@ abstract class BaseKeyboard(
         // M-H3：文字键（出厂空格键 keys.space）同样画主题图标；
         // 其余视图类型无主题图标能力时不动。
         when (view) {
-            is ImageKeyView -> view.applyThemeIcon(drawable)
-            is TextKeyView -> view.applyThemeIcon(drawable)
+            is ImageKeyView -> view.applyThemeIcon(info, view.themeIconTintColor)
+            is TextKeyView -> view.applyThemeIcon(info, view.themeIconTintColor)
+            is AltTextKeyView -> view.applyThemeIcon(info, view.themeIconTintColor)
+            is ImageTextKeyView -> view.applyThemeIcon(info, view.themeIconTintColor)
             else -> return
         }
     }
@@ -398,9 +461,14 @@ abstract class BaseKeyboard(
     init {
         // 单键补丁（主题编辑器，见构造参数 patchLayoutId）：
         // init 内一律用打过补丁的 layout；无补丁时返回同一对象。
-        val layout = patchLayoutId?.let {
+        val patched = patchLayoutId?.let {
             SkinSnapshotStore.patchedKeyDefs(it, keyLayout, colors)
         } ?: keyLayout
+        // 风景主题逐键键帽：生效背景是风景底图时给字母/功能键写
+        // 键帽资产 id（KeyView 面层异步解码）；单键补丁贴图优先，
+        // 非风景主题原样返回同一对象。
+        val themeStyled = KeyboardSkinRuntime.applyThemePackStyles(context, patched, colors, patchLayoutId)
+        val layout = SceneryKeycaps.applyToRows(themeStyled, colors.backgroundImageAsset)
         /**
          * L1 跨行列模型：spanCol = 其左侧的行内键数（0 = 行首，
          * 已按起始行行内键数钳制）；null 列信息沿用 alignSpanEnd
@@ -451,8 +519,10 @@ abstract class BaseKeyboard(
         // rowSpans 每项为（跨行键定义，本行占位格列号）：同一跨行键
         // 在不同行的列号可以不同（靠右键在每行都放最后）。
         val rowSpans = layout.indices.map { rowIndex ->
-            val inRowCount = layout[rowIndex].count { it.appearance.rowSpan <= 1 }
-            spanDefs.filter { rowIndex in it.startRow..it.endRow }
+            val partWidths = layout[rowIndex].filter { it.appearance.rowSpan <= 1 }
+                .map { it.appearance.percentWidth }
+            val inRowCount = partWidths.size
+            val ordered = spanDefs.filter { rowIndex in it.startRow..it.endRow }
                 .map { sd ->
                     sd to spacerCol(
                         sd.def.appearance.spanCol,
@@ -460,7 +530,14 @@ abstract class BaseKeyboard(
                         inRowCount,
                     )
                 }
-                .sortedBy { it.second }
+                .sortedBy { (span, column) ->
+                    span.def.appearance.spanStart?.takeIf { it.isFinite() && it in 0f..1f }
+                        ?: (column.toFloat() / inRowCount.coerceAtLeast(1))
+                }
+            val columns = SpanColumnPlacement.columns(partWidths, ordered.map { (span, column) ->
+                SpanColumnPlacement.Span(span.def.appearance.percentWidth, column, span.def.appearance.spanStart)
+            })
+            ordered.mapIndexed { index, (span, _) -> span to columns[index] }
         }
         // F07 分体缺口（行链内不可见占位格）：每行（拆点列号，缺口占比），
         // 未激活时全 null，行装配与旧口径一致。宽面（默认 >600dp）才
@@ -548,7 +625,14 @@ abstract class BaseKeyboard(
             constraintLayout {
                 elements.forEachIndexed { index, (view, width) ->
                     add(view, lParams {
-                        centerVertically()
+                        // 行内键填满行高（v0.0.1.34 几何残口）：旧口径
+                        // 只 centerVertically、键高随内容（文字/图文/
+                        // 图标内在高各异），底行 ?123/句号/空格/中英
+                        // 高低不齐、侧栏与发送键整列高与邻键错位。
+                        // 填满后同行同高同底，键面间距只由 vMargin 定。
+                        height = 0
+                        topOfParent()
+                        bottomOfParent()
                         if (index == 0) {
                             leftOfParent()
                             horizontalChainStyle = LayoutParams.CHAIN_PACKED
@@ -568,8 +652,16 @@ abstract class BaseKeyboard(
                 // 无写入方，分支永不执行（死代码清理 L7）
             }
         }
+        // 行高恒按权重分（无显式权重时等分）：旧口径行高随内容、
+        // 链 spread 摊余量，各面行高与键高不一致（九宫格侧栏/
+        // 发送键整列高、底行不齐）。等分后跨行键高恰为所跨行
+        // 高之和，上下沿与邻键行界对齐。
+        val validRowWeights = effectiveRowWeights(rowHeightWeights, keyRows.size)
         keyRows.forEachIndexed { index, row ->
             add(row, lParams {
+                height = 0
+                verticalWeight = validRowWeights[index]
+                if (index == 0) verticalChainStyle = LayoutParams.CHAIN_SPREAD
                 if (index == 0) topOfParent()
                 else below(keyRows[index - 1])
                 if (index == keyRows.size - 1) bottomOfParent()
@@ -596,8 +688,14 @@ abstract class BaseKeyboard(
                 if (other.first === sd) break
                 left += other.first.def.appearance.percentWidth
             }
-            left += startParts.take(sd.spanCol)
+            val startColumn = startCovering.firstOrNull { it.first === sd }?.second ?: sd.spanCol
+            left += startParts.take(startColumn)
                 .sumOf { it.appearance.percentWidth.toDouble() }.toFloat() * startScale
+            // Exact source columns remain stable even when neighboring columns
+            // have different row cuts. Split mode reflows through the row spacers.
+            if (splitGaps[sd.startRow] == null) {
+                sd.def.appearance.spanStart?.takeIf { it.isFinite() && it in 0f..1f }?.let { left = it }
+            }
             val spanWidth = sd.def.appearance.percentWidth
             val bias =
                 if (1f - spanWidth > 0f) (left / (1f - spanWidth)).coerceIn(0f, 1f) else 0f
@@ -613,6 +711,7 @@ abstract class BaseKeyboard(
 
         // 注册表收口：行内键在行装配时已记，跨行键在上文已记。
         keyViewsByDef = registry
+        keyDefsByView = registry.entries.associate { (def, view) -> view to def }
 
         rippleView = KeyboardRippleView(context).apply {
             id = generateViewId()
@@ -626,6 +725,52 @@ abstract class BaseKeyboard(
             leftOfParent()
             rightOfParent()
         })
+        if (effectState.gap.enabled) {
+            val gapView = KeyGapLightView(context).apply {
+                id = generateViewId()
+                isClickable = false
+                isEnabled = false
+                isFocusable = false
+                config = effectState.gap
+                accentColor = colors.accentKeyBackground
+            }
+            add(gapView, lParams {
+                topOfParent()
+                bottomOfParent()
+                leftOfParent()
+                rightOfParent()
+            })
+            // 光层在键帽之下：移到子视图最前（先画）。
+            val params = gapView.layoutParams
+            removeView(gapView)
+            addView(gapView, 0, params)
+            gapLightView = gapView
+        }
+    }
+
+    /** 键格矩形供给光层（语音行/脉冲单位）：尺寸变了才重算，不进按键热路径。 */
+    private fun ensureGapRects() {
+        val gapView = gapLightView ?: return
+        if (gapRectsWidth == width && gapRectsHeight == height) return
+        gapRectsWidth = width
+        gapRectsHeight = height
+        getLocationOnScreen(boardLoc)
+        val rects = FloatArray(keyViewsByDef.size * 4)
+        var i = 0
+        for (key in keyViewsByDef.values) {
+            key.getLocationOnScreen(keyLoc)
+            rects[i * 4] = (keyLoc[0] - boardLoc[0]).toFloat()
+            rects[i * 4 + 1] = (keyLoc[1] - boardLoc[1]).toFloat()
+            rects[i * 4 + 2] = rects[i * 4] + key.width
+            rects[i * 4 + 3] = rects[i * 4 + 1] + key.height
+            i++
+        }
+        gapView.setKeyRects(rects, i)
+    }
+
+    override fun onVoiceAmplitude(amplitude: Float) {
+        ensureGapRects()
+        gapLightView?.voice(amplitude)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -637,8 +782,18 @@ abstract class BaseKeyboard(
             is KeyDef.Appearance.Image -> ImageKeyView(context, colors, def.appearance)
             is KeyDef.Appearance.SidePannel -> SidePanelKeyView(context, colors, def.appearance)
         }.apply {
+            // Pure layout insets have no gesture listeners, accessibility focus
+            // or key effects. INVISIBLE keeps their measured width in the chain.
+            if (def.appearance.visibility == View.INVISIBLE && def.behaviors.isEmpty() && def.popups.isNullOrEmpty()) {
+                isClickable = false
+                isFocusable = false
+                isEnabled = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                return@apply
+            }
             if (def.appearance.viewId == KeyView.button_return && this is ImageKeyView) {
                 returnKeyView = this
+                returnKeyDef = def
             }
             if (def.appearance.viewId == KeyView.button_space && this is TextKeyView) {
                 spaceKeyView = this
@@ -649,10 +804,17 @@ abstract class BaseKeyboard(
             // 无图标（null）时不动，回落现有文字／icon 逻辑。回车与
             // 大小写的状态态分别由 updateEditorInfo 与子类刷新。
             // M-H3：文字键（出厂空格键）同样进主题图标路。
-            if (this is ImageKeyView || this is TextKeyView) {
+            if (this is ImageKeyView || this is TextKeyView ||
+                this is AltTextKeyView || this is ImageTextKeyView
+            ) {
                 applyKeyThemeIcon(this, def)
             }
             borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isStrokeDrawn(context)
+            // 键面光效分项门（高亮/炫光/动画各自独立）。
+            userHighlightEnabled = effectState.highlight
+            userGlowEnabled = effectState.glow
+            userAnimationEnabled = effectState.animation
+            glowAccentColor = colors.accentKeyBackground
             // 手势可调口径（2026-10-29 批量第 4 项）：建键时按偏好注入，
             // 与滑动阈值同口径（建键时取值，下次键盘重建生效）
             longPressDelayMs = KeyboardManager.Keyboard.Gesture.getLongPressTimeoutMs(context).toLong()
@@ -670,9 +832,10 @@ abstract class BaseKeyboard(
             skinSoundMuted = def.skinSoundMuted
             // M-Y1：主题档位音注入（按第一个 Press 动作定档位；
             // 无 Press 行为时 null，DOWN 走标准音）。
-            themeKeySoundKind = def.behaviors.firstNotNullOfOrNull { behavior ->
+            themeKeySoundAction = def.behaviors.firstNotNullOfOrNull { behavior ->
                 (behavior as? KeyDef.Behavior.Press)?.action
-            }?.let { keySoundKindForPressAction(it) }
+            }
+            themeKeySoundKind = themeKeySoundAction?.let { keySoundKindForPressAction(it) }
             // G1 前景多层叠加：视图建成后挂一次（文本/图标层压主文字之上）
             attachForegroundLayers()
             // 滑动方向指示：flag 为总闸，方向以合并后滑动行为为准
@@ -717,6 +880,23 @@ abstract class BaseKeyboard(
                 }
             }
             onPressedChanged = { key ->
+                val pressAction = def.behaviors
+                    .filterIsInstance<KeyDef.Behavior.Press>().firstOrNull()?.action
+                // 按键气泡：按下即弹（开关门控在 showPreview 内
+                // 再查一次），松手清除；长按弹窗接管后由其路径
+                // 覆盖。功能键（无文字）不弹。
+                if (key.isPressed) {
+                    if (shouldShowKeyBubble(
+                            com.jobeen.hime.input.KeyboardPagePrefs
+                                .isKeyBubbleEnabled(context),
+                            key.displayText,
+                        )
+                    ) {
+                        showPreview(key)
+                    }
+                } else {
+                    previewPopup.dismiss()
+                }
                 if (key.isPressed) {
                     val isSwitchAction = def.behaviors.any { b ->
                         b is KeyDef.Behavior.Press && (b.action is KeyboardAction.LayoutSwitchAction || b.action is KeyboardAction.RotateSchema || b.action is KeyboardAction.ResumeAction)
@@ -727,6 +907,69 @@ abstract class BaseKeyboard(
                         val cx = keyLoc[0] + key.width / 2f - boardLoc[0]
                         val cy = keyLoc[1] + key.height / 2f - boardLoc[1]
                         rippleView.startRipple(cx, cy, key)
+                    }
+                    // 键缝动效按下触发：删除往里收、切换扩散、其余打字往外；
+                    // 空格/回车的上屏色带在松手时发（见下）。
+                    gapLightView?.let { gap ->
+                        ensureGapRects()
+                        key.getLocationOnScreen(keyLoc)
+                        this@BaseKeyboard.getLocationOnScreen(boardLoc)
+                        val left = (keyLoc[0] - boardLoc[0]).toFloat()
+                        val top = (keyLoc[1] - boardLoc[1]).toFloat()
+                        val right = left + key.width
+                        val bottom = top + key.height
+                        when (pressAction) {
+                            is KeyboardAction.BackspaceAction,
+                            is KeyboardAction.DeleteForwardAction,
+                            is KeyboardAction.DeleteTextAction,
+                            is KeyboardAction.ClearAction ->
+                                gap.press(KeyGapEvent.DELETE, left, top, right, bottom)
+                            is KeyboardAction.CapsAction,
+                            is KeyboardAction.LayoutSwitchAction,
+                            is KeyboardAction.LangSwitchAction,
+                            is KeyboardAction.ToggleAsciiModeAction,
+                            is KeyboardAction.RotateSchema,
+                            is KeyboardAction.SwitchSchemaByValue,
+                            is KeyboardAction.SelectSchema,
+                            is KeyboardAction.SwitchKeyboardTypeAction,
+                            is KeyboardAction.ResumeAction,
+                            is KeyboardAction.MomentaryShiftAction,
+                            is KeyboardAction.ToggleTraditionalAction ->
+                                gap.band(
+                                    KeyGapEvent.SWITCH, KeyGapLightView.BAND_WAVE,
+                                    left, top, right, bottom,
+                                )
+                            is KeyboardAction.SpaceAction,
+                            is KeyboardAction.ReturnAction -> Unit
+                            else -> gap.press(KeyGapEvent.TYPING, left, top, right, bottom)
+                        }
+                        val hasLongPress = def.behaviors.any {
+                            it is KeyDef.Behavior.LongPress
+                        } || !def.popups.isNullOrEmpty()
+                        if (hasLongPress) {
+                            gap.holdStart(left, top, right, bottom, key.longPressDelayMs)
+                        }
+                    }
+                } else {
+                    gapLightView?.let { gap ->
+                        gap.holdEnd()
+                        key.getLocationOnScreen(keyLoc)
+                        this@BaseKeyboard.getLocationOnScreen(boardLoc)
+                        val left = (keyLoc[0] - boardLoc[0]).toFloat()
+                        val top = (keyLoc[1] - boardLoc[1]).toFloat()
+                        val right = left + key.width
+                        val bottom = top + key.height
+                        when (pressAction) {
+                            is KeyboardAction.SpaceAction -> gap.band(
+                                KeyGapEvent.COMMIT, KeyGapLightView.BAND_RISE,
+                                left, top, right, bottom,
+                            )
+                            is KeyboardAction.ReturnAction -> gap.band(
+                                KeyGapEvent.COMMIT, KeyGapLightView.BAND_SWEEP,
+                                left, top, right, bottom,
+                            )
+                            else -> Unit
+                        }
                     }
                 }
             }
@@ -853,6 +1096,8 @@ abstract class BaseKeyboard(
             // 空格移光标状态机（C20）：行为循环里建、循环后链语音
             // 接管标记；同一键只有一个空格行为，最多一个实例。
             var spaceCursorDrag: SpaceCursorDrag? = null
+            var repeatEpoch: Long? = null
+            var hasRepeatBehavior = false
             def.behaviors.forEach { behavior ->
                 when (behavior) {
                     is KeyDef.Behavior.Press -> {
@@ -943,7 +1188,16 @@ abstract class BaseKeyboard(
 
                     is KeyDef.Behavior.Repeat -> {
                         repeatEnabled = true
-                        onRepeatListener = { onAction(behavior.action) }
+                        hasRepeatBehavior = true
+                        onRepeatListener = {
+                            val captured = repeatEpoch
+                            if (captured != null &&
+                                captured == com.jobeen.hime.base.speech.SherpaSpeechClient
+                                    .currentEditorEpoch()
+                            ) {
+                                onAction(behavior.action)
+                            }
+                        }
                     }
 
                     is KeyDef.Behavior.Swipe -> {
@@ -1046,11 +1300,26 @@ abstract class BaseKeyboard(
                                         SystemClock.uptimeMillis(),
                                         // 空格滑行开关：创建前读一次偏好，
                                         // 关时不起步（同键 Swipe 计步与长按
-                                        // 行为不变）。
-                                        settingOn = spaceCursorEnabled,
+                                        // 行为不变）。外部皮肤「键盘设置 · 划动调整
+                                        // 预编辑光标位置」：组字中滑行移动预编辑
+                                        // 光标受该开关控制（默认关）。
+                                        settingOn = spaceCursorEnabled &&
+                                            (!KeyboardStateManager.isComposingNow ||
+                                                com.jobeen.hime.input.KeyboardPagePrefs
+                                                    .isSwipePreeditCursorEnabled(context)),
                                         // 弹窗等覆盖层出现时不起步。
                                         isIdle = !keyboardPopup.isShowing(),
                                     )
+                                    gapLightView?.let { gap ->
+                                        getLocationOnScreen(keyLoc)
+                                        this@BaseKeyboard.getLocationOnScreen(boardLoc)
+                                        gap.bead(
+                                            keyLoc[0] - boardLoc[0] + event.x,
+                                            (keyLoc[1] - boardLoc[1]).toFloat(),
+                                            result.entered,
+                                        )
+                                        if (result.steps != 0) gap.beadTick()
+                                    }
                                     if (result.entered) {
                                         // 起步即取消待发长按：起步位移 14dp
                                         // 小于语音长按的 20dp 摘除位移，起步
@@ -1073,6 +1342,7 @@ abstract class BaseKeyboard(
 
                                 else -> {
                                     cursorDrag.reset()
+                                    gapLightView?.beadEnd()
                                     false
                                 }
                             }
@@ -1145,6 +1415,14 @@ abstract class BaseKeyboard(
                     prevTouchMove(pointerId, rawX, rawY)
                 }
             }
+            if (hasRepeatBehavior) {
+                val prevDownForRepeat = onTouchDownListener
+                onTouchDownListener = { v ->
+                    repeatEpoch =
+                        com.jobeen.hime.base.speech.SherpaSpeechClient.currentEditorEpoch()
+                    prevDownForRepeat?.invoke(v)
+                }
+            }
             if (hasMomentaryShift) {
                 // 按住上档链式接线：popups/语音分支已占位时
                 // 不得覆盖（单槽位监听），一律追加在原监听之后；
@@ -1176,6 +1454,8 @@ abstract class BaseKeyboard(
     }
 
     private fun showPreview(view: KeyView) {
+        // 外部皮肤「键盘设置 · 按键气泡」：关闭时不弹按键气泡预览。
+        if (!com.jobeen.hime.input.KeyboardPagePrefs.isKeyBubbleEnabled(context)) return
         val text = view.displayText ?: return
         // 逐键短按气泡（hintStyle）：尺寸与溢出检测由皮肤逐键
         // 指定，未配时弹窗走默认尺寸与顶层 bubbleOverflowCheck。
@@ -1239,11 +1519,14 @@ abstract class BaseKeyboard(
     }
 
     protected open fun onAction(action: KeyboardAction) {
-        // M1：“自定义”入口就地处理（原 T9/Compact/Generic 三处同款覆写
-        // 的唯一实现）：直接起符号设置页，不下发引擎、不进服务分发，
-        // 也不记按键埋点／统计（与原三处 early-return 同口径）。
+        // 左竖栏“自定义”入口就地处理：直接起左侧符号栏设置页，
+        // 不下发引擎、不进服务分发（九宫格／紧凑／自创布局共用）。
         if (action is KeyboardAction.OpenSymbolBarSettingsAction) {
-            val intent = Intent(context, SymbolBarSettingsActivity::class.java)
+            val intent = Intent(context, com.jobeen.hime.ui.SymbolBarSettingsActivity::class.java)
+                .putExtra(
+                    com.jobeen.hime.ui.SymbolBarSettingsActivity.EXTRA_KIND,
+                    action.kind.name,
+                )
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(intent) }
             return
@@ -1260,8 +1543,9 @@ abstract class BaseKeyboard(
             KeyLatencyProbe.started()
         }
         // 输入统计（2026-10-29 item-1 C）：按键计数（语音拖动
-        // 探针除外，见 InputStats.noteKeyPress）。
-        com.jobeen.hime.input.stats.InputStats.noteKeyPress(action)
+        // 探针除外，见 InputStats.noteKeyPress）；带键盘名，热力
+        // 网格跟当期多数布局走（九宫格／26 键）。
+        com.jobeen.hime.input.stats.InputStats.noteKeyPress(action, name())
         // 回车精简决策：图标不再决定行为（旧的按 returnKeyIcon
         // 换成 MultiReturnAction 的变换已删），长按 force 旁路已删。
         // 这里只把键盘身份（有无专用换行键）填进动作，真正的
@@ -1372,6 +1656,7 @@ abstract class BaseKeyboard(
     override fun onDetach() {
         Timber.d("Keyboard onDetach")
         rippleView.cancelRipple()
+        gapLightView?.clearAll()
         resetSidePanelPosition()
         previewPopup.dismiss()
         keyboardPopup.dismiss()
@@ -1437,17 +1722,29 @@ abstract class BaseKeyboard(
                 EnterFieldBoundary.toEditorAction(displayOutcome.action)
             else -> EditorInfo.IME_ACTION_UNSPECIFIED
         }
-        val returnThemeDrawable = returnKeyView?.let { view ->
-            keyIconResolver.drawableFor(
-                action = KeyboardAction.ReturnAction(),
+        // 档位先算（m2/m3/m4）：取图 tint、工厂图 tint、文字标签
+        // 与底色同档决议。单键显式覆写（skinIconTintColor／
+        // skinTextColor）仍最高——作者显式指定，与档位底不配套
+        // 时责任在覆写方；无覆写时前景随档位走，不再恒取蓝档色。
+        val enterTier = enterKeyTierForOutcome(displayOutcome, field, empty)
+        val enterForeground = enterKeyForegroundFor(colors, enterTier)
+        val returnIconTint = returnKeyView?.let { view ->
+            view.def.skinIconTintColor ?: view.def.skinTextColor
+                ?: enterForeground
+        } ?: enterForeground
+        val returnThemeDrawable = returnKeyView?.takeUnless { it.def.skinHidePrimaryText }?.let { view ->
+            returnKeyDef?.let { def -> keyIconResolver.drawableInfoForKey(
+                def = def,
                 editorAction = returnEditorAction,
-                tintColor = view.themeIconTintColor,
+                tintColor = returnIconTint,
                 baseWidthPx = view.themeIconBasePx,
                 baseHeightPx = view.themeIconBasePx,
-            )
+            ) }
         }
         if (returnThemeDrawable != null) {
-            returnKeyView?.applyThemeIcon(returnThemeDrawable)
+            returnKeyView?.let { view ->
+                view.applyThemeIcon(returnThemeDrawable, returnIconTint)
+            }
         } else {
             if (returnKeyView?.isThemeIconShown == true) {
                 returnKeyView?.clearThemeIcon()
@@ -1458,7 +1755,26 @@ abstract class BaseKeyboard(
                 returnKeyView?.img?.imageResource = returnKeyIcon
             }
         }
+        // 工厂图/字形/组字标签前景同档（主题图 tint 已在上方同步）。
+        returnKeyView?.applyEnterForeground(returnIconTint)
         enterTextSetters.forEach { it(enterLabel) }
+        for (view in enterTextKeyViews) {
+            if (view.def.skinHidePrimaryText) continue
+            val def = keyDefsByView[view] ?: continue
+            val tint = view.def.skinIconTintColor ?: view.def.skinTextColor ?: enterForeground
+            val themed = keyIconResolver.drawableInfoForKey(
+                def = def,
+                editorAction = returnEditorAction,
+                tintColor = tint,
+                baseWidthPx = view.themeIconBasePx,
+                baseHeightPx = view.themeIconBasePx,
+            )
+            when (view) {
+                is TextKeyView -> if (themed != null) view.applyThemeIcon(themed, tint) else view.clearThemeIcon()
+                is AltTextKeyView -> if (themed != null) view.applyThemeIcon(themed, tint) else view.clearThemeIcon()
+                is ImageTextKeyView -> if (themed != null) view.applyThemeIcon(themed, tint) else view.clearThemeIcon()
+            }
+        }
         // 回车两档底色：按编辑框动作分档（蓝档 = 提交类动作，其余
         // 普通档，见 [enterKeyTierFor]）；底色取自当前配色方案的
         // 回车两档槽位（包未写时普通档回落重音键底色、蓝档回落
@@ -1468,20 +1784,26 @@ abstract class BaseKeyboard(
         // m2/m3/m4：档位走 enterKeyTierForOutcome（禁用优先、组字中
         // 保持类型色）；文本回车键同步刷同一底色（m2），空框时文
         // 字同步置禁用字色（m3，见下方的 setLabelDisabled）。
-        val enterTier = enterKeyTierForOutcome(displayOutcome, field, empty)
         val enterBackground = enterKeyBackgroundFor(colors, enterTier)
         val backgroundChanged = enterBackground != lastEnterBackground
-        if (returnKeyView !== lastEnterKeyView || backgroundChanged) {
+        if (returnKeyView !== lastEnterKeyView || backgroundChanged ||
+            enterForeground != lastEnterForeground
+        ) {
             lastEnterKeyView = returnKeyView
             lastEnterBackground = enterBackground
+            lastEnterForeground = enterForeground
             returnKeyView?.let {
                 it.backgroundOverride = enterBackground
                 it.refreshBackground()
             }
-            // m2：文本回车键与图标回车键同一底色。
+            // m2：文本回车键与图标回车键同一底色、同一档位前景
+            // （单键显式文字色覆写仍最高）。
             for (view in enterTextKeyViews) {
                 view.backgroundOverride = enterBackground
                 view.refreshBackground()
+                view.setLabelColor(
+                    view.def.skinTextColor ?: enterForeground,
+                )
             }
         }
         // m3：禁用字色与底色分开守卫——空框翻转时档位底色可能

@@ -6,10 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * M-R6：GIF 背景是死代码——`gifDrawable` 全仓只在两处被 stop 后置
- * null，永不赋非 null；`applyWindowBackground` 注释称“动画 GIF 解
- * 原文件成 AnimatedImageDrawable”无对应代码；GIF 经 BitmapFactory
- * 解码只剩静态首帧。决定：删字段与注释，文档注明只显示首帧。
+ * M-R6 原结论：GIF 动图字段是死代码，已删。皮肤再核查 B 组补齐
+ * 动图链：首帧位图走既有解码（摆放/镜像/回落），Android 9+ 经
+ * SkinImageStore.requestAnimated 解 AnimatedImageDrawable 循环
+ * 播放；旧死字段名仍不得回潮。
  */
 class GifBackgroundDeadCodeTest {
 
@@ -25,14 +25,15 @@ class GifBackgroundDeadCodeTest {
         assertTrue("gifDrawable 死代码应已删除：$hits", hits.isEmpty())
     }
 
-    @Test fun applyWindowBackground_documentsFirstFrameOnly() {
+    @Test fun applyWindowBackground_wiresAnimatedGif() {
         val source = File(
             resolveMainRoot(),
             "input/keyboard/window/KeyboardWindowView.kt",
         ).readText()
         assertTrue(
-            "应注明 GIF 背景只显示首帧",
-            source.contains("GIF 背景只显示首帧"),
+            "应接 GIF 动图层（requestAnimated）",
+            source.contains("refreshAnimatedBackground") &&
+                source.contains("requestAnimated"),
         )
     }
 

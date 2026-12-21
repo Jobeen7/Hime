@@ -3,7 +3,7 @@ package com.jobeen.hime.data.merge
 
 import android.content.Context
 import com.jobeen.hime.base.util.DigestUtil
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import java.io.File
 import java.io.IOException
 import org.mozilla.javascript.Context as RhinoContext

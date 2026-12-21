@@ -10,6 +10,7 @@ import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,8 +68,14 @@ class SchemeDirsTest {
             assertEquals("default-pkg", SchemeDirs.newImportDirName(root, "default"))
             File(root, "default-pkg").mkdirs()
             assertEquals("default-pkg-1", SchemeDirs.newImportDirName(root, "default"))
-            // 净化与 importDirName 同口径。
-            assertEquals("a_b", SchemeDirs.newImportDirName(root, "a/b"))
+            // 净化与 importDirName 同口径：净化改名（a/b → a_b）加原名
+            // 短哈希，与字面名 a_b 不再撞同一目录。
+            assertEquals(
+                SchemeDirs.importDirName("a/b"),
+                SchemeDirs.newImportDirName(root, "a/b"),
+            )
+            assertNotEquals("a_b", SchemeDirs.newImportDirName(root, "a/b"))
+            assertTrue(SchemeDirs.newImportDirName(root, "a/b").startsWith("a_b-"))
         } finally {
             root.deleteRecursively()
         }

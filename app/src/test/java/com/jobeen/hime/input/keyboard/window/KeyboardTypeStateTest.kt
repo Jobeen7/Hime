@@ -86,6 +86,26 @@ class KeyboardTypeStateTest {
     }
 
     @Test
+    fun boundLayoutReattachKeepsSkinLayout() {
+        // 主题绑定布局即拼音主键盘面：当前是绑定布局直接重显，
+        // 不被类型解析翻回出厂 T9（外部皮肤只剩配色的根因）。
+        assertEquals(
+            ReattachAction.Reshow,
+            decideReattach("custom:bundle-layout-1", "pinyin", "T9", null, "custom:bundle-layout-1"),
+        )
+        // 换肤后当前仍是出厂主键盘：切类型落绑定布局。
+        assertEquals(
+            ReattachAction.SwitchType("pinyin"),
+            decideReattach("T9", "pinyin", "T9", null, "custom:bundle-layout-1"),
+        )
+        // 英文类型不受绑定影响，照常走内置解析。
+        assertEquals(
+            ReattachAction.SwitchType("alphabetic"),
+            decideReattach("custom:bundle-layout-1", "alphabetic", "T9", null, "custom:bundle-layout-1"),
+        )
+    }
+
+    @Test
     fun toolTypeCollapseReopenReattaches() {
         assertEquals(
             ReattachAction.Reshow,

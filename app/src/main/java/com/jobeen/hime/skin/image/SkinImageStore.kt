@@ -1,12 +1,16 @@
 package com.jobeen.hime.skin.image
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.jobeen.hime.data.App
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.skin.model.NINE_PATCH_MAX_BYTES
 import com.jobeen.hime.skin.model.NinePatchChunk
 import com.jobeen.hime.skin.model.parseNinePatchPng
@@ -57,6 +61,10 @@ internal object SkinImageStoreLogic {
         if (id.any { it.isWhitespace() || it == '\\' }) return false
         return id.all { it.isLetterOrDigit() || it in "_-./" }
     }
+
+    /** 是否 GIF 动图资产（背景动图播放判定；无扩展名不猜）。 */
+    fun isGifAsset(id: String): Boolean =
+        id.endsWith(".gif", ignoreCase = true)
 
     /** 是否已带图片扩展名。 */
     fun hasImageExtension(id: String): Boolean =
@@ -223,6 +231,59 @@ object SkinImageStore {
                 // 世代已变或解码失败：不进缓存；过期结果回调 null，
                 // 调用方以颜色回落，不会把旧主题图贴到新主题上。
                 mainHandler.post { entry.callbacks.forEach { it(null) } }
+            }
+        }
+    }
+
+    /**
+     * 异步请求 GIF 动图（背景图专用）：Android 9+ 经 ImageDecoder
+     * 解 AnimatedImageDrawable 无限循环；低版本/非动图/解码失败
+     * 回 null，调用方保留首帧位图。字节上限与导入层同口径
+     * （1 MiB 自选图上限的 8 倍容主题图），后台线程解码，
+     * 回调恒主线程。不进位图缓存（动图帧由平台持有）。
+     */
+    @SuppressLint("NewApi") // 入口已守 SDK>=P，低版本直接回 null。
+    fun requestAnimated(
+        context: Context,
+        assetId: String,
+        onDrawable: (AnimatedImageDrawable?) -> Unit,
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P ||
+            !SkinImageStoreLogic.isSafeAssetId(assetId) ||
+            !SkinImageStoreLogic.isGifAsset(assetId)
+        ) {
+            mainHandler.post { onDrawable(null) }
+            return
+        }
+        val appContext = context.applicationContext
+        val requestedGeneration = generation
+        decoder.execute {
+            val drawable = try {
+                val stream = openStream(appContext, assetId)
+                if (stream == null) {
+                    null
+                } else {
+                    val bytes = stream.use { it.readBytes() }
+                    if (bytes.isEmpty() || bytes.size > 8 * 1024 * 1024) {
+                        null
+                    } else {
+                        val source = ImageDecoder.createSource(
+                            java.nio.ByteBuffer.wrap(bytes),
+                        )
+                        (ImageDecoder.decodeDrawable(source)
+                            as? AnimatedImageDrawable)?.apply {
+                            repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                logDecodeFailure(assetId, "animated_exception")
+                null
+            }
+            if (requestedGeneration == generation) {
+                mainHandler.post { onDrawable(drawable) }
+            } else {
+                mainHandler.post { onDrawable(null) }
             }
         }
     }
@@ -462,9 +523,22 @@ object SkinImageStore {
     }
 
     private fun openStream(context: Context, assetId: String): InputStream? {
+        // 风景整套素材懒安装：scenery/<套>/<名>.png 首次取图时解包
+        // 只补缺失（后台解码线程内，不在按键热路径）；失败不拦供给，
+        // 继续走库目录/内置资产回落。
+        if (assetId.startsWith("scenery/") && assetId.count { it == '/' } >= 2) {
+            runCatching { SceneryPack.installIfNeeded(context) }
+        }
         val names = SkinImageStoreLogic.candidateNames(assetId)
         // 1. 皮肤库目录（用户皮肤资产）
         val library = runCatching { App.skinLibraryDir }.getOrNull()
+        if (assetId.startsWith(com.jobeen.hime.skin.pack.KeyboardSkinStore.IMAGE_ASSET_PREFIX)) {
+            val file = library?.let {
+                com.jobeen.hime.skin.pack.KeyboardSkinStore.resolveAsset(it, assetId)
+            } ?: return null
+            if (!file.isFile || file.length() <= 0) return null
+            return runCatching { FileInputStream(file) }.getOrNull()
+        }
         if (library != null) {
             for (name in names) {
                 for (dir in listOf("skins", "assets", "skins/assets")) {

@@ -181,6 +181,7 @@ class AiRepository(
 
     suspend fun getInstructions(): List<AIInstruction> = instructions.getAll()
     override suspend fun getInstructionById(id: String): AIInstruction? = instructions.getById(id)
+    suspend fun updateInstruction(instruction: AIInstruction): Int = instructions.update(instruction)
 
     /**
      * 重置 AI 指令模板（WO52 9.1）：4 条指令改回初始定义——先全删再

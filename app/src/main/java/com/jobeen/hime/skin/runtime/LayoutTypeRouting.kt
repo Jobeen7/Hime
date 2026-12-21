@@ -15,11 +15,7 @@ import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.skin.model.KeyboardTypes
 import com.jobeen.hime.skin.model.WhitelistAction
 
-/**
- * 自创布局运行时接缝（快照无关简化版，自 CustomLayoutRuntime.kt 迁出；
- * 皮肤 v3 死壳删除后快照恒为 null，全部快照分支按 null 分支语义折叠：
- * 类型目标直接走内置出厂键盘名；custom: 名恒无类型、切换恒回落方案默认）。
- */
+/** Custom layouts and named skin pages use the same keyboard factory. */
 object LayoutTypeRouting {
 
     /** 自创布局运行时名前缀：`custom:<layoutId>`。 */
@@ -35,12 +31,9 @@ object LayoutTypeRouting {
             null
         }
 
-    /**
-     * 类型 → 目标布局名（快照恒 null：原 resolveTypeTarget 的快照绑定／
-     * 旧布局分支恒不命中，直接走内置出厂键盘名）。
-     */
+    /** An explicitly declared skin page wins; otherwise retain the built-in fallback. */
     fun resolveTypeTarget(type: String, schemaDefault: String): String =
-        builtinKeyboardName(type, schemaDefault)
+        KeyboardSkinRuntime.resolveType(type, schemaDefault) ?: builtinKeyboardName(type, schemaDefault)
 
     /**
      * 类型 → 内置出厂键盘名（回退链末级，永不返回未知名）：
@@ -66,28 +59,25 @@ object LayoutTypeRouting {
     }
 
 
-    /**
-     * 布局名 → 类型（快照恒 null：custom: 名恒返回 null——原先只有
-     * 快照表命中才返回类型；内置名按原表映射）。
-     */
+    /** Skin pages preserve their declared type; standalone user layouts remain alphabetic. */
     fun typeForLayoutName(name: String): String? {
+        KeyboardSkinRuntime.typeForPageName(name)?.let { return it }
         // 自定义布局为字母布局：按字母类型参与面板/类型逻辑。
         if (layoutIdOf(name) != null) return KeyboardTypes.ALPHABETIC
-        return when (name) {
+        return builtinTypeForLayoutName(name)
+    }
+
+    /** Pure built-in lookup, also used by skin routing without recursively querying itself. */
+    internal fun builtinTypeForLayoutName(name: String): String? = when (name) {
             QwertyKeyboard.NAME -> KeyboardTypes.ALPHABETIC
             T9Keyboard.NAME, T14Keyboard.NAME, T15Keyboard.NAME, T17Keyboard.NAME, T18Keyboard.NAME -> KeyboardTypes.PINYIN
             SymbolKeyboard.NAME -> KeyboardTypes.SYMBOLIC
             EmojiKeyboard.NAME -> KeyboardTypes.EMOJIS
             NumberKeyboard.NAME -> KeyboardTypes.NUMERIC
             else -> null
-        }
     }
 
-    /**
-     * 切换目标解析（快照恒 null：custom: 名恒无效 → 回落方案默认；
-     * 非 custom: 名直接返回原样）。
-     */
+    /** Named built-in requests can target a skin page, including forced number keyboards. */
     fun resolveSwitchTarget(requested: String, schemaDefault: String): String =
-        // 自定义布局已可真实构建（CustomLayoutStore），直达不回落。
-        requested
+        KeyboardSkinRuntime.resolveSwitchTarget(requested, schemaDefault) ?: requested
 }

@@ -23,16 +23,6 @@ object JsonUtil {
     val lenient: Json = Json { ignoreUnknownKeys = true }
 
     /**
-     * 未知键忽略＋写出默认值（与 [lenient] 的唯一差别是 encodeDefaults）。
-     * 共享方：UpdateHosts、UpdateMirror（编解码同一份远端配置/规则文件，
-     * 写出缺默认值会改变落盘字节，故不能降级为 [lenient]）。
-     */
-    val lenientEncodeDefaults: Json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
-
-    /**
      * 未知键忽略＋美化写出（默认 4 空格缩进）。
      * 共享方：ThemeStore、SkinCatalog、IconThemeStore（pack 版目录文件），
      * 三处都以同一格式读＋写同一类落盘文件。

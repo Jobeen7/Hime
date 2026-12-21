@@ -3,7 +3,7 @@
 package com.jobeen.hime.input
 
 import com.jobeen.hime.base.speech.SherpaSpeechClient
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 
 /**
  * 按键拒绝原因（WO38 E1-9）：只记原因名与纪元元数据，不含按键

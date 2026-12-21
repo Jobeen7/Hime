@@ -400,6 +400,7 @@ internal fun collectSearchMatches(
     maxResults: Int = MAX_SEARCH_MATCHES,
 ): List<File> {
     val keyword = query.lowercase(java.util.Locale.ROOT)
+    val canonicalRoot = runCatching { root.canonicalFile }.getOrNull() ?: return emptyList()
     val matches = mutableListOf<File>()
     val pending = ArrayDeque<File>()
     var visited = 0
@@ -407,6 +408,13 @@ internal fun collectSearchMatches(
     visited++
     while (pending.isNotEmpty() && matches.size < maxResults) {
         val file = pending.removeFirst()
+        // 安全：符号链接指向根外时不枚举、不泄露其元数据。
+        val canonical = runCatching { file.canonicalFile }.getOrNull() ?: continue
+        if (canonical != canonicalRoot &&
+            !canonical.path.startsWith(canonicalRoot.path + File.separator)
+        ) {
+            continue
+        }
         if (file.name.lowercase(java.util.Locale.ROOT).contains(keyword)) {
             matches.add(file)
             if (matches.size >= maxResults) break

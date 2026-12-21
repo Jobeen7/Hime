@@ -5,6 +5,7 @@ package com.jobeen.hime.skin.icon
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.input.keyboard.key.KeyIds
 import com.jobeen.hime.skin.icon.KeyIconSlotMap.CapsIconState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -20,6 +21,36 @@ import org.junit.Test
  * 唯一不可达的一项，见 [unicodeSlot_hasNoAction]。
  */
 class KeyIconSlotMapTest {
+
+    @Test fun ordinaryKeys_mapToRegisteredThemeSlots() {
+        for (letter in 'A'..'Z') {
+            assertEquals("keys.letter.${letter.lowercaseChar()}",
+                KeyIconSlotMap.slotForKey("KEY_$letter", KeyboardAction.KeySequenceAction(letter.toString())))
+        }
+        for (digit in '0'..'9') {
+            assertEquals("keys.numpad.$digit",
+                KeyIconSlotMap.slotForKey("NUM_KEY_$digit", KeyboardAction.CommitAction(digit.toString())))
+        }
+        assertEquals("keys.period", KeyIconSlotMap.slotForKey(KeyIds.Qwerty.KEY_PERIOD, KeyboardAction.CommitAction("。")))
+        assertEquals("keys.comma", KeyIconSlotMap.slotForKey(KeyIds.Number.NUM_COMMA, KeyboardAction.CommitAction(",")))
+        assertEquals("keys.numpad.decimal", KeyIconSlotMap.slotForKey(KeyIds.Number.NUM_DOT, KeyboardAction.CommitAction(".")))
+        assertEquals("keys.numpad.at", KeyIconSlotMap.slotForKey(KeyIds.Number.NUM_AT, KeyboardAction.CommitAction("@")))
+        assertEquals("keys.numpad.space", KeyIconSlotMap.slotForKey(KeyIds.Number.NUM_SPACE, KeyboardAction.SpaceAction))
+        assertEquals("keys.numpad.layout", KeyIconSlotMap.slotForKey(KeyIds.Number.NUM_RESUME, KeyboardAction.ResumeAction))
+    }
+
+    @Test fun groupedAndRemappedKeys_doNotReceiveUnrelatedLetterOrNumberIcons() {
+        assertNull(KeyIconSlotMap.slotForKey(KeyIds.T9.T9_KEY_2, KeyboardAction.KeySequenceAction("2")))
+        assertNull(KeyIconSlotMap.slotForKey(KeyIds.Qwerty.KEY_A, KeyboardAction.BackspaceAction))
+        assertNull(KeyIconSlotMap.slotForKey(KeyIds.Qwerty.KEY_A, KeyboardAction.CommitAction("x")))
+        assertNull(KeyIconSlotMap.slotForKey(KeyIds.Number.NUM_KEY_1, KeyboardAction.CommitAction("12")))
+        assertNull(KeyIconSlotMap.slotForKey(null, KeyboardAction.CommitAction("a")))
+    }
+
+    @Test fun textActions_aloneDoNotBecomeFunctionalIcons() {
+        assertNull(KeyIconSlotMap.slotFor(KeyboardAction.CommitAction("a")))
+        assertNull(KeyIconSlotMap.slotFor(KeyboardAction.LiteralCommitAction(".")))
+    }
 
     @Test fun backspace_mapsToBackspaceSlot() {
         assertEquals("keys.backspace", KeyIconSlotMap.slotFor(KeyboardAction.BackspaceAction))
@@ -290,7 +321,6 @@ class KeyIconSlotMapTest {
             KeyboardAction.DeleteForwardAction,
             KeyboardAction.CommitRollbackAction,
             KeyboardAction.ResumeAction,
-            KeyboardAction.RotateSchema,
         )
         for (action in unmapped) {
             assertNull("expected null for $action", KeyIconSlotMap.slotFor(action))

@@ -12,7 +12,7 @@ import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import com.jobeen.hime.data.merge.KbScreenshot
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import java.util.concurrent.Executor
 
 /**
@@ -46,19 +46,41 @@ class ScreenshotAccessibilityService : AccessibilityService() {
 
 /** 进程内最近一次截取的位图暂存（键盘服务 → 预览页的交接，不落盘）。 */
 object ScreenshotHolder {
+    private const val EXPIRY_MS = 120_000L
     @Volatile
     private var bitmap: Bitmap? = null
+    @Volatile
+    private var putAtMs: Long = 0L
+    private val handler = Handler(Looper.getMainLooper())
+    private val expire = Runnable { clear() }
 
     fun put(next: Bitmap) {
         val old = bitmap
         bitmap = next
+        putAtMs = System.currentTimeMillis()
         if (old != null && old !== next && !old.isRecycled) old.recycle()
+        handler.removeCallbacks(expire)
+        handler.postDelayed(expire, EXPIRY_MS)
     }
 
-    /** 取走（预览页消费后即清空，不留存）。 */
+    fun clear() {
+        handler.removeCallbacks(expire)
+        val old = bitmap
+        bitmap = null
+        if (old != null && !old.isRecycled) old.recycle()
+    }
+
+    internal fun isExpired(nowMs: Long, putAt: Long): Boolean = nowMs - putAt > EXPIRY_MS
+
+    /** 取走（预览页消费后即清空，不留存；过期即回收不展示）。 */
     fun take(): Bitmap? {
         val current = bitmap
         bitmap = null
+        handler.removeCallbacks(expire)
+        if (current != null && isExpired(System.currentTimeMillis(), putAtMs)) {
+            if (!current.isRecycled) current.recycle()
+            return null
+        }
         return current?.takeIf { !it.isRecycled }
     }
 }

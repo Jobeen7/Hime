@@ -43,6 +43,12 @@ data class LayoutKeyModel(
     val spanCol: Int? = null,
     val spanColEnd: Int? = null,
     /**
+     * Absolute normalized horizontal start for a source column span (0..1).
+     * Unlike spanCol, this also orders columns when every key in a row spans
+     * multiple rows and there are no ordinary-key columns to count.
+     */
+    val spanStart: Double? = null,
+    /**
      * 点按动作；null = 文件未写 tap：构建器按 label 文字上屏
      * （[LayoutKeyDefBuilder.buildKey]：`tap?.let { toRuntimeOrNull(it) }
      * ?: KeySequenceAction(label)`；tap 不可映射时同此回落）。
@@ -75,6 +81,8 @@ data class LayoutKeyModel(
      * 与 widthWeight 同口径永不归一化回写。
      */
     val landscapeWidthWeight: Double? = null,
+    /** Split-mode width fraction from the skin page split size; null follows widthWeight. */
+    val splitWidthWeight: Double? = null,
     /** 单键样式引用（2026-10-27 并入项）：keyStyles 表中的样式名；null = 不引用。 */
     val styleRef: String? = null,
     /** 单键样式覆盖（2026-10-27 并入项）：逐角色取值，优先于引用样式。 */
@@ -84,10 +92,22 @@ data class LayoutKeyModel(
      * null = 无副标。渲染侧有副标时按 AltText 口径显示。
      */
     val secondaryLabel: String? = null,
+    /**
+     * 图标槽位（布局文件 `iconSlot`）：显式点名活动图标主题的槽位，
+     * 渲染时优先于动作→槽位映射；null = 按动作映射。布局编辑器
+     * 键编辑对话框可选（词表 HimeIconTheme.KEY_SLOTS）。
+     */
+    val iconSlot: String? = null,
+    /**
+     * 按输入状态换肤变体（补缺批）：条件命中时覆盖样式/label，
+     * 末匹配胜；空表＝无变体。判定与合并见
+     * [com.jobeen.hime.skin.runtime.KeyVariant]。
+     */
+    val variants: List<com.jobeen.hime.skin.runtime.KeyVariant> = emptyList(),
 )
 
 /**
- * 左侧符号栏（aux_bar，14 键）：布局 `__meta__.aux_bar` 的解析产物。
+ * 左侧符号竖栏（aux_bar，14 键）：布局 `__meta__.aux_bar` 的解析产物。
  * 形状（与来源文件同款）：`{"position":"left","size_percent":12,
  * "keys":[{...与主行键同形...}]}`；`keys` 缺失时栏取默认 7 符号。
  * `code_choices` 是来源仓的布局提示（底行是否通栏等），本模型不消费。
@@ -104,7 +124,7 @@ data class AuxBar(
     companion object {
         const val POSITION_LEFT = "left"
 
-        /** 无显式 keys 时的默认符号栏（14 键 aux_bar 只给位置与宽度时的符号）。 */
+        /** 无显式 keys 时的默认符号列（14 键 aux_bar 只给位置与宽度时的符号）。 */
         val DEFAULT_SYMBOLS: List<String> = listOf("，", "。", "？", "！", "、", "：", "；")
 
         /** 默认符号键（点按即提交该符号本身；stableId `aux0…`）。 */
@@ -145,7 +165,7 @@ data class AuxBar(
             }
             val sizePercent = (node["size_percent"] as? JsonPrimitive)?.doubleOrNull
                 ?.coerceIn(5.0, 30.0) ?: 12.0
-            val explicitKeys = (node["keys"] as? JsonArray)
+            val explicitKeys = (node["keys"] as? JsonArray)?.take(64)
                 ?.mapIndexedNotNull { index, item ->
                     (item as? JsonObject)?.let { parseKey(it, index) }
                 }
@@ -166,18 +186,18 @@ data class LayoutModel(
     val rows: List<List<LayoutKeyModel>>,
     /**
      * 布局专用高度百分比（2026-10-28 编辑器布局改版）：文件顶层
-     * heightPercent，域 50–200；null = 未指定（走皮肤级 geometry /
+     * heightPercent，域 20–200；null = 未指定（走皮肤级 geometry /
      * App 设置）。键盘显示该布局时覆盖皮肤级 geometry 高度。
      * 分档口径（D 项）：本字段是手机竖屏档，也是其余三档的回落基线。
      */
     val heightPercent: Double? = null,
     /**
-     * 手机横屏档（D 项）：文件顶层 heightPercentLandscape，域 50–200；
+     * 手机横屏档（D 项）：文件顶层 heightPercentLandscape，域 20–200；
      * null = 回落 [heightPercent]。
      */
     val heightPercentLandscape: Double? = null,
     /**
-     * 平板竖屏档（D 项）：文件顶层 heightPercentTablet，域 50–200；
+     * 平板竖屏档（D 项）：文件顶层 heightPercentTablet，域 20–200；
      * null = 回落 [heightPercent]。
      */
     val heightPercentTablet: Double? = null,
@@ -195,10 +215,16 @@ data class LayoutModel(
      */
     val patchOf: String? = null,
     /**
-     * 左侧符号栏（aux_bar，14 键）：布局 `__meta__.aux_bar` 的解析产物；
+     * 左侧符号竖栏（aux_bar，14 键）：布局 `__meta__.aux_bar` 的解析产物；
      * null = 该布局无侧栏（既有布局全是 null，行为不变）。
      */
     val auxBar: AuxBar? = null,
+    /**
+     * 行高比例（外部皮肤列式布局）：与 [rows] 等长且总和为 1；null
+     * 表示均分行高。外部九键列的 cell 可跨不等高区间（例如 1/3 与
+     * 1/4），保留这些分段才能在通用键盘的纵向链中正确对齐。
+     */
+    val rowHeightWeights: List<Double>? = null,
 ) {
     val keyCount: Int get() = rows.sumOf { it.size }
 

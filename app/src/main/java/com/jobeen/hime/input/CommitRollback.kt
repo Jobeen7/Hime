@@ -3,7 +3,7 @@
 package com.jobeen.hime.input
 
 import android.view.inputmethod.InputConnection
-import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.base.log.DiagLog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 

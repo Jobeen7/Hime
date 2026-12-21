@@ -18,7 +18,7 @@
 | `ui/screen/SchemaSettingsScreen.kt` | 2303 | 单 `@Composable` + 私有子组件 | 不动 |
 | `ui/screen/ToolbarScreen.kt` | 2251 | 单 `@Composable` + 15 个私有子组件 | 不动 |
 | `input/panel/KawaiiPanel.kt` | 2107 | 单面板类 | 不动 |
-| `input/keyboard/key/KeyView.kt` | 2052 | 5 个按键 View 类同文件 | 不动 |
+| `input/keyboard/key/KeyView.kt` | 2052 | 5 个按键 View 类外部件 | 不动 |
 | `base/speech/SherpaSpeechClient.kt` | 2052 | 单例（语音客户端） | 不动 |
 | `engine/rime/data/userdict/WebDavSync.kt` | 2008 | 单例（WebDAV 词典同步） | 不动 |
 

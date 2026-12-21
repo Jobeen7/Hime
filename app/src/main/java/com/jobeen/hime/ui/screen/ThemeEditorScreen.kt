@@ -20,33 +20,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,14 +52,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.jobeen.hime.BuildConfig
+import com.jobeen.hime.base.util.readCappedOrNull
 import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.appearance.AppearanceStore
+import com.jobeen.hime.skin.library.SkinColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.store.SkinSnapshotStore
@@ -80,6 +77,28 @@ import com.jobeen.hime.skin.editor.ThemeDraft
 import com.jobeen.hime.skin.editor.ThemeEditorPreview
 import com.jobeen.hime.skin.editor.ThemeEditorState
 import com.jobeen.hime.skin.model.KeyStyleRole
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.DpOffset
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
+import com.jobeen.hime.ui.theme.prism.PrismMetrics
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
+import com.jobeen.hime.ui.theme.prism.PrismMoreButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTheme
+import com.jobeen.hime.ui.theme.prism.contrastSafeTextColor
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
+import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
+import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
+import com.jobeen.hime.ui.theme.prism.GlassSurface
+import com.jobeen.hime.ui.theme.prism.GlassStyle
+
+// chips 下拉的两个锚点来源（PrismGlassMenu 每次只渲染一块板）。
+private const val CHIP_KEYBOARD = 0
+private const val CHIP_SCHEME = 1
 
 /**
  * 主题样式编辑子页（原 ThemeEditorActivity 的状态构造移入本文件）：
@@ -107,7 +126,34 @@ fun ThemeEditorPage(onBack: () -> Unit) {
         SkinSnapshotStore.ensureLoaded(context, themeId)
             ?: SkinSnapshotStore.builtinSnapshot(context, themeId)
     }
-    val editorState = remember(snapshot) { ThemeEditorState(snapshot) }
+    // 初始编辑深浅 = 当前生效深浅（颜色模式决议，与键盘侧同口径）：
+    // 深色下打开编辑器改的必须是深色槽，否则应用后真机看不到变化。
+    val effectiveDark = when (SkinLibraryPrefs.getColorMode(context)) {
+        SkinColorMode.DARK -> true
+        SkinColorMode.LIGHT -> false
+        SkinColorMode.SYSTEM -> systemDark
+    }
+    // 初始预览布局 = 最后实际显示的键盘（九宫格用户打开编辑页
+    // 应先看到九宫格，不是写死的 26 键）；读不到时回退 26 键。
+    val initialLayout = remember {
+        val lastName = runCatching {
+            context.getSharedPreferences(
+                KeyboardManager.PREFS_NAME, android.content.Context.MODE_PRIVATE,
+            ).getString(
+                com.jobeen.hime.base.log.DiagPackage.KEY_LAST_KEYBOARD_NAME, null,
+            )
+        }.getOrNull()
+        lastName?.let {
+            com.jobeen.hime.skin.library.previewLayoutForName(it)
+        } ?: com.jobeen.hime.skin.library.BuiltinPreviewLayout.QWERTY
+    }
+    val editorState = remember(snapshot) {
+        ThemeEditorState(
+            snapshot,
+            initialLayout = initialLayout,
+            initialSchemeId = if (effectiveDark) ThemeDraft.DARK else ThemeDraft.LIGHT,
+        )
+    }
     ThemeEditorScreen(
         state = editorState,
         baseScheme = baseScheme,
@@ -140,6 +186,7 @@ fun ThemeEditorScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
     // 状态机是普通类：每次改动后 tick+1 触发重组。
     var tick by remember { mutableIntStateOf(0) }
@@ -159,8 +206,13 @@ fun ThemeEditorScreen(
         if (state.isDirty) showDiscardDialog = true else onBack()
     }
     var pickerTarget by rememberSaveable(stateSaver = colorTargetSaver) { mutableStateOf<ColorTarget?>(null) }
-    var keyboardMenuOpen by remember { mutableStateOf(false) }
-    var schemeMenuOpen by remember { mutableStateOf(false) }
+    // chips 下拉（键盘切换 / 配色）：玻璃弹层锚在被点的 chip 上。
+    var chipMenuKind by remember { mutableStateOf(CHIP_KEYBOARD) }
+    var chipMenuOpen by remember { mutableStateOf(false) }
+    val dpDensity = LocalDensity.current
+    var chipMenuAt by remember { mutableStateOf(DpOffset.Zero) }
+    var chipMenuTop by remember { mutableStateOf(0.dp) }
+    val chipGeom = remember { mutableStateMapOf<Int, Triple<Float, Float, Float>>() }
     var exportContent by rememberSaveable { mutableStateOf<String?>(null) }
 
     val appearanceImportedText = stringResource(R.string.theme_editor_appearance_imported)
@@ -190,118 +242,166 @@ fun ThemeEditorScreen(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = runCatching {
-            context.contentResolver.openInputStream(uri)?.use {
-                it.readBytes().toString(Charsets.UTF_8)
+        // 安全：有界读（2MiB）且在 IO 线程，不在主线程整文件进内存。
+        scope.launch {
+            val text = withContext(Dispatchers.IO) { readCappedThemeImportText(context, uri) }
+            if (text.isNullOrBlank()) {
+                toast(readFailedText)
+                return@launch
             }
-        }.getOrNull()
-        if (text.isNullOrBlank()) {
-            toast(readFailedText)
-            return@rememberLauncherForActivityResult
+            val reason = state.importPatch(context, text)
+            if (reason == null) {
+                toast(patchImportedText)
+            } else {
+                toast(importFailedTemplate.format(reason))
+            }
+            tick++
         }
-        val reason = state.importPatch(context, text)
-        if (reason == null) {
-            toast(patchImportedText)
-        } else {
-            toast(importFailedTemplate.format(reason))
-        }
-        tick++
     }
 
     val importAppearanceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = runCatching {
-            context.contentResolver.openInputStream(uri)?.use {
-                it.readBytes().toString(Charsets.UTF_8)
+        scope.launch {
+            val text = withContext(Dispatchers.IO) { readCappedThemeImportText(context, uri) }
+            if (text.isNullOrBlank()) {
+                toast(readFailedText)
+                return@launch
             }
-        }.getOrNull()
-        if (text.isNullOrBlank()) {
-            toast(readFailedText)
-            return@rememberLauncherForActivityResult
+            val reason = state.importAppearance(text)
+            if (reason == null) {
+                toast(appearanceImportedText)
+            } else {
+                toast(importFailedTemplate.format(reason))
+            }
+            tick++
         }
-        val reason = state.importAppearance(text)
-        if (reason == null) {
-            toast(appearanceImportedText)
-        } else {
-            toast(importFailedTemplate.format(reason))
-        }
-        tick++
     }
 
     // M-U4：系统返回键同样走确认（对话框打开时让位给对话框自身的返回关闭）。
     androidx.activity.compose.BackHandler(enabled = !showDiscardDialog) { requestBack() }
 
+    // Editing a light/dark variant must not inherit a foreground whose contrast
+    // was calculated for the opposite mode. Use the actual page base as the
+    // reference and preserve the accent when it already passes AA text contrast.
+    val editorPrismColors = prismColors.copy(
+        label = contrastSafeTextColor(prismColors.page, prismColors.label),
+        secondaryLabel = contrastSafeTextColor(prismColors.page, prismColors.secondaryLabel),
+        tertiaryLabel = contrastSafeTextColor(prismColors.page, prismColors.tertiaryLabel),
+    )
+    val editorAccent = contrastSafeTextColor(prismColors.page, MaterialTheme.colorScheme.primary)
+    val editorMaterialColors = MaterialTheme.colorScheme.copy(
+        primary = editorAccent,
+        onPrimary = contrastSafeTextColor(editorAccent, MaterialTheme.colorScheme.onPrimary),
+        secondary = editorAccent,
+    )
+    MaterialTheme(
+        colorScheme = editorMaterialColors,
+        typography = MaterialTheme.typography,
+        shapes = MaterialTheme.shapes,
+    ) {
+      CompositionLocalProvider(PrismTheme.LocalColors provides editorPrismColors) {
+
     // 22sp 标题脚手架（SettingsPageLazyScaffold：内容自身滚动）；
     // 撤销／应用移出顶栏，改底部固定操作栏（见内容区末尾）。
     SettingsPageLazyScaffold(
-        title = stringResource(R.string.theme_editor_title) + " · ${state.draft.themeName}",
+        title = stringResource(R.string.theme_editor_title),
         onBack = { requestBack() },
         actions = {
-            Box {
-                IconButton(onClick = { showMoreMenu = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
-                }
-                DropdownMenu(
-                    expanded = showMoreMenu,
-                    onDismissRequest = { showMoreMenu = false },
-                ) {
-                    // M-U4：放弃/回基线入口——调现成的 resetToBaseline()
-                    //（草稿回到打开时状态，补丁清空，不碰盘）；无草稿时置灰。
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.theme_editor_reset_baseline)) },
+            // 菜单本体挂页根 overlay（PrismGlassMenu 要铺满整页）。
+            PrismMoreButton(
+                contentDescription = stringResource(R.string.more),
+                onClick = { showMoreMenu = true },
+            )
+        },
+        overlay = {
+            PrismGlassMenu(
+                expanded = showMoreMenu,
+                onDismiss = { showMoreMenu = false },
+                offset = topBarMenuOffset(),
+                items = listOf(
+                    // M-U4：放弃/回基线（.11 独有，LM 菜单漏此项，保留）；
+                    // 无草稿时置灰。
+                    PrismGlassMenuItem(
+                        label = stringResource(R.string.theme_editor_reset_baseline),
                         enabled = state.isDirty,
-                        onClick = {
-                            showMoreMenu = false
-                            mutate { state.resetToBaseline() }
-                        },
+                    ) { mutate { state.resetToBaseline() } },
+                    PrismGlassMenuItem(stringResource(R.string.theme_editor_reset_factory)) {
+                        showResetFactoryDialog = true
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.theme_editor_export_patch)) {
+                        exportContent = state.exportPatch(
+                            runCatching { BuildConfig.VERSION_NAME }.getOrDefault("1.0.0"),
+                        )
+                        exportLauncher.launch("${state.draft.themeId}.hime-patch.json")
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.theme_editor_import_patch)) {
+                        importLauncher.launch(arrayOf("application/json", "*/*"))
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.theme_editor_import_appearance)) {
+                        importAppearanceLauncher.launch(arrayOf("application/json", "*/*"))
+                    },
+                ),
+            )
+            // chips 下拉：锚在被点的 chip 右下角，勾选用「✓ 」前缀（Jime 口径）。
+            PrismGlassMenu(
+                expanded = chipMenuOpen,
+                onDismiss = { chipMenuOpen = false },
+                anchor = chipMenuAt,
+                anchorTopY = chipMenuTop,
+                items = if (chipMenuKind == CHIP_KEYBOARD) {
+                    EditorKeyboards.ALL.map { layout ->
+                        PrismGlassMenuItem(
+                            label = (if (layout == state.previewLayout) "✓ " else "") + layout.label,
+                        ) { mutate { state.switchPreviewLayout(layout) } }
+                    }
+                } else {
+                    listOf(
+                        PrismGlassMenuItem(
+                            label = (if (state.draft.schemeId == ThemeDraft.LIGHT) "✓ " else "") +
+                                stringResource(R.string.color_mode_light),
+                        ) { mutate { state.switchScheme(ThemeDraft.LIGHT) } },
+                        PrismGlassMenuItem(
+                            label = (if (state.draft.schemeId == ThemeDraft.DARK) "✓ " else "") +
+                                stringResource(R.string.color_mode_dark),
+                        ) { mutate { state.switchScheme(ThemeDraft.DARK) } },
                     )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.theme_editor_reset_factory)) },
-                        onClick = {
-                            showMoreMenu = false
-                            showResetFactoryDialog = true
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.theme_editor_export_patch)) },
-                        onClick = {
-                            showMoreMenu = false
-                            exportContent = state.exportPatch(
-                                runCatching { BuildConfig.VERSION_NAME }.getOrDefault("1.0.0"),
-                            )
-                            exportLauncher.launch("${state.draft.themeId}.hime-patch.json")
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.theme_editor_import_patch)) },
-                        onClick = {
-                            showMoreMenu = false
-                            importLauncher.launch(arrayOf("application/json", "*/*"))
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.theme_editor_import_appearance)) },
-                        onClick = {
-                            showMoreMenu = false
-                            importAppearanceLauncher.launch(arrayOf("application/json", "*/*"))
-                        },
-                    )
-                }
-            }
+                },
+            )
         },
     ) {
+        // tick 必须在组合里被读：此前只写不读，状态机字段变了
+        // 也不重组——切布局/切配色/点页签全不生效（录屏：下拉
+        // 勾选已是九宫格，chip 与预览仍停在 26 键）。
+        val recomposeTick = tick
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = state.draft.themeName,
+                    style = prismType.headline,
+                    color = prismColors.label,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = stringResource(if (state.isDirty) R.string.theme_editor_unsaved else R.string.theme_editor_saved),
+                    style = prismType.footnote,
+                    color = if (state.isDirty) MaterialTheme.colorScheme.primary else prismColors.secondaryLabel,
+                )
+            }
             // ---- 固定预览区（不随下方滚动） ----
             // 预览区调试自证行已删；背景走主题色，不再硬编码深色值。
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(state.previewHeightDp.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(prismColors.block),
             ) {
                 ThemeEditorPreview(
                     state = state,
@@ -311,6 +411,7 @@ fun ThemeEditorScreen(
                     // 预览内部已调 state.selectKey；这里只涨 tick 触发
                     // 重组，让按键页显示新选中的键。
                     onKeyTapped = { tick++ },
+                    revision = recomposeTick,
                 )
             }
             // ---- 拖动条（96–420dp；点按复位） ----
@@ -341,79 +442,58 @@ fun ThemeEditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = 0.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box {
-                    ChipButton(
-                        text = stringResource(
-                            R.string.theme_editor_keyboard_chip,
-                            state.previewLayout.label,
-                        ),
-                        onClick = { keyboardMenuOpen = true },
-                    )
-                    DropdownMenu(
-                        expanded = keyboardMenuOpen,
-                        onDismissRequest = { keyboardMenuOpen = false },
-                    ) {
-                        for (layout in EditorKeyboards.ALL) {
-                            DropdownMenuItem(
-                                text = { Text(text = layout.label) },
-                                trailingIcon = {
-                                    if (layout == state.previewLayout) {
-                                        ScreenComponent.SelectedCheckBadge()
-                                    }
-                                },
-                                onClick = {
-                                    keyboardMenuOpen = false
-                                    mutate { state.switchPreviewLayout(layout) }
-                                },
-                            )
+                // 菜单本体挂页根 overlay（同窗口玻璃弹层），这里只留 chip。
+                ChipButton(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        chipGeom[CHIP_KEYBOARD] = Triple(
+                            with(dpDensity) { (pos.x + coords.size.width).toDp().value },
+                            with(dpDensity) { (pos.y + coords.size.height).toDp().value },
+                            with(dpDensity) { pos.y.toDp().value },
+                        )
+                    },
+                    text = stringResource(
+                        R.string.theme_editor_keyboard_chip,
+                        state.previewLayout.label,
+                    ),
+                    onClick = {
+                        chipGeom[CHIP_KEYBOARD]?.let { (right, bottom, top) ->
+                            chipMenuAt = DpOffset(right.dp, bottom.dp)
+                            chipMenuTop = top.dp
                         }
-                    }
-                }
-                Box {
-                    ChipButton(
-                        text = stringResource(
-                            R.string.theme_editor_scheme_chip,
-                            if (state.draft.schemeId == ThemeDraft.DARK) {
-                                stringResource(R.string.color_mode_dark)
-                            } else {
-                                stringResource(R.string.color_mode_light)
-                            },
-                        ),
-                        onClick = { schemeMenuOpen = true },
-                    )
-                    DropdownMenu(
-                        expanded = schemeMenuOpen,
-                        onDismissRequest = { schemeMenuOpen = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.color_mode_light)) },
-                            trailingIcon = {
-                                if (state.draft.schemeId == ThemeDraft.LIGHT) {
-                                    ScreenComponent.SelectedCheckBadge()
-                                }
-                            },
-                            onClick = {
-                                schemeMenuOpen = false
-                                mutate { state.switchScheme(ThemeDraft.LIGHT) }
-                            },
+                        chipMenuKind = CHIP_KEYBOARD
+                        chipMenuOpen = true
+                    },
+                )
+                ChipButton(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        chipGeom[CHIP_SCHEME] = Triple(
+                            with(dpDensity) { (pos.x + coords.size.width).toDp().value },
+                            with(dpDensity) { (pos.y + coords.size.height).toDp().value },
+                            with(dpDensity) { pos.y.toDp().value },
                         )
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.color_mode_dark)) },
-                            trailingIcon = {
-                                if (state.draft.schemeId == ThemeDraft.DARK) {
-                                    ScreenComponent.SelectedCheckBadge()
-                                }
-                            },
-                            onClick = {
-                                schemeMenuOpen = false
-                                mutate { state.switchScheme(ThemeDraft.DARK) }
-                            },
-                        )
-                    }
-                }
+                    },
+                    text = stringResource(
+                        R.string.theme_editor_scheme_chip,
+                        if (state.draft.schemeId == ThemeDraft.DARK) {
+                            stringResource(R.string.color_mode_dark)
+                        } else {
+                            stringResource(R.string.color_mode_light)
+                        },
+                    ),
+                    onClick = {
+                        chipGeom[CHIP_SCHEME]?.let { (right, bottom, top) ->
+                            chipMenuAt = DpOffset(right.dp, bottom.dp)
+                            chipMenuTop = top.dp
+                        }
+                        chipMenuKind = CHIP_SCHEME
+                        chipMenuOpen = true
+                    },
+                )
                 ChipButton(
                     text = if (state.previewMode == PreviewMode.FIT) {
                         stringResource(R.string.theme_editor_fit)
@@ -433,7 +513,7 @@ fun ThemeEditorScreen(
                     },
                 )
             }
-            // ---- 六个 tab（M3 TabRow） ----
+            // ---- 六个页签（横排分段轨道） ----
             val tabTitles = listOf(
                 stringResource(R.string.theme_editor_tab_colors),
                 stringResource(R.string.theme_editor_tab_keyboard),
@@ -442,21 +522,53 @@ fun ThemeEditorScreen(
                 stringResource(R.string.theme_editor_tab_shadow),
                 stringResource(R.string.theme_editor_tab_key),
             )
-            TabRow(selectedTabIndex = state.tab) {
+            // 页签横排：六页签等分整行（不再横向滚动），避免窄屏下末页
+            // 被右缘裁掉半截；轨道圆角 14、内距 3、段圆角 11、选中强调色 18%。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(prismColors.fill)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
                 tabTitles.forEachIndexed { index, title ->
-                    Tab(
-                        selected = index == state.tab,
-                        onClick = { mutate { state.switchTab(index) } },
-                        text = { Text(text = title) },
-                    )
+                    val selected = index == state.tab
+                    val accent = MaterialTheme.colorScheme.primary
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(
+                                if (selected) accent.copy(alpha = 0.18f)
+                                else Color.Transparent,
+                            )
+                            .clickable { mutate { state.switchTab(index) } }
+                            .padding(horizontal = 2.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = title,
+                            style = prismType.subheadline,
+                            fontWeight = if (selected) {
+                                FontWeight.SemiBold
+                            } else {
+                                FontWeight.Normal
+                            },
+                            color = if (selected) accent else prismColors.secondaryLabel,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             // ---- 内容区（独立滚动） ----
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 4.dp),
+                    .verticalScroll(rememberScrollState()),
             ) {
                 when (state.tab) {
                     EditorTabs.COLORS -> ColorsTab(state, baseScheme, { target ->
@@ -466,9 +578,11 @@ fun ThemeEditorScreen(
                         pickerTarget = target
                     }) { tick++ }
                     EditorTabs.FONT_SIZE -> FontSizeTab(state, { mutate { state.beginChange() } }) { tick++ }
-                    EditorTabs.CANDIDATE -> CandidateTab(state, baseScheme, { target ->
-                        pickerTarget = target
-                    }, { mutate { state.resetColor(it) } })
+                    EditorTabs.CANDIDATE -> CandidateTab(
+                        state, baseScheme, { mutate { state.beginChange() } },
+                        { target -> pickerTarget = target },
+                        { mutate { state.resetColor(it) } },
+                    ) { tick++ }
                     EditorTabs.SHADOW -> ShadowTab(state, { mutate { state.beginChange() } }, { target ->
                         pickerTarget = target
                     }, { mutate { state.resetColor(it) } }) { tick++ }
@@ -479,18 +593,27 @@ fun ThemeEditorScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
             // ---- 底部固定操作栏（撤销／应用移出顶栏） ----
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            // 与上方滚动内容留 8dp 间隙并收进卡片圆角，避免操作栏直接压住
+            // 内容最后一行（此前紧贴内容区，滚动到底时「按键底色」行被切一半）。
+            Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            GlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                style = GlassStyle.regular(prismColors.isDark),
             ) {
-                OutlinedButton(
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                PrismWideButton(
+                    text = stringResource(R.string.theme_editor_undo),
                     onClick = { mutate { state.undo() } },
                     enabled = state.canUndo,
+                    primary = false,
                     modifier = Modifier.weight(1f),
-                ) { Text(text = stringResource(R.string.theme_editor_undo)) }
-                Button(
+                )
+                PrismWideButton(
+                    text = stringResource(R.string.theme_editor_apply),
                     onClick = {
                         if (state.apply(context)) {
                             toast(appliedText)
@@ -501,7 +624,9 @@ fun ThemeEditorScreen(
                     },
                     enabled = state.isDirty,
                     modifier = Modifier.weight(1f),
-                ) { Text(text = stringResource(R.string.theme_editor_apply)) }
+                )
+              }
+            }
             }
         }
     }
@@ -530,7 +655,7 @@ fun ThemeEditorScreen(
     }
     // ---- 恢复出厂确认 ----
     if (showResetFactoryDialog) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showResetFactoryDialog = false },
             title = { Text(text = stringResource(R.string.theme_editor_reset_factory)) },
             text = {
@@ -542,7 +667,8 @@ fun ThemeEditorScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                PrismTextButton(
+                    text = stringResource(R.string.theme_editor_reset_confirm),
                     onClick = {
                         showResetFactoryDialog = false
                         if (state.resetFactory(context)) {
@@ -552,24 +678,26 @@ fun ThemeEditorScreen(
                             toast(factoryFailedText)
                         }
                     },
-                ) { Text(text = stringResource(R.string.theme_editor_reset_confirm)) }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showResetFactoryDialog = false }) {
-                    Text(text = stringResource(R.string.cancel))
-                }
+                PrismTextButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { showResetFactoryDialog = false },
+                )
             },
         )
     }
     // ---- M-U4：有草稿时返回确认（保存／放弃／取消） ----
     // 取消 = 关对话框留在编辑器（点框外／返回键同样取消）。
     if (showDiscardDialog) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showDiscardDialog = false },
             title = { Text(text = stringResource(R.string.theme_editor_discard_title)) },
             text = { Text(text = stringResource(R.string.theme_editor_discard_message)) },
             confirmButton = {
-                TextButton(
+                PrismTextButton(
+                    text = stringResource(R.string.theme_editor_apply),
                     onClick = {
                         showDiscardDialog = false
                         if (state.apply(context)) {
@@ -579,17 +707,20 @@ fun ThemeEditorScreen(
                             toast(applyFailedText)
                         }
                     },
-                ) { Text(text = stringResource(R.string.theme_editor_apply)) }
+                )
             },
             dismissButton = {
-                TextButton(
+                PrismTextButton(
+                    text = stringResource(R.string.theme_editor_discard),
                     onClick = {
                         showDiscardDialog = false
                         onBack()
                     },
-                ) { Text(text = stringResource(R.string.theme_editor_discard)) }
+                )
             },
         )
+    }
+      }
     }
 }
 
@@ -681,21 +812,31 @@ private sealed interface ColorTarget {
 }
 
 @Composable
-private fun ChipButton(text: String, onClick: () -> Unit, selected: Boolean = false) {
+private fun ChipButton(
+    text: String,
+    onClick: () -> Unit,
+    selected: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
+            .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(
                 if (selected) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant
+                    prismColors.inset
                 },
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(text = text, fontSize = 12.sp)
+        Text(
+            text = text,
+            style = prismType.subheadline,
+            color = if (selected) MaterialTheme.colorScheme.primary else prismColors.label,
+        )
     }
 }
 
@@ -711,34 +852,35 @@ private fun ColorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .heightIn(min = PrismMetrics.listRowMinHeight)
             .clickable(onClick = onPick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, fontSize = 16.sp)
+            Text(text = title, style = prismType.body)
             if (!subtitle.isNullOrEmpty()) {
                 Text(
                     text = subtitle,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
                 )
             }
+            Text(
+                text = argb?.let { SkinColorRoles.hexOf(it) }
+                    ?: stringResource(R.string.theme_editor_color_unset),
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
-        Text(
-            text = argb?.let { SkinColorRoles.hexOf(it) }
-                ?: stringResource(R.string.theme_editor_color_unset),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Spacer(modifier = Modifier.width(10.dp))
         Box(
             modifier = Modifier
                 .size(30.dp)
                 .clip(RoundedCornerShape(7.dp))
                 .background(
-                    argb?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant,
+                    argb?.let { Color(it) } ?: prismColors.inset,
                 )
                 .border(
                     1.dp,
@@ -747,7 +889,7 @@ private fun ColorRow(
                 ),
         )
         if (onReset != null) {
-            TextButton(onClick = onReset) { Text(text = "↺", fontSize = 15.sp) }
+            PrismTextButton(text = "↺", onClick = onReset)
         }
     }
 }
@@ -768,19 +910,21 @@ private fun SliderRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 0.dp, vertical = 4.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = title, fontSize = 16.sp)
+            Text(text = title, style = prismType.body)
             Text(
                 text = format(value),
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
             )
         }
+        // PrismSlider 现行接口无 onValueChangeFinished，拖动结束回调
+        // （onDragEnd）无处接，保留 Material Slider，待 prism 补参数。
         Slider(
             value = value,
             onValueChange = {
@@ -812,12 +956,12 @@ private fun MultiChipsRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 0.dp, vertical = 4.dp),
     ) {
-        Text(text = title, fontSize = 16.sp)
+        Text(text = title, style = prismType.body)
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp),
         ) {
             options.forEachIndexed { index, option ->
                 ChipButton(
@@ -830,15 +974,18 @@ private fun MultiChipsRow(
     }
 }
 
+/**
+ * 编辑器分组：与全站设置页同一卡片体系（组头 + 26dp 玻璃分组卡，
+ * 卡内横向留白由卡片提供，行自身不再带横向 padding）。
+ */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
-    )
+private fun EditorGroup(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    SettingsGroup(title = title) {
+        content()
+    }
 }
 
 private data class ColorRowSpec(val roleKey: String, @StringRes val labelRes: Int)
@@ -933,14 +1080,18 @@ private fun ColorsTab(
     onPick: (ColorTarget) -> Unit,
     onReset: (String) -> Unit,
 ) {
-    SectionTitle(text = stringResource(R.string.theme_editor_section_keys))
+    EditorGroup(title = stringResource(R.string.theme_editor_section_keys)) {
     ColorRowsGroup(KEY_COLOR_ROWS, state, baseScheme, onPick, onReset)
-    SectionTitle(text = stringResource(R.string.theme_editor_section_candidate))
+    }
+    EditorGroup(title = stringResource(R.string.theme_editor_section_candidate)) {
     ColorRowsGroup(CANDIDATE_COLOR_ROWS, state, baseScheme, onPick, onReset)
-    SectionTitle(text = stringResource(R.string.theme_editor_section_panel))
+    }
+    EditorGroup(title = stringResource(R.string.theme_editor_section_panel)) {
     ColorRowsGroup(PANEL_COLOR_ROWS, state, baseScheme, onPick, onReset)
-    SectionTitle(text = stringResource(R.string.theme_editor_section_other))
+    }
+    EditorGroup(title = stringResource(R.string.theme_editor_section_other)) {
     ColorRowsGroup(OTHER_COLOR_ROWS, state, baseScheme, onPick, onReset)
+    }
 }
 
 @Composable
@@ -952,7 +1103,7 @@ private fun KeyboardTab(
     onChanged: () -> Unit,
 ) {
     val style = state.draft.style
-    SectionTitle(text = stringResource(R.string.theme_editor_section_keyboard))
+    EditorGroup(title = stringResource(R.string.theme_editor_section_keyboard)) {
     SliderRow(
         title = stringResource(R.string.theme_editor_slider_corner),
         value = style.keycap.cornerRadius?.toFloat() ?: 5f,
@@ -1005,7 +1156,8 @@ private fun KeyboardTab(
         },
         onDragEnd = {},
     )
-    SectionTitle(text = stringResource(R.string.theme_editor_section_background))
+    }
+    EditorGroup(title = stringResource(R.string.theme_editor_section_background)) {
     val ctx = state.draftContext()
     val keyboardBackLabel = stringResource(R.string.theme_editor_color_back)
     ColorRow(
@@ -1044,6 +1196,7 @@ private fun KeyboardTab(
         },
         steps = 19,
     )
+    }
 }
 
 @Composable
@@ -1053,7 +1206,7 @@ private fun FontSizeTab(
     onChanged: () -> Unit,
 ) {
     val size = state.draft.style.typography.keySize?.toFloat() ?: 22f
-    SectionTitle(text = stringResource(R.string.theme_editor_section_font_size))
+    EditorGroup(title = stringResource(R.string.theme_editor_section_font_size)) {
     MultiChipsRow(
         title = stringResource(R.string.theme_editor_font_size_tier),
         options = listOf(
@@ -1092,17 +1245,60 @@ private fun FontSizeTab(
         },
         onDragEnd = {},
     )
+    }
 }
 
 @Composable
 private fun CandidateTab(
     state: ThemeEditorState,
     baseScheme: KeyboardColors.ColorScheme,
+    onDragStart: () -> Unit,
     onPick: (ColorTarget) -> Unit,
     onReset: (String) -> Unit,
+    onChanged: () -> Unit,
 ) {
-    SectionTitle(text = stringResource(R.string.theme_editor_section_candidate))
+    val style = state.draft.style
+    EditorGroup(title = stringResource(R.string.theme_editor_section_candidate)) {
+    // 候选字号滑杆（8–28sp 步进 1，随主题走；未指定显示基线 18，
+    // 拖动即写草稿 typography.candidateSize，预览与真机同投影）。
+    SliderRow(
+        title = stringResource(R.string.theme_editor_slider_candidate_size),
+        value = style.typography.candidateSize?.toFloat()
+            ?: baseScheme.candidateTextSizeSp ?: 18f,
+        range = 8f..28f,
+        step = 1f,
+        format = { "${it.toInt()}sp" },
+        onDragStart = onDragStart,
+        onValueChange = { v ->
+            state.updateStyleDirect {
+                it.copy(typography = it.typography.copy(candidateSize = v.toDouble()))
+            }
+            onChanged()
+        },
+        onDragEnd = {},
+    )
+    // 点九开关：主题带表面图时决定切片方式（开 = 点九切片，
+    // 关 = 整图拉伸）；无表面图时不改纯色渲染。
+    ScreenComponent.SwitchRow(
+        title = stringResource(R.string.theme_editor_candidate_nine_patch),
+        checked = style.candidateBarUsesNinePatch
+            ?: baseScheme.panel.candidateBarUsesNinePatch,
+        onCheckedChange = { v ->
+            state.updateStyle { it.copy(candidateBarUsesNinePatch = v) }
+            onChanged()
+        },
+    )
+    ScreenComponent.SwitchRow(
+        title = stringResource(R.string.theme_editor_floating_nine_patch),
+        checked = style.floatingCandidatesUseNinePatch
+            ?: baseScheme.panel.floatingCandidatesUseNinePatch,
+        onCheckedChange = { v ->
+            state.updateStyle { it.copy(floatingCandidatesUseNinePatch = v) }
+            onChanged()
+        },
+    )
     ColorRowsGroup(CANDIDATE_COLOR_ROWS, state, baseScheme, onPick, onReset)
+    }
 }
 
 @Composable
@@ -1114,7 +1310,7 @@ private fun ShadowTab(
     onChanged: () -> Unit,
 ) {
     val style = state.draft.style
-    SectionTitle(text = stringResource(R.string.theme_editor_section_shadow))
+    EditorGroup(title = stringResource(R.string.theme_editor_section_shadow)) {
     val ctx = state.draftContext()
     val baseShadow = if (state.draft.schemeId == ThemeDraft.DARK) {
         state.draft.baseStyle.darkColors[SkinColorRoles.SHADOW]
@@ -1165,6 +1361,7 @@ private fun ShadowTab(
         },
         onDragEnd = {},
     )
+    }
 }
 
 @Composable
@@ -1177,33 +1374,37 @@ private fun KeyTab(
 ) {
     val path = state.selectedKey
     if (path == null) {
-        Text(
-            text = stringResource(R.string.theme_editor_key_hint),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp),
-        )
+        EditorGroup(title = stringResource(R.string.theme_editor_tab_key)) {
+            Text(
+                text = stringResource(R.string.theme_editor_key_hint),
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+        }
         return
     }
     val scheme = state.previewScheme(baseScheme, appearanceStyle)
     val defs = state.previewKeyDefs(scheme)
     val def = defs.getOrNull(path.row)?.getOrNull(path.column)
-    SectionTitle(
-        text = stringResource(
+    if (def == null) {
+        EditorGroup(title = stringResource(R.string.theme_editor_tab_key)) {
+            Text(
+                text = stringResource(R.string.theme_editor_key_missing),
+                style = prismType.footnote,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+        }
+        return
+    }
+    EditorGroup(
+        title = stringResource(
             R.string.theme_editor_key_title,
-            def?.let { KeyFacePainter.labelOf(it) }.orEmpty(),
+            KeyFacePainter.labelOf(def),
             path.row + 1,
             path.column + 1,
         ),
-    )
-    if (def == null) {
-        Text(
-            text = stringResource(R.string.theme_editor_key_missing),
-            fontSize = 13.sp,
-            modifier = Modifier.padding(16.dp),
-        )
-        return
-    }
+    ) {
     val face = KeyFacePainter.resolveFace(scheme, def)
     val inheritText = stringResource(R.string.theme_editor_key_inherit)
     val refTemplate = stringResource(R.string.theme_editor_key_ref)
@@ -1255,11 +1456,23 @@ private fun KeyTab(
             onPick = { onPick(ColorTarget.KeyColor(path, field, "$label · ${KeyFacePainter.labelOf(def)}")) },
         )
     }
-    TextButton(
+    PrismTextButton(
+        text = stringResource(R.string.theme_editor_key_clear),
         onClick = {
             state.clearKey(path)
             onChanged()
         },
         modifier = Modifier.padding(start = 8.dp),
-    ) { Text(text = stringResource(R.string.theme_editor_key_clear)) }
+    )
+    }
 }
+
+/** 主题补丁/外观导入的有界读：超 2MiB 返回 null（调用方报读失败）。 */
+private fun readCappedThemeImportText(
+    context: android.content.Context,
+    uri: android.net.Uri,
+): String? = runCatching {
+    context.contentResolver.openInputStream(uri)?.use { stream ->
+        stream.readCappedOrNull(2L * 1024 * 1024)?.toString(Charsets.UTF_8)
+    }
+}.getOrNull()

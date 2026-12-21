@@ -28,15 +28,23 @@ class ThemeKeySoundsWiringTest {
             val sounds = ThemeKeySounds(
                 click = "sounds/click.wav",
                 delete = "sounds/delete.wav",
+                actions = mapOf("enter" to "sounds/delete.wav", "space" to "sounds/missing.wav"),
             )
             val files = sounds.installFiles("pack:x", dir)
-            InputFeedbacks.installThemeKeySoundRegistry(sounds.assetIds("pack:x"), files)
+            InputFeedbacks.installThemeKeySoundRegistry(
+                sounds.assetIds("pack:x"), files, sounds.actionAssetIds("pack:x"),
+            )
             val installed = InputFeedbacks.themeKeySoundAssetIdsForTest()
             assertEquals("pack:x/sounds/click.wav", installed[KeySoundKind.Click])
             assertEquals("pack:x/sounds/delete.wav", installed[KeySoundKind.Delete])
             assertNull(installed[KeySoundKind.Modifier])
+            assertEquals(
+                mapOf("enter" to "pack:x/sounds/delete.wav"),
+                InputFeedbacks.themeActionSoundAssetIdsForTest(),
+            )
             InputFeedbacks.clearSkinSounds()
             assertTrue(InputFeedbacks.themeKeySoundAssetIdsForTest().isEmpty())
+            assertTrue(InputFeedbacks.themeActionSoundAssetIdsForTest().isEmpty())
         } finally {
             dir.deleteRecursively()
         }

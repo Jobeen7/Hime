@@ -10,7 +10,7 @@ import android.os.Build
 /**
  * §3.2-1 词库自学习：后台定期聚合调度（JobScheduler）。
  *
- * Hime 无 WorkManager 依赖（见 `base/update/UpdateHosts.kt`），故不用
+ * Hime 无 WorkManager 依赖，故不用
  * 来源的 `PeriodicWorkRequestBuilder`；复用 Hime 已有
  * `PeriodicSyncScheduler` 模式：周期任务 + 跨重启持久化。
  * 触发点以设置页开关为准（开 → schedule，关 → cancel），不在
