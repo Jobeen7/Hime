@@ -708,10 +708,12 @@ class KeyboardWindowView(
             val route = keyboardDoc?.let {
                 CskinMountRoute(active.skinId, it.stem, it.dark, cskinType)
             }
+            val scheme = keyboardStateManager.getCurrentSchema()
             cskinHosts.sync(
                 kbHost, currentKeyboard as? View, panel.view,
                 route, keyboardDoc?.document, keyboardDoc?.document,
-                active, cskinState(),
+                active, cskinState(), dark,
+                scheme?.name?.takeIf { it.isNotBlank() } ?: scheme?.id.orEmpty(),
             )
         }.getOrElse { e ->
             DiagLog.w(
@@ -779,8 +781,10 @@ class KeyboardWindowView(
             val loaded = com.jobeen.hime.skin.store.SkinSnapshotFactory
                 .cskinDocumentFor(active.skinId, device, "floating", dark, docType)
                 ?: return
+            val scheme = keyboardStateManager.getCurrentSchema()
             cskinHosts.toggleFloat(
-                kbHost, loaded.document, type, active, cskinState(),
+                kbHost, loaded.document, type, active, cskinState(), dark,
+                scheme?.name?.takeIf { it.isNotBlank() } ?: scheme?.id.orEmpty(),
             )
             requestLayout()
         }.onFailure { e ->
@@ -3340,8 +3344,11 @@ class KeyboardWindowView(
         val values = buildMap<String, String> {
             lastCandidateFirst?.let { put(DynamicTextSource.CANDIDATE_FIRST.jsonName, it) }
             lastComposing?.let { put(DynamicTextSource.COMPOSING.jsonName, it) }
-            keyboardStateManager.getCurrentSchema()?.name?.let {
-                put(DynamicTextSource.SCHEME_NAME.jsonName, it)
+            keyboardStateManager.getCurrentSchema()?.let { scheme ->
+                put(
+                    DynamicTextSource.SCHEME_NAME.jsonName,
+                    scheme.name.takeIf { it.isNotBlank() } ?: scheme.id,
+                )
             }
             put(
                 DynamicTextSource.RETURN_KEY_TYPE.jsonName,

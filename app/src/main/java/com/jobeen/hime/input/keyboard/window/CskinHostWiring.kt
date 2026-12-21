@@ -185,7 +185,11 @@ object CskinHostRouting {
             "space" -> CskinDispatch.Key(KeyboardAction.SpaceAction)
             "shift" -> CskinDispatch.Key(KeyboardAction.CapsAction)
             "tab" -> CskinDispatch.Key(KeyboardAction.AppKeyEventAction(61))
-            "dismissKeyboard" -> CskinDispatch.Key(KeyboardAction.HideKeyboardAction)
+            "dismissKeyboard", "#收起键盘" ->
+                CskinDispatch.Key(KeyboardAction.HideKeyboardAction)
+            "#RimeSwitcher", "#方案切换" ->
+                CskinDispatch.Key(KeyboardAction.ShowInputMethodPickerAction)
+            "shortcut", "shortcutCommand" -> dispatchShortcut(value)
             "nextKeyboard" -> CskinDispatch.Key(KeyboardAction.LangSwitchAction)
             "returnLastKeyboard" -> CskinDispatch.Key(KeyboardAction.ReturnLastAction)
             "returnPrimaryKeyboard" ->
@@ -197,6 +201,36 @@ object CskinHostRouting {
             "character" -> value?.let {
                 CskinDispatch.Key(KeyboardAction.KeySequenceAction(it))
             } ?: CskinDispatch.None
+            else -> CskinDispatch.None
+        }
+
+    /** # 快捷指令 → Hime 现有动作（方案菜单/收起/性能/剪贴板等）。 */
+    private fun dispatchShortcut(value: String?): CskinDispatch =
+        when (value) {
+            "#RimeSwitcher", "#方案切换" ->
+                CskinDispatch.Key(KeyboardAction.ShowInputMethodPickerAction)
+            "#收起键盘", "dismissKeyboard" ->
+                CskinDispatch.Key(KeyboardAction.HideKeyboardAction)
+            "#keyboardPerformance" ->
+                CskinDispatch.Key(KeyboardAction.ShowPerformanceAction)
+            "#showPasteboardView" ->
+                CskinDispatch.Key(KeyboardAction.ShowPasteboardAction)
+            "#showPhraseView" ->
+                CskinDispatch.Key(KeyboardAction.ShowPhraseViewAction)
+            "#toggleScriptView", "#toggleCommandView" ->
+                CskinDispatch.Key(KeyboardAction.ToggleCommandViewAction)
+            "#keyboardMenu" ->
+                CskinDispatch.Key(KeyboardAction.KeyboardMenuAction)
+            "#candidatesBarStateToggle", "#toggleCandidates" ->
+                CskinDispatch.Key(KeyboardAction.CandidatesBarToggleAction)
+            "#简繁切换" ->
+                CskinDispatch.Key(KeyboardAction.ToggleTraditionalAction)
+            "#toggleFloatingKeyboard" ->
+                CskinDispatch.Key(KeyboardAction.ToggleFloatingAction)
+            "#toggleSplitKeyboard", "#toggleSplitState" ->
+                CskinDispatch.Key(KeyboardAction.ToggleSplitAction)
+            "#次选上屏" ->
+                CskinDispatch.Key(KeyboardAction.SelectCandidateIndexAction(1))
             else -> CskinDispatch.None
         }
 }
@@ -245,6 +279,8 @@ class CskinHostViews(
         panelDocument: CskinLayoutDocument?,
         snapshot: SkinSnapshot?,
         state: CskinInputState,
+        dark: Boolean = false,
+        schemeName: String = "",
     ): CskinMountTransition {
         val effectiveRoute =
             if (route != null && keyboardDocument != null) route else null
@@ -254,8 +290,9 @@ class CskinHostViews(
             return transition
         }
         val keyboard = keyboardView ?: CskinLayoutKeyboard(
-            context, keyboardDocument, snapshot, onAction,
+            context, keyboardDocument, snapshot, onAction, dark, schemeName,
         ).also { keyboardView = it }
+        keyboard.updateAppearance(dark, schemeName)
         if (transition != CskinMountTransition.NONE) {
             keyboard.updateDocument(keyboardDocument)
         }
@@ -278,8 +315,9 @@ class CskinHostViews(
 
         val panelDoc = panelDocument ?: keyboardDocument
         val panel = panelView ?: CskinPanelRenderer(
-            context, panelDoc, onAction, onCandidate, onCandidateMenu,
+            context, panelDoc, onAction, onCandidate, onCandidateMenu, dark,
         ).also { panelView = it }
+        panel.updateDark(dark)
         if (transition != CskinMountTransition.NONE) {
             panel.updateDocument(panelDoc)
             // horizontalSymbols/candidateContextMenu 安全空实现。
@@ -346,6 +384,8 @@ class CskinHostViews(
         type: CskinFloatType,
         snapshot: SkinSnapshot?,
         state: CskinInputState,
+        dark: Boolean = false,
+        schemeName: String = "",
     ): Boolean {
         val spec = CskinFloatingSpec.fromDocument(document, type)
         val showing = floatState.toggle(spec)
@@ -356,18 +396,12 @@ class CskinHostViews(
         val floatHost = floatView ?: CskinFloatingPanelHost(context, spec)
             .also { floatView = it }
         floatHost.updateSpec(spec)
-        val content: View = when (type) {
-            CskinFloatType.PANEL -> CskinPanelRenderer(
-                context, document, onAction, onCandidate, onCandidateMenu,
-            ).also {
-                it.setToolbarSymbols(CskinHostRouting.toolbarSymbols())
-                it.setCandidateMenuItems(emptyList())
-                it.updateState(state)
-            }
-            CskinFloatType.KEYBOARD -> CskinLayoutKeyboard(
-                context, document, snapshot, onAction,
-            ).also { it.updateState(state) }
-        }
+        // 悬浮面板页（PanelPortrait）走布局键盘：2×4 共 8 格
+        // 等宽不删格，图标/文字按声明 center 落位；不支持的
+        // 深链格保留为等宽占位（动作映射到 Hime 页或安全丢弃）。
+        val content: View = CskinLayoutKeyboard(
+            context, document, snapshot, onAction, dark, schemeName,
+        ).also { it.updateState(state) }
         floatHost.setContent(content)
         if (floatHost.parent !== host) {
             (floatHost.parent as? ViewGroup)?.removeView(floatHost)
