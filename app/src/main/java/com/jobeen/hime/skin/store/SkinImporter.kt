@@ -2,6 +2,7 @@
 package com.jobeen.hime.skin.store
 
 import com.jobeen.hime.R
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.compat.AppearanceJsonReader
 import com.jobeen.hime.skin.compat.AppearanceBackgroundAssets
@@ -187,6 +188,7 @@ object SkinImporter {
         styleSource: String?,
         styleKind: SkinSource?,
         styleFormat: String? = null,
+        sourceYamlPath: String? = null,
     ): Boolean {
         val existing = SkinCatalog.get(root, skinId)
         val generation = existing?.let { if (it.hash != hash) it.generation + 1 else it.generation } ?: 1
@@ -204,6 +206,7 @@ object SkinImporter {
             styleSource = styleSource ?: existing?.styleSource,
             styleKind = styleKind?.name ?: existing?.styleKind,
             styleFormat = if (styleSource != null) styleFormat else existing?.styleFormat,
+            sourceYamlPath = sourceYamlPath ?: existing?.sourceYamlPath,
             generation = generation,
         )
         val saved = SkinCatalog.upsert(root, entry)
@@ -268,6 +271,16 @@ object SkinImporter {
             ?: return ImportResult(null, null, listOf(skinReadIssue("staging_failed", "", hintId ?: "skin", template = R.string.skin_issue_staging_failed)))
         fun fail(issues: List<SkinIssue>): ImportResult {
             runCatching { stagingFile.delete() }
+            // CSKIN 路径失败直接报错并记原因，严禁回落旧转换器
+            // 生成 user:bundle 冒充成功（Lee 2026-12-21 硬令）。
+            DiagLog.w(
+                "CskinRoute", "import",
+                mapOf(
+                    "source" to "CSKIN",
+                    "result" to "failed",
+                    "reason" to issues.joinToString(",") { it.code },
+                ),
+            )
             return ImportResult(null, null, issues)
         }
         // probe：转换与主路由页都须成立（与 Factory 重建同口径）。
@@ -275,6 +288,11 @@ object SkinImporter {
             ?: return fail(listOf(skinReadIssue("invalid_archive", "", hintId ?: "skin", template = R.string.skin_issue_unknown_format, args = listOf(hintId ?: "skin"))))
         val probePage = SkinSnapshotFactory.loadCskinDocument(bytes)
             ?: return fail(listOf(skinReadIssue("invalid_archive", "", hintId ?: "skin", template = R.string.skin_issue_unknown_format, args = listOf(hintId ?: "skin"))))
+        // 原始 YAML 路径：包内根前缀 + 实际命中的主布局页。
+        val entryNames = SkinSnapshotFactory.cskinEntryNames(bytes).orEmpty()
+        val packRoot = SkinSnapshotFactory.cskinConfigRoot(entryNames).orEmpty()
+        val sourceYamlPath = packRoot +
+            (if (probePage.dark) "dark/" else "light/") + probePage.stem + ".yaml"
         val skinId = resolveSkinId(root, hintId, converted.name, hash)
         val previousEntry = SkinCatalog.get(root, skinId)
         val sourceFile = File(SkinCatalog.skinDir(root, skinId), "skin.cskin")
@@ -294,15 +312,33 @@ object SkinImporter {
             return installFailed(skinId)
         }
         runCatching { stagingFile.delete() }
-        if (!upsertEntry(root, skinId, converted.name, SkinSource.CSKIN, hash, "skin.cskin", SkinSource.CSKIN, null, null)) {
+        if (!upsertEntry(root, skinId, converted.name, SkinSource.CSKIN, hash, "skin.cskin", SkinSource.CSKIN, null, null, sourceYamlPath = sourceYamlPath)) {
             restorePrevious()
             return installFailed(skinId)
         }
         val snapshot = SkinSnapshotFactory.peek(skinId)
         if (snapshot == null) {
             restorePrevious()
+            DiagLog.w(
+                "CskinRoute", "import",
+                mapOf(
+                    "source" to "CSKIN",
+                    "result" to "failed",
+                    "reason" to "snapshot_rebuild_failed",
+                    "skinId" to skinId,
+                ),
+            )
             return installFailed(skinId)
         }
+        DiagLog.i(
+            "CskinRoute", "import",
+            mapOf(
+                "source" to "CSKIN",
+                "result" to "ok",
+                "skinId" to skinId,
+                "yaml" to sourceYamlPath,
+            ),
+        )
         val issues = converted.issues.map { skinReadIssue("cskin_convert_issue", it, skinId) } +
             skinReadIssue(
                 "cskin_convert_issue",
