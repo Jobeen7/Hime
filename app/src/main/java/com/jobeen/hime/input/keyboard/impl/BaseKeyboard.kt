@@ -62,7 +62,6 @@ import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.above
 import splitties.views.dsl.constraintlayout.below
 import splitties.views.dsl.constraintlayout.bottomOfParent
-import splitties.views.dsl.constraintlayout.centerVertically
 import splitties.views.dsl.constraintlayout.constraintLayout
 import splitties.views.dsl.constraintlayout.lParams
 import splitties.views.dsl.constraintlayout.leftOfParent
@@ -294,6 +293,23 @@ abstract class BaseKeyboard(
                 inserted++
             }
             return elements
+        }
+
+        /**
+         * 行高权重（纯函数，可单测）：显式权重合法（行数对齐、
+         * 全正有限）时归一化；否则等分。行数 0 返回空表。
+         */
+        fun effectiveRowWeights(weights: List<Float>?, rowCount: Int): List<Float> {
+            if (rowCount <= 0) return emptyList()
+            val valid = weights?.takeIf {
+                it.size == rowCount && it.all { w -> w.isFinite() && w > 0f }
+            }
+            if (valid == null) return List(rowCount) { 1f / rowCount }
+            val total = valid.sumOf { it.toDouble() }
+            if (!total.isFinite() || total <= 0.0) {
+                return List(rowCount) { 1f / rowCount }
+            }
+            return valid.map { (it.toDouble() / total).toFloat() }
         }
     }
 
@@ -609,7 +625,14 @@ abstract class BaseKeyboard(
             constraintLayout {
                 elements.forEachIndexed { index, (view, width) ->
                     add(view, lParams {
-                        centerVertically()
+                        // 行内键填满行高（v0.0.1.34 几何残口）：旧口径
+                        // 只 centerVertically、键高随内容（文字/图文/
+                        // 图标内在高各异），底行 ?123/句号/空格/中英
+                        // 高低不齐、侧栏与发送键整列高与邻键错位。
+                        // 填满后同行同高同底，键面间距只由 vMargin 定。
+                        height = 0
+                        topOfParent()
+                        bottomOfParent()
                         if (index == 0) {
                             leftOfParent()
                             horizontalChainStyle = LayoutParams.CHAIN_PACKED
@@ -629,23 +652,16 @@ abstract class BaseKeyboard(
                 // 无写入方，分支永不执行（死代码清理 L7）
             }
         }
-        val validRowWeights = rowHeightWeights
-            ?.takeIf { weights ->
-                weights.size == keyRows.size && weights.all { it.isFinite() && it > 0f } &&
-                    weights.sumOf { it.toDouble() }.isFinite() &&
-                    weights.sumOf { it.toDouble() } > 0.0
-            }
-            ?.let { weights ->
-                val total = weights.sumOf { it.toDouble() }
-                weights.map { (it.toDouble() / total).toFloat() }
-            }
+        // 行高恒按权重分（无显式权重时等分）：旧口径行高随内容、
+        // 链 spread 摊余量，各面行高与键高不一致（九宫格侧栏/
+        // 发送键整列高、底行不齐）。等分后跨行键高恰为所跨行
+        // 高之和，上下沿与邻键行界对齐。
+        val validRowWeights = effectiveRowWeights(rowHeightWeights, keyRows.size)
         keyRows.forEachIndexed { index, row ->
             add(row, lParams {
-                if (validRowWeights != null) {
-                    height = 0
-                    verticalWeight = validRowWeights[index]
-                    if (index == 0) verticalChainStyle = LayoutParams.CHAIN_SPREAD
-                }
+                height = 0
+                verticalWeight = validRowWeights[index]
+                if (index == 0) verticalChainStyle = LayoutParams.CHAIN_SPREAD
                 if (index == 0) topOfParent()
                 else below(keyRows[index - 1])
                 if (index == keyRows.size - 1) bottomOfParent()

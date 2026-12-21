@@ -109,13 +109,22 @@ abstract class SidePanelRender(
 
     /** 每次键盘挂载/换主题时重读偏好（设置页改完下次打开键盘即生效）。 */
     fun reloadStylePrefs() {
-        barHeightPx = dp(
-            com.jobeen.hime.skin.symbol.SymbolBarStylePrefs.heightDp(context)
-                .coerceIn(
-                    com.jobeen.hime.skin.symbol.SymbolBarStylePrefs.HEIGHT_MIN,
-                    com.jobeen.hime.skin.symbol.SymbolBarStylePrefs.HEIGHT_MAX,
-                ).toFloat()
-        )
+        // 格高只认用户显式设置：未设时 0 = 面板高/可见格数均分
+        // （来源仓 itemHeight 口径）。旧口径恒取默认 44dp，九宫格
+        // 侧栏 4 格 × 44dp 超出 3 行面板高，整列错位/末格被裁。
+        barHeightPx = if (
+            com.jobeen.hime.skin.symbol.SymbolBarStylePrefs.hasHeightDp(context)
+        ) {
+            dp(
+                com.jobeen.hime.skin.symbol.SymbolBarStylePrefs.heightDp(context)
+                    .coerceIn(
+                        com.jobeen.hime.skin.symbol.SymbolBarStylePrefs.HEIGHT_MIN,
+                        com.jobeen.hime.skin.symbol.SymbolBarStylePrefs.HEIGHT_MAX,
+                    ).toFloat()
+            )
+        } else {
+            0f
+        }
         padLeftPx = dp(com.jobeen.hime.skin.symbol.SymbolBarStylePrefs.padLeftDp(context).toFloat())
         padRightPx = dp(com.jobeen.hime.skin.symbol.SymbolBarStylePrefs.padRightDp(context).toFloat())
         padTopPx = dp(com.jobeen.hime.skin.symbol.SymbolBarStylePrefs.padTopDp(context).toFloat())

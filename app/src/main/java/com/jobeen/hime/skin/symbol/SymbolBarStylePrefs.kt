@@ -31,6 +31,9 @@ object SymbolBarStylePrefs {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun heightDp(context: Context): Int = prefs(context).getInt(KEY_HEIGHT, DEFAULT_HEIGHT)
+
+    /** 用户是否显式设过格高；未设时格高按面板均分（来源仓口径），不用默认值盖均分。 */
+    fun hasHeightDp(context: Context): Boolean = prefs(context).contains(KEY_HEIGHT)
     fun setHeightDp(context: Context, value: Int) {
         prefs(context).edit { putInt(KEY_HEIGHT, value.coerceIn(HEIGHT_MIN, HEIGHT_MAX)) }
     }
