@@ -8,6 +8,15 @@ import com.jobeen.hime.skin.compat.CompatLayoutMapper
 import com.jobeen.hime.skin.compat.CustomLayoutReader
 import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.skin.compat.ThemeModelBuilder
+import com.jobeen.hime.skin.compat.ExternalSkinPackConverter
+import com.jobeen.hime.skin.compat.cskin.CskinConfigParser
+import com.jobeen.hime.skin.compat.cskin.CskinLayoutDocument
+import com.jobeen.hime.skin.compat.cskin.CskinSkinConfig
+import com.jobeen.hime.skin.model.formatSkinHexColor
+import com.jobeen.hime.skin.runtime.CskinInputState
+import com.jobeen.hime.skin.runtime.CskinStateEvaluator
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
 import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinIssue
@@ -214,7 +223,7 @@ object SkinSnapshotFactory {
         val entry = SkinCatalog.get(root, skinId) ?: return null
         if (!entry.hasLayout || entry.layoutSource == null || entry.layoutKind == null) return null
         val assetDir = SkinCatalog.assetDir(root, skinId)
-        val maxBytes = if (entry.layoutKind == SkinSource.BDS.name) {
+        val maxBytes = if (entry.layoutKind == SkinSource.BDS.name || entry.layoutKind == SkinSource.CSKIN.name) {
             MAX_BDS_BYTES
         } else if (entry.layoutKind == SkinSource.LAYOUT_JSON.name) {
             MAX_LAYOUT_JSON_BYTES
@@ -311,6 +320,7 @@ object SkinSnapshotFactory {
                     }
                     ParsedLayout(model, compat.name, null, issues, parseSpriteMaps(tree["sprites"]))
                 }
+                SkinSource.CSKIN.name -> parseCskinLayoutSource(file, skinId)
                 else -> null
             }
         }.getOrNull()
@@ -347,6 +357,255 @@ object SkinSnapshotFactory {
             )
         }
         return decoded?.style to (decoded?.spriteMaps ?: emptyMap())
+    }
+
+    // ---- CSKIN（外部皮肤包）懒加载 ----------------------------------
+    // 路由维度：device(phone/pad) × orientation(portrait/landscape/
+    // floating) × dark(light/dark)。只解析被请求的那一页布局文档，
+    // 不整包展开；结果按内容哈希+路由缓存（上限 16 页，LRU 淘汰）。
+    // 包内可带可选单层目录前缀：config.yaml 与 light//dark/ 同根。
+
+    data class LoadedCskinDocument(
+        val config: CskinSkinConfig,
+        val document: CskinLayoutDocument,
+        /** 命中的布局文件 stem（不含目录/扩展名）。 */
+        val stem: String,
+        /** 实际取的深浅（请求档缺失时回落另一档）。 */
+        val dark: Boolean,
+        val device: String,
+        val orientation: String,
+    )
+
+    private const val MAX_CSKIN_ENTRY_BYTES = 32 * 1024 * 1024
+    private const val MAX_CSKIN_TOTAL_BYTES = 128L * 1024 * 1024
+    private const val MAX_CSKIN_YAML_BYTES = 2 * 1024 * 1024
+    private const val MAX_CSKIN_CACHED_PAGES = 16
+
+    private val cskinPageCache =
+        object : LinkedHashMap<String, LoadedCskinDocument>(16, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<String, LoadedCskinDocument>?,
+            ): Boolean = size > MAX_CSKIN_CACHED_PAGES
+        }
+
+    /** config.yaml 所在根（"" 或 "顶层目录/"）；多份取最浅。Importer 嗅探共用。 */
+    internal fun cskinConfigRoot(names: List<String>): String? =
+        names.filter { it == "config.yaml" || it.endsWith("/config.yaml") }
+            .minByOrNull { it.count { c -> c == '/' } }
+            ?.removeSuffix("config.yaml")
+
+    /** 同根下 light/ 或 dark/ 有布局 YAML 即 CSKIN 结构。 */
+    internal fun isCskinStructure(names: List<String>): Boolean {
+        val root = cskinConfigRoot(names) ?: return false
+        return names.any {
+            (it.startsWith(root + "light/") || it.startsWith(root + "dark/")) &&
+                it.endsWith(".yaml")
+        }
+    }
+
+    /** 有界列 ZIP 条目名（逐条限长排空，防解压炸弹挂死嗅探/加载）。 */
+    internal fun cskinEntryNames(bytes: ByteArray): List<String>? {
+        val names = ArrayList<String>()
+        var total = 0L
+        val ok = runCatching {
+            ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (names.size >= 5000) return@use false
+                    names += entry.name.replace('\\', '/')
+                    val drained = drainCskinEntry(zip) ?: return@use false
+                    total += drained
+                    if (total > MAX_CSKIN_TOTAL_BYTES) return@use false
+                    entry = zip.nextEntry
+                }
+                true
+            }
+        }.getOrDefault(false)
+        return if (ok) names else null
+    }
+
+    private fun drainCskinEntry(zip: ZipInputStream): Long? {
+        val buf = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val n = zip.read(buf)
+            if (n < 0) return total
+            total += n
+            if (total > MAX_CSKIN_ENTRY_BYTES) return null
+        }
+    }
+
+    /** 只取一个条目的文本（有界）；其余条目限长排空。 */
+    private fun cskinEntryText(bytes: ByteArray, wanted: String): String? {
+        var found: String? = null
+        runCatching {
+            ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    val name = entry.name.replace('\\', '/')
+                    if (name == wanted && !entry.isDirectory) {
+                        // 有界读：超 YAML 上限即放弃，不整条目入堆。
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var over = false
+                        while (true) {
+                            val n = zip.read(buf)
+                            if (n < 0) break
+                            if (out.size() + n > MAX_CSKIN_YAML_BYTES) {
+                                over = true
+                                break
+                            }
+                            out.write(buf, 0, n)
+                        }
+                        if (!over) found = out.toString(Charsets.UTF_8.name())
+                        return@use
+                    }
+                    if (drainCskinEntry(zip) == null) return@use
+                    entry = zip.nextEntry
+                }
+            }
+        }
+        return found
+    }
+
+    /**
+     * 按路由懒加载一页布局文档。type 为 config 顶层键盘类型
+     * （pinyin/alphabetic/numeric/panel…），缺失时按
+     * pinyin→alphabetic→numeric→panel→任意顺序回落；
+     * device/orientation 同理逐级回落到已声明路由。
+     */
+    fun loadCskinDocument(
+        bytes: ByteArray,
+        device: String = "phone",
+        orientation: String = "portrait",
+        dark: Boolean = false,
+        type: String = "pinyin",
+    ): LoadedCskinDocument? {
+        if (bytes.isEmpty() || bytes.size > MAX_BDS_BYTES) return null
+        val cacheKey = DigestUtil.sha256Hex(bytes) +
+            "|$type|$device|$orientation|$dark"
+        synchronized(cskinPageCache) { cskinPageCache[cacheKey]?.let { return it } }
+        val names = cskinEntryNames(bytes) ?: return null
+        val root = cskinConfigRoot(names) ?: return null
+        if (!isCskinStructure(names)) return null
+        val configText = cskinEntryText(bytes, root + "config.yaml") ?: return null
+        val config = CskinConfigParser.parseConfig(configText)
+        val stem = resolveCskinStem(config, type, device, orientation) ?: return null
+        val modes = if (dark) listOf(true, false) else listOf(false, true)
+        for (mode in modes) {
+            val path = root + (if (mode) "dark/" else "light/") + stem + ".yaml"
+            val text = cskinEntryText(bytes, path) ?: continue
+            val document = CskinConfigParser.parseLayoutDocument(text, config.schemaVersion)
+            if (document.buttons.isEmpty() && document.keyboardLayout.isEmpty()) continue
+            val loaded = LoadedCskinDocument(config, document, stem, mode, device, orientation)
+            synchronized(cskinPageCache) { cskinPageCache[cacheKey] = loaded }
+            return loaded
+        }
+        return null
+    }
+
+    private fun resolveCskinStem(
+        config: CskinSkinConfig,
+        type: String,
+        device: String,
+        orientation: String,
+    ): String? {
+        val types = (listOf(type, "pinyin", "alphabetic", "numeric", "panel") +
+            config.keyboards.keys).distinct()
+        val devices = listOf(device, "phone", "pad").distinct()
+        val orientations = listOf(orientation, "portrait", "landscape", "floating").distinct()
+        for (t in types) {
+            val routes = config.keyboards[t] ?: continue
+            for (d in devices) {
+                val byOrientation = if (d == "pad") routes.pad else routes.phone
+                byOrientation ?: continue
+                for (o in orientations) {
+                    val stem = when (o) {
+                        "landscape" -> byOrientation.landscape
+                        "floating" -> byOrientation.floating
+                        else -> byOrientation.portrait
+                    }
+                    if (!stem.isNullOrBlank()) return stem
+                }
+            }
+        }
+        return null
+    }
+
+    /** 已登记 CSKIN 皮肤按路由取页（源文件 skin.cskin，懒加载）。 */
+    fun cskinDocumentFor(
+        skinId: String,
+        device: String = "phone",
+        orientation: String = "portrait",
+        dark: Boolean = false,
+        type: String = "pinyin",
+    ): LoadedCskinDocument? {
+        val root = configuredRoot ?: return null
+        val entry = SkinCatalog.get(root, skinId) ?: return null
+        if (entry.layoutKind != SkinSource.CSKIN.name) return null
+        val file = boundedSourceFile(
+            SkinCatalog.skinDir(root, skinId),
+            entry.layoutSource ?: return null,
+            MAX_BDS_BYTES,
+        ) ?: return null
+        return loadCskinDocument(file.readBytes(), device, orientation, dark, type)
+    }
+
+    /**
+     * CSKIN 快照半边：布局/样式复用 [ExternalSkinPackConverter]
+     * 转换产出（不重写转换），样式角色再以双模主按键的
+     * [CskinStateEvaluator] 有效覆盖校准（浅/深主按键面色）。
+     */
+    private fun parseCskinLayoutSource(file: File, skinId: String): ParsedLayout? {
+        val bytes = file.readBytes()
+        val converted = ExternalSkinPackConverter.convert(bytes) ?: return null
+        val layoutJson = converted.components.layoutJson?.toString(Charsets.UTF_8) ?: return null
+        val layout = LayoutModelJson.decode(layoutJson, skinId)?.model ?: return null
+        if (layout.rows.isEmpty() || layout.rows.all { it.isEmpty() }) return null
+        val light = loadCskinDocument(bytes, dark = false) ?: return null
+        val darkDoc = loadCskinDocument(bytes, dark = true)
+        val style = cskinStyle(light.document, darkDoc?.document)
+        val issues = converted.issues.map {
+            skinReadIssue("cskin_convert_issue", it, skinId)
+        }
+        return ParsedLayout(layout, converted.name, style, issues)
+    }
+
+    private fun cskinStyle(
+        light: CskinLayoutDocument,
+        dark: CskinLayoutDocument?,
+    ): SkinStyle {
+        fun mainKeyColors(doc: CskinLayoutDocument): Pair<String?, String?> {
+            val button = doc.buttons["qButton"]
+                ?: doc.buttons.values.firstOrNull { it.base.backgroundStyle != null }
+                ?: return null to null
+            val effective = CskinStateEvaluator.effectiveOverride(button, CskinInputState())
+            val bg = effective.backgroundStyle?.let { doc.styles[it] }
+            val fg = effective.foregroundStyles?.firstNotNullOfOrNull { doc.styles[it] }
+            return bg?.normalColor?.let(::formatSkinHexColor) to
+                fg?.normalColor?.let(::formatSkinHexColor)
+        }
+        fun panelColor(doc: CskinLayoutDocument): String? =
+            doc.styles["keyboardBackgroundStyle"]?.normalColor?.let(::formatSkinHexColor)
+        val (lightKey, lightText) = mainKeyColors(light)
+        val (darkKey, darkText) = dark?.let(::mainKeyColors) ?: (null to null)
+        val corner = light.buttons["qButton"]?.let { button ->
+            val effective = CskinStateEvaluator.effectiveOverride(button, CskinInputState())
+            effective.backgroundStyle?.let { light.styles[it]?.cornerRadius }?.toDouble()
+        }
+        return SkinStyle(
+            colors = buildMap {
+                lightKey?.let { put("key", it) }
+                lightText?.let { put("text", it) }
+                panelColor(light)?.let { put("panel", it) }
+            },
+            darkColors = buildMap {
+                darkKey?.let { put("key", it) }
+                darkText?.let { put("text", it) }
+                dark?.let { panelColor(it) }?.let { put("panel", it) }
+            },
+            keycap = SkinStyle.Keycap(cornerRadius = corner),
+        )
     }
 
 }

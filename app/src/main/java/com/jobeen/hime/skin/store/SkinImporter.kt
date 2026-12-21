@@ -6,6 +6,7 @@ import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.compat.AppearanceJsonReader
 import com.jobeen.hime.skin.compat.AppearanceBackgroundAssets
 import com.jobeen.hime.skin.compat.BdsSkinParser
+import com.jobeen.hime.skin.compat.ExternalSkinPackConverter
 import com.jobeen.hime.skin.compat.CustomLayoutReader
 import com.jobeen.hime.skin.compat.ThemeModelBuilder
 import com.jobeen.hime.skin.model.SkinIssue
@@ -93,6 +94,7 @@ object SkinImporter {
             )
         return when (kind) {
             SkinSource.BDS -> importBds(root, bytes, hash, hintId)
+            SkinSource.CSKIN -> importCskin(root, bytes, hash, hintId)
             SkinSource.YAML_THEME -> importYaml(root, bytes, hash, hintId)
             SkinSource.APPEARANCE_JSON -> importJson(
                 root, bytes, hash, hintId, isAppearance = true,
@@ -114,7 +116,14 @@ object SkinImporter {
                 head.contentEquals(byteArrayOf(0x50, 0x4B, 0x05, 0x06)) ||
                 head.contentEquals(byteArrayOf(0x50, 0x4B, 0x07, 0x08))
             ) {
-                return SkinSource.BDS
+                // ZIP 先查 CSKIN 结构（config.yaml + 同根 light//dark/
+                // 布局 YAML，可带单层目录前缀），命中 CSKIN，否则 BDS。
+                val names = SkinSnapshotFactory.cskinEntryNames(bytes)
+                return if (names != null && SkinSnapshotFactory.isCskinStructure(names)) {
+                    SkinSource.CSKIN
+                } else {
+                    SkinSource.BDS
+                }
             }
         }
         val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull() ?: return null
@@ -243,6 +252,64 @@ object SkinImporter {
             return installFailed(skinId)
         }
         return withSensitiveDisclosure(ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues))
+    }
+
+
+    /**
+     * CSKIN 导入（仿 importBds staging/probe）：先在 staging 探查
+     * 转换 + 路由懒加载，全部通过才装入 skins/<id>/skin.cskin 并
+     * 登记；任一步失败只清 staging，不动已生效皮肤的文件与登记。
+     * 装入后快照重建失败则恢复旧源文件与旧登记。
+     */
+    private fun importCskin(root: File, bytes: ByteArray, hash: String, hintId: String?): ImportResult {
+        val stagingDir = SkinCatalog.stagingDir(root).apply { mkdirs() }
+        val stagingFile = File(stagingDir, "import-${hash.take(8)}.cskin")
+        runCatching { stagingFile.writeBytes(bytes) }.getOrNull()
+            ?: return ImportResult(null, null, listOf(skinReadIssue("staging_failed", "", hintId ?: "skin", template = R.string.skin_issue_staging_failed)))
+        fun fail(issues: List<SkinIssue>): ImportResult {
+            runCatching { stagingFile.delete() }
+            return ImportResult(null, null, issues)
+        }
+        // probe：转换与主路由页都须成立（与 Factory 重建同口径）。
+        val converted = runCatching { ExternalSkinPackConverter.convert(bytes) }.getOrNull()
+            ?: return fail(listOf(skinReadIssue("invalid_archive", "", hintId ?: "skin", template = R.string.skin_issue_unknown_format, args = listOf(hintId ?: "skin"))))
+        val probePage = SkinSnapshotFactory.loadCskinDocument(bytes)
+            ?: return fail(listOf(skinReadIssue("invalid_archive", "", hintId ?: "skin", template = R.string.skin_issue_unknown_format, args = listOf(hintId ?: "skin"))))
+        val skinId = resolveSkinId(root, hintId, converted.name, hash)
+        val previousEntry = SkinCatalog.get(root, skinId)
+        val sourceFile = File(SkinCatalog.skinDir(root, skinId), "skin.cskin")
+        val previousSource = runCatching {
+            if (sourceFile.isFile) sourceFile.readBytes() else null
+        }.getOrNull()
+        fun restorePrevious() {
+            runCatching {
+                if (previousSource != null) AtomicFiles.write(sourceFile, previousSource)
+                else sourceFile.delete()
+            }
+            if (previousEntry != null) SkinCatalog.upsert(root, previousEntry)
+            SkinSnapshotFactory.invalidate(skinId)
+        }
+        if (!installSourceFile(root, skinId, "skin.cskin", bytes)) {
+            runCatching { stagingFile.delete() }
+            return installFailed(skinId)
+        }
+        runCatching { stagingFile.delete() }
+        if (!upsertEntry(root, skinId, converted.name, SkinSource.CSKIN, hash, "skin.cskin", SkinSource.CSKIN, null, null)) {
+            restorePrevious()
+            return installFailed(skinId)
+        }
+        val snapshot = SkinSnapshotFactory.peek(skinId)
+        if (snapshot == null) {
+            restorePrevious()
+            return installFailed(skinId)
+        }
+        val issues = converted.issues.map { skinReadIssue("cskin_convert_issue", it, skinId) } +
+            skinReadIssue(
+                "cskin_convert_issue",
+                "page=${probePage.stem} rows=${converted.rowCount} keys=${converted.keyCount}",
+                skinId,
+            )
+        return withSensitiveDisclosure(ImportResult(snapshot, skinId, issues))
     }
 
     /**

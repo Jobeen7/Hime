@@ -82,6 +82,8 @@ enum class SkinSource {
     APPEARANCE_JSON,
     /** Hime 自有布局 JSON（`rows[].keys[]`）。 */
     LAYOUT_JSON,
+    /** 外部皮肤包（ZIP + `config.yaml` + `light/`/`dark/` 布局 YAML，可带单层目录前缀）。 */
+    CSKIN,
 }
 
 /** A font file owned by this skin; it never modifies the user's global font preferences. */
@@ -132,7 +134,7 @@ internal fun skinReadIssue(
         "unsupported_sections_skipped", "background_image_guessed",
         "back_style_truncated", "layout_decode_issue",
         "info_missing" -> SkinIssue.Kind.FIELD_FALLBACK
-        "sensitive_actions_present" -> SkinIssue.Kind.INFO
+        "sensitive_actions_present", "cskin_convert_issue" -> SkinIssue.Kind.INFO
         else -> SkinIssue.Kind.INFO
     }
     return SkinIssue(path = path, kind = kind, detail = detail, code = code, args = args, template = template)
