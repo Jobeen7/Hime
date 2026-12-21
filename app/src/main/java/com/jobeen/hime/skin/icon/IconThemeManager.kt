@@ -57,6 +57,8 @@ object IconThemeManager {
         prefs.edit().putBoolean(KEY_MANUAL_RESIDUAL_HEALED, true).apply()
         IconThemeStore.setManualSelection(context, false)
         IconThemeStore.setActiveName(context, null)
+        // 同清包 id：只清活动名会留下活动名=无/包 id 残留的不一致。
+        SkinLibraryPrefs.setActiveIconTheme(context, null)
         cachedTheme = null
         cachedName = null
         SkinLibraryPrefs.bumpIconThemeRevision(context)
@@ -64,9 +66,37 @@ object IconThemeManager {
 
     private const val KEY_MANUAL_RESIDUAL_HEALED = "manual_residual_healed_v33"
 
+    /**
+     * 包 id 残留判定（纯函数，可单测）：活动名与绑定名皆空而包 id
+     * 还在 = 选择已失效（自愈清活动名时漏清包 id、或旧版残留），
+     * 须清包 id 使三处状态一致；任一名字在位时包 id 是用户/绑定
+     * 选择记录，不动。
+     */
+    internal fun shouldClearStalePackId(
+        activeName: String?,
+        boundName: String?,
+        packId: String?,
+    ): Boolean = activeName.isNullOrBlank() && boundName.isNullOrBlank() &&
+        !packId.isNullOrBlank()
+
+    /** 包 id 残留自愈：每次读生效主题时核对，失效即清（幂等）。 */
+    private fun healStalePackId(context: Context) {
+        val packId = SkinLibraryPrefs.getActiveIconTheme(context) ?: return
+        val boundName = com.jobeen.hime.data.keyboard.theme.BoundThemeOverrides
+            .iconThemeName(context)
+        if (shouldClearStalePackId(
+                IconThemeStore.getActiveName(context), boundName, packId,
+            )
+        ) {
+            SkinLibraryPrefs.setActiveIconTheme(context, null)
+            SkinLibraryPrefs.bumpIconThemeRevision(context)
+        }
+    }
+
     @Synchronized
     fun activeTheme(context: Context): HimeIconTheme {
         healManualResidualOnce(context)
+        healStalePackId(context)
         // 默认跟随皮肤绑定；用户显式选择图标后立即采用自选。
         // 绑定信息原样保留，可通过“跟随皮肤”恢复；不再把刚应用的
         // 主题在下次读取时悄悄替换成绑定主题。
@@ -144,6 +174,8 @@ object IconThemeManager {
         val active = activeTheme(context)
         val currentSlug = LauncherIcon.getSelected(context)
         IconThemeStore.setActiveName(context, null)
+        // 同清包 id，避免活动名=无/包 id 残留（v0.0.1.34）。
+        SkinLibraryPrefs.setActiveIconTheme(context, null)
         IconThemeStore.setManualSelection(context, true)
         cachedTheme = HimeIconTheme.default()
         cachedName = null

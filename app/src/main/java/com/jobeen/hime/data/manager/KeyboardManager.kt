@@ -168,6 +168,9 @@ object KeyboardManager {
                 if (themeId.startsWith("scenery_")) {
                     com.jobeen.hime.skin.icon.IconThemeStore
                         .setActiveName(context, null)
+                    // 同清包 id：只清活动名留下包 id 残留（.33 诊断）。
+                    com.jobeen.hime.skin.library.SkinLibraryPrefs
+                        .setActiveIconTheme(context, null)
                 }
                 com.jobeen.hime.skin.icon.IconThemeManager.invalidate()
                 com.jobeen.hime.skin.library.SkinLibraryPrefs
