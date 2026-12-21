@@ -57,7 +57,9 @@ class SkinReauditBTest {
                 "scenery/black-gold/enter.png",
                 "scenery/black-gold/shift.png",
                 "scenery/black-gold/mode.png",
-                null,
+                // v0.0.1.34：布局切换键（?123）同为模式键，补 mode
+                // 键帽，不再留深色块（旧断言钉 null 已随行为更新）。
+                "scenery/black-gold/mode.png",
             ),
             ids,
         )
