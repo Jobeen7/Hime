@@ -52,10 +52,10 @@ class SkinApplyPerfTest {
 
     @Test fun activateSkin_wiredToSkinApply() {
         val source = mainSource("data/merge/MergeWiring.kt")
-        // M-U2：activateSkin 改为单表达式体，measureStage 包在声明行——
-        // 旧断言按块体 `": Boolean {"` 切分已取不到函数体，改为按签名切分。
+        // M-U2：activateSkin 以 measureStage(SKIN_APPLY) 包裹激活事务
+        // （块体，路由日志在事务外）；按签名切分取函数体。
         val body = source.substringAfter(
-            "fun activateSkin(context: Context, skinId: String): Boolean =",
+            "fun activateSkin(context: Context, skinId: String): Boolean {",
         )
         assertTrue(
             "activateSkin 应以 measureStage(SKIN_APPLY) 包裹",
