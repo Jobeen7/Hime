@@ -53,7 +53,9 @@ class CskinPanelRenderer(
                 isHorizontalScrollBarEnabled = false
                 addView(toolbarRow)
             },
-            LayoutParams(LayoutParams.MATCH_PARENT, (document.toolbarHeight * density).toInt()),
+            // 条区高度走 Hime 普通口径 48dp（M-R4：皮肤声明的条高
+            // 只在转换层折算总高百分比，不作运行时条区配置）。
+            LayoutParams(LayoutParams.MATCH_PARENT, (PANEL_BAR_HEIGHT_DP * density).toInt()),
         )
         addView(
             HorizontalScrollView(context).apply {
@@ -140,6 +142,9 @@ class CskinPanelRenderer(
         }
 
     companion object {
+        /** 面板条区高度（dp），与普通候选条口径一致。 */
+        const val PANEL_BAR_HEIGHT_DP: Float = 48f
+
         /** toolbarLayout 单元格名（递归栈展平，声明顺序）。 */
         fun toolbarCellNames(document: CskinLayoutDocument): List<String> {
             val out = ArrayList<String>()
