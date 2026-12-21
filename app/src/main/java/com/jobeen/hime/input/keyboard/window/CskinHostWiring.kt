@@ -108,6 +108,17 @@ object CskinHostRouting {
     fun shouldMount(source: SkinSource?, keyboardType: String?): Boolean =
         source == SkinSource.CSKIN && cskinTypeFor(keyboardType) != null
 
+    /**
+     * 渲染器分发口径（路由日志与端到端测试共用同一判定）：
+     * 激活源 CSKIN 且键盘类型有 CSKIN 页 → 新渲染器，其余 legacy。
+     */
+    fun rendererNames(source: SkinSource?, keyboardType: String?): Pair<String, String> =
+        if (shouldMount(source, keyboardType)) {
+            "CskinLayoutKeyboard" to "CskinPanelRenderer"
+        } else {
+            "legacy" to "legacy"
+        }
+
     /** 状态刷新口径：大小写/输入中/选项/皮肤态一次组装喂宿主。 */
     fun inputState(
         uppercased: Boolean = false,

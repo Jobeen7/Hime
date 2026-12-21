@@ -786,6 +786,21 @@ class KeyboardWindowView(
                 kbHost, loaded.document, type, active, cskinState(), dark,
                 scheme?.name?.takeIf { it.isNotBlank() } ?: scheme?.id.orEmpty(),
             )
+            if (type == com.jobeen.hime.input.keyboard.impl.CskinFloatType.PANEL) {
+                // 菜单页（PanelPortrait）显示节点。
+                DiagLog.i(
+                    "CskinRoute", "panel_portrait_show",
+                    mapOf(
+                        "panel_renderer" to
+                            if (cskinHosts.floatState.showing) {
+                                "CskinPanelRenderer"
+                            } else {
+                                "legacy"
+                            },
+                        "stem" to loaded.stem,
+                    ),
+                )
+            }
             requestLayout()
         }.onFailure { e ->
             DiagLog.w(
@@ -1548,7 +1563,20 @@ class KeyboardWindowView(
         pushDynamicTexts()
         addKeyboardView(keyboard)
         syncCskinHosts()
+        logCskinRoute("keyboard_show")
         feedSchemeAndReturnKeyEvents()
+    }
+
+    /** 路由日志：以实际挂载态为准（非意图），诊断包一眼可辨。 */
+    private fun logCskinRoute(node: String) {
+        val mounted = cskinHosts.isMounted
+        DiagLog.i(
+            "CskinRoute", node,
+            mapOf(
+                "keyboard_renderer" to if (mounted) "CskinLayoutKeyboard" else "legacy",
+                "panel_renderer" to if (mounted) "CskinPanelRenderer" else "legacy",
+            ),
+        )
     }
 
     fun onHideKeyboard(keyboard: IKeyboard) {
@@ -1698,6 +1726,7 @@ class KeyboardWindowView(
     }
 
     fun toggleMenu() {
+        logCskinRoute("panel_portrait_show")
         panel.toggleMenu()
     }
 
