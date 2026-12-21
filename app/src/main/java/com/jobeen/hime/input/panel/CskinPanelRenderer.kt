@@ -10,6 +10,9 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import com.jobeen.hime.input.keyboard.impl.CskinActionResolver
 import com.jobeen.hime.input.keyboard.impl.CskinKeyAction
+import com.jobeen.hime.input.keyboard.impl.CskinVisuals
+import com.jobeen.hime.skin.compat.cskin.CskinStyleType
+import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.skin.compat.cskin.CskinLayoutDocument
 import com.jobeen.hime.skin.compat.cskin.CskinLayoutNode
 import com.jobeen.hime.skin.model.CandidateMenuAction
@@ -21,6 +24,15 @@ import com.jobeen.hime.skin.runtime.CskinStateEvaluator
 data class CskinToolbarSymbol(
     val label: String,
     val action: Any? = null,
+)
+
+/** 工具栏格渲染数据：图标字形或文字，绝不含英文内部名。 */
+data class CskinToolbarChip(
+    val label: String,
+    val isIcon: Boolean,
+    val colorArgb: Int,
+    val action: CskinKeyAction = CskinKeyAction.None,
+    val name: String = "",
 )
 
 /**
@@ -36,11 +48,15 @@ class CskinPanelRenderer(
     private val onToolbarAction: (String, CskinKeyAction) -> Unit = { _, _ -> },
     private val onCandidate: (Int, String) -> Unit = { _, _ -> },
     private val onCandidateMenu: (Int, String, CandidateMenuItem) -> Unit = { _, _, _ -> },
+    private var dark: Boolean = false,
 ) : LinearLayout(context) {
 
     private val density: Float =
         resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
-    private val toolbarRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+    private val toolbarRow = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER
+    }
     private val candidateRow = LinearLayout(context).apply { orientation = HORIZONTAL }
     private var state: CskinInputState = CskinInputState()
     private var symbols: List<CskinToolbarSymbol> = emptyList()
@@ -77,6 +93,12 @@ class CskinPanelRenderer(
         renderToolbar()
     }
 
+    fun updateDark(newDark: Boolean) {
+        if (dark == newDark) return
+        dark = newDark
+        renderToolbar()
+    }
+
     /** horizontalSymbols 数据源（皮肤顶层列表归一后注入）横滑渲染。 */
     fun setToolbarSymbols(items: List<CskinToolbarSymbol>) {
         symbols = items
@@ -89,16 +111,28 @@ class CskinPanelRenderer(
     }
 
     private fun renderToolbar() {
+        // 工具栏底垫灰（极低透明键盘底同口径），单行居中。
+        val kbBg = document.styles["keyboardBackgroundStyle"]?.normalColor
+        setBackgroundColor(
+            kbBg?.let { CskinVisuals.padColor(it, dark) }
+                ?: if (dark) CskinVisuals.DARK_PAD else CskinVisuals.LIGHT_PAD,
+        )
         toolbarRow.removeAllViews()
-        for (name in toolbarCellNames(document)) {
-            val button = document.buttons[name] ?: continue
-            val effective = CskinStateEvaluator.effectiveOverride(button, state)
-            val label = effective.foregroundStyles.orEmpty()
-                .mapNotNull { document.styles[it]?.text }
-                .firstOrNull() ?: name
-            toolbarRow.addView(chip(label) {
-                onToolbarAction(name, CskinActionResolver.resolve(button, state))
-            })
+        val chips = toolbarChips(document, state, dark)
+        for (chip in chips) {
+            val view = chip(chip.label) {
+                onToolbarAction(chip.name, chip.action)
+            }
+            view.setTextColor(chip.colorArgb)
+            view.textSize = if (chip.isIcon) 22f else 15f
+            if (chip.isIcon) {
+                MaterialSymbols.typeface(context)?.let { view.typeface = it }
+            }
+            // 等距单行：每格等宽权重。
+            toolbarRow.addView(
+                view,
+                LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f),
+            )
         }
         for (symbol in symbols) {
             toolbarRow.addView(chip(symbol.label) {
@@ -162,6 +196,103 @@ class CskinPanelRenderer(
         /** 横向候选栏是否由皮肤声明（horizontalCandidatesLayout 非空）。 */
         fun hasHorizontalCandidates(document: CskinLayoutDocument): Boolean =
             document.horizontalCandidatesLayout.isNotEmpty()
+
+        /**
+         * 工具栏格（纯函数）：toolbarLayout 单元格顺序，横滑数据源
+         * 单元格按 maxColumns 展开条目；图标格为字形，未知图标
+         * 标签为空，绝不把英文内部名叠画在图标上。
+         */
+        fun toolbarChips(
+            document: CskinLayoutDocument,
+            state: CskinInputState,
+            dark: Boolean = false,
+        ): List<CskinToolbarChip> {
+            val out = ArrayList<CskinToolbarChip>()
+            for (name in toolbarCellNames(document)) {
+                val button = document.buttons[name]
+                if (button?.dataSource != null || button?.type == "horizontalSymbols") {
+                    val limit = button.maxColumns ?: document.toolbarEntries.size
+                    for (entry in document.toolbarEntries.take(limit)) {
+                        out += entryChip(document, entry.styleName, entry.label, dark)
+                            .copy(
+                                action = CskinActionResolver.resolveRaw(entry.action),
+                                name = entry.label,
+                            )
+                    }
+                } else if (button != null) {
+                    out += toolbarChip(document, name, state, dark)
+                }
+            }
+            return out
+        }
+
+        fun toolbarChip(
+            document: CskinLayoutDocument,
+            name: String,
+            state: CskinInputState,
+            dark: Boolean = false,
+        ): CskinToolbarChip {
+            val button = document.buttons[name]
+                ?: return CskinToolbarChip("", false, ink(dark), name = name)
+            val effective = CskinStateEvaluator.effectiveOverride(button, state)
+            val chip = styleChip(
+                document, effective.foregroundStyles.orEmpty(), dark,
+            )
+            return chip.copy(
+                action = CskinActionResolver.resolve(button, state),
+                name = name,
+            )
+        }
+
+        private fun entryChip(
+            document: CskinLayoutDocument,
+            styleName: String?,
+            label: String,
+            dark: Boolean,
+        ): CskinToolbarChip {
+            val styleButton = styleName?.let { document.buttons[it] }
+            val fg = styleButton?.base?.foregroundStyles.orEmpty()
+                .ifEmpty { listOfNotNull(styleName) }
+            return styleChip(document, fg, dark)
+        }
+
+        private fun ink(dark: Boolean): Int =
+            if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+
+        private fun styleChip(
+            document: CskinLayoutDocument,
+            foregroundNames: List<String>,
+            dark: Boolean,
+        ): CskinToolbarChip {
+            val pad = if (dark) CskinVisuals.DARK_PAD else CskinVisuals.LIGHT_PAD
+            for (name in foregroundNames) {
+                val style = document.styles[name] ?: continue
+                when (style.type) {
+                    CskinStyleType.SYSTEM_IMAGE -> {
+                        val glyph = CskinVisuals.glyphFor(style)
+                            ?: return CskinToolbarChip("", true, ink(dark))
+                        val raw = style.normalColor ?: ink(dark)
+                        val color = if (dark) {
+                            // 深色工具栏白色线条图标（目标截图口径）。
+                            0xFFFFFFFF.toInt()
+                        } else {
+                            CskinVisuals.ensureContrast(
+                                CskinVisuals.compositeOverPad(raw, dark), pad,
+                            )
+                        }
+                        return CskinToolbarChip(glyph, true, color)
+                    }
+                    CskinStyleType.TEXT -> {
+                        val text = style.text?.takeIf { it.isNotBlank() }
+                            ?: continue
+                        if (text.startsWith("$")) continue
+                        return CskinToolbarChip(text, false, ink(dark))
+                    }
+                    else -> Unit
+                }
+            }
+            return CskinToolbarChip("", false, ink(dark))
+        }
 
         fun defaultCandidateMenuItems(): List<CandidateMenuItem> = listOf(
             CandidateMenuItem("选定", CandidateMenuAction.SELECT),

@@ -17,6 +17,7 @@ import com.jobeen.hime.skin.model.ImageContentMode
 import com.jobeen.hime.skin.model.SkinImageRef
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.CskinSkinLayer
+import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.skin.runtime.SkinFontRuntime
 import kotlin.math.hypot
 import java.util.IdentityHashMap
@@ -45,9 +46,13 @@ internal class CskinLayersView(
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         layers.filter { it.type == "text" }.forEach { layer ->
-            fonts[layer] = SkinFontRuntime.typefaceFor(
-                context, fontSnapshot, layer.fontFamily, Typeface.NORMAL, Typeface.DEFAULT, layer.text, layer.fontWeight,
-            )
+            fonts[layer] = if (layer.fontFamily == "material-symbols") {
+                MaterialSymbols.typeface(context) ?: Typeface.DEFAULT
+            } else {
+                SkinFontRuntime.typefaceFor(
+                    context, fontSnapshot, layer.fontFamily, Typeface.NORMAL, Typeface.DEFAULT, layer.text, layer.fontWeight,
+                )
+            }
         }
         if (layers.any { it.shadowRadius > 0.0 && cskinLayerColor(it.shadowColor) != null }) {
             // Paint shadow layers require software rendering on older Android releases.
@@ -171,6 +176,14 @@ internal class CskinLayersView(
         paint.textSize = ((layer.fontSize?.takeIf(Double::isFinite) ?: 16.0).coerceIn(4.0, 96.0) * density).toFloat()
         paint.typeface = fonts[layer] ?: Typeface.DEFAULT
         paint.textAlign = Paint.Align.CENTER
-        canvas.drawText(text, rect.centerX(), rect.centerY() - (paint.descent() + paint.ascent()) / 2f, paint)
+        // center 声明（biasX/biasY）决定落位：图标 y=0.4、文字
+        // y=0.7、上划提示 y=0.23，不再全部居中叠画。
+        val cx = rect.left + rect.width() *
+            (layer.biasX.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)?.toFloat()
+                ?: 0.5f)
+        val cy = rect.top + rect.height() *
+            (layer.biasY.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)?.toFloat()
+                ?: 0.5f)
+        canvas.drawText(text, cx, cy - (paint.descent() + paint.ascent()) / 2f, paint)
     }
 }

@@ -15,8 +15,13 @@ import com.jobeen.hime.skin.compat.cskin.CskinStyleType
 import com.jobeen.hime.skin.model.CskinSkinLayer
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.formatSkinHexColor
+import com.jobeen.hime.skin.compat.ExternalSkinPackConverter
+import com.jobeen.hime.skin.icon.MaterialSymbols
+import com.jobeen.hime.skin.model.DynamicTextSource
 import com.jobeen.hime.skin.runtime.CskinInputState
 import com.jobeen.hime.skin.runtime.CskinStateEvaluator
+import com.jobeen.hime.skin.runtime.KeyActionMapping
+import kotlin.math.abs
 
 /** 纯几何矩形（dp/pt 坐标系），单测不依赖 Android 图形类。 */
 data class CskinRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -187,6 +192,12 @@ object CskinActionResolver {
                 "openURL" -> when {
                     value == null -> CskinKeyAction.None
                     isAllowedCskinOpenUrl(value) -> CskinKeyAction.OpenUrl(value)
+                    // 包内深链（皮肤/按键/微调/传输/反馈页）在 Hime
+                    // 无同名页，映射到 Hime 设置页，不删格不空白。
+                    listOf(
+                        "keyboardSkins", "finder", "/wifi", "/feedback",
+                    ).any { value.contains(it) } ->
+                        CskinKeyAction.Command("settings")
                     else -> CskinKeyAction.Blocked("openURL scheme not allowed")
                 }
                 "floatKeyboardType" ->
@@ -195,6 +206,226 @@ object CskinActionResolver {
             }
         }
         else -> CskinKeyAction.None
+    }
+}
+
+/** CSKIN 视觉纯函数：垫灰、高对比、图标字形（单测不依赖 Android）。 */
+object CskinVisuals {
+    const val MATERIAL_FONT: String = "material-symbols"
+    const val LIGHT_PAD: Int = 0xFFD1D4D9.toInt()
+    const val DARK_PAD: Int = 0xFF1C1C1E.toInt()
+
+    /** 极低透明底（alpha<=0x0F，如 #ffffff03）垫标准灰；其余原样。 */
+    fun padColor(argb: Int, dark: Boolean): Int =
+        if ((argb ushr 24) <= 0x0F) {
+            if (dark) DARK_PAD else LIGHT_PAD
+        } else {
+            argb
+        }
+
+    fun isLowAlpha(argb: Int?): Boolean = argb != null && (argb ushr 24) <= 0x0F
+
+    private fun luminance(argb: Int): Double {
+        fun channel(v: Int): Double {
+            val c = v / 255.0
+            return if (c <= 0.03928) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel((argb shr 16) and 0xFF) +
+            0.7152 * channel((argb shr 8) and 0xFF) +
+            0.0722 * channel(argb and 0xFF)
+    }
+
+    /** 前景与底对比不足 3:1 时翻黑/白（浅底深色、深底浅色）。 */
+    fun ensureContrast(foreground: Int, background: Int): Int {
+        val fg = luminance(foreground)
+        val bg = luminance(background)
+        val ratio = (maxOf(fg, bg) + 0.05) / (minOf(fg, bg) + 0.05)
+        if (ratio >= 3.0) return foreground
+        return if (bg > 0.35) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+    }
+
+    /** systemImage 名 → Material 字形；未映射返回 null（禁英文叠画）。 */
+    fun glyphFor(style: CskinStyleDef): String? {
+        val raw = style.androidSystemImage ?: style.iosSystemImage ?: return null
+        val mapped = ExternalSkinPackConverter.mapSystemImage(raw) ?: return null
+        return MaterialSymbols.glyphFor(mapped)
+    }
+
+    /** 半透明色叠在垫灰上的合成色（对比判定用）。 */
+    fun compositeOverPad(argb: Int, dark: Boolean): Int {
+        val alpha = (argb ushr 24) and 0xFF
+        if (alpha >= 0xF0) return argb
+        val pad = if (dark) DARK_PAD else LIGHT_PAD
+        fun mix(shift: Int): Int {
+            val fg = (argb shr shift) and 0xFF
+            val bg = (pad shr shift) and 0xFF
+            return (fg * alpha + bg * (255 - alpha)) / 255
+        }
+        return (0xFF shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
+    }
+}
+
+/**
+ * 单元格图层组装（纯函数）：背景几何（圆角/insets/立体底边/垫灰）
+ * + 前景（图标字形/文字/中英错落/上划提示），未知图标不产生
+ * 英文内部名图层；$rimeSchemaName 替换方案显示名。
+ */
+object CskinCellLayers {
+
+    fun layersFor(
+        button: CskinButtonDef,
+        document: CskinLayoutDocument,
+        state: CskinInputState,
+        schemeName: String,
+        dark: Boolean,
+    ): List<CskinSkinLayer> {
+        val effective = CskinStateEvaluator.effectiveOverride(button, state)
+        val out = ArrayList<CskinSkinLayer>()
+        val bgStyle = effective.backgroundStyle?.let { document.styles[it] }
+        val bgColor = bgStyle?.normalColor?.let {
+            CskinVisuals.compositeOverPad(CskinVisuals.padColor(it, dark), dark)
+        } ?: if (dark) CskinVisuals.DARK_PAD else CskinVisuals.LIGHT_PAD
+        bgStyle?.let { out += backgroundLayer(it, dark) }
+        val fgNames = effective.foregroundStyles.orEmpty()
+        for (name in fgNames) {
+            val style = document.styles[name] ?: continue
+            out += foregroundLayers(style, schemeName, dark, bgColor)
+        }
+        // 上划提示居中靠上（声明 center，如 y=0.23），不压主字符。
+        button.swipeUpForegroundStyle
+            ?.takeIf { it !in fgNames }
+            ?.let { document.styles[it] }
+            ?.let { out += foregroundLayers(it, schemeName, dark, bgColor) }
+        if (button.name.contains("gotoPrimary") &&
+            out.none { it.phase == "foreground" && !it.text.isNullOrEmpty() }
+        ) {
+            out += CskinSkinLayer(
+                type = "text", phase = "foreground", text = "返回",
+                normalColor = formatSkinHexColor(0xFFFFFFFF.toInt()),
+                fontSize = 14.0, biasX = 0.5, biasY = 0.5,
+            )
+        }
+        return out
+    }
+
+    private fun backgroundLayer(style: CskinStyleDef, dark: Boolean): CskinSkinLayer {
+        val insets = style.insets
+        val noInsets = insets.top == 0f && insets.bottom == 0f &&
+            insets.left == 0f && insets.right == 0f
+        return CskinSkinLayer(
+            type = "geometry", phase = "background",
+            normalColor = style.normalColor
+                ?.let { CskinVisuals.padColor(it, dark) }
+                ?.let(::formatSkinHexColor),
+            highlightColor = style.highlightColor
+                ?.let { CskinVisuals.padColor(it, dark) }
+                ?.let(::formatSkinHexColor),
+            cornerRadius = if (style.cornerRadius > 0f) {
+                style.cornerRadius.toDouble()
+            } else {
+                8.5
+            },
+            borderWidth = style.borderSize.toDouble(),
+            borderColor = style.borderColor?.let(::formatSkinHexColor),
+            lowerEdgeColor = style.normalLowerEdgeColor?.let(::formatSkinHexColor)
+                ?: style.normalColor?.let { shade(it) }?.let(::formatSkinHexColor),
+            highlightLowerEdgeColor = style.highlightLowerEdgeColor
+                ?.let(::formatSkinHexColor),
+            insetLeft = if (noInsets) 3.0 else insets.left.toDouble(),
+            insetRight = if (noInsets) 3.0 else insets.right.toDouble(),
+            insetTop = if (noInsets) 5.0 else insets.top.toDouble(),
+            insetBottom = if (noInsets) 5.0 else insets.bottom.toDouble(),
+            biasX = style.centerX.toDouble(), biasY = style.centerY.toDouble(),
+        )
+    }
+
+    private fun shade(argb: Int): Int {
+        fun dim(shift: Int): Int = (((argb shr shift) and 0xFF) * 0.72f).toInt()
+        return ((argb ushr 24) shl 24) or (dim(16) shl 16) or
+            (dim(8) shl 8) or dim(0)
+    }
+
+    private fun foregroundLayers(
+        style: CskinStyleDef,
+        schemeName: String,
+        dark: Boolean,
+        bgColor: Int,
+    ): List<CskinSkinLayer> {
+        val rawColor = style.normalColor ?: if (dark) {
+            0xFFFFFFFF.toInt()
+        } else {
+            0xFF000000.toInt()
+        }
+        val color = formatSkinHexColor(
+            CskinVisuals.ensureContrast(
+                CskinVisuals.compositeOverPad(rawColor, dark), bgColor,
+            ),
+        )
+        fun textLayer(
+            text: String,
+            biasX: Double,
+            biasY: Double,
+            fontSize: Double,
+            fontFamily: String? = null,
+        ) = CskinSkinLayer(
+            type = "text", phase = "foreground", text = text,
+            normalColor = color,
+            highlightColor = style.highlightColor?.let {
+                formatSkinHexColor(
+                    CskinVisuals.ensureContrast(
+                        CskinVisuals.compositeOverPad(it, dark), bgColor,
+                    ),
+                )
+            },
+            fontSize = fontSize, fontFamily = fontFamily,
+            biasX = biasX, biasY = biasY,
+        )
+        return when (style.type) {
+            CskinStyleType.SYSTEM_IMAGE -> {
+                val glyph = CskinVisuals.glyphFor(style) ?: return emptyList()
+                listOf(
+                    textLayer(
+                        glyph, style.centerX.toDouble(), style.centerY.toDouble(),
+                        style.fontSize.toDouble(), CskinVisuals.MATERIAL_FONT,
+                    ),
+                )
+            }
+            CskinStyleType.ASSET_IMAGE -> {
+                val asset = style.assetImageName.orEmpty()
+                when {
+                    asset.contains("chinese", ignoreCase = true) -> listOf(
+                        textLayer("En", 0.32, 0.34, 11.0),
+                        textLayer("中", 0.64, 0.66, 16.0),
+                    )
+                    asset.contains("english", ignoreCase = true) -> listOf(
+                        textLayer("中", 0.32, 0.34, 11.0),
+                        textLayer("En", 0.64, 0.66, 15.0),
+                    )
+                    else -> emptyList()
+                }
+            }
+            CskinStyleType.TEXT -> {
+                val raw = style.text ?: return emptyList()
+                val resolved = KeyActionMapping.resolveForegroundLiveText(
+                    raw,
+                    mapOf(DynamicTextSource.SCHEME_NAME.jsonName to schemeName),
+                )
+                if (resolved.isEmpty()) {
+                    emptyList()
+                } else {
+                    listOf(
+                        textLayer(
+                            resolved, style.centerX.toDouble(),
+                            style.centerY.toDouble(), style.fontSize.toDouble(),
+                        ),
+                    )
+                }
+            }
+            CskinStyleType.GEOMETRY -> listOf(backgroundLayer(style, dark).copy(
+                phase = "foreground",
+            ))
+            CskinStyleType.FILE_IMAGE -> emptyList()
+        }
     }
 }
 
@@ -209,12 +440,16 @@ class CskinLayoutKeyboard(
     private var document: CskinLayoutDocument,
     private val snapshot: SkinSnapshot? = null,
     private val onAction: (String, CskinKeyAction) -> Unit = { _, _ -> },
+    private var dark: Boolean = false,
+    private var schemeName: String = "",
 ) : ViewGroup(context) {
 
     private var state: CskinInputState = CskinInputState()
     private var placements: List<CskinCellPlacement> = emptyList()
     private val cellViews = LinkedHashMap<String, CskinLayersView>()
     private var pressedName: String? = null
+    private var downX = 0f
+    private var downY = 0f
     private val density: Float =
         resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
 
@@ -235,7 +470,20 @@ class CskinLayoutKeyboard(
         rebuildCells()
     }
 
+    /** 深浅/方案名变化刷新（空格方案名、垫灰与对比随之更新）。 */
+    fun updateAppearance(newDark: Boolean, newSchemeName: String) {
+        if (dark == newDark && schemeName == newSchemeName) return
+        dark = newDark
+        schemeName = newSchemeName
+        rebuildCells()
+    }
+
     private fun rebuildCells() {
+        // 键盘底极低透明时垫标准灰（浅 #D1D4D9 / 深 #1C1C1E）。
+        val kbBg = document.styles["keyboardBackgroundStyle"]?.normalColor
+        if (kbBg != null) {
+            setBackgroundColor(CskinVisuals.padColor(kbBg, dark))
+        }
         removeAllViews()
         cellViews.clear()
         val names = LinkedHashSet<String>()
@@ -258,38 +506,9 @@ class CskinLayoutKeyboard(
         }
     }
 
-    /** 有效覆盖的背景几何层 + 前景文本/几何层（复用 LayersView 绘制）。 */
-    private fun layersFor(button: CskinButtonDef): List<CskinSkinLayer> {
-        val effective = CskinStateEvaluator.effectiveOverride(button, state)
-        val out = ArrayList<CskinSkinLayer>()
-        effective.backgroundStyle?.let { document.styles[it] }
-            ?.let { out += styleLayer(it, phase = "background") }
-        effective.foregroundStyles.orEmpty()
-            .mapNotNull { document.styles[it] }
-            .forEach { out += styleLayer(it, phase = "foreground") }
-        return out
-    }
-
-    private fun styleLayer(style: CskinStyleDef, phase: String): CskinSkinLayer =
-        CskinSkinLayer(
-            type = if (style.type == CskinStyleType.TEXT) "text" else "geometry",
-            phase = phase,
-            normalColor = style.normalColor?.let(::formatSkinHexColor),
-            highlightColor = style.highlightColor?.let(::formatSkinHexColor),
-            text = style.text,
-            fontSize = style.fontSize.toDouble(),
-            cornerRadius = style.cornerRadius.toDouble(),
-            borderWidth = style.borderSize.toDouble(),
-            borderColor = style.borderColor?.let(::formatSkinHexColor),
-            lowerEdgeColor = style.normalLowerEdgeColor?.let(::formatSkinHexColor),
-            highlightLowerEdgeColor = style.highlightLowerEdgeColor?.let(::formatSkinHexColor),
-            insetLeft = style.insets.left.toDouble(),
-            insetRight = style.insets.right.toDouble(),
-            insetTop = style.insets.top.toDouble(),
-            insetBottom = style.insets.bottom.toDouble(),
-            biasX = style.centerX.toDouble(),
-            biasY = style.centerY.toDouble(),
-        )
+    /** 有效覆盖图层（纯组装见 [CskinCellLayers]）。 */
+    private fun layersFor(button: CskinButtonDef): List<CskinSkinLayer> =
+        CskinCellLayers.layersFor(button, document, state, schemeName, dark)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -327,6 +546,10 @@ class CskinLayoutKeyboard(
         val y = event.y / density
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    downX = x
+                    downY = y
+                }
                 val hit = CskinLayoutGeometry.hitTest(placements, x, y)?.buttonName
                 if (hit != pressedName) {
                     pressedName?.let { cellViews[it]?.highlight(false) }
@@ -344,7 +567,19 @@ class CskinLayoutKeyboard(
                     }?.buttonName
                 ) {
                     document.buttons[hit]?.let { button ->
-                        onAction(hit, CskinActionResolver.resolve(button, state))
+                        val dy = y - downY
+                        val effective =
+                            CskinStateEvaluator.effectiveOverride(button, state)
+                        val swipe = when {
+                            dy < -SWIPE_THRESHOLD_DP -> effective.swipeUpAction
+                            dy > SWIPE_THRESHOLD_DP -> effective.swipeDownAction
+                            else -> null
+                        }
+                        if (swipe != null && abs(dy) > abs(x - downX)) {
+                            onAction(hit, CskinActionResolver.resolveRaw(swipe))
+                        } else {
+                            onAction(hit, CskinActionResolver.resolve(button, state))
+                        }
                     }
                     performClick()
                 }
@@ -362,5 +597,9 @@ class CskinLayoutKeyboard(
     override fun performClick(): Boolean {
         super.performClick()
         return true
+    }
+
+    private companion object {
+        const val SWIPE_THRESHOLD_DP = 24f
     }
 }

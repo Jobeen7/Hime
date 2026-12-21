@@ -115,6 +115,7 @@ data class CskinStyleDef(
     val centerY: Float = 0.5f,
     val androidSystemImage: String? = null,
     val iosSystemImage: String? = null,
+    val assetImageName: String? = null,
     val normalImageRef: String? = null,
     val highlightImageRef: String? = null,
 )
@@ -189,6 +190,17 @@ data class CskinButtonDef(
     val hintSymbolsStyle: String? = null,
     val swipeUpForegroundStyle: String? = null,
     val swipeDownForegroundStyle: String? = null,
+    /** 集合类单元格类型（如 horizontalSymbols 工具栏横滑区）。 */
+    val type: String? = null,
+    val dataSource: String? = null,
+    val maxColumns: Int? = null,
+)
+
+/** 工具栏横滑数据源条目（horizontalSymbols*DataSource）。 */
+data class CskinToolbarEntry(
+    val label: String = "",
+    val action: Any? = null,
+    val styleName: String? = null,
 )
 
 data class CskinLayoutDocument(
@@ -207,6 +219,7 @@ data class CskinLayoutDocument(
     val styles: Map<String, CskinStyleDef> = emptyMap(),
     val stackSizes: Map<String, CskinSize> = emptyMap(),
     val notifications: Map<String, Map<String, Any?>> = emptyMap(),
+    val toolbarEntries: List<CskinToolbarEntry> = emptyList(),
     /** 顶层键总数（含样式、通知、栈尺寸与按键），诊断与样本核对用。 */
     val topLevelKeyCount: Int = 0,
 )

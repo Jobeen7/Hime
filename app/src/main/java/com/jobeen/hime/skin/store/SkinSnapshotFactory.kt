@@ -585,8 +585,16 @@ object SkinSnapshotFactory {
             return bg?.normalColor?.let(::formatSkinHexColor) to
                 fg?.normalColor?.let(::formatSkinHexColor)
         }
-        fun panelColor(doc: CskinLayoutDocument): String? =
-            doc.styles["keyboardBackgroundStyle"]?.normalColor?.let(::formatSkinHexColor)
+        fun panelColor(doc: CskinLayoutDocument, dark: Boolean): String? =
+            doc.styles["keyboardBackgroundStyle"]?.normalColor?.let { argb ->
+                // 极低透明键盘底垫标准灰（浅 #D1D4D9 / 深 #1C1C1E）。
+                val padded = if ((argb ushr 24) <= 0x0F) {
+                    if (dark) 0xFF1C1C1E.toInt() else 0xFFD1D4D9.toInt()
+                } else {
+                    argb
+                }
+                formatSkinHexColor(padded)
+            }
         val (lightKey, lightText) = mainKeyColors(light)
         val (darkKey, darkText) = dark?.let(::mainKeyColors) ?: (null to null)
         val corner = light.buttons["qButton"]?.let { button ->
@@ -597,12 +605,12 @@ object SkinSnapshotFactory {
             colors = buildMap {
                 lightKey?.let { put("key", it) }
                 lightText?.let { put("text", it) }
-                panelColor(light)?.let { put("panel", it) }
+                panelColor(light, dark = false)?.let { put("panel", it) }
             },
             darkColors = buildMap {
                 darkKey?.let { put("key", it) }
                 darkText?.let { put("text", it) }
-                dark?.let { panelColor(it) }?.let { put("panel", it) }
+                dark?.let { panelColor(it, dark = true) }?.let { put("panel", it) }
             },
             keycap = SkinStyle.Keycap(cornerRadius = corner),
         )
