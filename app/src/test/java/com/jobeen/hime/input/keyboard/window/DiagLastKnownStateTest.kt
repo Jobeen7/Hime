@@ -19,7 +19,7 @@ import org.junit.Test
  * 导出快照节读此三键；从未写过时读不到，导出侧写“未知”（工人 A）。
  *
  * JVM 单测（无 Robolectric）：只测 Context 入参的写／读函数；对象内
- * updateCurrentSchema／switchToResolvedWithType 两处漏斗的接线（各一
+ * switchToResolvedWithType 提交点一处漏斗的接线（一
  * 行 runCatching 调用）走代码评审＋grep 核对，沿用
  * SchemeKeyboardMemoryTest“存储与落盘在 KeyboardStateManager 内”
  * 的口径——JVM 单测无 Application，appContext 取不到，对象级端到
@@ -53,7 +53,7 @@ class DiagLastKnownStateTest {
     @Test
     fun schema_persistedAndReadBack() {
         val context = FakeContext()
-        persistDiagLastKnownSchema(context, "wanxiang")
+        persistDiagSnapshot(context, "wanxiang", "T9", "pinyin")
 
         assertEquals("wanxiang", readDiagLastKnownSchemaId(context))
         assertTrue(
@@ -69,8 +69,8 @@ class DiagLastKnownStateTest {
     @Test
     fun schema_lastWriteWins() {
         val context = FakeContext()
-        persistDiagLastKnownSchema(context, "wanxiang")
-        persistDiagLastKnownSchema(context, "wanxiang_pro")
+        persistDiagSnapshot(context, "wanxiang", "T9", "pinyin")
+        persistDiagSnapshot(context, "wanxiang_pro", "T9", "pinyin")
 
         assertEquals("wanxiang_pro", readDiagLastKnownSchemaId(context))
     }
@@ -78,7 +78,7 @@ class DiagLastKnownStateTest {
     @Test
     fun schema_nullId_doesNotWrite() {
         val context = FakeContext()
-        persistDiagLastKnownSchema(context, null)
+        persistDiagSnapshot(context, null, "T9", "pinyin")
 
         assertNull(readDiagLastKnownSchemaId(context))
         assertFalse(
@@ -92,7 +92,7 @@ class DiagLastKnownStateTest {
     @Test
     fun keyboard_persistedAndReadBack() {
         val context = FakeContext()
-        persistDiagLastKnownKeyboard(context, "T9", "pinyin")
+        persistDiagSnapshot(context, "wanxiang_t9", "T9", "pinyin")
 
         assertEquals("T9", readDiagLastKnownKeyboardName(context))
         assertEquals("pinyin", readDiagLastKnownKeyboardType(context))
@@ -109,8 +109,8 @@ class DiagLastKnownStateTest {
     @Test
     fun keyboard_lastWriteWins() {
         val context = FakeContext()
-        persistDiagLastKnownKeyboard(context, "T9", "pinyin")
-        persistDiagLastKnownKeyboard(context, "Qwerty", "alphabetic")
+        persistDiagSnapshot(context, "wanxiang_t9", "T9", "pinyin")
+        persistDiagSnapshot(context, "wanxiang", "Qwerty", "alphabetic")
 
         assertEquals("Qwerty", readDiagLastKnownKeyboardName(context))
         assertEquals("alphabetic", readDiagLastKnownKeyboardType(context))
@@ -119,7 +119,7 @@ class DiagLastKnownStateTest {
     @Test
     fun keyboard_nullType_writesNameOnly() {
         val context = FakeContext()
-        persistDiagLastKnownKeyboard(context, "T9", null)
+        persistDiagSnapshot(context, "wanxiang_t9", "T9", null)
 
         assertEquals("T9", readDiagLastKnownKeyboardName(context))
         assertNull(readDiagLastKnownKeyboardType(context))
@@ -132,8 +132,9 @@ class DiagLastKnownStateTest {
     @Test
     fun keyboard_nullName_writesNothing() {
         val context = FakeContext()
-        persistDiagLastKnownKeyboard(context, null, "pinyin")
+        persistDiagSnapshot(context, "wanxiang_t9", null, "pinyin")
 
+        assertNull(readDiagLastKnownSchemaId(context))
         assertNull(readDiagLastKnownKeyboardName(context))
         assertNull(readDiagLastKnownKeyboardType(context))
         assertFalse(
@@ -151,6 +152,7 @@ class DiagLastKnownStateTest {
     @Test
     fun neverSwitched_allReadsNull() {
         val context = FakeContext()
+        assertNull(readDiagLastKnownSchemaId(context))
         assertNull(readDiagLastKnownSchemaId(context))
         assertNull(readDiagLastKnownKeyboardName(context))
         assertNull(readDiagLastKnownKeyboardType(context))

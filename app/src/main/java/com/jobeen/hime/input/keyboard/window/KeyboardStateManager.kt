@@ -79,13 +79,9 @@ object KeyboardStateManager {
     private fun updateCurrentSchema(schema: EngineMessage.Schema?) {
         currentSchema = schema
         com.jobeen.hime.input.stats.InputStats.setScheme(schema?.id.orEmpty())
-        // 诊断“最后已知状态”（审计第 2 项）：切方案时把最后已知方案
-        // id 写进 prefs；schema 为空时不写（保留上次已知值）。写盘走
-        // apply() 异步（见 persistDiagLastKnownSchema），不阻塞切换。
-        // appContext 在参数求值时抛错（JVM 单测无 Application 时
-        // IllegalStateException），函数内的 runCatching 只盖写盘、
-        // 盖不住参数求值，故整句在调用方包 runCatching。
-        runCatching { persistDiagLastKnownSchema(appContext, schema?.id) }
+        // 诊断快照不在此单写方案：方案/键盘/类型三键只在键盘确已
+        // 挂上的提交点原子同写（persistDiagSnapshot），避免方案已
+        // 变、键盘未切时快照撕裂（方案 wanxiang_t9 / 键盘 Qwerty）。
     }
     private var defaultKeyboardName = QwertyKeyboard.NAME
 
@@ -824,7 +820,7 @@ object KeyboardStateManager {
         // 与恢复用 persistType 的写盘口径无关，导出只读、不恢复。
         // appContext 参数求值抛错须在调用方吞掉（同 updateCurrentSchema）。
         if (currentKeyboardName == name) {
-            runCatching { persistDiagLastKnownKeyboard(appContext, name, typeState.current) }
+            runCatching { persistDiagSnapshot(appContext, currentSchema?.id, name, typeState.current) }
         }
         val kb = keyboards[name]
         kb?.updateSpaceKeyText(spaceFallbackText())
@@ -1495,38 +1491,23 @@ internal fun schemeKeyboardMemoryAction(
 }
 
 /**
- * 诊断“最后已知状态”写侧（审计第 2 项，可单测）：切方案时把最后
- * 已知方案 id 写进 keyboard_settings（与 KeyboardManager 偏好同
- * 文件）。只记 id，不记用户数据。id 为空时不写（保留上次已知值，
- * 方案表空时无已知方案可记）。androidx edit 默认 apply() 异步写
- * 盘，不阻塞调用方；写盘失败内部吞掉（真机偏好异常不得影响切换）。
- * 注意：调用方须另包 runCatching——appContext 在参数求值时抛错
- * （JVM 单测无 Application），函数内的 runCatching 盖不住参数求值。
+ * 诊断快照原子写（v0.0.1.34）：方案/键盘/类型三键同一次 edit
+ * 落盘，只在键盘确已挂上的提交点调。旧口径方案与键盘分开写，
+ * 切方案未切面/刷新重置方案时快照撕裂（方案与键盘面不一致）。
+ * 键盘名为空整条不写；方案/类型为空时不动对应键（保留上次）。
  */
-internal fun persistDiagLastKnownSchema(context: Context, schemaId: String?) {
-    if (schemaId.isNullOrBlank()) return
-    runCatching {
-        context.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE).edit {
-            putString(KeyboardStateManager.KEY_DIAG_LAST_SCHEMA_ID, schemaId)
-        }
-    }
-}
-
-/**
- * 诊断“最后已知状态”写侧（审计第 2 项，可单测）：键盘确已挂上时
- * 把最后已知键盘名／类型写进同一偏好文件。只记名，不记用户数据。
- * 名为空时整条不写（无已知键盘可记）；类型为空时只写名、不动
- * 类型键（保留上次已知类型）。与 persistDiagLastKnownSchema 同
- * 口径：apply() 异步写盘，失败内部吞掉。
- */
-internal fun persistDiagLastKnownKeyboard(
+internal fun persistDiagSnapshot(
     context: Context,
+    schemaId: String?,
     keyboardName: String?,
     keyboardType: String?,
 ) {
     if (keyboardName.isNullOrBlank()) return
     runCatching {
         context.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE).edit {
+            if (!schemaId.isNullOrBlank()) {
+                putString(KeyboardStateManager.KEY_DIAG_LAST_SCHEMA_ID, schemaId)
+            }
             putString(KeyboardStateManager.KEY_DIAG_LAST_KEYBOARD_NAME, keyboardName)
             if (!keyboardType.isNullOrBlank()) {
                 putString(KeyboardStateManager.KEY_DIAG_LAST_KEYBOARD_TYPE, keyboardType)
