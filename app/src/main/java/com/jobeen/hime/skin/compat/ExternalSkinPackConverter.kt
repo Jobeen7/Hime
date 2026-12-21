@@ -1913,12 +1913,17 @@ object ExternalSkinPackConverter {
             }
             "sendKeys" -> value?.let { sendKeysAction(it, issues) }
             "openURL" -> {
-                if (value != null &&
-                    (value.startsWith("https://") || value.startsWith("http://"))
+                // https-only 收口：http 与其它 scheme 一律剔除，
+                // 与 CSKIN 宿主 isAllowedCskinOpenUrl 同口径。
+                if (value != null && value.startsWith("https://", ignoreCase = true) &&
+                    value.length <= 2048 &&
+                    value.substringAfter("://", "").let {
+                        it.isNotEmpty() && !it.startsWith("/") && !it.startsWith("?")
+                    }
                 ) {
                     SkinAction.Command(WhitelistAction.OPEN_URL, value)
                 } else {
-                    issues.add("openURL 深链非 http(s)，剔除登记")
+                    issues.add("openURL 深链非 https，剔除登记")
                     SkinAction.Command(WhitelistAction.NONE)
                 }
             }
