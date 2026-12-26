@@ -2,6 +2,7 @@
 package com.jobeen.hime.input.keyboard.window
 
 import android.content.Context
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -127,9 +128,11 @@ object CskinHostRouting {
         activeOptions: Set<String> = emptySet(),
         skinStates: Map<String, String> = emptyMap(),
         returnKeyType: Int? = null,
+        returnKeyLabel: String = "换行",
     ): CskinInputState = CskinInputState(
         activeOptions = activeOptions,
         returnKeyType = returnKeyType,
+        returnKeyLabel = returnKeyLabel,
         hasText = preediting,
         preediting = preediting,
         uppercased = uppercased,
@@ -270,6 +273,7 @@ class CskinHostViews(
 
     val isMounted: Boolean get() = mountState.isMounted
 
+    private var scrimView: View? = null
     private var lastState: CskinInputState? = null
     private var lastCandidates: List<String>? = null
 
@@ -404,6 +408,7 @@ class CskinHostViews(
         val showing = floatState.toggle(spec)
         if (!showing) {
             floatView?.let { host.removeView(it) }
+            scrimView?.let { host.removeView(it) }
             return false
         }
         val floatHost = floatView ?: CskinFloatingPanelHost(context, spec)
@@ -412,10 +417,34 @@ class CskinHostViews(
         // 悬浮面板页（PanelPortrait）走布局键盘：2×4 共 8 格
         // 等宽不删格，图标/文字按声明 center 落位；不支持的
         // 深链格保留为等宽占位（动作映射到 Hime 页或安全丢弃）。
+        val panel = type == CskinFloatType.PANEL
         val content: View = CskinLayoutKeyboard(
             context, document, snapshot, onAction, dark, schemeName,
+            fillHeight = panel,
         ).also { it.updateState(state) }
         floatHost.setContent(content)
+        if (panel) {
+            // 不透明底 + 遮罩 + 居中固定：防透字/偏移/误拖。
+            floatHost.setBackgroundColor(
+                if (dark) 0xFF1C1C1E.toInt() else 0xFFD1D4D9.toInt(),
+            )
+            floatHost.translationX = 0f
+            floatHost.translationY = 0f
+            val scrim = scrimView ?: View(context).also { scrimView = it }
+            scrim.setBackgroundColor(0x66000000)
+            scrim.setOnClickListener { hideFloat(host) }
+            if (scrim.parent !== host) {
+                (scrim.parent as? ViewGroup)?.removeView(scrim)
+                host.addView(
+                    scrim,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+            }
+            scrim.visibility = View.VISIBLE
+        }
         if (floatHost.parent !== host) {
             (floatHost.parent as? ViewGroup)?.removeView(floatHost)
             host.addView(
@@ -423,8 +452,12 @@ class CskinHostViews(
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                     FrameLayout.LayoutParams.WRAP_CONTENT,
-                ),
+                ).apply { if (panel) gravity = Gravity.CENTER },
             )
+        } else if (panel) {
+            (floatHost.layoutParams as? FrameLayout.LayoutParams)
+                ?.gravity = Gravity.CENTER
+            floatHost.requestLayout()
         }
         floatHost.visibility = View.VISIBLE
         floatHost.bringToFront()
@@ -435,5 +468,6 @@ class CskinHostViews(
     fun hideFloat(host: FrameLayout) {
         floatState.hide()
         floatView?.let { host.removeView(it) }
+        scrimView?.let { host.removeView(it) }
     }
 }

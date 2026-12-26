@@ -39,9 +39,16 @@ data class CskinFloatingSpec(
                 ?.coerceIn(0.1f, 1f) ?: 1f,
             scaleY = document.floatTargetScaleY.takeIf { it.isFinite() }
                 ?.coerceIn(0.1f, 1f) ?: 1f,
-            alpha = document.floatKeyboardAlpha.takeIf { it.isFinite() }
-                ?.coerceIn(0.1f, 1f) ?: 0.95f,
-            locked = document.floatKeyboardLocked,
+            // 面板页恒不透明+固定：包内底色近透明、宿主 alpha<1
+            // 会透出下层键盘字；可拖会误拖偏移。悬浮键盘照声明。
+            alpha = if (type == CskinFloatType.PANEL) {
+                1f
+            } else {
+                document.floatKeyboardAlpha.takeIf { it.isFinite() }
+                    ?.coerceIn(0.1f, 1f) ?: 0.95f
+            },
+            locked = type == CskinFloatType.PANEL ||
+                document.floatKeyboardLocked,
         )
 
         /** floatKeyboardType 动作值归一："panel"→面板，其余→键盘。 */

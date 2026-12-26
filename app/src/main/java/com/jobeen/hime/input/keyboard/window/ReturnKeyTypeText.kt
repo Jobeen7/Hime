@@ -26,6 +26,30 @@ object ReturnKeyTypeText {
      * 内置图标回车键另走图标，不用此表）。
      * 未指定／其他 → 换行（回车默认行为）。
      */
+    /** 动作名（GO/SEND/…）→ 中文文案；未知回落换行。 */
+    fun labelForName(name: String?): String = when (name?.uppercase()) {
+        "GO", "NEXT", "CONTINUE" -> "前往"
+        "SEND" -> "发送"
+        "SEARCH" -> "搜索"
+        "PREVIOUS" -> "上一步"
+        "DONE" -> "完成"
+        else -> "换行"
+    }
+
+    /**
+     * imeOptions 动作 → 皮肤包 returnKeyType 枚举值（包内
+     * notification 条件表口径：0 默认/1 前往/2 搜索/4 下一步/
+     * 7 发送/9 完成）；无对应值回落 0，文案仍按 labelFor。
+     */
+    fun packValueFor(action: Int): Int = when (action) {
+        EditorInfo.IME_ACTION_GO -> 1
+        EditorInfo.IME_ACTION_SEARCH -> 2
+        EditorInfo.IME_ACTION_NEXT -> 4
+        EditorInfo.IME_ACTION_SEND -> 7
+        EditorInfo.IME_ACTION_DONE -> 9
+        else -> 0
+    }
+
     fun labelFor(action: Int): String = when (action) {
         EditorInfo.IME_ACTION_GO -> "前往"
         EditorInfo.IME_ACTION_SEND -> "发送"

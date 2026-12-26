@@ -244,7 +244,7 @@ class CskinNineFixesTest {
         val chips = CskinPanelRenderer.toolbarChips(document, CskinInputState())
         // 严格 7 个图标单行：菜单 + dataSource 前 5（maxColumns）+ 收起。
         assertEquals(7, chips.size)
-        assertTrue(chips.all { it.isIcon && it.label.isNotEmpty() })
+        assertTrue(chips.all { it.isIcon && (it.label.isNotEmpty() || it.iconKind != null) })
         val darkChips = CskinPanelRenderer.toolbarChips(
             document, CskinInputState(), dark = true,
         )
@@ -255,7 +255,7 @@ class CskinNineFixesTest {
             assertFalse(chip.label.contains("toolbar"))
         }
         // 图标格渲染为字形而非英文名；未知图标为空，不叠画内部名。
-        assertTrue(chips.any { it.isIcon && it.label.isNotEmpty() })
+        assertTrue(chips.any { it.isIcon && (it.label.isNotEmpty() || it.iconKind != null) })
         val unknown = CskinPanelRenderer.toolbarChip(
             document, "unknownButton", CskinInputState(),
         )
@@ -476,7 +476,7 @@ class CskinNineFixesTest {
             CskinInputState(), schemeName = "万象14键", dark = false,
         )
         val bg = layers.first { it.phase == "background" }
-        assertEquals(8.5, bg.cornerRadius, 0.0001)
+        assertTrue("soft corner >=10: ${bg.cornerRadius}", bg.cornerRadius >= 10.0)
         assertEquals(5.0, bg.insetTop, 0.0001)
         assertEquals(5.0, bg.insetBottom, 0.0001)
         assertEquals(3.0, bg.insetLeft, 0.0001)

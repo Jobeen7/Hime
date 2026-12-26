@@ -663,6 +663,10 @@ class KeyboardWindowView(
             preediting = preediting,
             activeOptions = lastKnownOptionValues.filterValues { it }.keys,
             skinStates = com.jobeen.hime.skin.runtime.SkinStateStore.snapshot(),
+            returnKeyType = ReturnKeyTypeText.packValueFor(
+                keyboardStateManager.currentReturnKeyAction(),
+            ),
+            returnKeyLabel = keyboardStateManager.currentReturnKeyLabel(),
         )
 
     /** CSKIN 挂载同步：皮肤/类型/深浅/方向变化时调（show/change/refresh）。 */
@@ -3317,6 +3321,8 @@ class KeyboardWindowView(
     /** Rebuild once when a source skin's visual face selector changes. */
     fun onReturnKeyTypeChanged(returnKeyType: String) {
         lastFedReturnKeyType = returnKeyType
+        // 回车文案随编辑框动作刷新 CSKIN 宿主（发送/换行/搜索/完成）。
+        if (cskinHosts.isMounted) cskinHosts.updateState(cskinState())
         refreshSkinFaceConditionsIfChanged(returnKeyType)
     }
 

@@ -236,12 +236,17 @@ object SkinSnapshotFactory {
         val (layout, name, styleFromLayout, layoutIssues, layoutSpriteMaps) =
             parseLayoutSource(layoutFile, entry.layoutKind, skinId) ?: return null
         if (layoutIssues.isNotEmpty()) {
-            // 重建路径解析 issue 不静默丢：只记 code 元数据。
+            // 重建路径解析 issue 不静默丢：code + 具体原因一并记
+            // （此前只记 code，11 条 cskin_convert_issue 无从查因）。
             com.jobeen.hime.base.log.DiagLog.w(
                 "skin-library", "snapshot_rebuild_issues",
                 mapOf(
                     "skinId" to skinId,
+                    "count" to layoutIssues.size.toString(),
                     "codes" to layoutIssues.joinToString(",") { it.code },
+                    "reasons" to layoutIssues.joinToString(" | ") {
+                        it.detail.take(120)
+                    }.take(2000),
                 ),
             )
         }

@@ -244,6 +244,23 @@ object CskinVisuals {
         return if (bg > 0.35) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
     }
 
+    /**
+     * 工具栏 7 图标矢量形状（对照原版：六边形/# /椭圆滑块/终端/
+     * 空心心/剪贴板放大镜/收起箭头）；子集字体无此形状，渲染层
+     * 按 kind 自绘矢量，不拿近似字形冒充。非此 7 类返回 null。
+     */
+    fun toolbarIconKind(style: CskinStyleDef): String? =
+        when (style.androidSystemImage ?: style.iosSystemImage) {
+            "hexagon", "hexagon.righthalf.filled" -> "hexagon"
+            "numbers", "number" -> "hash"
+            "toggle_on", "switch.2" -> "toggle"
+            "terminal" -> "terminal"
+            "favorite", "heart" -> "heart"
+            "content_paste_search", "clipboard" -> "clipboardSearch"
+            "keyboard_arrow_down", "chevron.down" -> "chevronDown"
+            else -> null
+        }
+
     /** systemImage 名 → Material 字形；未映射返回 null（禁英文叠画）。 */
     fun glyphFor(style: CskinStyleDef): String? {
         val raw = style.androidSystemImage ?: style.iosSystemImage ?: return null
@@ -289,13 +306,13 @@ object CskinCellLayers {
         val fgNames = effective.foregroundStyles.orEmpty()
         for (name in fgNames) {
             val style = document.styles[name] ?: continue
-            out += foregroundLayers(style, schemeName, dark, bgColor)
+            out += foregroundLayers(style, schemeName, dark, bgColor, state.returnKeyLabel)
         }
         // 上划提示居中靠上（声明 center，如 y=0.23），不压主字符。
         button.swipeUpForegroundStyle
             ?.takeIf { it !in fgNames }
             ?.let { document.styles[it] }
-            ?.let { out += foregroundLayers(it, schemeName, dark, bgColor) }
+            ?.let { out += foregroundLayers(it, schemeName, dark, bgColor, state.returnKeyLabel) }
         if (button.name.contains("gotoPrimary") &&
             out.none { it.phase == "foreground" && !it.text.isNullOrEmpty() }
         ) {
@@ -320,11 +337,15 @@ object CskinCellLayers {
             highlightColor = style.highlightColor
                 ?.let { CskinVisuals.padColor(it, dark) }
                 ?.let(::formatSkinHexColor),
-            cornerRadius = if (style.cornerRadius > 0f) {
+            // 柔和圆角：声明值下限抬到 10（原版键帽圆角更柔）。
+            cornerRadius = (if (style.cornerRadius > 0f) {
                 style.cornerRadius.toDouble()
             } else {
                 8.5
-            },
+            }).coerceIn(10.0, 14.0),
+            shadowColor = "#2E000000",
+            shadowRadius = 2.0,
+            shadowOffsetY = 1.0,
             borderWidth = style.borderSize.toDouble(),
             borderColor = style.borderColor?.let(::formatSkinHexColor),
             lowerEdgeColor = style.normalLowerEdgeColor?.let(::formatSkinHexColor)
@@ -350,6 +371,7 @@ object CskinCellLayers {
         schemeName: String,
         dark: Boolean,
         bgColor: Int,
+        returnKeyLabel: String = "换行",
     ): List<CskinSkinLayer> {
         val rawColor = style.normalColor ?: if (dark) {
             0xFFFFFFFF.toInt()
@@ -406,17 +428,33 @@ object CskinCellLayers {
             }
             CskinStyleType.TEXT -> {
                 val raw = style.text ?: return emptyList()
+                val label = returnKeyLabel.takeIf { it.isNotBlank() } ?: "换行"
                 val resolved = KeyActionMapping.resolveForegroundLiveText(
                     raw,
-                    mapOf(DynamicTextSource.SCHEME_NAME.jsonName to schemeName),
-                )
+                    mapOf(
+                        DynamicTextSource.SCHEME_NAME.jsonName to schemeName,
+                        DynamicTextSource.RETURN_KEY_TYPE.jsonName to label,
+                    ),
+                ).ifEmpty {
+                    if (raw.contains("\$returnKeyType")) label else ""
+                }
                 if (resolved.isEmpty()) {
                     emptyList()
                 } else {
+                    // 主字母调轻缩小留白（单字母大字号层）。
+                    val mainLetter = resolved.length == 1 &&
+                        resolved[0].isLetter() && style.fontSize >= 18f
                     listOf(
                         textLayer(
                             resolved, style.centerX.toDouble(),
-                            style.centerY.toDouble(), style.fontSize.toDouble(),
+                            style.centerY.toDouble(),
+                            if (mainLetter) {
+                                style.fontSize.toDouble() * 0.92
+                            } else {
+                                style.fontSize.toDouble()
+                            },
+                        ).copy(
+                            fontWeight = if (mainLetter) 300 else null,
                         ),
                     )
                 }
@@ -442,6 +480,9 @@ class CskinLayoutKeyboard(
     private val onAction: (String, CskinKeyAction) -> Unit = { _, _ -> },
     private var dark: Boolean = false,
     private var schemeName: String = "",
+    /** 悬浮面板内容：高度恒取宿主精确高（2 行完整可见），不取文档
+     * keyboardHeight（面板页无此字段，默认 216 会裁第 2 行）。 */
+    private val fillHeight: Boolean = false,
 ) : ViewGroup(context) {
 
     private var state: CskinInputState = CskinInputState()
@@ -500,7 +541,7 @@ class CskinLayoutKeyboard(
             val layers = layersFor(button)
             val view = CskinLayersView(
                 context, layers, { _, _, callback -> callback(null) }, snapshot,
-            )
+            ).apply { returnKeyLabel = state.returnKeyLabel }
             cellViews[name] = view
             addView(view)
         }
@@ -512,8 +553,14 @@ class CskinLayoutKeyboard(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = (document.keyboardHeight * density).toInt()
-            .takeIf { it > 0 } ?: MeasureSpec.getSize(heightMeasureSpec)
+        val height = if (fillHeight &&
+            MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+        ) {
+            MeasureSpec.getSize(heightMeasureSpec)
+        } else {
+            (document.keyboardHeight * density).toInt()
+                .takeIf { it > 0 } ?: MeasureSpec.getSize(heightMeasureSpec)
+        }
         setMeasuredDimension(width, height)
         for (i in 0 until childCount) {
             getChildAt(i).measure(

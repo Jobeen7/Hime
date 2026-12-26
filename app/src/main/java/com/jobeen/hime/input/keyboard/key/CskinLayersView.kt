@@ -17,7 +17,8 @@ import com.jobeen.hime.skin.model.ImageContentMode
 import com.jobeen.hime.skin.model.SkinImageRef
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.CskinSkinLayer
-import com.jobeen.hime.skin.model.resolveSchemaNameVariable
+import com.jobeen.hime.skin.model.DynamicTextSource
+import com.jobeen.hime.skin.model.resolvePeerVariables
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.skin.runtime.SkinFontRuntime
 import kotlin.math.hypot
@@ -32,6 +33,14 @@ internal class CskinLayersView(
 ) : View(context) {
     /** 当前方案名（$rimeSchemaName 解析用；宿主在方案变化时更新）。 */
     var schemeName: String = ""
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** 回车键文案（$returnKeyType 解析用）；空回落换行，禁空白蓝底。 */
+    var returnKeyLabel: String = "换行"
         set(value) {
             if (field == value) return
             field = value
@@ -179,14 +188,21 @@ internal class CskinLayersView(
 
     private fun drawText(canvas: Canvas, layer: CskinSkinLayer) {
         val raw = layer.text ?: return
-        // 全路径最后一道：占位变量以当前方案名解析，禁原文绘制。
-        val text = resolveSchemaNameVariable(
-            raw, schemeName,
-        )
+        // 全路径最后一道：方案名/回车文案一并解析，禁原文绘制；
+        // $returnKeyType 无供给回落换行，禁只画蓝底。
+        val label = returnKeyLabel.takeIf { it.isNotBlank() } ?: "换行"
+        val text = resolvePeerVariables(
+            raw,
+            mapOf(
+                DynamicTextSource.SCHEME_NAME.jsonName to schemeName,
+                DynamicTextSource.RETURN_KEY_TYPE.jsonName to label,
+            ),
+        ).ifEmpty { if (raw.contains("\$returnKeyType")) label else "" }
         if (text.isEmpty()) return
         paint.reset()
         paint.isAntiAlias = true
-        paint.color = cskinLayerColors(layer, highlighted).first ?: 0
+        paint.color = cskinLayerColors(layer, highlighted).first
+            ?.takeIf { (it ushr 24) != 0 } ?: 0xFFFFFFFF.toInt()
         paint.textSize = ((layer.fontSize?.takeIf(Double::isFinite) ?: 16.0).coerceIn(4.0, 96.0) * density).toFloat()
         paint.typeface = fonts[layer] ?: Typeface.DEFAULT
         paint.textAlign = Paint.Align.CENTER
