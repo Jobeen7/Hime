@@ -209,7 +209,7 @@ class CskinPanelRenderer(
         }
 
     companion object {
-        /** 面板条区高度（dp），与皮肤声明 toolbarHeight=45 一致。 */
+        /** 面板条区高度（dp），与皮肤声明条高 45 一致。 */
         const val PANEL_BAR_HEIGHT_DP: Float = 45f
 
         /** toolbarLayout 单元格名（递归栈展平，声明顺序）。 */

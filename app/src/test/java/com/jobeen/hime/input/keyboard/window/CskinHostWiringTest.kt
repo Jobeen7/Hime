@@ -231,7 +231,7 @@ class CskinHostWiringTest {
         }
     }
 
-    @Test fun panelSwitchesToCskinRendererWith48dpGuard() {
+    @Test fun panelSwitchesToCskinRendererWith45dpGuard() {
         val (bytes, _) = sampleBytes()
         // 工具栏/横向候选声明在主布局页（真包 Panel 页是悬浮布局页）。
         val main = SkinSnapshotFactory.loadCskinDocument(bytes, type = "pinyin")
@@ -241,11 +241,11 @@ class CskinHostWiringTest {
         val panel = SkinSnapshotFactory.loadCskinDocument(bytes, type = "panel")
         assertNotNull(panel)
         // 48dp 守门：任意密度条高恒 48dp，异常密度回落 48px。
-        assertEquals(48, CskinHostRouting.panelBarHeightPx(1f))
-        assertEquals(96, CskinHostRouting.panelBarHeightPx(2f))
-        assertEquals(144, CskinHostRouting.panelBarHeightPx(3f))
-        assertEquals(48, CskinHostRouting.panelBarHeightPx(0f))
-        assertEquals(48f, CskinPanelRenderer.PANEL_BAR_HEIGHT_DP, 0.001f)
+        assertEquals(45, CskinHostRouting.panelBarHeightPx(1f))
+        assertEquals(90, CskinHostRouting.panelBarHeightPx(2f))
+        assertEquals(135, CskinHostRouting.panelBarHeightPx(3f))
+        assertEquals(45, CskinHostRouting.panelBarHeightPx(0f))
+        assertEquals(45f, CskinPanelRenderer.PANEL_BAR_HEIGHT_DP, 0.001f)
         // 工具栏点击：floatKeyboardType panel 派发为悬浮面板。
         val menu = main.document.buttons.values.firstOrNull {
             CskinActionResolver.resolve(it, CskinInputState()) ==

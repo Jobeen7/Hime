@@ -15,7 +15,7 @@ import com.jobeen.hime.skin.compat.cskin.CskinStyleType
 import com.jobeen.hime.skin.model.CskinSkinLayer
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.formatSkinHexColor
-import com.jobeen.hime.skin.compat.ExternalSkinPackConverter
+import com.jobeen.hime.skin.engine.CleanSkinEngine
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.skin.model.DynamicTextSource
 import com.jobeen.hime.skin.runtime.CskinInputState
@@ -265,7 +265,7 @@ object CskinVisuals {
     /** systemImage 名 → Material 字形；未映射返回 null（禁英文叠画）。 */
     fun glyphFor(style: CskinStyleDef): String? {
         val raw = style.androidSystemImage ?: style.iosSystemImage ?: return null
-        val mapped = ExternalSkinPackConverter.mapSystemImage(raw) ?: return null
+        val mapped = CleanSkinEngine.mapSystemImage(raw) ?: return null
         return MaterialSymbols.glyphFor(mapped)
     }
 

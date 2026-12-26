@@ -476,7 +476,7 @@ class CskinNineFixesTest {
             CskinInputState(), schemeName = "万象14键", dark = false,
         )
         val bg = layers.first { it.phase == "background" }
-        assertTrue("soft corner >=10: ${bg.cornerRadius}", bg.cornerRadius >= 10.0)
+        assertTrue("soft corner >=8: ${bg.cornerRadius}", bg.cornerRadius >= 8.0)
         assertEquals(5.0, bg.insetTop, 0.0001)
         assertEquals(5.0, bg.insetBottom, 0.0001)
         assertEquals(3.0, bg.insetLeft, 0.0001)

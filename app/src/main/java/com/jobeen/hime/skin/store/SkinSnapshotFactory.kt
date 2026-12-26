@@ -3,12 +3,11 @@ package com.jobeen.hime.skin.store
 
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.compat.AppearanceJsonReader
-import com.jobeen.hime.skin.compat.BdsSkinParser
 import com.jobeen.hime.skin.compat.CompatLayoutMapper
 import com.jobeen.hime.skin.compat.CustomLayoutReader
 import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.skin.compat.ThemeModelBuilder
-import com.jobeen.hime.skin.compat.ExternalSkinPackConverter
+import com.jobeen.hime.skin.engine.CleanSkinEngine
 import com.jobeen.hime.skin.compat.cskin.CskinConfigParser
 import com.jobeen.hime.skin.compat.cskin.CskinLayoutDocument
 import com.jobeen.hime.skin.compat.cskin.CskinSkinConfig
@@ -285,16 +284,8 @@ object SkinSnapshotFactory {
     ): ParsedLayout? {
         return runCatching {
             when (kind) {
-                SkinSource.BDS.name -> {
-                    val hash = sha256HexStreaming(file)
-                    val assetDir = File(file.parentFile, SkinCatalog.ASSETS_DIR)
-                    val result = BdsSkinParser.parse(file, skinId, assetDir, hash)
-                    val snap = result.snapshot ?: return null
-                    // M-R2：BDS 的 .til 矩形未进表——BDS 键面只写
-                    // keyStyles values，未转 SkinImageRef，表无消费方；
-                    // 待 values→refs 打通后再登记（见最终报告）。
-                    ParsedLayout(snap.layout, snap.name, snap.style, result.issues)
-                }
+                // BDS 旧桥接已删除：存量 BDS 登记不再重建（回退极简默认）。
+                SkinSource.BDS.name -> null
                 SkinSource.YAML_THEME.name -> {
                     val text = file.readText(Charsets.UTF_8)
                     val hash = DigestUtil.sha256Hex(text.toByteArray(Charsets.UTF_8))
@@ -557,23 +548,17 @@ object SkinSnapshotFactory {
     }
 
     /**
-     * CSKIN 快照半边：布局/样式复用 [ExternalSkinPackConverter]
-     * 转换产出（不重写转换），样式角色再以双模主按键的
-     * [CskinStateEvaluator] 有效覆盖校准（浅/深主按键面色）。
+     * CSKIN 快照半边：原生直读文档派生布局（[CleanSkinEngine]），
+     * 不经旧转换器；样式以双模主按键有效覆盖校准。
      */
     private fun parseCskinLayoutSource(file: File, skinId: String): ParsedLayout? {
         val bytes = file.readBytes()
-        val converted = ExternalSkinPackConverter.convert(bytes) ?: return null
-        val layoutJson = converted.components.layoutJson?.toString(Charsets.UTF_8) ?: return null
-        val layout = LayoutModelJson.decode(layoutJson, skinId)?.model ?: return null
-        if (layout.rows.isEmpty() || layout.rows.all { it.isEmpty() }) return null
         val light = loadCskinDocument(bytes, dark = false) ?: return null
         val darkDoc = loadCskinDocument(bytes, dark = true)
+        val layout = CleanSkinEngine.layoutModel(light.document, skinId, light.config.name)
+        if (layout.rows.isEmpty() || layout.rows.all { it.isEmpty() }) return null
         val style = cskinStyle(light.document, darkDoc?.document)
-        val issues = converted.issues.map {
-            skinReadIssue("cskin_convert_issue", it, skinId)
-        }
-        return ParsedLayout(layout, converted.name, style, issues)
+        return ParsedLayout(layout, light.config.name, style, emptyList())
     }
 
     private fun cskinStyle(

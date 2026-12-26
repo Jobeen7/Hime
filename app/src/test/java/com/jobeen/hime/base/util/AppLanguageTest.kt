@@ -80,7 +80,6 @@ class AppLanguageTest {
             "src/main/java/com/jobeen/hime/skin/compat/CrossDeviceJson.kt",
             "src/main/java/com/jobeen/hime/skin/appearance/WallpaperPalette.kt",
             "src/main/java/com/jobeen/hime/skin/editor/ThemeEditorPreview.kt",
-            "src/main/java/com/jobeen/hime/skin/compat/BdsSkinParser.kt",
             "src/main/java/com/jobeen/hime/skin/compat/AppearanceJsonReader.kt",
             "src/main/java/com/jobeen/hime/skin/compat/ThemeModelBuilder.kt",
             "src/main/java/com/jobeen/hime/skin/store/SkinImporter.kt",

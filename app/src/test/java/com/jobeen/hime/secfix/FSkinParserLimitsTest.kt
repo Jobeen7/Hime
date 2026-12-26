@@ -3,7 +3,6 @@ package com.jobeen.hime.secfix
 
 import com.jobeen.hime.data.theme.CompactTheme
 import com.jobeen.hime.skin.ai.AiThemeAssist
-import com.jobeen.hime.skin.compat.BdsIni
 import com.jobeen.hime.skin.compat.CrossDeviceJson
 import com.jobeen.hime.skin.compat.CustomLayoutReader
 import com.jobeen.hime.skin.editor.SkinOverrides
@@ -42,12 +41,6 @@ class FSkinParserLimitsTest {
         assertEquals("bg/a.png", CompactTheme.sanitizeAssetId("bg/a.png"))
     }
 
-    @Test fun bdsIniCapsSections() {
-        val text = buildString {
-            for (i in 0..3000) append("[S$i]\nKEY=1\n")
-        }
-        assertTrue(BdsIni(text).sections.size <= BdsIni.MAX_SECTIONS)
-    }
 
     @Test fun crossDeviceRejectsTooManyRows() {
         val row = """{"keys":[{"label":"a","action":{"type":"literal","value":"a"}}]}"""

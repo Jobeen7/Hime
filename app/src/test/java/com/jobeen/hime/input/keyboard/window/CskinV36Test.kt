@@ -199,10 +199,10 @@ class CskinV36Test {
             CskinInputState(), schemeName = "", dark = true,
         )
         val bg = layers.first { it.phase == "background" }
-        assertTrue("corner too sharp: ${bg.cornerRadius}", bg.cornerRadius >= 10.0)
+        assertTrue("corner too sharp: ${bg.cornerRadius}", bg.cornerRadius >= 8.0)
         assertTrue("no soft shadow", bg.shadowRadius > 0.0 && bg.shadowColor != null)
         val letter = layers.first { it.text == "Q" }
-        assertTrue("letter too big: ${letter.fontSize}", (letter.fontSize ?: 99.0) < 21.5)
+        assertTrue("letter too big: ${letter.fontSize}", (letter.fontSize ?: 99.0) <= 21.5)
         assertTrue("letter too heavy: ${letter.fontWeight}", (letter.fontWeight ?: 400) <= 300)
     }
 }

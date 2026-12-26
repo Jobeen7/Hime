@@ -189,18 +189,6 @@ class G3P2StringsTest {
         // 待核部分已核展示路径：BDS／外观 JSON／主题模型／导入器的问题
         // 经 SkinImporter.ImportResult.issues → MergedSections 展示；
         // SkinSnapshot.validate() 返回值在唯一调用处被丢弃，不展示，不做。
-        val bds = read("skin/compat/BdsSkinParser.kt")
-        for (literal in listOf(
-            "\"Info.txt 缺失，名字回落为皮肤 id\"", "键盘尺寸无效",
-            "\"图片引用不合法：", "\"已跳过无效切图：", "\"提取图片数超限，已截断\"",
-            "\"缺少资源：", "\"图片无效：", "\"图片文件过大：", "\"图片单边超限：",
-            "\"图片尺寸过大：", "\"提取图片总量超限，已截断\"", "\"图片名不合法：",
-            "\"资产落盘失败：", "\"跨页切换键一期不支持：", "\"未映射的功能键：",
-            "\"此皮肤暂不支持：缺少中文键盘布局\"", "\"无可用的竖屏布局变体\"",
-            "布局有效按键不足",
-        )) {
-            assertFalse("BDS 诊断仍有中文硬编码：$literal", bds.contains(literal))
-        }
         val reader = read("skin/compat/AppearanceJsonReader.kt")
         for (literal in listOf(
             "\"未知字段已丢弃", "\"双语 literal 的 asciiValue 一期不消费\"",

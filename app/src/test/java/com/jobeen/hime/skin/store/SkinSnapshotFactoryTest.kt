@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.store
 
-import com.jobeen.hime.skin.compat.BdsSkinParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -160,22 +159,16 @@ class SkinSnapshotFactoryTest {
 
     // E1：F-17 —— 空 ZIP（PK\x05\x06）与分卷标记（PK\x07\x08）走 BDS
     // 分支报 invalid_archive，不再报“未知格式”。
-    @Test fun sniffKind_emptyZipGoesToBdsBranch() {
-        assertEquals(
-            com.jobeen.hime.skin.model.SkinSource.BDS,
-            SkinImporter.sniffKind(byteArrayOf(0x50, 0x4B, 0x05, 0x06, 0, 0)),
-        )
-        assertEquals(
-            com.jobeen.hime.skin.model.SkinSource.BDS,
-            SkinImporter.sniffKind(byteArrayOf(0x50, 0x4B, 0x07, 0x08, 0, 0)),
-        )
+    @Test fun sniffKind_emptyZipRejectedNoFallback() {
+        assertNull(SkinImporter.sniffKind(byteArrayOf(0x50, 0x4B, 0x05, 0x06, 0, 0)))
+        assertNull(SkinImporter.sniffKind(byteArrayOf(0x50, 0x4B, 0x07, 0x08, 0, 0)))
         val root = tempRoot()
         try {
             val result = SkinImporter.import(
                 root, byteArrayOf(0x50, 0x4B, 0x05, 0x06) + ByteArray(18), "empty.zip",
             )
             assertNull(result.snapshot)
-            assertTrue(result.issues.any { it.code == "invalid_archive" })
+            assertTrue(result.issues.any { it.code == "unknown_format" })
         } finally {
             root.deleteRecursively()
         }
@@ -183,10 +176,7 @@ class SkinSnapshotFactoryTest {
 
     @Test fun sniffKinds() {
         val zipMagic = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0, 0)
-        assertEquals(
-            com.jobeen.hime.skin.model.SkinSource.BDS,
-            SkinImporter.sniffKind(zipMagic),
-        )
+        assertNull(SkinImporter.sniffKind(zipMagic))
         assertEquals(
             com.jobeen.hime.skin.model.SkinSource.YAML_THEME,
             SkinImporter.sniffKind(resource("user_theme_ref.yaml")),
@@ -201,45 +191,19 @@ class SkinSnapshotFactoryTest {
         )
     }
 
-    @Test fun bdsImportRoundTrip() {
-        // 最小合成包经导入器走完整链路（与 BdsSkinParserTest 的装置同形、更小）。
+    @Test fun legacyZipPackRejectedNoFallback() {
+        // 旧 ZIP 皮肤包（非 .cskin/.hskin 结构）直接拒绝，不回落旧桥接。
         val root = tempRoot()
         try {
-            val bytes = buildMinimalBds()
-            val result = SkinImporter.import(root, bytes, "mini.bds", "minibds")
-            assertNotNull(result.snapshot)
-            assertEquals(8, result.snapshot!!.layout.keyCount)
-            assertTrue(File(root, "skins/minibds/skin.bds").isFile)
-            assertTrue(File(root, "skins.json").isFile)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
-
-    private fun buildMinimalBds(): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
-        java.util.zip.ZipOutputStream(out).use { zip ->
-            fun entry(name: String, bytes: ByteArray) {
-                zip.putNextEntry(java.util.zip.ZipEntry(name))
-                zip.write(bytes)
-                zip.closeEntry()
+            val out = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("Info.txt"))
+                zip.write("Name=Mini\n".toByteArray()); zip.closeEntry()
             }
-            entry("Info.txt", "Name=Mini\nAuthor=T\n".toByteArray())
-            entry("light/port/gen.ini", "[PANEL]\nSIZE=1080,540\nBACK_STYLE=1\n".toByteArray())
-            val ini = buildString {
-                for (i in 0 until 8) {
-                    append("[KEY$i]\nVIEW_RECT=${i * 108},0,108,270\nCENTER=${'a' + i}\n")
-                }
-            }
-            entry("light/port/py_26.ini", ini.toByteArray())
-            entry("light/res/default.css", "[STYLE1]\nNM_IMG=bg,0\n".toByteArray())
-            entry("light/res/bg.til", "[IMG0]\nSOURCE_RECT=0,0,1,1\n".toByteArray())
-            val png = Base64.getDecoder().decode(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
-            )
-            entry("light/res/bg.png", png)
-        }
-        return out.toByteArray()
+            val result = SkinImporter.import(root, out.toByteArray(), "mini.zip", "minizip")
+            assertNull(result.snapshot)
+            assertTrue(result.issues.any { it.code == "unknown_format" })
+        } finally { root.deleteRecursively() }
     }
 
     @Test fun import_oversizedBytes_rejected() {

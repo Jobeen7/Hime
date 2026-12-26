@@ -222,10 +222,10 @@ class CskinWiringTest {
         assertEquals(SkinSource.CSKIN, SkinImporter.sniffKind(cskinBytes(prefix = "")))
         // 普通 BDS 形态 ZIP（无 config/light/dark 结构）不误判。
         val bds = zipBytes(mapOf("skin.ini" to "[skin]\nname=x", "key.png" to "png"))
-        assertEquals(SkinSource.BDS, SkinImporter.sniffKind(bds))
+        assertNull(SkinImporter.sniffKind(bds))
         // 只有 config.yaml、无 light/dark 布局：不命中 CSKIN。
         val configOnly = zipBytes(mapOf("pkg/config.yaml" to configYaml()))
-        assertEquals(SkinSource.BDS, SkinImporter.sniffKind(configOnly))
+        assertNull(SkinImporter.sniffKind(configOnly))
         // config 与 light 不同根：不命中。
         val mismatched = zipBytes(
             mapOf(
@@ -233,7 +233,7 @@ class CskinWiringTest {
                 "b/light/PinyinPortrait.yaml" to layoutYaml("#FFFFFF", "#111111"),
             ),
         )
-        assertEquals(SkinSource.BDS, SkinImporter.sniffKind(mismatched))
+        assertNull(SkinImporter.sniffKind(mismatched))
     }
 
     @Test fun importCskinProducesSnapshotWithDualModeMainKeyColors() {
