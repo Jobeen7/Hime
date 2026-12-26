@@ -426,10 +426,18 @@ fun BuiltinThemeScreen(
         // 主题切换节点：包家族（含存量 user:bundle）恒 legacy 渲染；
         // 存量旧转换包原始 YAML 未保留，须重新导入原包才进 CSKIN。
         DiagLog.i(
-            "CskinRoute", "theme_switch",
+            "CskinRoute", "keyboard_renderer",
             mapOf(
-                "keyboard_renderer" to "legacy",
-                "panel_renderer" to "legacy",
+                "renderer" to "legacy",
+                "node" to "theme_switch",
+                "family" to family.familyId,
+            ),
+        )
+        DiagLog.i(
+            "CskinRoute", "panel_renderer",
+            mapOf(
+                "renderer" to "legacy",
+                "node" to "theme_switch",
                 "family" to family.familyId,
             ),
         )
@@ -881,6 +889,21 @@ fun BuiltinThemeScreen(
     // SkinBundleInstaller；成功刷新家族列表（不自动切换生效主题，
     // 与批量导入同口径，用户在列表里点选生效）。
     suspend fun importBundleBytes(bytes: ByteArray): String? {
+        // CSKIN 结构包严禁进整套包路生成 user:bundle-*：只能走
+        // importCskinBytes 标记 CSKIN 并激活（Lee 2026-12-26）。
+        if (withContext(Dispatchers.IO) { SkinArchiveSniffer.sniff(bytes) } ==
+            SkinArchiveSniffer.Kind.CSKIN
+        ) {
+            DiagLog.w(
+                "CskinRoute", "import",
+                mapOf(
+                    "source" to "CSKIN",
+                    "result" to "failed",
+                    "reason" to "bundle_route_blocked",
+                ),
+            )
+            return null
+        }
         val bundle = SkinBundleArchive.import(bytes) ?: run {
             com.jobeen.hime.base.log.DiagLog.w(
                 "SkinImport", "bundle_import_rejected",
@@ -902,44 +925,9 @@ fun BuiltinThemeScreen(
         return installed.themePacks.firstOrNull()?.name ?: bundle.name
     }
 
-    // 旧外部包转换分支：本轮保留代码但已断开导入入口——
-    // .cskin/.hskin 一律走 CSKIN 源/快照（importCskinBytes），
-    // 失败直接报错，严禁回落到这里生成 user:bundle。真机日志
-    // 确认命中新渲染器后下一轮移除本分支。
-    suspend fun importExternalPackBytes(bytes: ByteArray): String? {
-        // 失败逐环落诊断日志（只记字节数/行列计数等元数据，
-        // 不记包内容）：此前任一环 null 都只剩同一弹窗、无日志，
-        // 真机失败无从定位断环。
-        val converted = withContext(Dispatchers.IO) {
-            ExternalSkinPackConverter.convert(bytes)
-        } ?: run {
-            com.jobeen.hime.base.log.DiagLog.w(
-                "SkinImport", "external_pack_convert_rejected",
-                mapOf("bytes" to bytes.size),
-            )
-            return null
-        }
-        converted.issues.forEach { issue ->
-            com.jobeen.hime.base.log.DiagLog.w(
-                "ExternalSkinPack", issue,
-            )
-        }
-        val exported = SkinBundleArchive.export(converted.components)
-            ?: run {
-                com.jobeen.hime.base.log.DiagLog.w(
-                    "SkinImport", "external_pack_validate_rejected",
-                    mapOf(
-                        "bytes" to bytes.size,
-                        "rows" to converted.rowCount,
-                        "keys" to converted.keyCount,
-                        "icons" to converted.iconCount,
-                        "issues" to converted.issues.size,
-                    ),
-                )
-                return null
-            }
-        return importBundleBytes(exported)
-    }
+    // 旧外部包转换分支已删除（Lee 2026-12-26）：.cskin/.hskin
+    // 一律走 CSKIN 源/快照（importCskinBytes）并激活，失败直接
+    // 报错，严禁生成 user:bundle-* 冒充成功。
 
     // Raw Jime palette files have no layout or embedded resources. Keep them in
     // the existing user-pack list, preserving validated sound/binding references.
@@ -1132,6 +1120,17 @@ fun BuiltinThemeScreen(
                     // sensitive_actions_present）。
                     val ok = skinId != null && result.snapshot != null &&
                         MergeWiring.activateSkin(context, skinId)
+                    if (ok && requireCskin) {
+                        DiagLog.i(
+                            "CskinRoute", "import",
+                            mapOf(
+                                "source" to "CSKIN",
+                                "result" to "ok",
+                                "activated" to "true",
+                                "skinId" to (skinId ?: "null"),
+                            ),
+                        )
+                    }
                     if (!ok && requireCskin) {
                         DiagLog.w(
                             "CskinRoute", "import",

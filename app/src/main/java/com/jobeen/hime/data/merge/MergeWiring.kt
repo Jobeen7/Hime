@@ -1047,11 +1047,21 @@ object MergeWiring {
         val cskin = activated &&
             snapshotSource == com.jobeen.hime.skin.model.SkinSource.CSKIN
         DiagLog.i(
-            "CskinRoute", "theme_switch",
+            "CskinRoute", "keyboard_renderer",
             mapOf(
+                "renderer" to if (cskin) "CskinLayoutKeyboard" else "legacy",
+                "node" to "theme_switch",
                 "source" to (snapshotSource?.name ?: "null"),
-                "keyboard_renderer" to if (cskin) "CskinLayoutKeyboard" else "legacy",
-                "panel_renderer" to if (cskin) "CskinPanelRenderer" else "legacy",
+                "skinId" to skinId,
+                "result" to if (activated) "ok" else "failed",
+            ),
+        )
+        DiagLog.i(
+            "CskinRoute", "panel_renderer",
+            mapOf(
+                "renderer" to if (cskin) "CskinPanelRenderer" else "legacy",
+                "node" to "theme_switch",
+                "source" to (snapshotSource?.name ?: "null"),
                 "skinId" to skinId,
                 "result" to if (activated) "ok" else "failed",
             ),

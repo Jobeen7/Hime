@@ -789,14 +789,15 @@ class KeyboardWindowView(
             if (type == com.jobeen.hime.input.keyboard.impl.CskinFloatType.PANEL) {
                 // 菜单页（PanelPortrait）显示节点。
                 DiagLog.i(
-                    "CskinRoute", "panel_portrait_show",
+                    "CskinRoute", "panel_renderer",
                     mapOf(
-                        "panel_renderer" to
+                        "renderer" to
                             if (cskinHosts.floatState.showing) {
                                 "CskinPanelRenderer"
                             } else {
                                 "legacy"
                             },
+                        "node" to "panel_portrait_show",
                         "stem" to loaded.stem,
                     ),
                 )
@@ -1391,6 +1392,9 @@ class KeyboardWindowView(
             options = lastKnownOptionValues.filterValues { it }.keys,
             returnKeyType = keyboardStateManager.currentReturnKeyType(),
             skinStates = com.jobeen.hime.skin.runtime.SkinStateStore.snapshot(),
+            schemaName = keyboardStateManager.getCurrentSchema()
+                ?.let { it.name.takeIf { n -> n.isNotBlank() } ?: it.id }
+                .orEmpty(),
             splitActive = runCatching {
                 com.jobeen.hime.data.merge.MergeWiring.splitConfiguration(context).activation !=
                     com.jobeen.hime.skin.layout.SplitConfiguration.Activation.OFF
@@ -1560,21 +1564,34 @@ class KeyboardWindowView(
     fun onShowKeyboard(keyboard: IKeyboard) {
         currentLayoutModel = layoutModelForHeight(keyboard.name())
         pushCompactGrouping(keyboard)
-        pushDynamicTexts()
         addKeyboardView(keyboard)
         syncCskinHosts()
+        pushDynamicTexts()
         logCskinRoute("keyboard_show")
         feedSchemeAndReturnKeyEvents()
     }
 
-    /** 路由日志：以实际挂载态为准（非意图），诊断包一眼可辨。 */
+    /**
+     * 路由日志三行口径（Lee 2026-12-26）：导入行
+     * `[CskinRoute] import ...`（SkinImporter/主题页），键盘行
+     * `[CskinRoute] keyboard_renderer renderer=...`，面板行
+     * `[CskinRoute] panel_renderer renderer=...`。以实际挂载态
+     * 为准（非意图），诊断包一眼可辨新渲染器是否命中。
+     */
     private fun logCskinRoute(node: String) {
         val mounted = cskinHosts.isMounted
         DiagLog.i(
-            "CskinRoute", node,
+            "CskinRoute", "keyboard_renderer",
             mapOf(
-                "keyboard_renderer" to if (mounted) "CskinLayoutKeyboard" else "legacy",
-                "panel_renderer" to if (mounted) "CskinPanelRenderer" else "legacy",
+                "renderer" to if (mounted) "CskinLayoutKeyboard" else "legacy",
+                "node" to node,
+            ),
+        )
+        DiagLog.i(
+            "CskinRoute", "panel_renderer",
+            mapOf(
+                "renderer" to if (mounted) "CskinPanelRenderer" else "legacy",
+                "node" to node,
             ),
         )
     }
@@ -1591,9 +1608,10 @@ class KeyboardWindowView(
     fun onKeyboardChanged(keyboard: IKeyboard) {
         currentLayoutModel = layoutModelForHeight(keyboard.name())
         pushCompactGrouping(keyboard)
-        pushDynamicTexts()
         addKeyboardView(keyboard)
         syncCskinHosts()
+        pushDynamicTexts()
+        logCskinRoute("keyboard_changed")
         feedSchemeAndReturnKeyEvents()
         // G1/G2 面板按类型刷新：键盘按类型切换时面板共享不重建，
         // 此处把当前类型喂给面板（颜色 + 区域按类型样式集/区域集取）。
@@ -2315,7 +2333,18 @@ class KeyboardWindowView(
         val snapshot = com.jobeen.hime.input.panel.panelSkinSnapshot(
             context, keyboardStateManager.currentKeyboardType,
         )
-        val layers = snapshot?.style?.decorations.orEmpty()
+        val schemeName = keyboardStateManager.getCurrentSchema()
+            ?.let { it.name.takeIf { n -> n.isNotBlank() } ?: it.id }
+            .orEmpty()
+        val layers = snapshot?.style?.decorations.orEmpty().map { layer ->
+            layer.copy(
+                text = layer.text?.let {
+                    com.jobeen.hime.skin.model.resolveSchemaNameVariable(
+                        it, schemeName,
+                    )
+                },
+            )
+        }
         if (layers == decorationsKey) return
         decorationsKey = layers
         decorationsView?.let { kbHost.removeView(it) }
@@ -2331,7 +2360,7 @@ class KeyboardWindowView(
                 }
             },
             snapshot,
-        )
+        ).apply { this.schemeName = schemeName }
         decorationsView = view
         kbHost.addView(view, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
