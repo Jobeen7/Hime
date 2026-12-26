@@ -55,6 +55,8 @@ data class InputStateSnapshot(
     val returnKeyType: String? = null,
     val skinStates: Map<String, String> = emptyMap(),
     val splitActive: Boolean = false,
+    /** 当前方案显示名（$rimeSchemaName 全路径解析用）。 */
+    val schemaName: String = "",
 )
 
 /**

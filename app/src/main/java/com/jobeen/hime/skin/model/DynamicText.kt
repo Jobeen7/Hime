@@ -102,3 +102,32 @@ sealed interface DynamicTextSource {
         }
     }
 }
+
+/** 对端特殊变量记号（$rimeSchemaName 等）匹配。 */
+private val PEER_VARIABLE_TOKEN = Regex("\\$[A-Za-z][A-Za-z0-9]*")
+
+/** 文本是否含已知对端特殊变量（未知 $ 记号不算，原样保留口径）。 */
+fun containsPeerVariable(text: String?): Boolean =
+    text != null && PEER_VARIABLE_TOKEN.findAll(text).any {
+        DynamicTextSource.fromPeerVariable(it.value) != null
+    }
+
+/**
+ * 对端特殊变量全路径解析（纯函数）：已知变量按 values（来源 json
+ * 名 → 值）替换，无值/空值替为空串（永不原文上屏）；未知记号原样
+ * 保留。所有渲染路径（CSKIN 新渲染器、legacy bundle 键面/空格/
+ * 前景层/装饰层、面板工具栏）共用本函数，禁各写一份。
+ */
+fun resolvePeerVariables(template: String, values: Map<String, String>): String =
+    PEER_VARIABLE_TOKEN.replace(template) { match ->
+        val source = DynamicTextSource.fromPeerVariable(match.value)
+            ?: return@replace match.value
+        values[source.jsonName]?.takeIf { it.isNotEmpty() } ?: ""
+    }
+
+/** 只带方案名的便捷解析（$rimeSchemaName → 当前方案名）。 */
+fun resolveSchemaNameVariable(template: String, schemeName: String): String =
+    resolvePeerVariables(
+        template,
+        mapOf(DynamicTextSource.SCHEME_NAME.jsonName to schemeName),
+    )

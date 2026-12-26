@@ -17,6 +17,7 @@ import com.jobeen.hime.skin.model.ImageContentMode
 import com.jobeen.hime.skin.model.SkinImageRef
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.CskinSkinLayer
+import com.jobeen.hime.skin.model.resolveSchemaNameVariable
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.skin.runtime.SkinFontRuntime
 import kotlin.math.hypot
@@ -29,6 +30,14 @@ internal class CskinLayersView(
     requestImage: (SkinImageRef, ImageContentMode?, (Drawable?) -> Unit) -> Unit,
     private val fontSnapshot: SkinSnapshot?,
 ) : View(context) {
+    /** 当前方案名（$rimeSchemaName 解析用；宿主在方案变化时更新）。 */
+    var schemeName: String = ""
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     private val layers = orderedCskinLayers(source, false)
     private val pressedLayers = orderedCskinLayers(source, true)
     private val images = mutableMapOf<CskinLayerImageKey, Drawable>()
@@ -169,7 +178,12 @@ internal class CskinLayersView(
     }
 
     private fun drawText(canvas: Canvas, layer: CskinSkinLayer) {
-        val text = layer.text ?: return
+        val raw = layer.text ?: return
+        // 全路径最后一道：占位变量以当前方案名解析，禁原文绘制。
+        val text = resolveSchemaNameVariable(
+            raw, schemeName,
+        )
+        if (text.isEmpty()) return
         paint.reset()
         paint.isAntiAlias = true
         paint.color = cskinLayerColors(layer, highlighted).first ?: 0

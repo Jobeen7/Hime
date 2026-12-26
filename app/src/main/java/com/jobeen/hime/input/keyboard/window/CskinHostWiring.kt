@@ -327,8 +327,10 @@ class CskinHostViews(
         val panelDoc = panelDocument ?: keyboardDocument
         val panel = panelView ?: CskinPanelRenderer(
             context, panelDoc, onAction, onCandidate, onCandidateMenu, dark,
+            schemeName,
         ).also { panelView = it }
         panel.updateDark(dark)
+        panel.updateSchemeName(schemeName)
         if (transition != CskinMountTransition.NONE) {
             panel.updateDocument(panelDoc)
             // horizontalSymbols/candidateContextMenu 安全空实现。

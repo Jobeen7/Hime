@@ -535,4 +535,34 @@ class CskinNineFixesTest {
         assertEquals(0.5, hint.biasX, 0.0001)
         assertTrue(hint.biasY < main.biasY - 0.2)
     }
+
+    @Test
+    fun panelToolbarSchemaPlaceholderResolvesToSchemeName() {
+        // 面板工具栏文字格含 $rimeSchemaName：替换方案名，不得跳过/原文。
+        val document = doc(
+            """
+            toolbarLayout:
+              - HStack:
+                  subviews:
+                    - Cell: "schemaButton"
+                    - Cell: "schemaButton"
+            schemaButton:
+              action: {shortcut: "#RimeSwitcher"}
+              foregroundStyle: "schemaFg"
+            schemaFg:
+              buttonStyleType: "text"
+              text: "${'$'}rimeSchemaName"
+              fontSize: 14
+              normalColor: "#111111"
+            keyboardLayout:
+              - HStack:
+                  subviews:
+                    - Cell: "schemaButton"
+            """.trimIndent(),
+        )
+        val chips = CskinPanelRenderer.toolbarChips(
+            document, CskinInputState(), dark = false, schemeName = "万象拼音",
+        )
+        assertEquals(listOf("万象拼音"), chips.map { it.label })
+    }
 }

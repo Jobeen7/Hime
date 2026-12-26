@@ -17,6 +17,8 @@ import com.jobeen.hime.skin.compat.cskin.CskinLayoutDocument
 import com.jobeen.hime.skin.compat.cskin.CskinLayoutNode
 import com.jobeen.hime.skin.model.CandidateMenuAction
 import com.jobeen.hime.skin.model.CandidateMenuItem
+import com.jobeen.hime.skin.model.containsPeerVariable
+import com.jobeen.hime.skin.model.resolveSchemaNameVariable
 import com.jobeen.hime.skin.runtime.CskinInputState
 import com.jobeen.hime.skin.runtime.CskinStateEvaluator
 
@@ -49,6 +51,7 @@ class CskinPanelRenderer(
     private val onCandidate: (Int, String) -> Unit = { _, _ -> },
     private val onCandidateMenu: (Int, String, CandidateMenuItem) -> Unit = { _, _, _ -> },
     private var dark: Boolean = false,
+    private var schemeName: String = "",
 ) : LinearLayout(context) {
 
     private val density: Float =
@@ -93,6 +96,12 @@ class CskinPanelRenderer(
         renderToolbar()
     }
 
+    fun updateSchemeName(newSchemeName: String) {
+        if (schemeName == newSchemeName) return
+        schemeName = newSchemeName
+        renderToolbar()
+    }
+
     fun updateDark(newDark: Boolean) {
         if (dark == newDark) return
         dark = newDark
@@ -118,7 +127,7 @@ class CskinPanelRenderer(
                 ?: if (dark) CskinVisuals.DARK_PAD else CskinVisuals.LIGHT_PAD,
         )
         toolbarRow.removeAllViews()
-        val chips = toolbarChips(document, state, dark)
+        val chips = toolbarChips(document, state, dark, schemeName)
         for (chip in chips) {
             val view = chip(chip.label) {
                 onToolbarAction(chip.name, chip.action)
@@ -206,21 +215,23 @@ class CskinPanelRenderer(
             document: CskinLayoutDocument,
             state: CskinInputState,
             dark: Boolean = false,
+            schemeName: String = "",
         ): List<CskinToolbarChip> {
             val out = ArrayList<CskinToolbarChip>()
-            for (name in toolbarCellNames(document)) {
+            // 同名单元格只渲染一次（重复按钮去重）。
+            for (name in toolbarCellNames(document).distinct()) {
                 val button = document.buttons[name]
                 if (button?.dataSource != null || button?.type == "horizontalSymbols") {
                     val limit = button.maxColumns ?: document.toolbarEntries.size
                     for (entry in document.toolbarEntries.take(limit)) {
-                        out += entryChip(document, entry.styleName, entry.label, dark)
+                        out += entryChip(document, entry.styleName, entry.label, dark, schemeName)
                             .copy(
                                 action = CskinActionResolver.resolveRaw(entry.action),
                                 name = entry.label,
                             )
                     }
                 } else if (button != null) {
-                    out += toolbarChip(document, name, state, dark)
+                    out += toolbarChip(document, name, state, dark, schemeName)
                 }
             }
             return out
@@ -231,12 +242,13 @@ class CskinPanelRenderer(
             name: String,
             state: CskinInputState,
             dark: Boolean = false,
+            schemeName: String = "",
         ): CskinToolbarChip {
             val button = document.buttons[name]
                 ?: return CskinToolbarChip("", false, ink(dark), name = name)
             val effective = CskinStateEvaluator.effectiveOverride(button, state)
             val chip = styleChip(
-                document, effective.foregroundStyles.orEmpty(), dark,
+                document, effective.foregroundStyles.orEmpty(), dark, schemeName,
             )
             return chip.copy(
                 action = CskinActionResolver.resolve(button, state),
@@ -249,11 +261,12 @@ class CskinPanelRenderer(
             styleName: String?,
             label: String,
             dark: Boolean,
+            schemeName: String = "",
         ): CskinToolbarChip {
             val styleButton = styleName?.let { document.buttons[it] }
             val fg = styleButton?.base?.foregroundStyles.orEmpty()
                 .ifEmpty { listOfNotNull(styleName) }
-            return styleChip(document, fg, dark)
+            return styleChip(document, fg, dark, schemeName)
         }
 
         private fun ink(dark: Boolean): Int =
@@ -263,6 +276,7 @@ class CskinPanelRenderer(
             document: CskinLayoutDocument,
             foregroundNames: List<String>,
             dark: Boolean,
+            schemeName: String = "",
         ): CskinToolbarChip {
             val pad = if (dark) CskinVisuals.DARK_PAD else CskinVisuals.LIGHT_PAD
             for (name in foregroundNames) {
@@ -283,9 +297,15 @@ class CskinPanelRenderer(
                         return CskinToolbarChip(glyph, true, color)
                     }
                     CskinStyleType.TEXT -> {
-                        val text = style.text?.takeIf { it.isNotBlank() }
+                        val raw = style.text?.takeIf { it.isNotBlank() }
                             ?: continue
-                        if (text.startsWith("$")) continue
+                        // $rimeSchemaName 替换当前方案名；未知 $ 记号
+                        // 不原文上屏，跳过该层找下一前景。
+                        if (raw.startsWith("$") && !containsPeerVariable(raw)) {
+                            continue
+                        }
+                        val text = resolveSchemaNameVariable(raw, schemeName)
+                        if (text.isBlank()) continue
                         return CskinToolbarChip(text, false, ink(dark))
                     }
                     else -> Unit
