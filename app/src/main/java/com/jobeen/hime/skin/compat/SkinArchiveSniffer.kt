@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * 回落旧链，保证行为不变。
  */
 object SkinArchiveSniffer {
-    enum class Kind { BUNDLE, EXTERNAL_PACK, THEME_BUNDLE, TYPED_THEME, CUSTOM_THEME, UNKNOWN }
+    enum class Kind { BUNDLE, CSKIN, THEME_BUNDLE, TYPED_THEME, CUSTOM_THEME, UNKNOWN }
 
     private const val MAX_ENTRIES = 5000
     private const val MAX_SNIFF_ENTRY_BYTES = 4 * 1024 * 1024
@@ -40,8 +40,10 @@ object SkinArchiveSniffer {
         }
         val entries = centralDirectory(bytes) ?: return Kind.UNKNOWN
         val names = entries.map { it.name }
-        // 外部皮肤包：config.yaml + 同根 light/dark 布局 YAML（与
-        // ExternalSkinPackConverter.isExternalPack 同口径，只看名字）。
+        // CSKIN 源：config.yaml + 同根 light/dark 布局 YAML（只看
+        // 名字）。命中即走 SkinImporter 的 CSKIN 源/快照路，严禁
+        // 再分流到旧转换器生成 user:bundle（真机 0.0.1.34 铁证：
+        // 旧分流使新渲染器零执行、快照激活为无）。
         val root = names.filter { it == "config.yaml" || it.endsWith("/config.yaml") }
             .minByOrNull { it.count { c -> c == '/' } }
             ?.removeSuffix("config.yaml")
@@ -49,7 +51,7 @@ object SkinArchiveSniffer {
             names.any { it.startsWith(root + "light/") && it.endsWith(".yaml") } &&
             names.any { it.startsWith(root + "dark/") && it.endsWith(".yaml") }
         ) {
-            return Kind.EXTERNAL_PACK
+            return Kind.CSKIN
         }
         // manifest.json：整套包（format）与主题包（type）共用条目名，
         // 只解这一条判定。

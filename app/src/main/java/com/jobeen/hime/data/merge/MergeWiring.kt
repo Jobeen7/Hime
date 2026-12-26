@@ -1018,8 +1018,12 @@ object MergeWiring {
      * `measureStage(SKIN_APPLY)` 计时；与 `SkinSnapshotStore.applyDraft`
      * 是两条互斥的应用路径（编辑器应用／皮肤激活），不双记。
      */
-    fun activateSkin(context: Context, skinId: String): Boolean =
-        PerfMonitor.measureStage(PerfMonitor.Event.SKIN_APPLY) {
+    fun activateSkin(context: Context, skinId: String): Boolean {
+        val snapshotSource = runCatching {
+            SkinSnapshotFactory.configure(App.skinLibraryDir)
+            SkinSnapshotFactory.peek(skinId)?.source
+        }.getOrNull()
+        val activated = PerfMonitor.measureStage(PerfMonitor.Event.SKIN_APPLY) {
             val root = App.skinLibraryDir
             SkinSnapshotFactory.configure(root)
             val snapshot = SkinSnapshotFactory.peek(skinId)
@@ -1039,6 +1043,31 @@ object MergeWiring {
                 SkinImageStore.invalidate()
             }
         }
+        // 主题切换节点：激活源决定渲染器，诊断包一眼可辨。
+        val cskin = activated &&
+            snapshotSource == com.jobeen.hime.skin.model.SkinSource.CSKIN
+        DiagLog.i(
+            "CskinRoute", "keyboard_renderer",
+            mapOf(
+                "renderer" to if (cskin) "CskinLayoutKeyboard" else "legacy",
+                "node" to "theme_switch",
+                "source" to (snapshotSource?.name ?: "null"),
+                "skinId" to skinId,
+                "result" to if (activated) "ok" else "failed",
+            ),
+        )
+        DiagLog.i(
+            "CskinRoute", "panel_renderer",
+            mapOf(
+                "renderer" to if (cskin) "CskinPanelRenderer" else "legacy",
+                "node" to "theme_switch",
+                "source" to (snapshotSource?.name ?: "null"),
+                "skinId" to skinId,
+                "result" to if (activated) "ok" else "failed",
+            ),
+        )
+        return activated
+    }
 
     /**
      * 激活事务顺序（纯逻辑接缝，可单测）：先判布局可用（快照存在

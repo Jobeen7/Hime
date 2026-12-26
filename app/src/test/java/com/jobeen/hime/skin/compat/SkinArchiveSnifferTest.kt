@@ -27,7 +27,7 @@ class SkinArchiveSnifferTest {
             "pack/dark/main.yaml" to "a: 1",
             "pack/light/big.png" to "x".repeat(100_000),
         )
-        assertEquals(SkinArchiveSniffer.Kind.EXTERNAL_PACK, SkinArchiveSniffer.sniff(bytes))
+        assertEquals(SkinArchiveSniffer.Kind.CSKIN, SkinArchiveSniffer.sniff(bytes))
     }
 
     @Test

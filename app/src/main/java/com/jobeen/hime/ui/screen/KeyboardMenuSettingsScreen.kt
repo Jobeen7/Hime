@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,7 +58,7 @@ import kotlin.math.roundToInt
 
 /**
  * 键盘菜单设置页（按外部皮肤「键盘菜单设置」屏重画）：
- * 每行＝强调色图标＋标题＋副标题＋复制图标（复制一份菜单项）＋›＋拖拽
+ * 每行＝强调色图标＋标题＋副标题＋›＋拖拽
  * 手柄（长按整行拖动排序）；点行进入该项详情页（详情页内删除）；
  * 右上角「⋯」菜单：添加菜单项／恢复默认。
  */
@@ -271,21 +268,6 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clickable {
-                                            persist(KeyboardMenuConfigOps.duplicate(ids, index))
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.ContentCopy,
-                                        contentDescription = stringResource(R.string.keyboard_menu_duplicate),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(19.dp),
-                                    )
-                                }
                                 PrismChevron()
                                 Spacer(Modifier.width(10.dp))
                                 DragHandle()
@@ -309,8 +291,7 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
 
 /**
  * 菜单项详情页（对应外部皮肤点行进入的菜单项详情）：展示该项图标／名称／
- * 动作说明（Hime 菜单项动作固定，只读），卡底给删除入口——列表行尾
- * 按外部皮肤改为复制图标后，删除收在这里。
+ * 动作说明（Hime 菜单项动作固定，只读），卡底给删除入口——删除收在这里。
  */
 @Composable
 private fun KeyboardMenuDetailContent(

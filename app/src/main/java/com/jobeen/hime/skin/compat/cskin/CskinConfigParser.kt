@@ -181,6 +181,7 @@ object CskinConfigParser {
             styles = styles,
             stackSizes = stackSizes,
             notifications = notifications,
+            toolbarEntries = parseToolbarEntries(root),
             topLevelKeyCount = root.size,
         )
     }
@@ -307,7 +308,28 @@ object CskinConfigParser {
             hintSymbolsStyle = base.hintSymbolsStyle,
             swipeUpForegroundStyle = m["swipeUpForegroundStyle"]?.toString(),
             swipeDownForegroundStyle = m["swipeDownForegroundStyle"]?.toString(),
+            type = m["type"]?.toString(),
+            dataSource = m["dataSource"]?.toString(),
+            maxColumns = (m["maxColumns"] as? Number)?.toInt()?.takeIf { it in 1..16 },
         )
+    }
+
+    /** horizontalSymbols*DataSource 顶层列表 → 工具栏条目（有界）。 */
+    private fun parseToolbarEntries(root: Map<String, Any?>): List<CskinToolbarEntry> {
+        val out = ArrayList<CskinToolbarEntry>()
+        for ((key, value) in root) {
+            if (!key.contains("DataSource")) continue
+            val list = value as? List<*> ?: continue
+            for (item in list.take(32)) {
+                val m = item as? Map<*, *> ?: continue
+                out += CskinToolbarEntry(
+                    label = m["label"]?.toString().orEmpty(),
+                    action = m["action"],
+                    styleName = m["styleName"]?.toString(),
+                )
+            }
+        }
+        return out
     }
 
     private fun toStringMap(m: Map<*, *>): Map<String, Any?> {
@@ -427,9 +449,12 @@ object CskinConfigParser {
             fontSize = (m["fontSize"] as? Number)?.toFloat() ?: 18f,
             fontWeight = m["fontWeight"]?.toString(),
             centerX = (center?.get("x") as? Number)?.toFloat() ?: 0.5f,
-            centerY = (center?.get("y") as? Number)?.toFloat() ?: 0.5f,
+            // YAML 1.1 把未引号 y 解析为布尔 true 键，兼容两种写法。
+            centerY = ((center?.get("y") ?: center?.get(true)) as? Number)
+                ?.toFloat() ?: 0.5f,
             androidSystemImage = androidImg,
             iosSystemImage = iosImg,
+            assetImageName = m["assetImageName"]?.toString(),
             normalImageRef = imageRef(m["normalImage"]),
             highlightImageRef = imageRef(m["highlightImage"]),
         )

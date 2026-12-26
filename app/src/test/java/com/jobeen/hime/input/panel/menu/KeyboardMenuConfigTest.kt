@@ -108,24 +108,24 @@ class KeyboardMenuConfigTest {
     }
 
     @Test
-    fun duplicate_insertsCopyWithUniqueKeyAfterOriginal() {
-        val ids = listOf("emoji", "voice")
-        val once = KeyboardMenuConfigOps.duplicate(ids, 0)
-        assertEquals(listOf("emoji", "emoji#1", "voice"), once)
-        val twice = KeyboardMenuConfigOps.duplicate(once, 1)
-        assertEquals(listOf("emoji", "emoji#1", "emoji#2", "voice"), twice)
-        // 越界原样返回。
-        assertEquals(ids, KeyboardMenuConfigOps.duplicate(ids, 5))
-        // 副本键与基 id 并存；完全相同的键仍去重。
-        assertEquals(twice, KeyboardMenuConfigOps.resolve(twice))
+    fun resolve_dedupesCopyKeysByBaseId() {
+        // 默认菜单页重复按钮去重（.34 真机：表情/符号/预测/注释/繁体
+        // 出现 2-3 次）：存档里的副本键归一到基 id 且只留首次。
         assertEquals(
-            listOf("emoji", "emoji#1"),
-            KeyboardMenuConfigOps.resolve(listOf("emoji", "emoji#1", "emoji#1")),
+            listOf("emoji", "symbol", "prediction", "candidate_comment", "traditional_chinese"),
+            KeyboardMenuConfigOps.resolve(
+                listOf(
+                    "emoji", "emoji#1", "emoji#2",
+                    "symbol", "symbol#1",
+                    "prediction", "prediction#1", "prediction#2",
+                    "candidate_comment", "candidate_comment#1",
+                    "traditional_chinese", "traditional_chinese#1",
+                ),
+            ),
         )
-        // 删除只删指定副本键。
         assertEquals(
-            listOf("emoji", "emoji#2", "voice"),
-            KeyboardMenuConfigOps.remove(twice, "emoji#1"),
+            listOf("emoji", "voice"),
+            KeyboardMenuConfigOps.resolve(listOf("emoji#1", "emoji", "voice")),
         )
     }
 

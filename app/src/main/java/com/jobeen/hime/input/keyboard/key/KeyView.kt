@@ -40,6 +40,8 @@ import com.jobeen.hime.skin.editor.KeyFacePainter
 import com.jobeen.hime.skin.icon.IconDrawableInfo
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.skin.image.toScaleType
+import com.jobeen.hime.skin.model.containsPeerVariable
+import com.jobeen.hime.skin.model.resolvePeerVariables
 import com.jobeen.hime.skin.runtime.SkinFontRuntime
 import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.centerInParent
@@ -727,12 +729,21 @@ abstract class KeyView(
         for (layer in layers) {
             when (layer.type) {
                 "text" -> {
+                    // 含对端变量的层：模板取 dynamicTemplate 或原文，
+                    // 初值先解析（无值空白），永不原文上屏；刷新登记
+                    // 在下方与主显同一供给链。
+                    val layerTemplate = layer.dynamicTemplate
+                        ?: layer.text?.takeIf { containsPeerVariable(it) }
                     val textView = TextView(context).apply {
                         isClickable = false
                         isFocusable = false
                         background = null
                         includeFontPadding = false
-                        text = layer.text
+                        text = if (layerTemplate != null) {
+                            resolvePeerVariables(layerTemplate, emptyMap())
+                        } else {
+                            layer.text
+                        }
                         setTextSize(
                             TypedValue.COMPLEX_UNIT_DIP,
                             layer.size ?: 11f,
@@ -742,7 +753,7 @@ abstract class KeyView(
                     }
                     // 含实时变量的层：记下模板与写盘，供键盘层原地刷新
                     // （初始文本已是构建期快照解析值，此处只记刷新器）。
-                    layer.dynamicTemplate?.let { template ->
+                    layerTemplate?.let { template ->
                         foregroundDynamics += ForegroundDynamic(template) { text ->
                             textView.text = text
                         }

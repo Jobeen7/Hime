@@ -21,6 +21,8 @@ data class CskinInputState(
     val activeOptions: Set<String> = emptySet(),
     val rimeSchema: String? = null,
     val returnKeyType: Int? = null,
+    /** $returnKeyType 显示文案（发送/换行/搜索/完成等）；空回落换行。 */
+    val returnKeyLabel: String = "换行",
     val returnKeyEnabled: Boolean? = null,
     val hasText: Boolean = false,
     val preediting: Boolean = false,

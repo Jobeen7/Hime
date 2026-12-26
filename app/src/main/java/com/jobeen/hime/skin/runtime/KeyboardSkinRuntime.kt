@@ -23,6 +23,7 @@ import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinSource
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.model.parseSkinHexColor
+import com.jobeen.hime.skin.model.resolveSchemaNameVariable
 import com.jobeen.hime.skin.model.parseSpriteMaps
 import com.jobeen.hime.skin.pack.KeyboardSkinDocument
 import com.jobeen.hime.skin.pack.KeyboardSkinStore
@@ -459,9 +460,14 @@ object KeyboardSkinRuntime {
             ?: colors[value.removePrefix("$")]?.let(::parseSkinHexColor)
         val styledLayout = snapshot.layout.copy(rows = snapshot.layout.rows.map { row -> row.map { key ->
             val values = keyStyles[key.styleRef]?.values.orEmpty()
-            if ("label" !in values && "secondaryLabel" !in values) key else key.copy(
-                label = values["label"] ?: key.label,
-                secondaryLabel = values["secondaryLabel"] ?: key.secondaryLabel,
+            // $rimeSchemaName 全路径解析：布局标签/副标/样式标签
+            // 一律以当前方案名替换，legacy bundle 路径不原文上屏。
+            key.copy(
+                label = resolveSchemaNameVariable(
+                    values["label"] ?: key.label, inputState.schemaName,
+                ),
+                secondaryLabel = (values["secondaryLabel"] ?: key.secondaryLabel)
+                    ?.let { resolveSchemaNameVariable(it, inputState.schemaName) },
             )
         } })
         val rows = LayoutKeyDefBuilder.toKeyDefs(styledLayout, inputState).map { row ->
@@ -475,6 +481,15 @@ object KeyboardSkinRuntime {
                 // changes the source definition or another page's cached appearance.
                 val appearance = KeyPatchApplier.copyAppearance(resolved.appearance).apply {
                     skinCskinLayers = face?.layers?.takeIf { it.isNotEmpty() }
+                        ?.map { layer ->
+                            layer.copy(
+                                text = layer.text?.let {
+                                    resolveSchemaNameVariable(
+                                        it, inputState.schemaName,
+                                    )
+                                },
+                            )
+                        }
                     skinFontSnapshot = snapshot.takeIf { it.skinFontFaces.isNotEmpty() }
                     skinFontFamily = face?.values?.get("fontFamily") ?: snapshot.style.typography.family
                     skinAltFontFamily = face?.values?.get("altFontFamily") ?: skinFontFamily

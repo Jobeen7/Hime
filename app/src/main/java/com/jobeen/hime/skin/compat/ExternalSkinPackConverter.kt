@@ -555,7 +555,16 @@ object ExternalSkinPackConverter {
         val sysButtons = buttons.filter { !isCharKey(it) }
         val keyBg = modeOf(charButtons.mapNotNull { bgOf(it) })
             ?: modeOf(buttons.mapNotNull { bgOf(it) })
-        val bg = geometryColor(doc, keyboardBgName, "normalColor") ?: keyBg
+        val rawBg = geometryColor(doc, keyboardBgName, "normalColor") ?: keyBg
+        // 极低透明键盘底（如 #ffffff03/#00000003）垫标准灰，
+        // 否则整面透出宿主底、键帽立体感丢失（demo 还原）。
+        val bg = rawBg?.let {
+            if ((it ushr 24) <= 0x0F) {
+                if (isDark) 0xFF1C1C1E.toInt() else 0xFFD1D4D9.toInt()
+            } else {
+                it
+            }
+        }
         val altBg = modeOf(sysButtons.mapNotNull { bgOf(it) }.filter { it != keyBg })
             ?: modeOf(sysButtons.mapNotNull { bgOf(it) }) ?: keyBg
         // 回车重音：notification/states 覆盖的背景，或回车键自身异色底。
@@ -1645,7 +1654,7 @@ object ExternalSkinPackConverter {
                     // 内置中英状态图 → 文字标签回落。
                     if (label.isEmpty()) {
                         label = when {
-                            asset?.contains("english", true) == true -> "英"
+                            asset?.contains("english", true) == true -> "En"
                             asset?.contains("chinese", true) == true -> "中"
                             else -> label
                         }
@@ -1913,12 +1922,17 @@ object ExternalSkinPackConverter {
             }
             "sendKeys" -> value?.let { sendKeysAction(it, issues) }
             "openURL" -> {
-                if (value != null &&
-                    (value.startsWith("https://") || value.startsWith("http://"))
+                // https-only 收口：http 与其它 scheme 一律剔除，
+                // 与 CSKIN 宿主 isAllowedCskinOpenUrl 同口径。
+                if (value != null && value.startsWith("https://", ignoreCase = true) &&
+                    value.length <= 2048 &&
+                    value.substringAfter("://", "").let {
+                        it.isNotEmpty() && !it.startsWith("/") && !it.startsWith("?")
+                    }
                 ) {
                     SkinAction.Command(WhitelistAction.OPEN_URL, value)
                 } else {
-                    issues.add("openURL 深链非 http(s)，剔除登记")
+                    issues.add("openURL 深链非 https，剔除登记")
                     SkinAction.Command(WhitelistAction.NONE)
                 }
             }
@@ -2084,7 +2098,7 @@ object ExternalSkinPackConverter {
     private val SYSTEM_IMAGE_MAP: Map<String, String> = mapOf(
         "android:apparel" to "palette",
         "android:arrow_back" to "arrow_back",
-        "android:arrow_circle_down" to "expand_more",
+        "android:arrow_circle_down" to "download",
         "android:chevron_forward" to "chevron_right",
         "android:content_copy" to "content_copy",
         "android:content_cut" to "content_cut",
@@ -2104,9 +2118,9 @@ object ExternalSkinPackConverter {
         "android:keyboard_tab" to "arrow_forward",
         "android:mobile_hand" to "menu",
         "android:mobile_hand_left" to "chevron_left",
-        "android:mobile_vibrate" to "volume_up",
+        "android:mobile_vibrate" to "edit",
         "android:numbers" to "numbers",
-        "android:orbit" to "history",
+        "android:orbit" to "settings",
         "android:palette" to "palette",
         "android:refresh" to "history",
         "android:select_all" to "select_all",
@@ -2120,9 +2134,9 @@ object ExternalSkinPackConverter {
         "android:toggle_on" to "check",
         "android:undo" to "undo",
         "android:upload" to "upload",
-        "android:wifi" to "share",
+        "android:wifi" to "upload",
         "arrow.backward" to "arrow_back",
-        "arrow.down.circle" to "expand_more",
+        "arrow.down.circle" to "download",
         "arrow.left" to "arrow_back",
         "arrow.right" to "arrow_forward",
         "arrow.triangle.2.circlepath" to "history",
@@ -2132,7 +2146,7 @@ object ExternalSkinPackConverter {
         "arrow.up.circle" to "expand_less",
         "arrow.uturn.backward" to "undo",
         "arrow.uturn.left" to "undo",
-        "atom" to "star",
+        "atom" to "settings",
         "button.horizontal.top.press" to "keyboard",
         "capslock.fill" to "keyboard_arrow_up",
         "capsule.fill" to "space_bar",
@@ -2159,11 +2173,11 @@ object ExternalSkinPackConverter {
         "hand.draw" to "edit",
         "hexagon.righthalf.filled" to "grid_view",
         "ios:arrow.backward" to "arrow_back",
-        "ios:arrow.down.circle" to "expand_more",
+        "ios:arrow.down.circle" to "download",
         "ios:arrow.left.and.right" to "arrow_forward",
         "ios:arrow.right.to.line" to "arrow_forward",
         "ios:arrow.uturn.left" to "undo",
-        "ios:atom" to "star",
+        "ios:atom" to "settings",
         "ios:capslock.fill" to "keyboard_arrow_up",
         "ios:chevron.down" to "expand_more",
         "ios:chevron.forward" to "chevron_right",
@@ -2176,7 +2190,7 @@ object ExternalSkinPackConverter {
         "ios:heart" to "favorite",
         "ios:hexagon.righthalf.filled" to "grid_view",
         "ios:icloud" to "upload",
-        "ios:iphone.radiowaves.left.and.right" to "share",
+        "ios:iphone.radiowaves.left.and.right" to "edit",
         "ios:keyboard" to "keyboard",
         "ios:keyboard.badge.ellipsis" to "more_horiz",
         "ios:keyboard.onehanded.left" to "chevron_left",
@@ -2193,9 +2207,9 @@ object ExternalSkinPackConverter {
         "ios:switch.2" to "tune",
         "ios:terminal" to "abc",
         "ios:tshirt" to "palette",
-        "ios:wifi" to "share",
+        "ios:wifi" to "upload",
         "ios:wrench.and.screwdriver" to "settings",
-        "iphone.radiowaves.left.and.right" to "share",
+        "iphone.radiowaves.left.and.right" to "edit",
         "keyboard" to "keyboard",
         "keyboard.badge.ellipsis" to "more_horiz",
         "keyboard.chevron.compact.down" to "keyboard_hide",
@@ -2226,6 +2240,15 @@ object ExternalSkinPackConverter {
         "square.stack.3d.up" to "grid_view",
         "switch.2" to "tune",
         "terminal" to "abc",
+        "hexagon" to "grid_view",
+        "numbers" to "numbers",
+        "toggle_on" to "check",
+        "favorite" to "favorite",
+        "content_paste_search" to "search",
+        "keyboard_arrow_down" to "keyboard_arrow_down",
+        "swap_driving_apps_wheel" to "history",
+        "mobile_hand" to "menu",
+        "arrow_back" to "arrow_back",
         "text.bubble" to "edit",
         "textformat.size" to "abc",
         "trash.fill" to "delete",

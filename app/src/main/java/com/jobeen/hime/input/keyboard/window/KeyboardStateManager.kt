@@ -354,6 +354,15 @@ object KeyboardStateManager {
         val info = lastEditorInfo ?: return "ENTER"
         return ReturnKeyTypeText.fromImeAction(info.imeOptions and EditorInfo.IME_MASK_ACTION)
     }
+
+    /** 当前回车动作（imeOptions 动作位）；无信息为未指定。 */
+    fun currentReturnKeyAction(): Int =
+        lastEditorInfo?.let { it.imeOptions and EditorInfo.IME_MASK_ACTION }
+            ?: EditorInfo.IME_ACTION_UNSPECIFIED
+
+    /** 当前回车键中文文案（发送/换行/搜索/完成等）。 */
+    fun currentReturnKeyLabel(): String =
+        ReturnKeyTypeText.labelFor(currentReturnKeyAction())
     fun get(name: String): IKeyboard? = keyboards[name]
 
     fun onAttach() {

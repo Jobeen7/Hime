@@ -423,6 +423,24 @@ fun BuiltinThemeScreen(
         activePackFamily = family.familyId
         // m-11：包家族激活口进诊断日志（只记家族 id 元数据）。
         DiagLog.i("library", "pack_family_apply", mapOf("id" to family.familyId))
+        // 主题切换节点：包家族（含存量 user:bundle）恒 legacy 渲染；
+        // 存量旧转换包原始 YAML 未保留，须重新导入原包才进 CSKIN。
+        DiagLog.i(
+            "CskinRoute", "keyboard_renderer",
+            mapOf(
+                "renderer" to "legacy",
+                "node" to "theme_switch",
+                "family" to family.familyId,
+            ),
+        )
+        DiagLog.i(
+            "CskinRoute", "panel_renderer",
+            mapOf(
+                "renderer" to "legacy",
+                "node" to "theme_switch",
+                "family" to family.familyId,
+            ),
+        )
         toast(String.format(skinSwitchedFormat, family.displayName))
     }
     fun clearPackFamily() {
@@ -871,6 +889,21 @@ fun BuiltinThemeScreen(
     // SkinBundleInstaller；成功刷新家族列表（不自动切换生效主题，
     // 与批量导入同口径，用户在列表里点选生效）。
     suspend fun importBundleBytes(bytes: ByteArray): String? {
+        // CSKIN 结构包严禁进整套包路生成 user:bundle-*：只能走
+        // importCskinBytes 标记 CSKIN 并激活（Lee 2026-12-26）。
+        if (withContext(Dispatchers.IO) { SkinArchiveSniffer.sniff(bytes) } ==
+            SkinArchiveSniffer.Kind.CSKIN
+        ) {
+            DiagLog.w(
+                "CskinRoute", "import",
+                mapOf(
+                    "source" to "CSKIN",
+                    "result" to "failed",
+                    "reason" to "bundle_route_blocked",
+                ),
+            )
+            return null
+        }
         val bundle = SkinBundleArchive.import(bytes) ?: run {
             com.jobeen.hime.base.log.DiagLog.w(
                 "SkinImport", "bundle_import_rejected",
@@ -892,43 +925,9 @@ fun BuiltinThemeScreen(
         return installed.themePacks.firstOrNull()?.name ?: bundle.name
     }
 
-    // 外部皮肤包（config.yaml + light/dark 布局 YAML）导入：
-    // 转换层组装整套包组件，经同一 validate→installer 漏斗
-    // 落盘；不自动切换，与整套包同口径。降级登记只进诊断日志。
-    suspend fun importExternalPackBytes(bytes: ByteArray): String? {
-        // 失败逐环落诊断日志（只记字节数/行列计数等元数据，
-        // 不记包内容）：此前任一环 null 都只剩同一弹窗、无日志，
-        // 真机失败无从定位断环。
-        val converted = withContext(Dispatchers.IO) {
-            ExternalSkinPackConverter.convert(bytes)
-        } ?: run {
-            com.jobeen.hime.base.log.DiagLog.w(
-                "SkinImport", "external_pack_convert_rejected",
-                mapOf("bytes" to bytes.size),
-            )
-            return null
-        }
-        converted.issues.forEach { issue ->
-            com.jobeen.hime.base.log.DiagLog.w(
-                "ExternalSkinPack", issue,
-            )
-        }
-        val exported = SkinBundleArchive.export(converted.components)
-            ?: run {
-                com.jobeen.hime.base.log.DiagLog.w(
-                    "SkinImport", "external_pack_validate_rejected",
-                    mapOf(
-                        "bytes" to bytes.size,
-                        "rows" to converted.rowCount,
-                        "keys" to converted.keyCount,
-                        "icons" to converted.iconCount,
-                        "issues" to converted.issues.size,
-                    ),
-                )
-                return null
-            }
-        return importBundleBytes(exported)
-    }
+    // 旧外部包转换分支已删除（Lee 2026-12-26）：.cskin/.hskin
+    // 一律走 CSKIN 源/快照（importCskinBytes）并激活，失败直接
+    // 报错，严禁生成 user:bundle-* 冒充成功。
 
     // Raw Jime palette files have no layout or embedded resources. Keep them in
     // the existing user-pack list, preserving validated sound/binding references.
@@ -1081,38 +1080,105 @@ fun BuiltinThemeScreen(
     // 处理汇总，一项坏不拦其余，上限 50。
     val skinOkText = stringResource(R.string.merged_skin_ok)
     val skinFailText = stringResource(R.string.merged_skin_fail)
-    suspend fun importDirectSkin(uri: Uri): String? {
+    suspend fun importDirectSkinBytes(
+        bytes: ByteArray,
+        fileName: String,
+        requireCskin: Boolean = false,
+    ): String? {
         val outcome = withContext(Dispatchers.IO) {
-            val bytes = runCatching {
-                context.contentResolver.openInputStream(uri)?.use {
-                    readCappedSkinBytes(it)
-                }
-            }.getOrNull()
-            val fileName = runCatching {
-                uri.lastPathSegment?.substringAfterLast('/') ?: "skin"
-            }.getOrDefault("skin")
-            if (bytes == null || bytes.isEmpty()) {
-                null
-            } else {
+            run {
                 val result = MergeWiring.importSkin(context, bytes, fileName)
+                if (requireCskin &&
+                    result.snapshot?.source != com.jobeen.hime.skin.model.SkinSource.CSKIN
+                ) {
+                    DiagLog.w(
+                        "CskinRoute", "import",
+                        mapOf(
+                            "source" to "CSKIN",
+                            "result" to "failed",
+                            "reason" to result.issues.joinToString(",") { it.code }
+                                .ifEmpty { "source_not_cskin" },
+                            "file" to fileName,
+                        ),
+                    )
+                    return@run null
+                }
                 val skinId = result.skinId
                 // 敏感动作披露不得丢弃：含语音/剪贴板/打开链接/直送
                 // 按键等动作的皮肤不自动激活，披露后由用户手动激活。
                 val sensitive = result.issues.firstOrNull {
                     it.code == "sensitive_actions_present"
                 }
-                if (skinId != null && result.snapshot != null && sensitive != null) {
+                if (skinId != null && result.snapshot != null && sensitive != null &&
+                    !requireCskin
+                ) {
                     "$fileName（含敏感动作 ${sensitive.detail}，未自动激活，请确认后在皮肤库手动激活）"
                 } else {
+                    // CSKIN 无皮肤库手动激活入口：用户经文件选择器
+                    // 明确导入即激活，敏感动作只披露不阻断，否则
+                    // 快照永不激活、新渲染器永不命中（真包实测含
+                    // sensitive_actions_present）。
                     val ok = skinId != null && result.snapshot != null &&
                         MergeWiring.activateSkin(context, skinId)
-                    if (ok) fileName else null
+                    if (ok && requireCskin) {
+                        DiagLog.i(
+                            "CskinRoute", "import",
+                            mapOf(
+                                "source" to "CSKIN",
+                                "result" to "ok",
+                                "activated" to "true",
+                                "skinId" to (skinId ?: "null"),
+                            ),
+                        )
+                    }
+                    if (!ok && requireCskin) {
+                        DiagLog.w(
+                            "CskinRoute", "import",
+                            mapOf(
+                                "source" to "CSKIN",
+                                "result" to "failed",
+                                "reason" to "activate_failed",
+                                "skinId" to (skinId ?: "null"),
+                            ),
+                        )
+                    }
+                    when {
+                        !ok -> null
+                        sensitive != null ->
+                            "$fileName（含敏感动作 ${sensitive.detail}，已激活）"
+                        else -> fileName
+                    }
                 }
             }
         }
         if (outcome != null) activeSkin = MergeWiring.activeSkin()
         return outcome
     }
+    // CSKIN 导入：标记源类型 CSKIN 并保存原始 YAML 路径（登记表
+    // sourceYamlPath），激活后键盘/面板走新渲染器。走不到 CSKIN
+    // 直接报错并记原因，不回落旧转换器生成 user:bundle。
+    suspend fun importCskinBytes(bytes: ByteArray, fileName: String): String? =
+        importDirectSkinBytes(bytes, fileName, requireCskin = true)
+
+    fun isCskinFileName(fileName: String): Boolean =
+        fileName.endsWith(".cskin", ignoreCase = true) ||
+            fileName.endsWith(".hskin", ignoreCase = true)
+
+    suspend fun importDirectSkin(uri: Uri): String? {
+        val bytes = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use {
+                    readCappedSkinBytes(it)
+                }
+            }.getOrNull()
+        }
+        val fileName = runCatching {
+            uri.lastPathSegment?.substringAfterLast('/') ?: "skin"
+        }.getOrDefault("skin")
+        if (bytes == null || bytes.isEmpty()) return null
+        return importDirectSkinBytes(bytes, fileName)
+    }
+
     val skinImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
@@ -1134,21 +1200,22 @@ fun BuiltinThemeScreen(
                 val sniffKind = bytes?.let {
                     withContext(Dispatchers.IO) { SkinArchiveSniffer.sniff(it) }
                 } ?: SkinArchiveSniffer.Kind.UNKNOWN
+                val singleFileName = uri.lastPathSegment?.substringAfterLast('/')
+                    ?.takeIf { it.isNotBlank() } ?: "skin"
                 when {
+                    // .cskin/.hskin 扩展名或 CSKIN 结构命中：一律 CSKIN
+                    // 源/快照路，失败报错，严禁回落旧转换器。
+                    bytes != null && (isCskinFileName(singleFileName) ||
+                        sniffKind == SkinArchiveSniffer.Kind.CSKIN ||
+                        (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN &&
+                            withContext(Dispatchers.IO) { ExternalSkinPackConverter.isExternalPack(bytes) })) -> {
+                        val name = importCskinBytes(bytes, singleFileName)
+                        toast(if (name != null) skinOkText else skinFailText)
+                    }
                     bytes != null && (sniffKind == SkinArchiveSniffer.Kind.BUNDLE ||
                         (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN &&
                             withContext(Dispatchers.IO) { SkinBundleArchive.isBundle(bytes) })) -> {
                         val name = importBundleBytes(bytes)
-                        if (name == null) {
-                            dialogText = archiveInvalidTitleText to archiveInvalidBodyText
-                        } else {
-                            dialogText = archiveImportedTitleText to
-                                String.format(bundleImportedFormat, name)
-                        }
-                    }
-                    bytes != null &&
-                        (sniffKind == SkinArchiveSniffer.Kind.EXTERNAL_PACK || (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN && withContext(Dispatchers.IO) { ExternalSkinPackConverter.isExternalPack(bytes) })) -> {
-                        val name = importExternalPackBytes(bytes)
                         if (name == null) {
                             dialogText = archiveInvalidTitleText to archiveInvalidBodyText
                         } else {
@@ -1219,14 +1286,15 @@ fun BuiltinThemeScreen(
                 } ?: SkinArchiveSniffer.Kind.UNKNOWN
                 val name = when {
                     bytes == null -> null
+                    isCskinFileName(fileName) ||
+                        sniffKind == SkinArchiveSniffer.Kind.CSKIN ||
+                        (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN &&
+                            withContext(Dispatchers.IO) { ExternalSkinPackConverter.isExternalPack(bytes) }) ->
+                        importCskinBytes(bytes, fileName)
                     sniffKind == SkinArchiveSniffer.Kind.BUNDLE ||
                         (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN &&
                             withContext(Dispatchers.IO) { SkinBundleArchive.isBundle(bytes) }) ->
                         importBundleBytes(bytes)
-                    sniffKind == SkinArchiveSniffer.Kind.EXTERNAL_PACK ||
-                        (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN &&
-                            withContext(Dispatchers.IO) { ExternalSkinPackConverter.isExternalPack(bytes) }) ->
-                        importExternalPackBytes(bytes)
                     sniffKind == SkinArchiveSniffer.Kind.THEME_BUNDLE ||
                         (sniffKind == SkinArchiveSniffer.Kind.UNKNOWN &&
                             withContext(Dispatchers.IO) { ThemeBundleArchiveConverter.isCandidate(bytes) }) ->

@@ -124,8 +124,6 @@ import com.jobeen.hime.data.manager.SchemeDirs
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.stats.InputStats
 import com.jobeen.hime.skin.library.MiniPreviewPalette
-import com.jobeen.hime.skin.library.SkinColorMode
-import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.library.SkinMiniPreview
 import com.jobeen.hime.skin.library.miniPreviewPalette
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
@@ -1450,6 +1448,19 @@ internal fun fabAsteriskArmEnd(index: Int, dotR: Float): Pair<Float, Float> {
 /** FAB 栈展开后的单个动作：实心蓝绿圆钮（52dp）＋小字标签在下；
  * 图标 32dp，米白箭头。两动作字形为等尺寸圆箭头 PNG
  *（内容 120×120，128 框）：部署单向、同步双向。 */
+/**
+ * 预览卡片太阳/月亮本地状态：只切换预览区皮肤 light/dark，
+ * 禁止修改全局 App 主题色或颜色模式设置（无 prefs 写入面）。
+ */
+class PreviewIsDarkState(initialDark: Boolean) {
+    var isDark: Boolean = initialDark
+        private set
+
+    fun select(dark: Boolean) {
+        isDark = dark
+    }
+}
+
 /** Home uses the same scheme/status/keyboard sequence as the reference hub. */
 @Composable
 private fun HomeDashboard(
@@ -1473,14 +1484,19 @@ private fun HomeDashboard(
         today = loaded.first
         streakDays = loaded.second
     }
-    // 主页深浅切换与皮肤页颜色模式同一落盘键（skin_library/color_mode）：
-    // 太阳=LIGHT、月亮=DARK，选中态随实际深浅，预览调色板随模式重算。
-    var colorMode by remember { mutableStateOf(SkinLibraryPrefs.getColorMode(context)) }
-    val previewScheme = remember(colorMode) { KeyboardColors.resolve(context) }
-    val palette = remember(colorMode) { miniPreviewPalette(previewScheme) }
-    val keyboardDark = remember(colorMode) {
-        com.jobeen.hime.skin.runtime.SkinColorMode.isDark(context)
+    // 预览太阳/月亮只改本地 previewIsDark（切换预览区皮肤
+    // light/dark），禁止改全局主题色/颜色模式设置。
+    val previewState = remember {
+        PreviewIsDarkState(
+            com.jobeen.hime.skin.runtime.SkinColorMode.isDark(context),
+        )
     }
+    var previewIsDark by remember { mutableStateOf(previewState.isDark) }
+    val previewScheme = remember(previewIsDark) {
+        KeyboardColors.resolve(context, previewIsDark)
+    }
+    val palette = remember(previewIsDark) { miniPreviewPalette(previewScheme) }
+    val keyboardDark = previewIsDark
 
     // 1) 方案卡（对齐参考主页首卡）：左图标＋方案名/目录，右侧两枚胶囊按钮。
     GroupCard {
@@ -1687,8 +1703,8 @@ private fun HomeDashboard(
                             RoundedCornerShape(50),
                         )
                         .clickable {
-                            SkinLibraryPrefs.setColorMode(context, SkinColorMode.LIGHT)
-                            colorMode = SkinColorMode.LIGHT
+                            previewState.select(dark = false)
+                            previewIsDark = previewState.isDark
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1709,8 +1725,8 @@ private fun HomeDashboard(
                             RoundedCornerShape(50),
                         )
                         .clickable {
-                            SkinLibraryPrefs.setColorMode(context, SkinColorMode.DARK)
-                            colorMode = SkinColorMode.DARK
+                            previewState.select(dark = true)
+                            previewIsDark = previewState.isDark
                         },
                     contentAlignment = Alignment.Center,
                 ) {

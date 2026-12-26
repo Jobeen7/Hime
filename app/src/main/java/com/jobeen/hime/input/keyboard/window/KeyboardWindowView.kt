@@ -643,6 +643,185 @@ class KeyboardWindowView(
         listener = panelListener,
     )
 
+    // CSKIN 宿主通电：激活皮肤为 CSKIN 时主键盘/面板/悬浮切既有
+    // CSKIN 宿主（CskinHostWiring 路由），非 CSKIN 原路径不变。
+    private var cskinUppercased: Boolean = false
+    private val cskinHosts = CskinHostViews(
+        context = context,
+        onAction = { name, action -> onCskinAction(name, action) },
+        onCandidate = { index, _ -> onCskinCandidate(index) },
+        onCandidateMenu = { index, _, item ->
+            if (CskinHostRouting.candidateMenuDispatch(item) != null) {
+                onCskinCandidate(index)
+            }
+        },
+    )
+
+    private fun cskinState(preediting: Boolean = lastComposing != null) =
+        CskinHostRouting.inputState(
+            uppercased = cskinUppercased,
+            preediting = preediting,
+            activeOptions = lastKnownOptionValues.filterValues { it }.keys,
+            skinStates = com.jobeen.hime.skin.runtime.SkinStateStore.snapshot(),
+            returnKeyType = ReturnKeyTypeText.packValueFor(
+                keyboardStateManager.currentReturnKeyAction(),
+            ),
+            returnKeyLabel = keyboardStateManager.currentReturnKeyLabel(),
+        )
+
+    /** CSKIN 挂载同步：皮肤/类型/深浅/方向变化时调（show/change/refresh）。 */
+    private fun syncCskinHosts() {
+        val transition = runCatching {
+            runCatching {
+                com.jobeen.hime.skin.store.SkinSnapshotFactory.configure(
+                    com.jobeen.hime.data.App.skinLibraryDir,
+                )
+            }
+            val type = keyboardStateManager.currentKeyboardType
+            val active = com.jobeen.hime.skin.store.SkinSnapshotFactory.peekActive()
+            val cskinType = CskinHostRouting.cskinTypeFor(type)
+            if (active == null || cskinType == null ||
+                !CskinHostRouting.shouldMount(active.source, type)
+            ) {
+                return@runCatching cskinHosts.sync(
+                    kbHost, currentKeyboard as? View, panel.view,
+                    null, null, null, null, cskinState(),
+                )
+            }
+            val dark = SkinColorMode.isDark(context)
+            val orientation =
+                if (resources.configuration.orientation ==
+                    Configuration.ORIENTATION_LANDSCAPE
+                ) {
+                    "landscape"
+                } else {
+                    "portrait"
+                }
+            val device =
+                if (resources.configuration.smallestScreenWidthDp >= 600) {
+                    "pad"
+                } else {
+                    "phone"
+                }
+            val factory = com.jobeen.hime.skin.store.SkinSnapshotFactory
+            val keyboardDoc = factory.cskinDocumentFor(
+                active.skinId, device, orientation, dark, cskinType,
+            )
+            // 面板工具栏/横向候选声明在主布局页，面板渲染器与主键盘同文档；
+            // panel 页是悬浮布局页，只在 floatKeyboardType 时加载。
+            val route = keyboardDoc?.let {
+                CskinMountRoute(active.skinId, it.stem, it.dark, cskinType)
+            }
+            val scheme = keyboardStateManager.getCurrentSchema()
+            cskinHosts.sync(
+                kbHost, currentKeyboard as? View, panel.view,
+                route, keyboardDoc?.document, keyboardDoc?.document,
+                active, cskinState(), dark,
+                scheme?.name?.takeIf { it.isNotBlank() } ?: scheme?.id.orEmpty(),
+            )
+        }.getOrElse { e ->
+            DiagLog.w(
+                "skin", "cskin_host_sync_failed",
+                mapOf("error" to "${e.javaClass.simpleName}: ${e.message}"),
+            )
+            cskinHosts.sync(
+                kbHost, currentKeyboard as? View, panel.view,
+                null, null, null, null, cskinState(),
+            )
+        }
+        if (cskinHosts.isMounted) {
+            cskinHosts.setCandidates(
+                lastCandidateList?.map { it.text }.orEmpty(),
+            )
+        }
+        if (transition != CskinMountTransition.NONE) requestLayout()
+    }
+
+    /** CSKIN 按键/工具栏动作派发（点击/划动抬起同路）。 */
+    private fun onCskinAction(
+        name: String,
+        action: com.jobeen.hime.input.keyboard.impl.CskinKeyAction,
+    ) {
+        when (val dispatch = CskinHostRouting.dispatch(action)) {
+            is CskinDispatch.Key -> {
+                if (dispatch.action == KeyboardAction.CapsAction) {
+                    cskinUppercased = !cskinUppercased
+                }
+                keyActionListener.onKeyAction(dispatch.action)
+                // 大小写/输入中状态变化后刷新宿主求值（分体/深浅
+                // 走 refreshColors 同步，不在按键热路径读皮肤包）。
+                cskinHosts.updateState(cskinState())
+            }
+            is CskinDispatch.Float -> toggleCskinFloat(dispatch.type)
+            is CskinDispatch.OpenUrl ->
+                keyActionListener.onKeyAction(KeyboardAction.OpenUrlAction(dispatch.url))
+            CskinDispatch.Blocked, CskinDispatch.None ->
+                DiagLog.w("skin", "cskin_action_dropped", mapOf("button" to name))
+        }
+    }
+
+    private fun toggleCskinFloat(
+        type: com.jobeen.hime.input.keyboard.impl.CskinFloatType,
+    ) {
+        runCatching {
+            val active = com.jobeen.hime.skin.store.SkinSnapshotFactory.peekActive()
+                ?: return
+            val dark = SkinColorMode.isDark(context)
+            val device =
+                if (resources.configuration.smallestScreenWidthDp >= 600) {
+                    "pad"
+                } else {
+                    "phone"
+                }
+            val docType = if (
+                type == com.jobeen.hime.input.keyboard.impl.CskinFloatType.PANEL
+            ) {
+                "panel"
+            } else {
+                CskinHostRouting.cskinTypeFor(
+                    keyboardStateManager.currentKeyboardType,
+                ) ?: "pinyin"
+            }
+            val loaded = com.jobeen.hime.skin.store.SkinSnapshotFactory
+                .cskinDocumentFor(active.skinId, device, "floating", dark, docType)
+                ?: return
+            val scheme = keyboardStateManager.getCurrentSchema()
+            cskinHosts.toggleFloat(
+                kbHost, loaded.document, type, active, cskinState(), dark,
+                scheme?.name?.takeIf { it.isNotBlank() } ?: scheme?.id.orEmpty(),
+            )
+            if (type == com.jobeen.hime.input.keyboard.impl.CskinFloatType.PANEL) {
+                // 菜单页（PanelPortrait）显示节点。
+                DiagLog.i(
+                    "CskinRoute", "panel_renderer",
+                    mapOf(
+                        "renderer" to
+                            if (cskinHosts.floatState.showing) {
+                                "CskinPanelRenderer"
+                            } else {
+                                "legacy"
+                            },
+                        "node" to "panel_portrait_show",
+                        "stem" to loaded.stem,
+                    ),
+                )
+            }
+            requestLayout()
+        }.onFailure { e ->
+            DiagLog.w(
+                "skin", "cskin_float_failed",
+                mapOf("error" to "${e.javaClass.simpleName}: ${e.message}"),
+            )
+        }
+    }
+
+    private fun onCskinCandidate(index: Int) {
+        val list = lastCandidateList ?: return
+        val valid = CskinHostRouting.candidateIndexOrNull(index, list.size)
+            ?: return
+        panel.listener?.onCandidateSelected(list[valid])
+    }
+
     // E04 外语学习条：候选栏上方的一组释义行（默认 GONE，不占高）。
     // 点一行即单独上屏该词，与点候选药丸同一通道（PanelListener）。
     private val glossaryStripView = GlossaryStripView(context).apply {
@@ -1217,6 +1396,9 @@ class KeyboardWindowView(
             options = lastKnownOptionValues.filterValues { it }.keys,
             returnKeyType = keyboardStateManager.currentReturnKeyType(),
             skinStates = com.jobeen.hime.skin.runtime.SkinStateStore.snapshot(),
+            schemaName = keyboardStateManager.getCurrentSchema()
+                ?.let { it.name.takeIf { n -> n.isNotBlank() } ?: it.id }
+                .orEmpty(),
             splitActive = runCatching {
                 com.jobeen.hime.data.merge.MergeWiring.splitConfiguration(context).activation !=
                     com.jobeen.hime.skin.layout.SplitConfiguration.Activation.OFF
@@ -1386,21 +1568,54 @@ class KeyboardWindowView(
     fun onShowKeyboard(keyboard: IKeyboard) {
         currentLayoutModel = layoutModelForHeight(keyboard.name())
         pushCompactGrouping(keyboard)
-        pushDynamicTexts()
         addKeyboardView(keyboard)
+        syncCskinHosts()
+        pushDynamicTexts()
+        logCskinRoute("keyboard_show")
         feedSchemeAndReturnKeyEvents()
+    }
+
+    /**
+     * 路由日志三行口径（Lee 2026-12-26）：导入行
+     * `[CskinRoute] import ...`（SkinImporter/主题页），键盘行
+     * `[CskinRoute] keyboard_renderer renderer=...`，面板行
+     * `[CskinRoute] panel_renderer renderer=...`。以实际挂载态
+     * 为准（非意图），诊断包一眼可辨新渲染器是否命中。
+     */
+    private fun logCskinRoute(node: String) {
+        val mounted = cskinHosts.isMounted
+        DiagLog.i(
+            "CskinRoute", "keyboard_renderer",
+            mapOf(
+                "renderer" to if (mounted) "CskinLayoutKeyboard" else "legacy",
+                "node" to node,
+            ),
+        )
+        DiagLog.i(
+            "CskinRoute", "panel_renderer",
+            mapOf(
+                "renderer" to if (mounted) "CskinPanelRenderer" else "legacy",
+                "node" to node,
+            ),
+        )
     }
 
     fun onHideKeyboard(keyboard: IKeyboard) {
         currentLayoutModel = null
         removeKeyboardView(keyboard)
+        // 收起即卸载 CSKIN 宿主并恢复原面板；原键盘已移除不复活可见。
+        cskinHosts.sync(
+            kbHost, null, panel.view, null, null, null, null, cskinState(),
+        )
     }
 
     fun onKeyboardChanged(keyboard: IKeyboard) {
         currentLayoutModel = layoutModelForHeight(keyboard.name())
         pushCompactGrouping(keyboard)
-        pushDynamicTexts()
         addKeyboardView(keyboard)
+        syncCskinHosts()
+        pushDynamicTexts()
+        logCskinRoute("keyboard_changed")
         feedSchemeAndReturnKeyEvents()
         // G1/G2 面板按类型刷新：键盘按类型切换时面板共享不重建，
         // 此处把当前类型喂给面板（颜色 + 区域按类型样式集/区域集取）。
@@ -1533,6 +1748,7 @@ class KeyboardWindowView(
     }
 
     fun toggleMenu() {
+        logCskinRoute("panel_portrait_show")
         panel.toggleMenu()
     }
 
@@ -1859,6 +2075,15 @@ class KeyboardWindowView(
             android.view.View.MeasureSpec.makeMeasureSpec(kbW, android.view.View.MeasureSpec.EXACTLY),
             android.view.View.MeasureSpec.makeMeasureSpec(barH, android.view.View.MeasureSpec.EXACTLY),
         )
+        // CSKIN 面板与原面板同条区矩形（48dp 守门见 panelBarHeightPx）。
+        cskinHosts.panelView?.takeIf { !it.isGone }?.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(kbW, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(barH, android.view.View.MeasureSpec.EXACTLY),
+        )
+        cskinHosts.floatView?.takeIf { !it.isGone }?.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(cHeight + barH, android.view.View.MeasureSpec.EXACTLY),
+        )
 
         // E04：学习条可见时按内容高（最多 4 行）度量，计入窗口总高；
         // GONE 时 0，不影响既有高度口径。宽度按布局宽 contentW 度量
@@ -1877,7 +2102,7 @@ class KeyboardWindowView(
         val clipStripH = clipSearchStripHeight(cHeight, barH, bPad, bottomInset)
         for (i in 0 until kbHost.childCount) {
             val child = kbHost.getChildAt(i)
-            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || child.isGone) continue
+            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || cskinHosts.isPanelOrFloat(child) || child.isGone) continue
             child.measure(
                 android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(cHeight, android.view.View.MeasureSpec.EXACTLY),
@@ -2017,6 +2242,20 @@ class KeyboardWindowView(
         videoBackgroundView.layout(0, 0, right - left, bottom - top)
         glossaryStripView.layout(baseLeft, tPad + stripH, baseLeft + contentW, tPad + stripH + glossaryH)
         panel.view.layout(baseLeft, tPad + stripH + glossaryH, baseLeft + contentW, tPad + stripH + glossaryH + barH)
+        // CSKIN 面板占同一条区矩形；悬浮宿主按规格缩放居中于键盘区。
+        cskinHosts.panelView?.takeIf { !it.isGone }?.layout(
+            baseLeft, tPad + stripH + glossaryH,
+            baseLeft + contentW, tPad + stripH + glossaryH + barH,
+        )
+        cskinHosts.floatView?.takeIf { !it.isGone }?.let { floatView ->
+            val spec = cskinHosts.floatState.spec
+            val floatW = spec?.widthFor(contentW) ?: floatView.measuredWidth
+            val floatH = spec?.heightFor(cHeight + barH) ?: floatView.measuredHeight
+            val floatX = baseLeft + ((contentW - floatW) / 2).coerceAtLeast(0)
+            val floatY = (y0 - barH + ((cHeight + barH - floatH) / 2))
+                .coerceAtLeast(tPad + stripH + glossaryH)
+            floatView.layout(floatX, floatY, floatX + floatW, floatY + floatH)
+        }
 
         // 内联自动填充覆盖层：与条区同矩形，画在条区视图之上。
         inlineAutofillBar.layout(baseLeft, tPad + stripH + glossaryH, baseLeft + contentW, tPad + stripH + glossaryH + barH)
@@ -2028,7 +2267,7 @@ class KeyboardWindowView(
         )
         for (i in 0 until kbHost.childCount) {
             val child = kbHost.getChildAt(i)
-            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || child.isGone) continue
+            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || cskinHosts.isPanelOrFloat(child) || child.isGone) continue
             if (clipStripH > 0 && child !== panel.candidateGrid) {
                 child.layout(baseLeft, y0 + clipStripH, baseLeft + contentW, y0 + clipStripH + cHeight)
             } else {
@@ -2098,7 +2337,18 @@ class KeyboardWindowView(
         val snapshot = com.jobeen.hime.input.panel.panelSkinSnapshot(
             context, keyboardStateManager.currentKeyboardType,
         )
-        val layers = snapshot?.style?.decorations.orEmpty()
+        val schemeName = keyboardStateManager.getCurrentSchema()
+            ?.let { it.name.takeIf { n -> n.isNotBlank() } ?: it.id }
+            .orEmpty()
+        val layers = snapshot?.style?.decorations.orEmpty().map { layer ->
+            layer.copy(
+                text = layer.text?.let {
+                    com.jobeen.hime.skin.model.resolveSchemaNameVariable(
+                        it, schemeName,
+                    )
+                },
+            )
+        }
         if (layers == decorationsKey) return
         decorationsKey = layers
         decorationsView?.let { kbHost.removeView(it) }
@@ -2114,7 +2364,7 @@ class KeyboardWindowView(
                 }
             },
             snapshot,
-        )
+        ).apply { this.schemeName = schemeName }
         decorationsView = view
         kbHost.addView(view, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
@@ -2532,6 +2782,7 @@ class KeyboardWindowView(
         imeToastView.refreshTheme(cachedColors)
         preeditPinner.refreshTheme(context)
         keyboardStateManager.rebuild()
+        syncCskinHosts()
         if (!skinShowsComposition()) preeditPinner.hide(wm)
         voiceOverlay.applyColors(
             cachedColors.background,
@@ -2950,6 +3201,8 @@ class KeyboardWindowView(
 
     /** Measurement and layout share the bounded imported strip height; ordinary Hime stays 48dp. */
     private fun panelBarHeightPx(density: Float): Int {
+        // CSKIN 挂载时条高恒 48dp，不吃皮肤声明条高。
+        if (cskinHosts.isMounted) return CskinHostRouting.panelBarHeightPx(density)
         val external = com.jobeen.hime.input.panel.panelSkinSnapshot(
             context, keyboardStateManager.currentKeyboardType,
         )?.style?.externalPanel
@@ -3068,6 +3321,8 @@ class KeyboardWindowView(
     /** Rebuild once when a source skin's visual face selector changes. */
     fun onReturnKeyTypeChanged(returnKeyType: String) {
         lastFedReturnKeyType = returnKeyType
+        // 回车文案随编辑框动作刷新 CSKIN 宿主（发送/换行/搜索/完成）。
+        if (cskinHosts.isMounted) cskinHosts.updateState(cskinState())
         refreshSkinFaceConditionsIfChanged(returnKeyType)
     }
 
@@ -3153,8 +3408,11 @@ class KeyboardWindowView(
         val values = buildMap<String, String> {
             lastCandidateFirst?.let { put(DynamicTextSource.CANDIDATE_FIRST.jsonName, it) }
             lastComposing?.let { put(DynamicTextSource.COMPOSING.jsonName, it) }
-            keyboardStateManager.getCurrentSchema()?.name?.let {
-                put(DynamicTextSource.SCHEME_NAME.jsonName, it)
+            keyboardStateManager.getCurrentSchema()?.let { scheme ->
+                put(
+                    DynamicTextSource.SCHEME_NAME.jsonName,
+                    scheme.name.takeIf { it.isNotBlank() } ?: scheme.id,
+                )
             }
             put(
                 DynamicTextSource.RETURN_KEY_TYPE.jsonName,
@@ -3225,6 +3483,10 @@ class KeyboardWindowView(
         // 代码整体删除，不再保留。
         val embedded = CandidateManager.isInlineInputModeEnabled(context)
         panel.setCandidates(list, hasMore, highlightedIndex, pageNo, isLastPage, pagingMode)
+        cskinHosts.setCandidates(list.map { it.text })
+        cskinHosts.updateState(
+            cskinState(preediting = lastComposing != null || list.isNotEmpty()),
+        )
         // 细化探针（2026-12-09，Hime 适配）：对照实现的注记点在 preedit
         // pinner 分支之后；Hime 此处无该分支，阶段即 panel.setCandidates
         // 同步调用本身，紧随其后记。
