@@ -1972,7 +1972,6 @@
     <string name="keyboard_menu_title">键盘菜单设置</string>
     <string name="row_sub_keyboard_menu">键盘菜单选项自定义</string>
     <string name="keyboard_menu_desc">列表就是键盘菜单里的顺序，长按整行拖动调整顺序，点行尾复制图标复制一项，点行进入详情可删除。</string>
-    <string name="keyboard_menu_duplicate">复制菜单项</string>
     <string name="keyboard_menu_addable">可添加：</string>
     <string name="keyboard_menu_note">修改在下次打开键盘菜单时生效；全部移出后菜单为空。</string>
     <string name="menu_desc_emoji">显示表情键盘</string>
