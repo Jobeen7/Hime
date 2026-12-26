@@ -72,8 +72,9 @@ object CskinLayoutGeometry {
         height: Float,
     ): List<CskinCellPlacement> {
         val out = ArrayList<CskinCellPlacement>()
-        // 顶层节点纵向排布（keyboardLayout 即行栈列表）。
-        layoutStack(nodes, document, CskinRect(0f, 0f, width, height), vertical = true, out)
+        // 顶层方向自适应：HStack 列表按行纵向排布；VStack 列表按列横向排布（如 NumericPortrait 5 列）。
+        val topVertical = !(nodes.isNotEmpty() && nodes.all { it is CskinLayoutNode.VStack })
+        layoutStack(nodes, document, CskinRect(0f, 0f, width, height), vertical = topVertical, out)
         return out
     }
 
@@ -322,6 +323,17 @@ object CskinCellLayers {
                 fontSize = 14.0, biasX = 0.5, biasY = 0.5,
             )
         }
+        if ((button.name.contains("enter", ignoreCase = true) ||
+                button.name.contains("return", ignoreCase = true)) &&
+            out.none { it.phase == "foreground" && !it.text.isNullOrEmpty() }
+        ) {
+            val label = state.returnKeyLabel.takeIf { it.isNotBlank() } ?: "换行"
+            out += CskinSkinLayer(
+                type = "text", phase = "foreground", text = label,
+                normalColor = formatSkinHexColor(0xFFFFFFFF.toInt()),
+                fontSize = 16.0, biasX = 0.5, biasY = 0.5,
+            )
+        }
         return out
     }
 
@@ -337,12 +349,12 @@ object CskinCellLayers {
             highlightColor = style.highlightColor
                 ?.let { CskinVisuals.padColor(it, dark) }
                 ?.let(::formatSkinHexColor),
-            // 柔和圆角：声明值下限抬到 10（原版键帽圆角更柔）。
-            cornerRadius = (if (style.cornerRadius > 0f) {
+            // 严格保留皮肤声明的圆角值（空山素影为 8.5）。
+            cornerRadius = if (style.cornerRadius > 0f) {
                 style.cornerRadius.toDouble()
             } else {
                 8.5
-            }).coerceIn(10.0, 14.0),
+            },
             shadowColor = "#2E000000",
             shadowRadius = 2.0,
             shadowOffsetY = 1.0,
@@ -441,20 +453,12 @@ object CskinCellLayers {
                 if (resolved.isEmpty()) {
                     emptyList()
                 } else {
-                    // 主字母调轻缩小留白（单字母大字号层）。
-                    val mainLetter = resolved.length == 1 &&
-                        resolved[0].isLetter() && style.fontSize >= 18f
+                    // 按皮肤声明字号与中心点原样渲染（主字母 fontSize=21.5, center=(0.5, 0.55)）。
                     listOf(
                         textLayer(
                             resolved, style.centerX.toDouble(),
                             style.centerY.toDouble(),
-                            if (mainLetter) {
-                                style.fontSize.toDouble() * 0.92
-                            } else {
-                                style.fontSize.toDouble()
-                            },
-                        ).copy(
-                            fontWeight = if (mainLetter) 300 else null,
+                            style.fontSize.toDouble(),
                         ),
                     )
                 }

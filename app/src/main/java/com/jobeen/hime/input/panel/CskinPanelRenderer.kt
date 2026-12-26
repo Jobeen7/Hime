@@ -4,6 +4,7 @@ package com.jobeen.hime.input.panel
 import android.content.Context
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
@@ -72,16 +73,28 @@ class CskinPanelRenderer(
         addView(
             HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
-                addView(toolbarRow)
+                // 必须开启 isFillViewport，否则内部 weight=1f 且 width=0 的等宽图标会被压成 0 像素导致整行空白。
+                isFillViewport = true
+                addView(
+                    toolbarRow,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                    ),
+                )
             },
-            // 条区高度走 Hime 普通口径 48dp（M-R4：皮肤声明的条高
-            // 只在转换层折算总高百分比，不作运行时条区配置）。
             LayoutParams(LayoutParams.MATCH_PARENT, (PANEL_BAR_HEIGHT_DP * density).toInt()),
         )
         addView(
             HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
-                addView(candidateRow)
+                addView(
+                    candidateRow,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                    ),
+                )
             },
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT),
         )
@@ -196,8 +209,8 @@ class CskinPanelRenderer(
         }
 
     companion object {
-        /** 面板条区高度（dp），与普通候选条口径一致。 */
-        const val PANEL_BAR_HEIGHT_DP: Float = 48f
+        /** 面板条区高度（dp），与皮肤声明 toolbarHeight=45 一致。 */
+        const val PANEL_BAR_HEIGHT_DP: Float = 45f
 
         /** toolbarLayout 单元格名（递归栈展平，声明顺序）。 */
         fun toolbarCellNames(document: CskinLayoutDocument): List<String> {
@@ -360,6 +373,16 @@ class CskinToolbarIconView(
     ).apply {
         style = android.graphics.Paint.Style.FILL
         color = colorArgb
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val d = resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+        val minW = (44f * d).toInt()
+        val minH = (CskinPanelRenderer.PANEL_BAR_HEIGHT_DP * d).toInt()
+        setMeasuredDimension(
+            resolveSize(minW, widthMeasureSpec),
+            resolveSize(minH, heightMeasureSpec),
+        )
     }
 
     override fun onDraw(canvas: android.graphics.Canvas) {

@@ -423,15 +423,30 @@ class CskinHostViews(
             fillHeight = panel,
         ).also { it.updateState(state) }
         floatHost.setContent(content)
+        val panelLayoutParams = if (panel && host.width > 0 && host.height > 0) {
+            val density = context.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+            // PanelPortrait 默认缩放（x=0.8, y=0.6），并保底避免第 2 行裁切。
+            val targetW = (host.width * 0.8f).roundToInt()
+                .coerceAtLeast((280f * density).roundToInt().coerceAtMost(host.width))
+            val targetH = (host.height * 0.6f).roundToInt()
+                .coerceAtLeast((160f * density).roundToInt().coerceAtMost(host.height))
+            FrameLayout.LayoutParams(targetW, targetH).apply { gravity = Gravity.CENTER }
+        } else {
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { if (panel) gravity = Gravity.CENTER }
+        }
         if (panel) {
-            // 不透明底 + 遮罩 + 居中固定：防透字/偏移/误拖。
+            // 不透明底 + 深遮罩 + 居中锁定：防透字/偏移/误拖/裁切第 2 行。
             floatHost.setBackgroundColor(
                 if (dark) 0xFF1C1C1E.toInt() else 0xFFD1D4D9.toInt(),
             )
             floatHost.translationX = 0f
             floatHost.translationY = 0f
+            floatHost.isClickable = true
             val scrim = scrimView ?: View(context).also { scrimView = it }
-            scrim.setBackgroundColor(0x66000000)
+            scrim.setBackgroundColor(0x88000000.toInt())
             scrim.setOnClickListener { hideFloat(host) }
             if (scrim.parent !== host) {
                 (scrim.parent as? ViewGroup)?.removeView(scrim)
@@ -444,19 +459,13 @@ class CskinHostViews(
                 )
             }
             scrim.visibility = View.VISIBLE
+            scrim.bringToFront()
         }
         if (floatHost.parent !== host) {
             (floatHost.parent as? ViewGroup)?.removeView(floatHost)
-            host.addView(
-                floatHost,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { if (panel) gravity = Gravity.CENTER },
-            )
+            host.addView(floatHost, panelLayoutParams)
         } else if (panel) {
-            (floatHost.layoutParams as? FrameLayout.LayoutParams)
-                ?.gravity = Gravity.CENTER
+            floatHost.layoutParams = panelLayoutParams
             floatHost.requestLayout()
         }
         floatHost.visibility = View.VISIBLE
