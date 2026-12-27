@@ -8,11 +8,14 @@ import org.yaml.snakeyaml.constructor.SafeConstructor
 import org.yaml.snakeyaml.inspector.TagInspector
 
 /**
- * 外部皮肤（Cskin）`config.yaml` 与布局页 YAML 解析器（M1）。
+ * Clean Cskin YAML parser (Layer 1: Import & Parse).
  *
- * 使用 SnakeYAML `SafeConstructor`（限制别名数量、嵌套深度与文档体积），
- * 只构造惰性 Map/List/Scalar，不执行任何脚本或自定义类型。
- * 同时兼容 Schema v1（`notification`）与 v2（`states` / `when`）。
+ * Uses SnakeYAML `SafeConstructor` with strict volume, nesting-depth, alias,
+ * and tag restrictions. Parses both Schema v1 (`notification`) and v2
+ * (`states` / `when`), plus `blur`, `shadow`, `alpha`, `lowerEdgeHeight`,
+ * `continuousCorners`, and `candidateContextMenu`.
+ *
+ * Never delegates or falls back to any legacy pack converter.
  */
 object CskinConfigParser {
 
@@ -20,6 +23,18 @@ object CskinConfigParser {
     private const val MAX_DEPTH = 64
     private const val MAX_ALIASES = 200
     const val MAX_LAYOUT_NODES = 8192
+
+    private val RESERVED_CONFIG_KEYS = setOf(
+        "schemaVersion",
+        "name",
+        "author",
+        "fontFace",
+        "keySound",
+        "blur",
+        "shadow",
+        "alpha",
+        "candidateContextMenu",
+    )
 
     private fun newYaml(): Yaml {
         val options = LoaderOptions().apply {
@@ -33,26 +48,46 @@ object CskinConfigParser {
         return Yaml(SafeConstructor(options))
     }
 
-    private fun loadRoot(text: String?): Map<String, Any?>? {
-        if (text.isNullOrBlank() || text.toByteArray(Charsets.UTF_8).size > MAX_BYTES) return null
-        return runCatching {
-            newYaml().load<Any>(StringReader(text)) as? Map<String, Any?>
-        }.getOrNull()
+    private fun loadRootChecked(text: String?): CskinParseResult<Map<String, Any?>> {
+        if (text.isNullOrBlank()) return CskinParseResult.Failure(CskinParseError.EmptyInput)
+        val byteCount = text.toByteArray(Charsets.UTF_8).size
+        if (byteCount > MAX_BYTES) {
+            return CskinParseResult.Failure(CskinParseError.SizeLimitExceeded(byteCount, MAX_BYTES))
+        }
+        return try {
+            val loaded = newYaml().load<Any>(StringReader(text))
+            @Suppress("UNCHECKED_CAST")
+            val map = loaded as? Map<String, Any?>
+                ?: return CskinParseResult.Failure(
+                    CskinParseError.InvalidRoot("Top-level YAML node must be a mapping"),
+                )
+            CskinParseResult.Success(map)
+        } catch (t: Throwable) {
+            CskinParseResult.Failure(
+                CskinParseError.YamlSyntaxError(t.message ?: t.javaClass.simpleName),
+            )
+        }
     }
+
+    private fun loadRoot(text: String?): Map<String, Any?>? =
+        (loadRootChecked(text) as? CskinParseResult.Success)?.value
 
     // ---- config.yaml ------------------------------------------------
 
-    fun parseConfig(yamlText: String?): CskinSkinConfig {
-        val root = loadRoot(yamlText) ?: return CskinSkinConfig()
+    fun parseConfigChecked(yamlText: String?): CskinParseResult<CskinSkinConfig> {
+        val rootResult = loadRootChecked(yamlText)
+        if (rootResult is CskinParseResult.Failure) return rootResult
+        val root = (rootResult as CskinParseResult.Success).value
+        val warnings = mutableListOf<String>()
+
         val schemaVersion = (root["schemaVersion"] as? Number)?.toInt()
             ?: root["schemaVersion"]?.toString()?.trim()?.toIntOrNull()
             ?: 1
         val name = root["name"]?.toString().orEmpty()
         val author = root["author"]?.toString().orEmpty()
-        val reserved = setOf("schemaVersion", "name", "author", "fontFace", "keySound")
         val keyboards = linkedMapOf<String, CskinDeviceRoutes>()
         for ((key, value) in root) {
-            if (key in reserved) continue
+            if (key in RESERVED_CONFIG_KEYS) continue
             val devMap = value as? Map<*, *> ?: continue
             @Suppress("UNCHECKED_CAST")
             val phone = (devMap["phone"] ?: devMap["iPhone"]) as? Map<String, Any?>
@@ -63,15 +98,23 @@ object CskinConfigParser {
                 pad = pad?.toOrientationRoutes(),
             )
         }
-        return CskinSkinConfig(
+        val config = CskinSkinConfig(
             schemaVersion = schemaVersion,
             name = name,
             author = author,
             fontFace = parseFontFaces(root["fontFace"]),
             keySound = parseKeySound(root["keySound"]),
+            blur = parseBlurConfig(root["blur"]),
+            shadow = parseShadowConfig(root["shadow"]),
+            alpha = parseAlpha(root["alpha"], defaultValue = 1f),
+            candidateContextMenu = parseCandidateContextMenu(root["candidateContextMenu"], warnings),
             keyboards = keyboards,
         )
+        return CskinParseResult.Success(config, warnings)
     }
+
+    fun parseConfig(yamlText: String?): CskinSkinConfig =
+        (parseConfigChecked(yamlText) as? CskinParseResult.Success)?.value ?: CskinSkinConfig()
 
     private fun Map<String, Any?>.toOrientationRoutes() = CskinOrientationRoutes(
         portrait = this["portrait"]?.toString(),
@@ -90,7 +133,6 @@ object CskinConfigParser {
         }
     }
 
-    /** Unicode 区间：`"0x4E00-0x9FFF"` / `"4E00-9FFF"` / `[start, end]`。 */
     private fun parseRanges(raw: Any?): List<IntRange> {
         val list = raw as? List<*> ?: return emptyList()
         return list.mapNotNull { item ->
@@ -136,11 +178,17 @@ object CskinConfigParser {
         )
     }
 
-    // ---- 布局文档 ----------------------------------------------------
+    // ---- layout document ---------------------------------------------
 
     @Suppress("UNCHECKED_CAST")
-    fun parseLayoutDocument(yamlText: String?, schemaVersion: Int): CskinLayoutDocument {
-        val root = loadRoot(yamlText) ?: return CskinLayoutDocument()
+    fun parseLayoutDocumentChecked(
+        yamlText: String?,
+        schemaVersion: Int,
+    ): CskinParseResult<CskinLayoutDocument> {
+        val rootResult = loadRootChecked(yamlText)
+        if (rootResult is CskinParseResult.Failure) return rootResult
+        val root = (rootResult as CskinParseResult.Success).value
+        val warnings = mutableListOf<String>()
 
         val styles = linkedMapOf<String, CskinStyleDef>()
         val notifications = linkedMapOf<String, Map<String, Any?>>()
@@ -164,15 +212,28 @@ object CskinConfigParser {
 
         val scaleMap = root["floatTargetScale"] as? Map<String, Any?>
         val scaleNum = (root["floatTargetScale"] as? Number)?.toFloat()
+        val kbStyleMap = root["keyboardStyle"] as? Map<String, Any?>
+        val toolbarStyleMap = root["toolbarStyle"] as? Map<String, Any?>
+        val panelStyleMap = root["panelStyle"] as? Map<String, Any?>
 
-        return CskinLayoutDocument(
+        val doc = CskinLayoutDocument(
             preeditHeight = parseLength(root["preeditHeight"]) ?: 24f,
             toolbarHeight = parseLength(root["toolbarHeight"]) ?: 44f,
             keyboardHeight = parseLength(root["keyboardHeight"]) ?: 216f,
             floatTargetScaleX = scaleNum ?: (scaleMap?.get("x") as? Number)?.toFloat() ?: 1f,
             floatTargetScaleY = scaleNum ?: (scaleMap?.get("y") as? Number)?.toFloat() ?: 1f,
-            floatKeyboardAlpha = (root["floatKeyboardAlpha"] as? Number)?.toFloat() ?: 0.95f,
+            floatKeyboardAlpha = parseAlpha(root["floatKeyboardAlpha"], defaultValue = 0.95f),
             floatKeyboardLocked = root["floatKeyboardLockedState"] as? Boolean ?: false,
+            alpha = parseAlpha(root["alpha"], defaultValue = 1f),
+            blur = parseBlurConfig(root["blur"]),
+            shadow = parseShadowConfig(root["shadow"]),
+            backgroundStyleName = kbStyleMap?.get("backgroundStyle")?.toString()
+                ?: root["backgroundStyle"]?.toString(),
+            toolbarBackgroundStyleName = toolbarStyleMap?.get("backgroundStyle")?.toString()
+                ?: root["toolbarBackgroundStyle"]?.toString(),
+            panelBackgroundStyleName = panelStyleMap?.get("backgroundStyle")?.toString()
+                ?: root["panelBackgroundStyle"]?.toString(),
+            candidateContextMenu = parseCandidateContextMenu(root["candidateContextMenu"], warnings),
             keyboardLayout = parseLayoutTree(root["keyboardLayout"]),
             toolbarLayout = parseLayoutTree(root["toolbarLayout"]),
             horizontalCandidatesLayout = parseLayoutTree(root["horizontalCandidatesLayout"]),
@@ -184,6 +245,122 @@ object CskinConfigParser {
             toolbarEntries = parseToolbarEntries(root),
             topLevelKeyCount = root.size,
         )
+        return CskinParseResult.Success(doc, warnings)
+    }
+
+    fun parseLayoutDocument(yamlText: String?, schemaVersion: Int): CskinLayoutDocument =
+        (parseLayoutDocumentChecked(yamlText, schemaVersion) as? CskinParseResult.Success)?.value
+            ?: CskinLayoutDocument()
+
+    private fun parseBlurConfig(raw: Any?): CskinBlurConfig? {
+        return when (raw) {
+            is Boolean -> CskinBlurConfig(enabled = raw, radius = if (raw) 18f else 0f).sanitized()
+            is Number -> {
+                val r = raw.toFloat()
+                CskinBlurConfig(enabled = r > 0f, radius = r).sanitized()
+            }
+            is Map<*, *> -> {
+                val enabled = (raw["enabled"] as? Boolean) ?: true
+                val radius = (raw["radius"] as? Number)?.toFloat() ?: 0f
+                val strength = (raw["strength"] as? Number)?.toFloat() ?: 0f
+                val tintColor = parseCskinColor(raw["tintColor"] ?: raw["color"])
+                val tintAlpha = parseAlpha(raw["tintAlpha"] ?: raw["alpha"], defaultValue = 0.72f)
+                val preferPublicWindow = raw["preferPublicWindow"] as? Boolean ?: false
+                CskinBlurConfig(
+                    enabled = enabled && (radius > 0f || strength > 0f || enabled),
+                    radius = if (radius > 0f || strength > 0f) radius else if (enabled) 18f else 0f,
+                    strength = strength,
+                    tintColor = tintColor,
+                    tintAlpha = tintAlpha,
+                    preferPublicWindow = preferPublicWindow,
+                ).sanitized()
+            }
+            else -> null
+        }
+    }
+
+    private fun parseShadowConfig(raw: Any?): CskinShadowConfig? {
+        return when (raw) {
+            is Boolean -> CskinShadowConfig(enabled = raw).sanitized()
+            is Number -> {
+                val r = raw.toFloat()
+                CskinShadowConfig(enabled = r > 0f, radius = r).sanitized()
+            }
+            is Map<*, *> -> {
+                val enabled = (raw["enabled"] as? Boolean) ?: true
+                CskinShadowConfig(
+                    enabled = enabled,
+                    color = parseCskinColor(raw["color"] ?: raw["shadowColor"]),
+                    radius = (raw["radius"] ?: raw["blur"] ?: raw["shadowRadius"])
+                        ?.let { (it as? Number)?.toFloat() } ?: 2f,
+                    offsetX = (raw["offsetX"] ?: raw["x"] ?: raw["shadowOffsetX"])
+                        ?.let { (it as? Number)?.toFloat() } ?: 0f,
+                    offsetY = (raw["offsetY"] ?: raw["y"] ?: raw[true] ?: raw["shadowOffsetY"])
+                        ?.let { (it as? Number)?.toFloat() } ?: 1f,
+                    spread = (raw["spread"] as? Number)?.toFloat() ?: 0f,
+                ).sanitized()
+            }
+            else -> null
+        }
+    }
+
+    private fun parseAlpha(raw: Any?, defaultValue: Float): Float {
+        val value = when (raw) {
+            is Number -> raw.toFloat()
+            is String -> raw.trim().removeSuffix("%").toFloatOrNull()?.let {
+                if (raw.trim().endsWith("%")) it / 100f else it
+            }
+            else -> null
+        } ?: return defaultValue
+        return if (value > 1f && value <= 100f) {
+            (value / 100f).coerceIn(0f, 1f)
+        } else {
+            value.coerceIn(0f, 1f)
+        }
+    }
+
+    private fun parseCandidateContextMenu(
+        raw: Any?,
+        warnings: MutableList<String>,
+    ): List<CskinCandidateMenuEntry> {
+        val list = raw as? List<*> ?: return emptyList()
+        val out = ArrayList<CskinCandidateMenuEntry>(list.size.coerceAtMost(16))
+        for (item in list.take(16)) {
+            when (item) {
+                is String -> {
+                    val trimmed = item.trim()
+                    if (trimmed.isNotEmpty()) {
+                        out += CskinCandidateMenuEntry(
+                            id = trimmed,
+                            title = trimmed,
+                            action = inferMenuAction(trimmed),
+                        )
+                    }
+                }
+                is Map<*, *> -> {
+                    val title = (item["title"] ?: item["label"] ?: item["name"])?.toString()?.trim()
+                    if (title.isNullOrEmpty()) {
+                        warnings += "Skipped candidateContextMenu entry with missing title"
+                        continue
+                    }
+                    val action = (item["action"] ?: item["command"])?.toString()?.trim()
+                        ?: inferMenuAction(title)
+                    val id = item["id"]?.toString()?.trim().orEmpty().ifEmpty { action }
+                    out += CskinCandidateMenuEntry(id = id, title = title, action = action)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun inferMenuAction(label: String): String {
+        val lower = label.lowercase()
+        return when {
+            lower.contains("copy") || label.contains("复制") -> "copy"
+            lower.contains("forget") || lower.contains("delete") ||
+                label.contains("遗忘") || label.contains("删") -> "forget"
+            else -> "select"
+        }
     }
 
     private fun isStackSize(map: Map<String, Any?>): Boolean =
@@ -201,7 +378,6 @@ object CskinConfigParser {
             map.containsKey("notification")
     }
 
-    /** 长度声明：数字（pt）、`"216pt"`、`"23.7vh"`（按 216pt 基准折算）。 */
     private fun parseLength(raw: Any?): Float? = when (raw) {
         is Number -> raw.toFloat()
         is String -> {
@@ -220,8 +396,6 @@ object CskinConfigParser {
     fun parseLayoutTree(
         raw: Any?,
         depth: Int = 0,
-        // S5 总量预算：全树共享计数（此前每层 take(512)，深度 32
-        // 下总量无界）；真实布局远小于此，畸形展开到顶即截断。
         budget: IntArray = intArrayOf(MAX_LAYOUT_NODES),
     ): List<CskinLayoutNode> {
         if (depth > 32 || budget[0] <= 0) return emptyList()
@@ -258,9 +432,6 @@ object CskinConfigParser {
         }
     }
 
-    /**
-     * 解析单个按键定义（供转换器复用同一套 v1/v2 归一逻辑）。
-     */
     fun parseButton(
         name: String,
         m: Map<String, Any?>,
@@ -314,7 +485,6 @@ object CskinConfigParser {
         )
     }
 
-    /** horizontalSymbols*DataSource 顶层列表 → 工具栏条目（有界）。 */
     private fun parseToolbarEntries(root: Map<String, Any?>): List<CskinToolbarEntry> {
         val out = ArrayList<CskinToolbarEntry>()
         for ((key, value) in root) {
@@ -434,6 +604,23 @@ object CskinConfigParser {
             is String -> null to sysImg
             else -> null to null
         }
+        val shadowRaw = m["shadow"] ?: run {
+            val sc = m["shadowColor"]
+            val sr = m["shadowRadius"]
+            val sx = m["shadowOffsetX"]
+            val sy = m["shadowOffsetY"]
+            if (sc != null || sr != null || sx != null || sy != null) {
+                mapOf(
+                    "enabled" to true,
+                    "color" to sc,
+                    "radius" to sr,
+                    "offsetX" to sx,
+                    "offsetY" to sy,
+                )
+            } else {
+                null
+            }
+        }
         return CskinStyleDef(
             name = name,
             type = type,
@@ -441,15 +628,19 @@ object CskinConfigParser {
             highlightColor = parseCskinColor(m["highlightColor"]),
             normalLowerEdgeColor = parseCskinColor(m["normalLowerEdgeColor"]),
             highlightLowerEdgeColor = parseCskinColor(m["highlightLowerEdgeColor"]),
-            borderColor = parseCskinColor(m["normalBorderColor"]),
-            borderSize = (m["borderSize"] as? Number)?.toFloat() ?: 0f,
-            cornerRadius = (m["cornerRadius"] as? Number)?.toFloat() ?: 0f,
+            lowerEdgeHeight = (m["lowerEdgeHeight"] as? Number)?.toFloat()?.coerceIn(0f, 8f) ?: 1.5f,
+            borderColor = parseCskinColor(m["normalBorderColor"] ?: m["borderColor"]),
+            borderSize = (m["borderSize"] as? Number)?.toFloat()?.coerceIn(0f, 8f) ?: 0f,
+            cornerRadius = (m["cornerRadius"] as? Number)?.toFloat()?.coerceIn(0f, 32f) ?: 0f,
+            continuousCorners = (m["continuousCorners"] as? Boolean) ?: true,
+            alpha = parseAlpha(m["alpha"], defaultValue = 1f),
+            blur = parseBlurConfig(m["blur"]),
+            shadow = parseShadowConfig(shadowRaw),
             insets = parseInsets(m["insets"] as? Map<*, *>),
             text = m["text"]?.toString(),
             fontSize = (m["fontSize"] as? Number)?.toFloat() ?: 18f,
             fontWeight = m["fontWeight"]?.toString(),
             centerX = (center?.get("x") as? Number)?.toFloat() ?: 0.5f,
-            // YAML 1.1 把未引号 y 解析为布尔 true 键，兼容两种写法。
             centerY = ((center?.get("y") ?: center?.get(true)) as? Number)
                 ?.toFloat() ?: 0.5f,
             androidSystemImage = androidImg,

@@ -7,21 +7,16 @@ import com.jobeen.hime.skin.compat.cskin.CskinStateRule
 import com.jobeen.hime.skin.compat.cskin.CskinWhenCondition
 
 /**
- * 外部皮肤（Cskin）按键状态求值器（M2 数据层）。
+ * Pure-function state evaluator for Cskin buttons (Layer 2: Style & State).
  *
- * 叠片优先级（低 → 高）：基础 → 命中的 `states`（按声明顺序）→
- * 预编辑态 `preediting` → 大写/锁定态 `uppercased` / `capsLocked`。
- * 覆盖项里显式写 `~`（解析为 null 并置 clear* 标志）会清空继承值，
- * 而不是继续沿用低优先级的值。
- *
- * 纯函数、无 Android 依赖，便于单元测试与转换器复用。
+ * Precedence (low -> high): base -> matching `states` rules (declaration order)
+ * -> `preediting` -> `uppercased` / `capsLocked`.
+ * Explicit `clear*` flags reset inherited values instead of falling through.
  */
 data class CskinInputState(
-    /** 当前开启的 Rime 开关名（如 `ascii_mode` / `zh_simp`）。 */
     val activeOptions: Set<String> = emptySet(),
     val rimeSchema: String? = null,
     val returnKeyType: Int? = null,
-    /** $returnKeyType 显示文案（发送/换行/搜索/完成等）；空回落换行。 */
     val returnKeyLabel: String = "换行",
     val returnKeyEnabled: Boolean? = null,
     val hasText: Boolean = false,
@@ -34,7 +29,6 @@ data class CskinInputState(
 
 object CskinStateEvaluator {
 
-    /** 条件是否全部成立；无约束条件视为恒真。 */
     fun matches(cond: CskinWhenCondition, state: CskinInputState): Boolean {
         cond.rimeOptionName?.let { name ->
             val active = name in state.activeOptions
@@ -70,7 +64,6 @@ object CskinStateEvaluator {
         return true
     }
 
-    /** 高优先级覆盖叠加到低优先级上；`clear*` 清空继承值。 */
     fun merge(base: CskinButtonOverride, over: CskinButtonOverride): CskinButtonOverride {
         if (over.isEmpty()) return base
         return CskinButtonOverride(
@@ -113,7 +106,6 @@ object CskinStateEvaluator {
         )
     }
 
-    /** 计算按键在给定输入状态下的最终覆盖项。 */
     fun effectiveOverride(
         button: CskinButtonDef,
         state: CskinInputState,

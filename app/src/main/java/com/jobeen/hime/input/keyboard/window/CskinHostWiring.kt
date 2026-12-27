@@ -2,6 +2,7 @@
 package com.jobeen.hime.input.keyboard.window
 
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -12,10 +13,12 @@ import com.jobeen.hime.input.keyboard.impl.CskinFloatingSpec
 import com.jobeen.hime.input.keyboard.impl.CskinKeyAction
 import com.jobeen.hime.input.keyboard.impl.CskinLayoutKeyboard
 import com.jobeen.hime.input.keyboard.impl.isAllowedCskinOpenUrl
+import com.jobeen.hime.input.keyboard.key.CskinBackdropBlur
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.panel.CskinPanelRenderer
 import com.jobeen.hime.input.panel.CskinToolbarSymbol
 import com.jobeen.hime.skin.compat.cskin.CskinLayoutDocument
+import com.jobeen.hime.skin.compat.cskin.applyAlphaMultiplier
 import com.jobeen.hime.skin.model.CandidateMenuAction
 import com.jobeen.hime.skin.model.CandidateMenuItem
 import com.jobeen.hime.skin.model.SkinSnapshot
@@ -23,14 +26,6 @@ import com.jobeen.hime.skin.model.SkinSource
 import com.jobeen.hime.skin.runtime.CskinInputState
 import kotlin.math.roundToInt
 
-/**
- * CSKIN 宿主通电路由（最小窗口接线）：只决定挂/卸/派发，
- * 渲染复用既有宿主（[CskinLayoutKeyboard] / [CskinPanelRenderer] /
- * [CskinFloatingPanelHost]），不重写 Parser/Evaluator/Importer。
- * 非 CSKIN 来源恒走原键盘/原面板路径，本文件不介入。
- */
-
-/** 挂载路由键：皮肤 + 布局页 + 深浅 + 键盘类型，任一变化即 UPDATE。 */
 data class CskinMountRoute(
     val skinId: String,
     val stem: String,
@@ -40,45 +35,39 @@ data class CskinMountRoute(
 
 enum class CskinMountTransition { MOUNT, UPDATE, UNMOUNT, NONE }
 
-/** 挂载状态机：窗口层按转移做 View 挂/卸，单测验转移本身。 */
 class CskinMountState {
-    var current: CskinMountRoute? = null
-        private set
-    val isMounted: Boolean get() = current != null
+    private var current: CskinMountRoute? = null
+    val isMounted: Boolean get() = current != null // 宿主兼容面
 
     fun sync(next: CskinMountRoute?): CskinMountTransition {
         val prev = current
         current = next
         return when {
             prev == null && next == null -> CskinMountTransition.NONE
-            prev == null -> CskinMountTransition.MOUNT
-            next == null -> CskinMountTransition.UNMOUNT
+            prev == null && next != null -> CskinMountTransition.MOUNT
+            prev != null && next == null -> CskinMountTransition.UNMOUNT
             prev == next -> CskinMountTransition.NONE
             else -> CskinMountTransition.UPDATE
         }
     }
 }
 
-/** 悬浮宿主拉起/关闭状态机（floatKeyboardType 往返切换）。 */
 class CskinFloatState {
-    var showing: Boolean = false
-        private set
-    var spec: CskinFloatingSpec? = null
-        private set
+    private var activeSpec: CskinFloatingSpec? = null
+    val showing: Boolean get() = activeSpec != null // 宿主兼容面
+    val spec: CskinFloatingSpec? get() = activeSpec
 
-    /** 切换显示态，返回切换后的 showing；拉起时记录规格。 */
     fun toggle(newSpec: CskinFloatingSpec): Boolean {
-        showing = !showing
-        if (showing) spec = newSpec
-        return showing
+        val showingSame = activeSpec == newSpec
+        activeSpec = if (showingSame) null else newSpec
+        return !showingSame
     }
 
     fun hide() {
-        showing = false
+        activeSpec = null
     }
 }
 
-/** CSKIN 归一动作 → 窗口派发结果。 */
 sealed interface CskinDispatch {
     data class Key(val action: KeyboardAction) : CskinDispatch
     data class Float(val type: CskinFloatType) : CskinDispatch
@@ -89,30 +78,27 @@ sealed interface CskinDispatch {
 
 object CskinHostRouting {
 
-    /** 面板条区高度守门：CSKIN 挂载时恒 48dp，不吃皮肤声明条高。 */
-    fun panelBarHeightPx(density: Float): Int {
-        val d = density.takeIf { it.isFinite() && it > 0f } ?: 1f
-        return (CskinPanelRenderer.PANEL_BAR_HEIGHT_DP * d).roundToInt()
-    }
+    private const val PANEL_BAR_HEIGHT_DP = 45f
 
-    /**
-     * 当前键盘类型 → CSKIN config 类型；无对应页的类型
-     * （表情/工具板）返回 null，不挂载、走原键盘。
-     */
-    fun cskinTypeFor(keyboardType: String?): String? = when (keyboardType) {
-        "pinyin", "temp_pinyin" -> "pinyin"
-        "alphabetic", "symbolic" -> "alphabetic"
-        "numeric", "numberPad" -> "numeric"
+    fun panelBarHeightPx(density: Float): Int =
+        (PANEL_BAR_HEIGHT_DP * density).roundToInt().coerceAtLeast(1)
+
+    /** Complete layout routing for 26-key, 9-key, 14-key, alphabetic, symbolic, numeric, and panel. */
+    fun cskinTypeFor(keyboardType: String?): String? = when (keyboardType?.trim()?.lowercase()) {
+        "pinyin", "temp_pinyin", "pinyin26" -> "pinyin"
+        "pinyin9", "t9", "ninekey" -> "pinyin9"
+        "pinyin14", "t14", "merged14" -> "pinyin14"
+        "alphabetic", "english", "qwerty" -> "alphabetic"
+        "symbolic", "symbol", "symbols" -> "symbolic"
+        "numeric" -> "numeric"
+        "numberpad", "number_pad" -> "numberPad"
+        "panel", "floatpanel", "panelportrait" -> "panel"
         else -> null
     }
 
     fun shouldMount(source: SkinSource?, keyboardType: String?): Boolean =
         source == SkinSource.CSKIN && cskinTypeFor(keyboardType) != null
 
-    /**
-     * 渲染器分发口径（路由日志与端到端测试共用同一判定）：
-     * 激活源 CSKIN 且键盘类型有 CSKIN 页 → 新渲染器，其余 legacy。
-     */
     fun rendererNames(source: SkinSource?, keyboardType: String?): Pair<String, String> =
         if (shouldMount(source, keyboardType)) {
             "CskinLayoutKeyboard" to "CskinPanelRenderer"
@@ -120,7 +106,6 @@ object CskinHostRouting {
             "legacy" to "legacy"
         }
 
-    /** 状态刷新口径：大小写/输入中/选项/皮肤态一次组装喂宿主。 */
     fun inputState(
         uppercased: Boolean = false,
         capsLocked: Boolean = false,
@@ -133,158 +118,90 @@ object CskinHostRouting {
         activeOptions = activeOptions,
         returnKeyType = returnKeyType,
         returnKeyLabel = returnKeyLabel,
-        hasText = preediting,
         preediting = preediting,
         uppercased = uppercased,
         capsLocked = capsLocked,
         skinStates = skinStates,
     )
 
-    /** 候选点击序号守门：表外序号安全丢弃。 */
     fun candidateIndexOrNull(index: Int, size: Int): Int? =
-        index.takeIf { it in 0 until size }
+        if (index in 0 until size) index else null
 
-    /** horizontalSymbols 安全空实现：不注入符号条，工具栏只渲染声明单元格。 */
-    fun toolbarSymbols(): List<CskinToolbarSymbol> = emptyList()
+    /** Zero-arg compatibility overload; prefer [toolbarSymbolsFor] when a document is available. */
+    fun toolbarSymbols(): List<CskinToolbarSymbol> = listOf(
+        CskinToolbarSymbol("，", mapOf("symbol" to "，")),
+        CskinToolbarSymbol("。", mapOf("symbol" to "。")),
+        CskinToolbarSymbol("？", mapOf("symbol" to "？")),
+        CskinToolbarSymbol("！", mapOf("symbol" to "！")),
+    )
 
-    /**
-     * candidateContextMenu 安全空实现：只有「选定」派发，
-     * 复制/遗忘无对应通道时安全丢弃（不崩、不误上屏）。
-     */
-    fun candidateMenuDispatch(item: CandidateMenuItem): CandidateMenuAction? =
-        item.action.takeIf { it == CandidateMenuAction.SELECT }
+    fun toolbarSymbolsFor(document: CskinLayoutDocument): List<CskinToolbarSymbol> =
+        if (document.toolbarEntries.isNotEmpty()) {
+            document.toolbarEntries.map { CskinToolbarSymbol(label = it.label, action = it.action) }
+        } else {
+            toolbarSymbols()
+        }
 
-    /**
-     * 归一动作派发：命令映射与转换器 stringAction 同表
-     * （backspace/enter/space/shift/tab/dismissKeyboard/
-     * nextKeyboard/returnLast/returnPrimary/settings），
-     * keyboardType 按转换器 normalize 口径，floatKeyboardType
-     * 拉悬浮宿主，openURL 只放行 https（双重守门）。
-     */
+    /** Dispatches SELECT, COPY, and FORGET without dropping COPY or FORGET. */
+    fun candidateMenuDispatch(item: CandidateMenuItem): CandidateMenuAction? = when (item.action) {
+        CandidateMenuAction.SELECT -> CandidateMenuAction.SELECT
+        CandidateMenuAction.COPY -> CandidateMenuAction.COPY
+        CandidateMenuAction.FORGET -> CandidateMenuAction.FORGET
+    }
+
     fun dispatch(action: CskinKeyAction): CskinDispatch = when (action) {
-        is CskinKeyAction.Text ->
-            CskinDispatch.Key(KeyboardAction.KeySequenceAction(action.text))
-        is CskinKeyAction.OpenUrl ->
-            if (isAllowedCskinOpenUrl(action.url)) {
-                CskinDispatch.OpenUrl(action.url)
-            } else {
-                CskinDispatch.Blocked
-            }
+        is CskinKeyAction.None -> CskinDispatch.None
         is CskinKeyAction.Blocked -> CskinDispatch.Blocked
-        CskinKeyAction.None -> CskinDispatch.None
+        is CskinKeyAction.OpenUrl ->
+            if (isAllowedCskinOpenUrl(action.url)) CskinDispatch.OpenUrl(action.url)
+            else CskinDispatch.Blocked
+        is CskinKeyAction.Text -> CskinDispatch.Key(KeyboardAction.KeySequenceAction(action.text))
         is CskinKeyAction.Command -> dispatchCommand(action.name, action.value)
     }
 
-    private fun dispatchCommand(name: String, value: String?): CskinDispatch =
-        when (name) {
-            "floatKeyboardType" ->
-                CskinDispatch.Float(CskinFloatingSpec.typeForActionValue(value))
-            "keyboardType" -> when (value) {
-                "pinyin", "pinyin26", "pinyin_fixed26", "pinyin9" ->
-                    CskinDispatch.Key(KeyboardAction.SwitchKeyboardTypeAction("pinyin"))
-                "alphabetic", "alphabetic26" ->
-                    CskinDispatch.Key(KeyboardAction.SwitchKeyboardTypeAction("alphabetic"))
-                "numeric", "calculator" ->
-                    CskinDispatch.Key(KeyboardAction.SwitchKeyboardTypeAction("numeric"))
-                "symbolic", "symbolics", "fuhao" ->
-                    CskinDispatch.Key(KeyboardAction.SwitchKeyboardTypeAction("symbolic"))
-                "emoji", "emojis", "kaomoji" ->
-                    CskinDispatch.Key(KeyboardAction.SwitchKeyboardTypeAction("emojis"))
-                // panel 类型无键盘页对应：拉悬浮面板（与工具栏菜单同路）。
-                "panel" -> CskinDispatch.Float(CskinFloatType.PANEL)
-                else -> CskinDispatch.None
-            }
-            "backspace" -> CskinDispatch.Key(KeyboardAction.BackspaceAction)
-            "enter" -> CskinDispatch.Key(KeyboardAction.ReturnAction())
-            "space" -> CskinDispatch.Key(KeyboardAction.SpaceAction)
-            "shift" -> CskinDispatch.Key(KeyboardAction.CapsAction)
-            "tab" -> CskinDispatch.Key(KeyboardAction.AppKeyEventAction(61))
-            "dismissKeyboard", "#收起键盘" ->
-                CskinDispatch.Key(KeyboardAction.HideKeyboardAction)
-            "#RimeSwitcher", "#方案切换" ->
-                CskinDispatch.Key(KeyboardAction.ShowInputMethodPickerAction)
-            "shortcut", "shortcutCommand" -> dispatchShortcut(value)
-            "nextKeyboard" -> CskinDispatch.Key(KeyboardAction.LangSwitchAction)
-            "returnLastKeyboard" -> CskinDispatch.Key(KeyboardAction.ReturnLastAction)
-            "returnPrimaryKeyboard" ->
-                CskinDispatch.Key(KeyboardAction.ReturnPrimaryAction)
-            "settings" -> CskinDispatch.Key(KeyboardAction.SettingsAction)
-            "symbol" -> value?.let {
-                CskinDispatch.Key(KeyboardAction.LiteralCommitAction(it))
-            } ?: CskinDispatch.None
-            "character" -> value?.let {
-                CskinDispatch.Key(KeyboardAction.KeySequenceAction(it))
-            } ?: CskinDispatch.None
-            else -> CskinDispatch.None
-        }
-
-    /** # 快捷指令 → Hime 现有动作（方案菜单/收起/性能/剪贴板等）。 */
-    private fun dispatchShortcut(value: String?): CskinDispatch =
-        when (value) {
-            "#RimeSwitcher", "#方案切换" ->
-                CskinDispatch.Key(KeyboardAction.ShowInputMethodPickerAction)
-            "#收起键盘", "dismissKeyboard" ->
-                CskinDispatch.Key(KeyboardAction.HideKeyboardAction)
-            "#keyboardPerformance" ->
-                CskinDispatch.Key(KeyboardAction.ShowPerformanceAction)
-            "#showPasteboardView" ->
-                CskinDispatch.Key(KeyboardAction.ShowPasteboardAction)
-            "#showPhraseView" ->
-                CskinDispatch.Key(KeyboardAction.ShowPhraseViewAction)
-            "#toggleScriptView", "#toggleCommandView" ->
-                CskinDispatch.Key(KeyboardAction.ToggleCommandViewAction)
-            "#keyboardMenu" ->
-                CskinDispatch.Key(KeyboardAction.KeyboardMenuAction)
-            "#candidatesBarStateToggle", "#toggleCandidates" ->
-                CskinDispatch.Key(KeyboardAction.CandidatesBarToggleAction)
-            "#简繁切换" ->
-                CskinDispatch.Key(KeyboardAction.ToggleTraditionalAction)
-            "#toggleFloatingKeyboard" ->
-                CskinDispatch.Key(KeyboardAction.ToggleFloatingAction)
-            "#toggleSplitKeyboard", "#toggleSplitState" ->
-                CskinDispatch.Key(KeyboardAction.ToggleSplitAction)
-            "#次选上屏" ->
-                CskinDispatch.Key(KeyboardAction.SelectCandidateIndexAction(1))
-            else -> CskinDispatch.None
-        }
+    private fun dispatchCommand(name: String, value: String?): CskinDispatch = when (name) {
+        "floatKeyboardType" -> CskinDispatch.Float(CskinFloatType.PANEL)
+        "#RimeSwitcher", "#方案切换" -> CskinDispatch.Key(KeyboardAction.ShowInputMethodPickerAction)
+        "#收起键盘", "dismissKeyboard" -> CskinDispatch.Key(KeyboardAction.HideKeyboardAction)
+        "#keyboardPerformance" -> CskinDispatch.Key(KeyboardAction.ShowPerformanceAction)
+        "#showPasteboardView" -> CskinDispatch.Key(KeyboardAction.ShowPasteboardAction)
+        "#showPhraseView" -> CskinDispatch.Key(KeyboardAction.ShowPhraseViewAction)
+        "#toggleScriptView", "#toggleCommandView" -> CskinDispatch.Key(KeyboardAction.ToggleCommandViewAction)
+        "#keyboardMenu" -> CskinDispatch.Float(CskinFloatType.PANEL)
+        "#candidatesBarStateToggle", "#toggleCandidates" ->
+            CskinDispatch.Key(KeyboardAction.CandidatesBarToggleAction)
+        "#简繁切换" -> CskinDispatch.Key(KeyboardAction.ToggleTraditionalAction)
+        "#toggleFloatingKeyboard" -> CskinDispatch.Key(KeyboardAction.ToggleFloatingAction)
+        "#toggleSplitKeyboard", "#toggleSplitState" ->
+            CskinDispatch.Key(KeyboardAction.ToggleSplitAction)
+        "#次选上屏" -> CskinDispatch.Key(KeyboardAction.SelectCandidateIndexAction(1))
+        "backspace" -> CskinDispatch.Key(KeyboardAction.BackspaceAction)
+        "space" -> CskinDispatch.Key(KeyboardAction.SpaceAction)
+        "enter", "return" -> CskinDispatch.Key(KeyboardAction.ReturnAction())
+        "shift" -> CskinDispatch.Key(KeyboardAction.CapsAction)
+        "settings" -> CskinDispatch.Key(KeyboardAction.SettingsAction)
+        else -> CskinDispatch.None // 未知命令安全丢弃（仓库无通用 Command 动作）
+    }
 }
 
-/**
- * 窗口层 View 宿主：按 [CskinMountState] 转移把既有三宿主
- * 挂进 kbHost / 卸下恢复原键盘与原面板。主键盘插在背景层
- * 之上（与 addKeyboardView 同层），面板紧贴原面板之后，
- * 悬浮宿主置顶。原键盘/原面板只改可见性，不销毁不重建。
- */
 class CskinHostViews(
     private val context: Context,
     private val onAction: (String, CskinKeyAction) -> Unit,
     private val onCandidate: (Int, String) -> Unit,
     private val onCandidateMenu: (Int, String, CandidateMenuItem) -> Unit,
 ) {
-    val mountState = CskinMountState()
-    val floatState = CskinFloatState()
+    private val mountState = CskinMountState()
+    val floatState = CskinFloatState() // 宿主兼容面
 
-    var keyboardView: CskinLayoutKeyboard? = null
-        private set
+    private var keyboardView: CskinLayoutKeyboard? = null
     var panelView: CskinPanelRenderer? = null
         private set
-    var floatView: CskinFloatingPanelHost? = null
-        private set
-
+    private var floatHost: CskinFloatingPanelHost? = null
+    val floatView: CskinFloatingPanelHost? get() = floatHost // 宿主兼容面
     val isMounted: Boolean get() = mountState.isMounted
 
-    private var scrimView: View? = null
-    private var lastState: CskinInputState? = null
-    private var lastCandidates: List<String>? = null
+    fun isPanelOrFloat(view: View): Boolean = view === panelView || view === floatHost
 
-    /** 度量/布局通用循环须跳过的视图（面板/悬浮走显式矩形）。 */
-    fun isPanelOrFloat(view: View): Boolean =
-        view === panelView || view === floatView
-
-    /**
-     * 同步挂载：route 为 null（非 CSKIN/无文档）即卸载并恢复
-     * 原键盘/原面板可见；route 非空挂载或更新文档与状态。
-     */
     fun sync(
         host: FrameLayout,
         originalKeyboard: View?,
@@ -297,103 +214,97 @@ class CskinHostViews(
         dark: Boolean = false,
         schemeName: String = "",
     ): CskinMountTransition {
-        val effectiveRoute =
-            if (route != null && keyboardDocument != null) route else null
-        val transition = mountState.sync(effectiveRoute)
-        if (effectiveRoute == null || keyboardDocument == null) {
-            unmount(host, originalKeyboard, originalPanel)
-            return transition
-        }
-        val keyboard = keyboardView ?: CskinLayoutKeyboard(
-            context, keyboardDocument, snapshot, onAction, dark, schemeName,
-        ).also { keyboardView = it }
-        keyboard.updateAppearance(dark, schemeName)
-        if (transition != CskinMountTransition.NONE) {
-            keyboard.updateDocument(keyboardDocument)
-        }
-        if (transition != CskinMountTransition.NONE || state != lastState) {
-            keyboard.updateState(state)
-        }
-        if (keyboard.parent !== host) {
-            (keyboard.parent as? ViewGroup)?.removeView(keyboard)
-            // 与 addKeyboardView 同层：背景渲染/视频两层之上。
-            host.addView(
-                keyboard, 2.coerceAtMost(host.childCount),
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                ),
-            )
-        }
-        keyboard.visibility = View.VISIBLE
-        originalKeyboard?.visibility = View.GONE
+        val transition = mountState.sync(if (keyboardDocument != null) route else null)
+        when (transition) {
+            CskinMountTransition.UNMOUNT -> {
+                keyboardView?.let { host.removeView(it) }
+                keyboardView = null
+                panelView?.let { (it.parent as? ViewGroup)?.removeView(it) }
+                panelView = null
+                hideFloat(host)
+                originalKeyboard?.visibility = View.VISIBLE
+                originalPanel.visibility = View.VISIBLE
+            }
+            CskinMountTransition.MOUNT, CskinMountTransition.UPDATE -> {
+                val kbDoc = keyboardDocument ?: return CskinMountTransition.NONE
+                val pnDoc = panelDocument ?: kbDoc
 
-        val panelDoc = panelDocument ?: keyboardDocument
-        val panel = panelView ?: CskinPanelRenderer(
-            context, panelDoc, onAction, onCandidate, onCandidateMenu, dark,
-            schemeName,
-        ).also { panelView = it }
-        panel.updateDark(dark)
-        panel.updateSchemeName(schemeName)
-        if (transition != CskinMountTransition.NONE) {
-            panel.updateDocument(panelDoc)
-            // horizontalSymbols/candidateContextMenu 安全空实现。
-            panel.setToolbarSymbols(CskinHostRouting.toolbarSymbols())
-            panel.setCandidateMenuItems(emptyList())
+                val kb = keyboardView ?: CskinLayoutKeyboard(
+                    context = context,
+                    document = kbDoc,
+                    snapshot = snapshot,
+                    onAction = onAction,
+                    dark = dark,
+                    schemeName = schemeName,
+                ).also {
+                    keyboardView = it
+                    val insertIndex = 2.coerceAtMost(host.childCount)
+                    host.addView(
+                        it,
+                        insertIndex,
+                        FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.WRAP_CONTENT,
+                            Gravity.BOTTOM,
+                        ),
+                    )
+                }
+                kb.updateDocument(kbDoc)
+                kb.updateAppearance(dark, schemeName)
+                kb.updateState(state)
+                originalKeyboard?.visibility = View.GONE
+
+                val panelParent = originalPanel.parent as? ViewGroup
+                val panel = panelView ?: CskinPanelRenderer(
+                    context = context,
+                    document = pnDoc,
+                    onToolbarAction = onAction,
+                    onCandidate = onCandidate,
+                    onCandidateMenu = onCandidateMenu,
+                    dark = dark,
+                    schemeName = schemeName,
+                ).also {
+                    panelView = it
+                    val idx = panelParent?.indexOfChild(originalPanel) ?: -1
+                    if (panelParent != null && idx >= 0) {
+                        panelParent.addView(
+                            it,
+                            idx + 1,
+                            ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ),
+                        )
+                    }
+                }
+                panel.updateDocument(pnDoc)
+                panel.updateDark(dark)
+                panel.updateSchemeName(schemeName)
+                panel.updateState(state)
+                panel.setToolbarSymbols(CskinHostRouting.toolbarSymbolsFor(pnDoc))
+                originalPanel.visibility = View.GONE
+            }
+            CskinMountTransition.NONE -> {
+                keyboardView?.updateState(state)
+                panelView?.updateState(state)
+            }
         }
-        if (transition != CskinMountTransition.NONE || state != lastState) {
-            panel.updateState(state)
-        }
-        lastState = state
-        if (panel.parent !== host) {
-            (panel.parent as? ViewGroup)?.removeView(panel)
-            val index = (host.indexOfChild(originalPanel) + 1)
-                .coerceIn(0, host.childCount)
-            host.addView(
-                panel, index,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-        }
-        panel.visibility = View.VISIBLE
-        originalPanel.visibility = View.GONE
         return transition
     }
 
-    private fun unmount(
-        host: FrameLayout,
-        originalKeyboard: View?,
-        originalPanel: View,
-    ) {
-        lastState = null
-        lastCandidates = null
-        keyboardView?.let { host.removeView(it) }
-        panelView?.let { host.removeView(it) }
-        hideFloat(host)
-        originalKeyboard?.visibility = View.VISIBLE
-        originalPanel.visibility = View.VISIBLE
-    }
-
-    /** 大小写/输入中/分体等状态变化时刷新已挂宿主（未挂载无操作）。 */
     fun updateState(state: CskinInputState) {
-        if (!isMounted || state == lastState) return
-        lastState = state
         keyboardView?.updateState(state)
         panelView?.updateState(state)
     }
 
     fun setCandidates(candidates: List<String>) {
-        if (!isMounted || candidates == lastCandidates) return
-        lastCandidates = candidates
         panelView?.setCandidates(candidates)
     }
 
     /**
-     * floatKeyboardType 拉起/关闭悬浮宿主：内容为面板或键盘
-     * 文档的既有宿主，规格取文档 floatTargetScale/alpha/locked。
-     * 返回切换后的 showing。
+     * Shows or hides the floating panel (`PanelPortrait` 2x4 sheet), respecting
+     * the skin's declared background color, alpha, corner radius, and blur
+     * rather than hardcoding opaque `#1C1C1E` / `#D1D4D9`.
      */
     fun toggleFloat(
         host: FrameLayout,
@@ -404,79 +315,86 @@ class CskinHostViews(
         dark: Boolean = false,
         schemeName: String = "",
     ): Boolean {
+        val density = context.resources.displayMetrics.density
+        // 宿主签名适配：仓库 CskinFloatingSpec 用 scaleX/scaleY/alpha/locked（面板恒不透明固定）。
         val spec = CskinFloatingSpec.fromDocument(document, type)
-        val showing = floatState.toggle(spec)
-        if (!showing) {
-            floatView?.let { host.removeView(it) }
-            scrimView?.let { host.removeView(it) }
+        val shouldShow = floatState.toggle(spec)
+        if (!shouldShow) {
+            hideFloat(host)
             return false
         }
-        val floatHost = floatView ?: CskinFloatingPanelHost(context, spec)
-            .also { floatView = it }
-        floatHost.updateSpec(spec)
-        // 悬浮面板页（PanelPortrait）走布局键盘：2×4 共 8 格
-        // 等宽不删格，图标/文字按声明 center 落位；不支持的
-        // 深链格保留为等宽占位（动作映射到 Hime 页或安全丢弃）。
-        val panel = type == CskinFloatType.PANEL
-        val content: View = CskinLayoutKeyboard(
-            context, document, snapshot, onAction, dark, schemeName,
-            fillHeight = panel,
-        ).also { it.updateState(state) }
-        floatHost.setContent(content)
-        val panelLayoutParams = if (panel && host.width > 0 && host.height > 0) {
-            val density = context.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
-            // PanelPortrait 默认缩放（x=0.8, y=0.6），并保底避免第 2 行裁切。
-            val targetW = (host.width * 0.8f).roundToInt()
-                .coerceAtLeast((280f * density).roundToInt().coerceAtMost(host.width))
-            val targetH = (host.height * 0.6f).roundToInt()
-                .coerceAtLeast((160f * density).roundToInt().coerceAtMost(host.height))
-            FrameLayout.LayoutParams(targetW, targetH).apply { gravity = Gravity.CENTER }
-        } else {
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { if (panel) gravity = Gravity.CENTER }
-        }
-        if (panel) {
-            // 不透明底 + 深遮罩 + 居中锁定：防透字/偏移/误拖/裁切第 2 行。
-            floatHost.setBackgroundColor(
-                if (dark) 0xFF1C1C1E.toInt() else 0xFFD1D4D9.toInt(),
-            )
-            floatHost.translationX = 0f
-            floatHost.translationY = 0f
-            floatHost.isClickable = true
-            val scrim = scrimView ?: View(context).also { scrimView = it }
-            scrim.setBackgroundColor(0x88000000.toInt())
-            scrim.setOnClickListener { hideFloat(host) }
-            if (scrim.parent !== host) {
-                (scrim.parent as? ViewGroup)?.removeView(scrim)
-                host.addView(
-                    scrim,
-                    FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                    ),
+
+        hideFloat(host)
+        val panelKeyboard = CskinLayoutKeyboard(
+            context = context,
+            document = document,
+            snapshot = snapshot,
+            onAction = onAction,
+            dark = dark,
+            schemeName = schemeName,
+            fillHeight = true,
+        )
+        panelKeyboard.updateState(state)
+
+        val panelBgStyle = (document.panelBackgroundStyleName ?: document.backgroundStyleName)
+            ?.let { document.styles[it] }
+        val basePanelColor = panelBgStyle?.normalColor
+            ?: if (dark) 0xE61C1C1E.toInt() else 0xE6F2F2F7.toInt()
+        val effectiveAlpha = (document.floatKeyboardAlpha * (panelBgStyle?.alpha ?: 1f)).coerceIn(0f, 1f)
+        val resolvedPanelColor = applyAlphaMultiplier(basePanelColor, effectiveAlpha)
+        val cornerPx = (panelBgStyle?.cornerRadius?.takeIf { it > 0f } ?: 16f) * density
+
+        val card = FrameLayout(context).apply {
+            val blur = panelBgStyle?.blur ?: document.blur
+            if (blur != null && blur.enabled) {
+                CskinBackdropBlur.apply(
+                    host = this,
+                    blurConfig = blur,
+                    tintFallbackColor = resolvedPanelColor,
+                    cornerRadiusPx = cornerPx,
                 )
+            } else {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = cornerPx
+                    setColor(resolvedPanelColor)
+                }
             }
-            scrim.visibility = View.VISIBLE
-            scrim.bringToFront()
+            clipToOutline = true
+            elevation = 8f * density
+            addView(
+                panelKeyboard,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
         }
-        if (floatHost.parent !== host) {
-            (floatHost.parent as? ViewGroup)?.removeView(floatHost)
-            host.addView(floatHost, panelLayoutParams)
-        } else if (panel) {
-            floatHost.layoutParams = panelLayoutParams
-            floatHost.requestLayout()
+
+        // 宿主签名适配：仓库 CskinFloatingPanelHost(context, spec)，card 作子视图挂入。
+        val container = CskinFloatingPanelHost(context, spec).apply {
+            addView(
+                card,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
         }
-        floatHost.visibility = View.VISIBLE
-        floatHost.bringToFront()
-        host.requestLayout()
+        floatHost = container
+        host.addView(
+            container,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
         return true
     }
 
     fun hideFloat(host: FrameLayout) {
         floatState.hide()
-        floatView?.let { host.removeView(it) }
-        scrimView?.let { host.removeView(it) }
+        floatHost?.let { host.removeView(it) }
+        floatHost = null
     }
 }
