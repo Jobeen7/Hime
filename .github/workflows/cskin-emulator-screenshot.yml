@@ -13,7 +13,7 @@ on:
 jobs:
   emulator-screenshots:
     runs-on: macos-latest
-    timeout-minutes: 35
+    timeout-minutes: 55
 
     steps:
       - name: Checkout repository
@@ -50,6 +50,9 @@ jobs:
           target: google_apis
           profile: pixel_6
           ram-size: 4096M
+          cores: 3
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
             set -euo pipefail
