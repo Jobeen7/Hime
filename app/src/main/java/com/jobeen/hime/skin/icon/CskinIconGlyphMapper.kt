@@ -2,6 +2,7 @@
 package com.jobeen.hime.skin.icon
 
 import com.jobeen.hime.skin.compat.cskin.CskinStyleDef
+import com.jobeen.hime.skin.engine.CleanSkinEngine
 
 /**
  * Standalone icon name -> Material Symbols glyph mapper for Cskin skins.
@@ -54,6 +55,8 @@ object CskinIconGlyphMapper {
         "plus" to "add",
         "minus" to "remove",
         "arrow.left" to "arrow_back",
+        "arrow_back" to "arrow_back",
+        "arrow.backward" to "arrow_back",
         "arrow.right" to "arrow_forward",
         "arrow.up" to "arrow_upward",
         "arrow.down" to "arrow_downward",
@@ -97,7 +100,10 @@ object CskinIconGlyphMapper {
     fun glyphFor(style: CskinStyleDef): String? {
         val raw = style.androidSystemImage ?: style.iosSystemImage ?: return null
         val mapped = mapSystemImageName(raw) ?: return null
-        return MaterialSymbols.glyphFor(mapped) ?: MaterialSymbols.glyphFor(raw)
+        // 子集字体无 hexagon 等形状：经引擎映射表回落已知字形，禁英文叠画。
+        return MaterialSymbols.glyphFor(mapped)
+            ?: CleanSkinEngine.mapSystemImage(raw)?.let { MaterialSymbols.glyphFor(it) }
+            ?: MaterialSymbols.glyphFor(raw)
     }
 
     /** Recognizes the 7 toolbar vector icon shapes rendered directly on Canvas. */
@@ -111,7 +117,7 @@ object CskinIconGlyphMapper {
             raw.contains("terminal") || raw.contains("script") || raw.contains("command") -> "terminal"
             raw.contains("heart") || raw.contains("phrase") || raw.contains("favorite") -> "heart"
             raw.contains("clipboard") || raw.contains("paste") || raw.contains("search") -> "clipboardSearch"
-            raw.contains("chevron.down") || raw.contains("dismiss") || raw.contains("keyboard_hide") -> "chevronDown"
+            raw.contains("chevron.down") || raw.contains("dismiss") || raw.contains("keyboard_hide") || raw.contains("keyboard_arrow_down") || raw.contains("expand_more") -> "chevronDown"
             else -> null
         }
     }

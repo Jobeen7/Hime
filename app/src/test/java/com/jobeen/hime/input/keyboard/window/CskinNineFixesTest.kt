@@ -457,14 +457,9 @@ class CskinNineFixesTest {
 
     @Test
     fun lowAlphaBackgroundPaddedWithStandardGray() {
-        assertEquals(
-            0xFFD1D4D9.toInt(),
-            CskinVisuals.padColor(0x03FFFFFF, dark = false),
-        )
-        assertEquals(
-            0xFF1C1C1E.toInt(),
-            CskinVisuals.padColor(0x03000000, dark = true),
-        )
+        // 清洁引擎包修复：超低透明不再强行垫不透明灰，原样保留透明度。
+        assertEquals(0x03FFFFFF, CskinVisuals.padColor(0x03FFFFFF, dark = false))
+        assertEquals(0x03000000, CskinVisuals.padColor(0x03000000, dark = true))
         // 不透明底不垫灰，原样保留。
         assertEquals(
             0xFFFFFFFF.toInt(),

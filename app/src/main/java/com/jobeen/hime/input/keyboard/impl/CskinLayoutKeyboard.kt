@@ -51,7 +51,8 @@ sealed interface CskinKeyAction {
 
 fun isAllowedCskinOpenUrl(url: String): Boolean {
     val trimmed = url.trim()
-    return trimmed.startsWith("https://", ignoreCase = true)
+    if (!trimmed.startsWith("https://", ignoreCase = true)) return false
+    return trimmed.substring(8).substringBefore('/').isNotBlank()
 }
 
 object CskinLayoutGeometry {
@@ -249,8 +250,16 @@ object CskinVisuals {
 
     fun isLowAlpha(argb: Int?): Boolean = CskinContrastGuard.isLowAlpha(argb)
 
-    fun ensureContrast(foreground: Int, background: Int): Int =
-        CskinContrastGuard.ensureContrast(foreground, background, dark = false)
+    fun ensureContrast(foreground: Int, background: Int): Int {
+        val out = CskinContrastGuard.ensureContrast(foreground, background, dark = false)
+        if (out == foreground) return out
+        // 翻转时收敛纯黑/纯白（底栏高对比口径）。
+        return if (CskinContrastGuard.relativeLuminance(background) > 0.35) {
+            0xFF000000.toInt()
+        } else {
+            0xFFFFFFFF.toInt()
+        }
+    }
 
     fun toolbarIconKind(style: CskinStyleDef): String? =
         CskinIconGlyphMapper.toolbarIconKind(style)
@@ -268,7 +277,7 @@ object CskinCellLayers {
 
     private const val DEFAULT_CORNER_RADIUS = 8.5f
     private const val DEFAULT_INSET_H = 3.0f
-    private const val DEFAULT_INSET_TOP = 4.0f
+    private const val DEFAULT_INSET_TOP = 5.0f
     private const val DEFAULT_INSET_BOTTOM = 5.0f
 
     fun layersFor(
@@ -297,6 +306,33 @@ object CskinCellLayers {
                 dark = dark,
             )
         }
+        // 上划提示（声明 center 靠上，不压主字符）。
+        button.swipeUpForegroundStyle
+            ?.takeIf { it !in fgNames }
+            ?.let { document.styles[it] }
+            ?.let {
+                out += buildForegroundLayers(
+                    it, bgStyle?.normalColor ?: if (dark) 0xFF1C1C1E.toInt() else 0xFFD1D4D9.toInt(),
+                    state, schemeName, dark,
+                )
+            }
+        if (button.name.contains("gotoPrimary") &&
+            out.none { it.phase == "foreground" && !it.text.isNullOrEmpty() }
+        ) {
+            out += CskinSkinLayer(
+                type = "text", phase = "foreground", text = "返回",
+                normalColor = "#FFFFFF", fontSize = 14.0, biasX = 0.5, biasY = 0.5,
+            )
+        }
+        if ((button.name.contains("enter", true) || button.name.contains("return", true)) &&
+            out.none { it.phase == "foreground" && !it.text.isNullOrEmpty() }
+        ) {
+            out += CskinSkinLayer(
+                type = "text", phase = "foreground",
+                text = state.returnKeyLabel.takeIf { it.isNotBlank() } ?: "换行",
+                normalColor = "#FFFFFF", fontSize = 16.0, biasX = 0.5, biasY = 0.5,
+            )
+        }
         return out
     }
 
@@ -315,7 +351,7 @@ object CskinCellLayers {
             ?: lowerEdgeArgb
 
         val shadow = style.shadow ?: document.shadow
-        val shadowEnabled = shadow?.enabled == true && !CskinContrastGuard.isLowAlpha(normalArgb)
+        val shadowEnabled = shadow?.enabled != false && !CskinContrastGuard.isLowAlpha(normalArgb)
         val shadowColor = if (shadowEnabled) {
             shadow?.color ?: if (dark) 0x40000000 else 0x2E000000
         } else {
@@ -383,6 +419,21 @@ object CskinCellLayers {
                 )
             }
             CskinStyleType.ASSET_IMAGE, CskinStyleType.FILE_IMAGE -> {
+                val assetName = style.assetImageName.orEmpty()
+                if (assetName.contains("chinese", true) || assetName.contains("english", true)) {
+                    val zhFirst = assetName.contains("english", true)
+                    fun langLayer(text: String, x: Double, y: Double, size: Double) = CskinSkinLayer(
+                        type = "text", phase = "foreground", text = text,
+                        normalColor = formatSkinHexColor(fgColor),
+                        highlightColor = formatSkinHexColor(fgHighlight),
+                        fontSize = size, biasX = x, biasY = y,
+                    )
+                    return if (zhFirst) {
+                        listOf(langLayer("中", 0.32, 0.34, 11.0), langLayer("En", 0.64, 0.66, 15.0))
+                    } else {
+                        listOf(langLayer("En", 0.32, 0.34, 11.0), langLayer("中", 0.64, 0.66, 16.0))
+                    }
+                }
                 val ref = style.normalImageRef ?: style.assetImageName
                 if (ref.isNullOrBlank()) return emptyList()
                 listOf(
@@ -404,13 +455,14 @@ object CskinCellLayers {
             CskinStyleType.TEXT -> {
                 val template = style.text.orEmpty()
                 val resolved = if (template.contains('$')) {
+                    val label = state.returnKeyLabel.takeIf { it.isNotBlank() } ?: "换行"
                     val primary = KeyActionMapping.resolveForegroundLiveText(
                         template,
                         mapOf(
-                            "\$rimeSchemaName" to schemeName,
-                            "\$returnKeyType" to state.returnKeyLabel,
+                            com.jobeen.hime.skin.model.DynamicTextSource.SCHEME_NAME.jsonName to schemeName,
+                            com.jobeen.hime.skin.model.DynamicTextSource.RETURN_KEY_TYPE.jsonName to label,
                         ),
-                    )
+                    ).ifEmpty { if (template.contains("\$returnKeyType")) label else "" }
                     if (primary.contains('$')) {
                         CskinDynamicTextResolver.resolve(template, state, schemeName)
                     } else {

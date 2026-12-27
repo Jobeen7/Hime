@@ -261,15 +261,16 @@ class CskinHostWiringTest {
         assertEquals(1, CskinHostRouting.candidateIndexOrNull(1, 3))
         assertNull(CskinHostRouting.candidateIndexOrNull(3, 3))
         assertNull(CskinHostRouting.candidateIndexOrNull(-1, 3))
-        // horizontalSymbols / candidateContextMenu 安全空实现。
-        assertTrue(CskinHostRouting.toolbarSymbols().isEmpty())
+        // 清洁引擎包：horizontalSymbols 有默认符号，candidateContextMenu 三动作全派发。
+        assertTrue(CskinHostRouting.toolbarSymbols().isNotEmpty())
         assertEquals(
             CandidateMenuAction.SELECT,
             CskinHostRouting.candidateMenuDispatch(
                 CskinPanelRenderer.defaultCandidateMenuItems()[0],
             ),
         )
-        assertNull(
+        assertEquals(
+            CandidateMenuAction.COPY,
             CskinHostRouting.candidateMenuDispatch(
                 CskinPanelRenderer.defaultCandidateMenuItems()[1],
             ),

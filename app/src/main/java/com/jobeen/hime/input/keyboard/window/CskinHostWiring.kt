@@ -81,7 +81,7 @@ object CskinHostRouting {
     private const val PANEL_BAR_HEIGHT_DP = 45f
 
     fun panelBarHeightPx(density: Float): Int =
-        (PANEL_BAR_HEIGHT_DP * density).roundToInt().coerceAtLeast(1)
+        (PANEL_BAR_HEIGHT_DP * (density.takeIf { it > 0f } ?: 1f)).roundToInt()
 
     /** Complete layout routing for 26-key, 9-key, 14-key, alphabetic, symbolic, numeric, and panel. */
     fun cskinTypeFor(keyboardType: String?): String? = when (keyboardType?.trim()?.lowercase()) {
@@ -160,7 +160,7 @@ object CskinHostRouting {
     }
 
     private fun dispatchCommand(name: String, value: String?): CskinDispatch = when (name) {
-        "floatKeyboardType" -> CskinDispatch.Float(CskinFloatType.PANEL)
+        "floatKeyboardType" -> CskinDispatch.Float(CskinFloatingSpec.typeForActionValue(value))
         "#RimeSwitcher", "#方案切换" -> CskinDispatch.Key(KeyboardAction.ShowInputMethodPickerAction)
         "#收起键盘", "dismissKeyboard" -> CskinDispatch.Key(KeyboardAction.HideKeyboardAction)
         "#keyboardPerformance" -> CskinDispatch.Key(KeyboardAction.ShowPerformanceAction)
