@@ -30,9 +30,10 @@ object CskinSafeArchiveImporter {
      * canonicalization, blocking `..` escapes and symlink traversal.
      */
     fun withinBase(baseDir: File, candidate: File): Boolean {
-        val basePath = runCatching { baseDir.canonicalFile.toPath() }.getOrNull() ?: return false
-        val targetPath = runCatching { candidate.canonicalFile.toPath() }.getOrNull() ?: return false
-        return targetPath.startsWith(basePath)
+        // minSdk 24 无 File.toPath：canonical 路径字符串前缀判定（分隔符边界）。
+        val basePath = runCatching { baseDir.canonicalPath }.getOrNull() ?: return false
+        val targetPath = runCatching { candidate.canonicalPath }.getOrNull() ?: return false
+        return targetPath == basePath || targetPath.startsWith(basePath + File.separator)
     }
 
     fun importZipAtomically(
