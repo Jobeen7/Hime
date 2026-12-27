@@ -342,6 +342,7 @@ class CskinPanelRenderer(
     }
 
     companion object {
+        const val PANEL_BAR_HEIGHT_DP = 45f // 宿主守门面
 
         /**
          * Resolves preedit pill colors from the active Cskin light/dark state
@@ -413,13 +414,21 @@ class CskinPanelRenderer(
                 if (button.type == "horizontalSymbols" && document.toolbarEntries.isNotEmpty()) {
                     val limit = button.maxColumns ?: 8
                     for (entry in document.toolbarEntries.take(limit)) {
+                        // 按 styleName 前景图标映射，禁裸内部 ID 上屏（宿主适配）
+                        val entryButton = entry.styleName?.let { document.buttons[it] }
+                        val fgStyle = entryButton?.base?.foregroundStyles.orEmpty()
+                            .mapNotNull { document.styles[it] }.firstOrNull()
+                            ?: entry.styleName?.let { document.styles[it] }
+                        val kind = fgStyle?.let { CskinIconGlyphMapper.toolbarIconKind(it) }
+                        val glyph = fgStyle?.let { CskinVisuals.glyphFor(it) }.orEmpty()
                         val fg = if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
                         out += CskinToolbarChip(
-                            label = entry.label,
-                            isIcon = false,
+                            label = if (kind != null) glyph else "",
+                            isIcon = true,
                             colorArgb = fg,
                             action = CskinActionResolver.resolveRaw(entry.action),
-                            name = name,
+                            name = entry.label,
+                            iconKind = kind,
                         )
                     }
                     continue
@@ -501,7 +510,11 @@ class CskinPanelRenderer(
                 .firstOrNull()
 
             val rawColor = fgStyle?.normalColor ?: if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
-            val colorArgb = CskinContrastGuard.ensureContrast(rawColor, bgColor, dark = dark)
+            val colorArgb = if (dark) {
+                0xFFFFFFFF.toInt()
+            } else {
+                CskinContrastGuard.ensureContrast(rawColor, bgColor, dark = dark)
+            }
 
             if (fgStyle != null && fgStyle.type == CskinStyleType.SYSTEM_IMAGE) {
                 val kind = CskinIconGlyphMapper.toolbarIconKind(fgStyle)

@@ -80,10 +80,11 @@ sealed interface CskinDispatch {
 
 object CskinHostRouting {
 
-    private const val PANEL_BAR_HEIGHT_DP = 45f
+    const val PANEL_BAR_HEIGHT_DP = 45f
 
     fun panelBarHeightPx(density: Float): Int =
-        (PANEL_BAR_HEIGHT_DP * density).roundToInt().coerceAtLeast(1)
+        if (density <= 0f) PANEL_BAR_HEIGHT_DP.roundToInt()
+        else (PANEL_BAR_HEIGHT_DP * density).roundToInt().coerceAtLeast(1)
 
     fun cskinTypeFor(keyboardType: String?): String? = when (keyboardType?.trim()?.lowercase()) {
         "pinyin", "temp_pinyin", "pinyin26" -> "pinyin"
@@ -176,7 +177,9 @@ object CskinHostRouting {
             CskinDispatch.Key(KeyboardAction.SwitchKeyboardTypeAction("numeric"))
         "pinyinButton" ->
             CskinDispatch.Key(KeyboardAction.SwitchKeyboardTypeAction("pinyin"))
-        "floatKeyboardType" -> CskinDispatch.Float(CskinFloatType.KEYBOARD)
+        "floatKeyboardType" -> CskinDispatch.Float(
+            if (value == "panel") CskinFloatType.PANEL else CskinFloatType.KEYBOARD,
+        )
         "#RimeSwitcher", "#方案切换" -> CskinDispatch.Key(KeyboardAction.ShowInputMethodPickerAction)
         "dismissKeyboard", "#收起键盘" -> CskinDispatch.Key(KeyboardAction.HideKeyboardAction)
         "#keyboardPerformance" -> CskinDispatch.Key(KeyboardAction.ShowPerformanceAction)

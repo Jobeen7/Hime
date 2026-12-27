@@ -111,7 +111,7 @@ object CskinIconGlyphMapper {
             raw.contains("terminal") || raw.contains("script") || raw.contains("command") -> "terminal"
             raw.contains("heart") || raw.contains("phrase") || raw.contains("favorite") -> "heart"
             raw.contains("clipboard") || raw.contains("paste") || raw.contains("search") -> "clipboardSearch"
-            raw.contains("chevron.down") || raw.contains("dismiss") || raw.contains("keyboard_hide") -> "chevronDown"
+            raw.contains("chevron") || raw.contains("arrow_down") || raw.contains("expand_more") || raw.contains("dismiss") || raw.contains("keyboard_hide") -> "chevronDown"
             else -> null
         }
     }

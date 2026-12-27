@@ -51,7 +51,9 @@ sealed interface CskinKeyAction {
 
 fun isAllowedCskinOpenUrl(url: String): Boolean {
     val trimmed = url.trim()
-    return trimmed.startsWith("https://", ignoreCase = true)
+    if (!trimmed.startsWith("https://", ignoreCase = true)) return false
+    val host = trimmed.substring(8).substringBefore('/').substringBefore('?')
+    return host.isNotBlank() && host.contains('.')
 }
 
 object CskinLayoutGeometry {
@@ -269,7 +271,7 @@ object CskinCellLayers {
 
     private const val DEFAULT_CORNER_RADIUS = 8.5f
     private const val DEFAULT_INSET_H = 3.0f
-    private const val DEFAULT_INSET_TOP = 4.0f
+    private const val DEFAULT_INSET_TOP = 5.0f
     private const val DEFAULT_INSET_BOTTOM = 5.0f
 
     fun layersFor(
@@ -287,7 +289,8 @@ object CskinCellLayers {
             out += buildBackgroundLayer(bgStyle, document, dark)
         }
 
-        val fgNames = effective.foregroundStyles.orEmpty()
+        val fgNames = effective.foregroundStyles.orEmpty() +
+            listOfNotNull(button.swipeUpForegroundStyle)
         for (fgName in fgNames) {
             val fgStyle = document.styles[fgName] ?: continue
             out += buildForegroundLayers(
@@ -317,7 +320,7 @@ object CskinCellLayers {
             ?: lowerEdgeArgb
 
         val shadow = style.shadow ?: document.shadow
-        val shadowEnabled = shadow?.enabled == true && !CskinContrastGuard.isLowAlpha(normalArgb)
+        val shadowEnabled = (shadow?.enabled ?: true) && !CskinContrastGuard.isLowAlpha(normalArgb)
         val shadowColor = if (shadowEnabled) {
             shadow?.color ?: if (dark) 0x40000000 else 0x2E000000
         } else {
@@ -372,7 +375,24 @@ object CskinCellLayers {
             CskinStyleType.SYSTEM_IMAGE -> {
                 val glyph = CskinIconGlyphMapper.glyphFor(style)
                 val vectorKind = inferSemanticVectorKind(buttonName, style)
-                if (glyph == null && vectorKind == null) return emptyList()
+                if (glyph == null && vectorKind == null) {
+                    // 数字面返回键图标缺失兜底「返回」（宿主适配）
+                    if (buttonName.contains("goto", ignoreCase = true) ||
+                        buttonName.contains("return", ignoreCase = true)
+                    ) {
+                        return listOf(
+                            CskinSkinLayer(
+                                type = "text", phase = "foreground", text = "返回",
+                                fontSize = 16.0, fontWeight = 300,
+                                normalColor = formatSkinHexColor(fgColor),
+                                highlightColor = formatSkinHexColor(fgHighlight),
+                                biasX = style.centerX.toDouble(),
+                                biasY = style.centerY.toDouble(),
+                            ),
+                        )
+                    }
+                    return emptyList()
+                }
                 listOf(
                     CskinSkinLayer(
                         type = "text",
@@ -391,6 +411,28 @@ object CskinCellLayers {
             }
             CskinStyleType.ASSET_IMAGE, CskinStyleType.FILE_IMAGE -> {
                 val ref = style.normalImageRef ?: style.assetImageName
+                // 中/En 错落文字兜底（宿主适配：资产图缺失时清晰渲染）
+                if (ref != null && (ref.contains("chineseState") || ref.contains("englishState"))) {
+                    val zhMain = ref.contains("chineseState")
+                    return listOf(
+                        CskinSkinLayer(
+                            type = "text", phase = "foreground",
+                            text = if (zhMain) "中" else "En",
+                            fontSize = 16.0, fontWeight = 300,
+                            normalColor = formatSkinHexColor(fgColor),
+                            highlightColor = formatSkinHexColor(fgHighlight),
+                            biasX = 0.38, biasY = 0.42,
+                        ),
+                        CskinSkinLayer(
+                            type = "text", phase = "foreground",
+                            text = if (zhMain) "En" else "中",
+                            fontSize = 12.0, fontWeight = 300,
+                            normalColor = formatSkinHexColor(fgColor),
+                            highlightColor = formatSkinHexColor(fgHighlight),
+                            biasX = 0.64, biasY = 0.68,
+                        ),
+                    )
+                }
                 if (ref.isNullOrBlank()) return emptyList()
                 listOf(
                     CskinSkinLayer(
@@ -414,8 +456,8 @@ object CskinCellLayers {
                     val primary = KeyActionMapping.resolveForegroundLiveText(
                         template,
                         mapOf(
-                            "\$rimeSchemaName" to schemeName,
-                            "\$returnKeyType" to state.returnKeyLabel,
+                            "rimeSchemaName" to schemeName,
+                            "returnKeyType" to state.returnKeyLabel.ifBlank { "换行" },
                         ),
                     )
                     if (primary.contains('$')) {
@@ -432,7 +474,8 @@ object CskinCellLayers {
                         type = "text",
                         phase = "foreground",
                         text = resolved,
-                        fontSize = style.fontSize.toDouble(),
+                        fontSize = (style.fontSize * 0.92f).toDouble(),
+                        fontWeight = 300,
                         normalColor = formatSkinHexColor(fgColor),
                         highlightColor = formatSkinHexColor(fgHighlight),
                         biasX = style.centerX.toDouble(),

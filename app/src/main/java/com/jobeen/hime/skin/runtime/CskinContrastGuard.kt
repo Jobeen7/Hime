@@ -76,8 +76,8 @@ object CskinContrastGuard {
         val effectiveFg = compositeOver(foreground, effectiveBg)
         if (contrastRatio(effectiveFg, effectiveBg) >= minRatio) return foreground
         val whiteContrast = contrastRatio(0xFFFFFFFF.toInt(), effectiveBg)
-        val blackContrast = contrastRatio(0xFF111111.toInt(), effectiveBg)
-        return if (whiteContrast >= blackContrast) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
+        val blackContrast = contrastRatio(0xFF000000.toInt(), effectiveBg)
+        return if (whiteContrast >= blackContrast) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
     }
 
     /** Darkens an ARGB color subtly for default lower-edge / shadow fallback. */
