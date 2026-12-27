@@ -177,7 +177,7 @@ class CskinPanelRenderer(
     fun currentBandMode(): BandMode = currentBandMode
 
     private fun effectiveBarHeightDp(): Float =
-        document.toolbarHeight.coerceIn(32f, 72f)
+        PANEL_BAR_HEIGHT_DP // 条高恒定守门，不随皮肤声明
 
     private fun applyDocumentMenuItems() {
         val parsed = document.candidateContextMenu
