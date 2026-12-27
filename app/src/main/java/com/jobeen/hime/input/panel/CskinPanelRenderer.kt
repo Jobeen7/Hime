@@ -189,7 +189,7 @@ class CskinPanelRenderer(
         preeditColorsFor(document, dark)
 
     private fun effectiveBarHeightDp(): Float =
-        document.toolbarHeight.coerceIn(32f, 72f)
+        PANEL_BAR_HEIGHT_DP // 宿主守门：条高恒 45dp
 
     private fun applyDocumentMenuItems() {
         val parsed = document.candidateContextMenu
