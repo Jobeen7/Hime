@@ -456,7 +456,7 @@ object CskinCellLayers {
                     val primary = KeyActionMapping.resolveForegroundLiveText(
                         template,
                         mapOf(
-                            "rimeSchemaName" to schemeName,
+                            "schemeName" to schemeName,
                             "returnKeyType" to state.returnKeyLabel.ifBlank { "换行" },
                         ),
                     )
@@ -502,6 +502,8 @@ object CskinCellLayers {
             hint.contains("vibrat") || hint.contains("haptic") -> "vibration"
             hint.contains("transfer") || hint.contains("wifi") || hint.contains("finder") -> "transfer"
             hint.contains("inline") || hint.contains("embed") || hint.contains("grid") -> "inline"
+            hint.contains("hexagon") -> "hexagon"
+            hint.contains("goto") -> null
             hint.contains("keyboard") || hint.contains("key") -> "keyboard"
             hint.contains("home") -> "home"
             else -> null
