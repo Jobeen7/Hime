@@ -16,46 +16,14 @@ on:
 # virtualization: the classic emulator dies with HVF HV_UNSUPPORTED.
 # .github/scripts/cskin-emulator.sh uses the next-generation emulator
 # (emulators;latest, QEMU 11) with ANDROID_I_WANT_MY_TCG=yes,
-# -accel off and -gpu lavapipe (software TCG + software graphics).
+# -accel off and -gpu lavapipe (software TCG + software graphics),
+# plus slow-emulator ANR mitigations. Boot of this configuration was
+# verified on macos-latest (macos-26-arm64) before the probe job that
+# proved it was folded into this single job.
 jobs:
-  emulator-probe:
-    runs-on: macos-latest
-    timeout-minutes: 25
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21.0.13'
-
-      - name: Install next-gen emulator and API 37 arm64 image
-        run: |
-          set -euxo pipefail
-          SDK="$ANDROID_HOME"
-          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$SDK/cmdline-tools/latest/bin/sdkmanager" --channel=3 \
-            "emulators;latest" \
-            "system-images;android-37.0;default;arm64-v8a" \
-            "platform-tools"
-
-      - name: Boot arm64 emulator (probe)
-        run: bash .github/scripts/cskin-emulator.sh probe
-
-      - name: Upload probe screenshot and emulator log
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: cskin-emulator-probe
-          path: emulator-screenshots/
-          retention-days: 14
-
   emulator-screenshots:
-    needs: emulator-probe
     runs-on: macos-latest
-    timeout-minutes: 55
+    timeout-minutes: 75
 
     steps:
       - name: Checkout repository
@@ -98,7 +66,7 @@ jobs:
             "platform-tools"
 
       - name: Boot arm64 emulator and capture screenshots
-        run: bash .github/scripts/cskin-emulator.sh capture
+        run: bash .github/scripts/cskin-emulator.sh
 
       - name: Upload real emulator screenshots and logcat
         uses: actions/upload-artifact@v4
