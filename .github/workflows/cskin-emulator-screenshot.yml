@@ -29,7 +29,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Install native deps
-        run: bash install-deps.sh
+        run: /opt/homebrew/bin/bash install-deps.sh
 
       - name: Build FullDebug APK
         run: ./gradlew :app:assembleFullDebug :app:assembleFullDebugAndroidTest --stacktrace
