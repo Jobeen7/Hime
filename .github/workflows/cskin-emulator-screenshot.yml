@@ -19,10 +19,12 @@ on:
 # -accel off and -gpu lavapipe (software TCG + software graphics),
 # plus slow-emulator ANR mitigations. Boot of this configuration was
 # verified on macos-latest (macos-26-arm64) before the probe job that
-# proved it was folded into this single job.
+# proved it was folded into this single job. macos-15 (also arm64) is
+# used because macos-latest jobs sat queued and were cancelled after
+# 15 minutes twice in a row on 2026-12-27.
 jobs:
   emulator-screenshots:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 75
 
     steps:
