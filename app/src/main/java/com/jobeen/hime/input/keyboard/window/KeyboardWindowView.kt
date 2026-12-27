@@ -719,6 +719,9 @@ class KeyboardWindowView(
                 active, cskinState(), dark,
                 scheme?.name?.takeIf { it.isNotBlank() } ?: scheme?.id.orEmpty(),
             )
+            keyboardDoc?.document?.let { kbDoc ->
+                cskinHosts.applyPreeditAppearance(preeditPinner.view, null, kbDoc, dark)
+            }
         }.getOrElse { e ->
             DiagLog.w(
                 "skin", "cskin_host_sync_failed",

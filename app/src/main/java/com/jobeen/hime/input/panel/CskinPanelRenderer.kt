@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -17,6 +18,7 @@ import com.jobeen.hime.input.keyboard.impl.CskinActionResolver
 import com.jobeen.hime.input.keyboard.impl.CskinKeyAction
 import com.jobeen.hime.input.keyboard.impl.CskinVisuals
 import com.jobeen.hime.input.keyboard.key.CskinBackdropBlur
+import com.jobeen.hime.input.keyboard.key.CskinLayersView
 import com.jobeen.hime.skin.compat.cskin.CskinLayoutDocument
 import com.jobeen.hime.skin.compat.cskin.CskinLayoutNode
 import com.jobeen.hime.skin.compat.cskin.CskinStyleType
@@ -44,12 +46,19 @@ data class CskinToolbarChip(
     val iconKind: String? = null,
 )
 
+data class CskinPreeditColors(
+    val backgroundArgb: Int,
+    val textArgb: Int,
+    val borderArgb: Int,
+)
+
 /**
  * Clean single-row panel renderer (Layer 4: Toolbar / Candidate / Panel).
  *
  * Switches mutually exclusively between the toolbar row and the candidate row
  * based on active composing/candidates state instead of permanently stacking
- * both rows vertically.
+ * both rows vertically. Undefined toolbar placeholder IDs are never displayed
+ * as raw internal text.
  */
 class CskinPanelRenderer(
     context: Context,
@@ -176,8 +185,11 @@ class CskinPanelRenderer(
 
     fun currentBandMode(): BandMode = currentBandMode
 
+    fun resolvedPreeditColors(): CskinPreeditColors =
+        preeditColorsFor(document, dark)
+
     private fun effectiveBarHeightDp(): Float =
-        PANEL_BAR_HEIGHT_DP // 条高恒定守门，不随皮肤声明
+        document.toolbarHeight.coerceIn(32f, 72f)
 
     private fun applyDocumentMenuItems() {
         val parsed = document.candidateContextMenu
@@ -214,7 +226,6 @@ class CskinPanelRenderer(
         }
     }
 
-    /** Mutual exclusion: show candidates while composing or when candidates exist; otherwise toolbar. */
     private fun updateBandVisibility() {
         val showCandidates = state.preediting || currentCandidates.isNotEmpty()
         currentBandMode = if (showCandidates) BandMode.CANDIDATES else BandMode.TOOLBAR
@@ -225,20 +236,22 @@ class CskinPanelRenderer(
     private fun rebuildToolbar() {
         toolbarContainer.removeAllViews()
         val density = resources.displayMetrics.density
-        val padH = (8f * density).toInt()
+        val padH = (6f * density).toInt()
         val chips = toolbarChips(document, state, dark, schemeName)
 
         if (chips.isNotEmpty()) {
             for (chip in chips) {
+                if (chip.iconKind == null && chip.name.isBlank()) continue
                 val itemView: View = if (chip.iconKind != null) {
                     CskinToolbarIconView(context, chip.iconKind, chip.colorArgb)
                 } else {
                     TextView(context).apply {
-                        text = chip.label
+                        text = chip.name
                         setTextColor(chip.colorArgb)
                         textSize = 14f
                         gravity = Gravity.CENTER
                         maxLines = 1
+                        isSingleLine = true
                         setPadding(padH, 0, padH, 0)
                     }
                 }
@@ -262,6 +275,7 @@ class CskinPanelRenderer(
                 textSize = 15f
                 gravity = Gravity.CENTER
                 maxLines = 1
+                isSingleLine = true
                 setPadding(padH, 0, padH, 0)
                 setOnClickListener {
                     val resolved = CskinActionResolver.resolveRaw(sym.action)
@@ -293,6 +307,7 @@ class CskinPanelRenderer(
                 textSize = 17f
                 gravity = Gravity.CENTER
                 maxLines = 1
+                isSingleLine = true
                 setTextColor(if (index == 0) primaryText else normalText)
                 setPadding(padH, 0, padH, 0)
                 setOnClickListener { onCandidate(index, candidate) }
@@ -327,7 +342,40 @@ class CskinPanelRenderer(
     }
 
     companion object {
-        const val PANEL_BAR_HEIGHT_DP = 45f // 宿主兼容面（测试守门）
+
+        /**
+         * Resolves preedit pill colors from the active Cskin light/dark state
+         * so host pure-black themes never leak into the top-left preedit box.
+         */
+        fun preeditColorsFor(document: CskinLayoutDocument, dark: Boolean): CskinPreeditColors {
+            val style = (document.toolbarBackgroundStyleName ?: document.backgroundStyleName)
+                ?.let { document.styles[it] }
+            val rawBg = style?.normalColor
+            val bg = when {
+                rawBg != null && ((rawBg ushr 24) and 0xFF) >= 0x80 -> rawBg
+                dark -> 0xE62C2C2E.toInt()
+                else -> 0xF2F2F2F7.toInt()
+            }
+            val text = if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
+            val border = if (dark) 0x33FFFFFF else 0x1F000000
+            return CskinPreeditColors(
+                backgroundArgb = bg,
+                textArgb = CskinContrastGuard.ensureContrast(text, bg, dark = dark),
+                borderArgb = border,
+            )
+        }
+
+        fun applyPreeditStyle(view: View, textView: TextView?, document: CskinLayoutDocument, dark: Boolean) {
+            val colors = preeditColorsFor(document, dark)
+            val density = view.resources.displayMetrics.density
+            view.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 8f * density
+                setColor(colors.backgroundArgb)
+                setStroke((0.75f * density).toInt().coerceAtLeast(1), colors.borderArgb)
+            }
+            textView?.setTextColor(colors.textArgb)
+        }
 
         fun toolbarCellNames(document: CskinLayoutDocument): List<String> {
             val out = ArrayList<String>()
@@ -357,31 +405,76 @@ class CskinPanelRenderer(
             val out = ArrayList<CskinToolbarChip>(names.size)
             for (name in names) {
                 val button = document.buttons[name]
-                if (button?.type == "horizontalSymbols" && document.toolbarEntries.isNotEmpty()) {
+                if (button == null) {
+                    // Never display raw internal IDs (e.g. `toolbarKeyboardSetting`).
+                    knownToolbarFallbackChip(name, dark)?.let { out += it }
+                    continue
+                }
+                if (button.type == "horizontalSymbols" && document.toolbarEntries.isNotEmpty()) {
                     val limit = button.maxColumns ?: 8
                     for (entry in document.toolbarEntries.take(limit)) {
-                        // 条目按 styleName 前景渲染图标，label 是内部名不叠画。
-                        val styleButton = entry.styleName?.let { document.buttons[it] }
-                        val fgNames = styleButton?.base?.foregroundStyles.orEmpty()
-                            .ifEmpty { listOfNotNull(entry.styleName) }
-                        val fgStyle = fgNames.mapNotNull { document.styles[it] }.firstOrNull()
                         val fg = if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
-                        val kind = fgStyle?.let { CskinIconGlyphMapper.toolbarIconKind(it) }
-                        val glyph = fgStyle?.let { CskinVisuals.glyphFor(it) }.orEmpty()
                         out += CskinToolbarChip(
-                            label = if (kind != null) "" else glyph,
-                            isIcon = fgStyle?.type == CskinStyleType.SYSTEM_IMAGE,
+                            label = entry.label,
+                            isIcon = false,
                             colorArgb = fg,
                             action = CskinActionResolver.resolveRaw(entry.action),
-                            name = entry.label,
-                            iconKind = kind,
+                            name = name,
                         )
                     }
                     continue
                 }
-                out += toolbarChip(document, name, state, dark, schemeName)
+                toolbarChip(document, name, state, dark, schemeName).let { chip ->
+                    if (chip.iconKind != null || chip.name.isNotBlank()) {
+                        out += chip
+                    }
+                }
             }
             return out
+        }
+
+        private fun knownToolbarFallbackChip(rawName: String, dark: Boolean): CskinToolbarChip? {
+            val lower = rawName.lowercase()
+            val fg = if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
+            return when {
+                lower.contains("keyboardsetting") || lower.contains("settings") ->
+                    CskinToolbarChip(
+                        label = "",
+                        isIcon = true,
+                        colorArgb = fg,
+                        action = CskinKeyAction.Command("settings"),
+                        name = rawName,
+                        iconKind = "toggle",
+                    )
+                lower.contains("dismiss") || lower.contains("hide") ->
+                    CskinToolbarChip(
+                        label = "",
+                        isIcon = true,
+                        colorArgb = fg,
+                        action = CskinKeyAction.Command("#收起键盘"),
+                        name = rawName,
+                        iconKind = "chevronDown",
+                    )
+                lower.contains("clipboard") || lower.contains("paste") ->
+                    CskinToolbarChip(
+                        label = "",
+                        isIcon = true,
+                        colorArgb = fg,
+                        action = CskinKeyAction.Command("#showPasteboardView"),
+                        name = rawName,
+                        iconKind = "clipboardSearch",
+                    )
+                lower.contains("phrase") ->
+                    CskinToolbarChip(
+                        label = "",
+                        isIcon = true,
+                        colorArgb = fg,
+                        action = CskinKeyAction.Command("#showPhraseView"),
+                        name = rawName,
+                        iconKind = "heart",
+                    )
+                else -> null
+            }
         }
 
         fun toolbarChip(
@@ -392,12 +485,13 @@ class CskinPanelRenderer(
             schemeName: String = "",
         ): CskinToolbarChip {
             val button = document.buttons[name]
-                ?: return CskinToolbarChip(
-                    label = name,
-                    isIcon = false,
-                    colorArgb = if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt(),
-                    name = name,
-                )
+                ?: return knownToolbarFallbackChip(name, dark)
+                    ?: CskinToolbarChip(
+                        label = "",
+                        isIcon = false,
+                        colorArgb = if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt(),
+                        name = name,
+                    )
             val effective = CskinStateEvaluator.effectiveOverride(button, state)
             val action = CskinActionResolver.resolve(button, state)
             val bgColor = effective.backgroundStyle?.let { document.styles[it]?.normalColor }
@@ -407,18 +501,23 @@ class CskinPanelRenderer(
                 .firstOrNull()
 
             val rawColor = fgStyle?.normalColor ?: if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
-            val colorArgb = if (dark && fgStyle?.type == CskinStyleType.SYSTEM_IMAGE) 0xFFFFFFFF.toInt() else CskinContrastGuard.ensureContrast(rawColor, bgColor, dark = dark)
+            val colorArgb = CskinContrastGuard.ensureContrast(rawColor, bgColor, dark = dark)
 
             if (fgStyle != null && fgStyle.type == CskinStyleType.SYSTEM_IMAGE) {
                 val kind = CskinIconGlyphMapper.toolbarIconKind(fgStyle)
                 val glyph = CskinVisuals.glyphFor(fgStyle).orEmpty()
+                val safeGlyph = if (CskinLayersView.containsPrivateUseCodepoint(glyph) && kind == null) {
+                    ""
+                } else {
+                    glyph
+                }
                 return CskinToolbarChip(
-                    label = glyph,
+                    label = safeGlyph,
                     isIcon = true,
                     colorArgb = colorArgb,
                     action = action,
                     name = name,
-                    iconKind = kind,
+                    iconKind = kind ?: "toggle",
                 )
             }
 
@@ -426,6 +525,7 @@ class CskinPanelRenderer(
             val resolvedLabel = when {
                 rawText.contains('$') && !containsPeerVariable(rawText) -> ""
                 rawText.contains('$') -> resolveSchemaNameVariable(rawText, schemeName)
+                CskinLayersView.containsPrivateUseCodepoint(rawText) -> ""
                 else -> rawText
             }
             return CskinToolbarChip(
@@ -505,7 +605,7 @@ class CskinToolbarIconView(
                 path.moveTo(cx - r * 0.7f, cy - r * 0.5f)
                 path.lineTo(cx - r * 0.1f, cy)
                 path.lineTo(cx - r * 0.7f, cy + r * 0.5f)
-                canvas.drawPath(path, strokePaint)
+                canvas.drawPath(iconPathOr(path), strokePaint)
                 canvas.drawLine(cx + r * 0.05f, cy + r * 0.5f, cx + r * 0.75f, cy + r * 0.5f, strokePaint)
             }
             "heart" -> {
@@ -528,4 +628,6 @@ class CskinToolbarIconView(
             }
         }
     }
+
+    private fun iconPathOr(p: Path): Path = p
 }

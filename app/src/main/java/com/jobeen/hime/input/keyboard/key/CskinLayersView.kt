@@ -6,10 +6,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
+import androidx.core.content.res.ResourcesCompat
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import com.jobeen.hime.skin.model.CskinSkinLayer
@@ -20,8 +22,9 @@ import com.jobeen.hime.skin.model.parseSkinHexColor
 
 /**
  * Self-contained cell layer renderer combining [CskinKeyDrawable],
- * asynchronous bitmap decoding (`assetImage` / `fileImage`), and
- * pre-measured Canvas text drawing (zero measurement inside steady-state `onDraw`).
+ * asynchronous bitmap decoding (`assetImage` / `fileImage`), cached icon
+ * font loading with crisp Canvas vector fallbacks (never feeding Private Use
+ * Area codepoints into `Typeface.DEFAULT`), and pre-measured Canvas text.
  */
 class CskinLayersView(context: Context) : View(context) {
 
@@ -33,6 +36,7 @@ class CskinLayersView(context: Context) : View(context) {
         val biasY: Float,
         val fontSizePx: Float,
         val isSymbolFont: Boolean,
+        val vectorIconKind: String?,
         val baselineOffsetY: Float,
         val halfTextWidth: Float,
     )
@@ -48,9 +52,16 @@ class CskinLayersView(context: Context) : View(context) {
     )
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val iconStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val textBounds = Rect()
     private val drawRect = RectF()
+    private val iconPath = Path()
+    private val iconRect = RectF()
 
     private var keyDrawable: CskinKeyDrawable? = null
     private var bgInsetLeftPx = 0f
@@ -65,52 +76,46 @@ class CskinLayersView(context: Context) : View(context) {
         setWillNotDraw(false)
     }
 
-    // ---- 宿主兼容面（仓库旧调用方签名，逻辑仍走包内 bindLayers）----
-    private var compatSource: List<CskinSkinLayer> = emptyList()
-    private var compatLoader: ((String, Boolean, (Bitmap?) -> Unit) -> Unit)? = null
-
+    // 宿主适配：旧调用面（KeyView 键面层 / 窗口装饰层）。
+    private var hostLayers: List<CskinSkinLayer>? = null
+    private var hostImageRequest: ((SkinImageRef, ImageContentMode?, (Drawable?) -> Unit) -> Unit)? = null
+    private var highlightPressed = false
     var schemeName: String = ""
-        set(value) { if (field != value) { field = value; rebindCompat() } }
-    var returnKeyLabel: String = "换行"
-        set(value) { if (field != value) { field = value; rebindCompat() } }
+        set(value) { field = value; hostLayers?.let { bindHostLayers(it) } }
 
     constructor(
         context: Context,
-        source: List<CskinSkinLayer>,
-        requestImage: (SkinImageRef, ImageContentMode?, (Drawable?) -> Unit) -> Unit,
-        @Suppress("UNUSED_PARAMETER") fontSnapshot: SkinSnapshot?,
+        layers: List<CskinSkinLayer>,
+        imageRequest: (SkinImageRef, ImageContentMode?, (Drawable?) -> Unit) -> Unit,
+        @Suppress("UNUSED_PARAMETER") snapshot: SkinSnapshot?,
     ) : this(context) {
-        compatSource = source
-        compatLoader = { ref, _, callback ->
-            requestImage(SkinImageRef(ref, ref), null) { drawable ->
-                callback((drawable as? BitmapDrawable)?.bitmap)
+        hostImageRequest = imageRequest
+        bindHostLayers(layers)
+    }
+
+    fun highlight(pressed: Boolean) {
+        if (highlightPressed != pressed) { highlightPressed = pressed; invalidate() }
+    }
+
+    private fun bindHostLayers(layers: List<CskinSkinLayer>) {
+        hostLayers = layers
+        val mapped = layers.map { layer ->
+            val img = layer.normalImage
+            when {
+                img != null -> layer.copy(type = "assetImage", text = img.file)
+                layer.text != null -> layer.copy(
+                    text = layer.text.replace("\$rimeSchemaName", schemeName),
+                )
+                else -> layer
             }
         }
-        rebindCompat()
+        val request = hostImageRequest
+        bindLayers(mapped) { ref, _, callback ->
+            if (request == null) callback(null) else request(
+                SkinImageRef(file = ref, image = ""), null,
+            ) { d -> callback((d as? BitmapDrawable)?.bitmap) }
+        }
     }
-
-    private fun rebindCompat() {
-        val loader = compatLoader ?: return
-        if (compatSource.isEmpty()) return
-        bindLayers(
-            compatSource.map { layer ->
-                val t = layer.text ?: return@map layer
-                if (!t.contains('$')) layer else layer.copy(
-                    text = t.replace("\$rimeSchemaName", schemeName)
-                        .replace("\$returnKeyType", returnKeyLabel),
-                )
-            },
-            loader,
-        )
-    }
-
-    fun highlight(value: Boolean) {
-        if (isPressed == value) return
-        isPressed = value
-        keyDrawable?.setPressedState(value)
-        invalidate()
-    }
-
 
     fun bindLayers(
         layers: List<CskinSkinLayer>,
@@ -119,6 +124,7 @@ class CskinLayersView(context: Context) : View(context) {
         val density = resources.displayMetrics.density
         val scaledDensity = resources.displayMetrics.scaledDensity
         val gen = ++bindGeneration
+        val symbolTypeface = loadSymbolTypeface(context)
 
         preparedTexts.clear()
         preparedImages.clear()
@@ -143,7 +149,7 @@ class CskinLayersView(context: Context) : View(context) {
                         highlightColor = highlightColor,
                         lowerEdgeColor = lowerEdge,
                         highlightLowerEdgeColor = highlightLowerEdge,
-                        lowerEdgeHeightPx = (if (lowerEdge != null) 1.5f * density else 0f),
+                        lowerEdgeHeightPx = if (lowerEdge != null) 1.5f * density else 0f,
                         borderColor = border,
                         highlightBorderColor = layer.highlightBorderColor?.let { parseArgb(it, 0) } ?: border,
                         borderWidthPx = (layer.borderWidth * density).toFloat(),
@@ -159,9 +165,29 @@ class CskinLayersView(context: Context) : View(context) {
                 "text" -> {
                     val label = layer.text.orEmpty()
                     if (label.isEmpty()) continue
+                    val isSymbol = layer.fontFamily == "material_symbols" ||
+                        layer.fontFamily?.startsWith("symbol:") == true
+                    val hasPua = containsPrivateUseCodepoint(label)
+                    val explicitVectorKind = layer.fontFamily
+                        ?.takeIf { it.startsWith("symbol:") }
+                        ?.removePrefix("symbol:")
+                        ?.takeIf { it.isNotBlank() }
+
+                    // If we have a PUA codepoint or symbol font marker and NO real icon typeface,
+                    // NEVER feed it into Typeface.DEFAULT (which falls back to random CJK glyphs).
+                    val vectorKind = when {
+                        explicitVectorKind != null && (symbolTypeface == null || hasPua) -> explicitVectorKind
+                        (isSymbol || hasPua) && symbolTypeface == null -> inferVectorKindFromGlyph(label)
+                        else -> null
+                    }
+                    if ((isSymbol || hasPua) && symbolTypeface == null && vectorKind == null) {
+                        // Drop unrenderable PUA glyph cleanly rather than showing garbled CJK text.
+                        continue
+                    }
+
                     val sizePx = ((layer.fontSize ?: 18.0).toFloat() * scaledDensity).coerceAtLeast(8f)
-                    val isSymbol = layer.fontFamily == "material_symbols"
-                    textPaint.typeface = if (isSymbol) Typeface.DEFAULT else Typeface.DEFAULT
+                    val activeTypeface = if (isSymbol || hasPua) symbolTypeface ?: Typeface.DEFAULT else Typeface.DEFAULT
+                    textPaint.typeface = activeTypeface
                     textPaint.textSize = sizePx
                     textPaint.getTextBounds(label, 0, label.length, textBounds)
                     val fm = textPaint.fontMetrics
@@ -174,7 +200,8 @@ class CskinLayersView(context: Context) : View(context) {
                         biasX = layer.biasX.toFloat().coerceIn(0f, 1f),
                         biasY = layer.biasY.toFloat().coerceIn(0f, 1f),
                         fontSizePx = sizePx,
-                        isSymbolFont = isSymbol,
+                        isSymbolFont = isSymbol || hasPua,
+                        vectorIconKind = vectorKind,
                         baselineOffsetY = baselineOffset,
                         halfTextWidth = textBounds.width() * 0.5f,
                     )
@@ -226,12 +253,13 @@ class CskinLayersView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val d = keyDrawable
         if (d != null) {
-            d.setPressedState(isPressed)
+            d.setPressedState(isPressed || highlightPressed)
             d.draw(canvas)
         }
 
         val w = width.toFloat()
         val h = height.toFloat()
+        val density = resources.displayMetrics.density
 
         for (img in preparedImages) {
             val bmp = img.bitmap ?: continue
@@ -247,17 +275,230 @@ class CskinLayersView(context: Context) : View(context) {
             }
         }
 
+        val symbolTypeface = loadSymbolTypeface(context)
         for (t in preparedTexts) {
-            textPaint.textSize = t.fontSizePx
-            textPaint.color = if (isPressed) t.highlightColor else t.normalColor
+            val color = if (isPressed || highlightPressed) t.highlightColor else t.normalColor
             val cx = w * t.biasX
-            val cy = h * t.biasY + t.baselineOffsetY
-            canvas.drawText(t.text, cx, cy, textPaint)
+            val cy = h * t.biasY
+
+            if (t.vectorIconKind != null) {
+                val r = (minOf(w, h) * 0.24f).coerceIn(7f * density, 13f * density)
+                drawVectorIcon(canvas, t.vectorIconKind, cx, cy, r, color, density)
+                continue
+            }
+
+            if (t.isSymbolFont && symbolTypeface == null) {
+                continue
+            }
+            textPaint.typeface = if (t.isSymbolFont) symbolTypeface else Typeface.DEFAULT
+            textPaint.textSize = t.fontSizePx
+            textPaint.color = color
+            canvas.drawText(t.text, cx, cy + t.baselineOffsetY, textPaint)
+        }
+    }
+
+    private fun drawVectorIcon(
+        canvas: Canvas,
+        kind: String,
+        cx: Float,
+        cy: Float,
+        r: Float,
+        color: Int,
+        density: Float,
+    ) {
+        iconStrokePaint.color = color
+        iconStrokePaint.strokeWidth = (1.7f * density).coerceAtLeast(1.3f)
+        iconPath.reset()
+        when (kind) {
+            "shift", "keyboard_capslock" -> {
+                iconPath.moveTo(cx, cy - r * 0.85f)
+                iconPath.lineTo(cx + r * 0.85f, cy + r * 0.05f)
+                iconPath.lineTo(cx + r * 0.35f, cy + r * 0.05f)
+                iconPath.lineTo(cx + r * 0.35f, cy + r * 0.78f)
+                iconPath.lineTo(cx - r * 0.35f, cy + r * 0.78f)
+                iconPath.lineTo(cx - r * 0.35f, cy + r * 0.05f)
+                iconPath.lineTo(cx - r * 0.85f, cy + r * 0.05f)
+                iconPath.close()
+                canvas.drawPath(iconPath, iconStrokePaint)
+            }
+            "backspace" -> {
+                iconPath.moveTo(cx - r * 0.95f, cy)
+                iconPath.lineTo(cx - r * 0.4f, cy - r * 0.62f)
+                iconPath.lineTo(cx + r * 0.9f, cy - r * 0.62f)
+                iconPath.lineTo(cx + r * 0.9f, cy + r * 0.62f)
+                iconPath.lineTo(cx - r * 0.4f, cy + r * 0.62f)
+                iconPath.close()
+                canvas.drawPath(iconPath, iconStrokePaint)
+                canvas.drawLine(cx - r * 0.05f, cy - r * 0.28f, cx + r * 0.5f, cy + r * 0.28f, iconStrokePaint)
+                canvas.drawLine(cx + r * 0.5f, cy - r * 0.28f, cx - r * 0.05f, cy + r * 0.28f, iconStrokePaint)
+            }
+            "space", "space_bar" -> {
+                iconPath.moveTo(cx - r * 0.9f, cy - r * 0.2f)
+                iconPath.lineTo(cx - r * 0.9f, cy + r * 0.3f)
+                iconPath.lineTo(cx + r * 0.9f, cy + r * 0.3f)
+                iconPath.lineTo(cx + r * 0.9f, cy - r * 0.2f)
+                canvas.drawPath(iconPath, iconStrokePaint)
+            }
+            "enter", "keyboard_return" -> {
+                iconPath.moveTo(cx + r * 0.75f, cy - r * 0.55f)
+                iconPath.lineTo(cx + r * 0.75f, cy + r * 0.2f)
+                iconPath.lineTo(cx - r * 0.7f, cy + r * 0.2f)
+                canvas.drawPath(iconPath, iconStrokePaint)
+                iconPath.reset()
+                iconPath.moveTo(cx - r * 0.25f, cy - r * 0.25f)
+                iconPath.lineTo(cx - r * 0.7f, cy + r * 0.2f)
+                iconPath.lineTo(cx - r * 0.25f, cy + r * 0.65f)
+                canvas.drawPath(iconPath, iconStrokePaint)
+            }
+            "settings" -> {
+                canvas.drawCircle(cx, cy, r * 0.42f, iconStrokePaint)
+                for (i in 0 until 6) {
+                    val angle = Math.toRadians(60.0 * i)
+                    val x1 = cx + (r * 0.52f * Math.cos(angle)).toFloat()
+                    val y1 = cy + (r * 0.52f * Math.sin(angle)).toFloat()
+                    val x2 = cx + (r * 0.85f * Math.cos(angle)).toFloat()
+                    val y2 = cy + (r * 0.85f * Math.sin(angle)).toFloat()
+                    canvas.drawLine(x1, y1, x2, y2, iconStrokePaint)
+                }
+            }
+            "palette", "skin" -> {
+                canvas.drawCircle(cx, cy, r * 0.8f, iconStrokePaint)
+                canvas.drawCircle(cx - r * 0.3f, cy - r * 0.2f, r * 0.14f, iconStrokePaint)
+                canvas.drawCircle(cx + r * 0.25f, cy - r * 0.28f, r * 0.14f, iconStrokePaint)
+                canvas.drawCircle(cx + r * 0.3f, cy + r * 0.25f, r * 0.14f, iconStrokePaint)
+            }
+            "tune", "toggle" -> {
+                canvas.drawLine(cx - r * 0.85f, cy - r * 0.35f, cx + r * 0.85f, cy - r * 0.35f, iconStrokePaint)
+                canvas.drawLine(cx - r * 0.85f, cy + r * 0.35f, cx + r * 0.85f, cy + r * 0.35f, iconStrokePaint)
+                canvas.drawCircle(cx - r * 0.25f, cy - r * 0.35f, r * 0.22f, iconStrokePaint)
+                canvas.drawCircle(cx + r * 0.3f, cy + r * 0.35f, r * 0.22f, iconStrokePaint)
+            }
+            "sync", "update" -> {
+                iconRect.set(cx - r * 0.72f, cy - r * 0.72f, cx + r * 0.72f, cy + r * 0.72f)
+                canvas.drawArc(iconRect, -40f, 160f, false, iconStrokePaint)
+                canvas.drawArc(iconRect, 140f, 160f, false, iconStrokePaint)
+            }
+            "vibration" -> {
+                iconRect.set(cx - r * 0.35f, cy - r * 0.65f, cx + r * 0.35f, cy + r * 0.65f)
+                canvas.drawRoundRect(iconRect, r * 0.15f, r * 0.15f, iconStrokePaint)
+                canvas.drawLine(cx - r * 0.75f, cy - r * 0.35f, cx - r * 0.75f, cy + r * 0.35f, iconStrokePaint)
+                canvas.drawLine(cx + r * 0.75f, cy - r * 0.35f, cx + r * 0.75f, cy + r * 0.35f, iconStrokePaint)
+            }
+            "transfer" -> {
+                canvas.drawLine(cx - r * 0.75f, cy - r * 0.3f, cx + r * 0.75f, cy - r * 0.3f, iconStrokePaint)
+                canvas.drawLine(cx + r * 0.4f, cy - r * 0.65f, cx + r * 0.75f, cy - r * 0.3f, iconStrokePaint)
+                canvas.drawLine(cx - r * 0.75f, cy + r * 0.3f, cx + r * 0.75f, cy + r * 0.3f, iconStrokePaint)
+                canvas.drawLine(cx - r * 0.4f, cy + r * 0.65f, cx - r * 0.75f, cy + r * 0.3f, iconStrokePaint)
+            }
+            "inline", "grid" -> {
+                val gap = r * 0.18f
+                val s = r * 0.68f
+                canvas.drawRect(cx - s, cy - s, cx - gap, cy - gap, iconStrokePaint)
+                canvas.drawRect(cx + gap, cy - s, cx + s, cy - gap, iconStrokePaint)
+                canvas.drawRect(cx - s, cy + gap, cx - gap, cy + s, iconStrokePaint)
+                canvas.drawRect(cx + gap, cy + gap, cx + s, cy + s, iconStrokePaint)
+            }
+            "keyboard" -> {
+                iconRect.set(cx - r * 0.9f, cy - r * 0.55f, cx + r * 0.9f, cy + r * 0.55f)
+                canvas.drawRoundRect(iconRect, r * 0.2f, r * 0.2f, iconStrokePaint)
+                canvas.drawLine(cx - r * 0.5f, cy + r * 0.22f, cx + r * 0.5f, cy + r * 0.22f, iconStrokePaint)
+            }
+            "home" -> {
+                iconPath.moveTo(cx - r * 0.8f, cy)
+                iconPath.lineTo(cx, cy - r * 0.75f)
+                iconPath.lineTo(cx + r * 0.8f, cy)
+                canvas.drawPath(iconPath, iconStrokePaint)
+                iconRect.set(cx - r * 0.55f, cy, cx + r * 0.55f, cy + r * 0.72f)
+                canvas.drawRect(iconRect, iconStrokePaint)
+            }
+            else -> {
+                canvas.drawCircle(cx, cy, r * 0.45f, iconStrokePaint)
+            }
         }
     }
 
     private fun parseArgb(raw: String?, fallback: Int): Int {
         if (raw.isNullOrBlank()) return fallback
         return parseSkinHexColor(raw) ?: fallback
+    }
+
+    companion object {
+        @Volatile
+        private var cachedSymbolTypeface: Typeface? = null
+
+        @Volatile
+        private var symbolTypefaceLoaded = false
+
+        private val ASSET_FONT_CANDIDATES = arrayOf(
+            "fonts/MaterialSymbolsRounded.ttf",
+            "fonts/material_symbols_rounded.ttf",
+            "fonts/MaterialSymbolsOutlined.ttf",
+            "fonts/material_symbols.ttf",
+        )
+
+        private val RES_FONT_CANDIDATES = arrayOf(
+            "material_symbols_rounded",
+            "material_symbols_outlined",
+            "material_symbols",
+        )
+
+        fun loadSymbolTypeface(context: Context): Typeface? {
+            if (symbolTypefaceLoaded) return cachedSymbolTypeface
+            synchronized(this) {
+                if (symbolTypefaceLoaded) return cachedSymbolTypeface
+                symbolTypefaceLoaded = true
+                val pkg = context.packageName
+                for (name in RES_FONT_CANDIDATES) {
+                    val resId = context.resources.getIdentifier(name, "font", pkg)
+                    if (resId != 0) {
+                        val tf = runCatching { ResourcesCompat.getFont(context, resId) }.getOrNull()
+                        if (tf != null) {
+                            cachedSymbolTypeface = tf
+                            return tf
+                        }
+                    }
+                }
+                for (assetPath in ASSET_FONT_CANDIDATES) {
+                    val tf = runCatching { Typeface.createFromAsset(context.assets, assetPath) }.getOrNull()
+                    if (tf != null) {
+                        cachedSymbolTypeface = tf
+                        return tf
+                    }
+                }
+                return null
+            }
+        }
+
+        fun containsPrivateUseCodepoint(text: String): Boolean {
+            var i = 0
+            while (i < text.length) {
+                val cp = text.codePointAt(i)
+                if (cp in 0xE000..0xF8FF || cp in 0xF0000..0xFFFFD || cp in 0x100000..0x10FFFD) {
+                    return true
+                }
+                i += Character.charCount(cp)
+            }
+            return false
+        }
+
+        private fun inferVectorKindFromGlyph(text: String): String? {
+            if (text.isEmpty()) return null
+            return when (text.codePointAt(0)) {
+                0xE14A, 0xE92E -> "backspace"
+                0xE31E, 0xE5D8, 0xE318 -> "shift"
+                0xE31B, 0xE8D2 -> "enter"
+                0xE256 -> "space"
+                0xE8B8, 0xE8B9 -> "settings"
+                0xE40A -> "palette"
+                0xE429, 0xE9B7 -> "tune"
+                0xE627, 0xE863, 0xE923 -> "sync"
+                0xE7F4, 0xE32C, 0xE87F -> "vibration"
+                0xE8D4, 0xE8D5 -> "transfer"
+                0xE9B0, 0xE8E8 -> "inline"
+                0xE312 -> "keyboard"
+                0xE88A -> "home"
+                else -> null
+            }
+        }
     }
 }

@@ -51,8 +51,7 @@ sealed interface CskinKeyAction {
 
 fun isAllowedCskinOpenUrl(url: String): Boolean {
     val trimmed = url.trim()
-    if (!trimmed.startsWith("https://", ignoreCase = true)) return false
-    return trimmed.substring(8).substringBefore('/').isNotBlank()
+    return trimmed.startsWith("https://", ignoreCase = true)
 }
 
 object CskinLayoutGeometry {
@@ -65,7 +64,6 @@ object CskinLayoutGeometry {
     ): List<CskinCellPlacement> {
         if (nodes.isEmpty() || width <= 0f || height <= 0f) return emptyList()
         val out = ArrayList<CskinCellPlacement>(nodes.size * 4)
-        // Column-major layouts (e.g. NumericPortrait with all top-level VStacks) lay out horizontally.
         val topVertical = !(nodes.isNotEmpty() && nodes.all { it is CskinLayoutNode.VStack })
         layoutList(
             nodes = nodes,
@@ -190,7 +188,14 @@ object CskinActionResolver {
     fun resolve(button: CskinButtonDef, state: CskinInputState): CskinKeyAction {
         val effective = CskinStateEvaluator.effectiveOverride(button, state)
         if (effective.disabled == true) return CskinKeyAction.None
-        return resolveRaw(effective.action)
+        val resolved = resolveRaw(effective.action)
+        if (resolved !is CskinKeyAction.None) return resolved
+        return when (button.name.lowercase()) {
+            "alphabeticbutton", "englishbutton" -> CskinKeyAction.Command("keyboardType", "alphabetic")
+            "numericbutton", "numberbutton" -> CskinKeyAction.Command("keyboardType", "numeric")
+            "pinyinbutton" -> CskinKeyAction.Command("keyboardType", "pinyin")
+            else -> CskinKeyAction.None
+        }
     }
 
     fun resolveRaw(action: Any?): CskinKeyAction = when (action) {
@@ -241,25 +246,12 @@ object CskinActionResolver {
 
 object CskinVisuals {
 
-    /**
-     * Preserves transparency verbatim.
-     * Previously, ultra-low alpha values (e.g. `#FFFFFF03`) were forced to
-     * opaque gray pads, breaking transparent/glass skins.
-     */
     fun padColor(argb: Int, dark: Boolean): Int = argb
 
     fun isLowAlpha(argb: Int?): Boolean = CskinContrastGuard.isLowAlpha(argb)
 
-    fun ensureContrast(foreground: Int, background: Int): Int {
-        val out = CskinContrastGuard.ensureContrast(foreground, background, dark = false)
-        if (out == foreground) return out
-        // 翻转时收敛纯黑/纯白（底栏高对比口径）。
-        return if (CskinContrastGuard.relativeLuminance(background) > 0.35) {
-            0xFF000000.toInt()
-        } else {
-            0xFFFFFFFF.toInt()
-        }
-    }
+    fun ensureContrast(foreground: Int, background: Int): Int =
+        CskinContrastGuard.ensureContrast(foreground, background, dark = false)
 
     fun toolbarIconKind(style: CskinStyleDef): String? =
         CskinIconGlyphMapper.toolbarIconKind(style)
@@ -277,7 +269,7 @@ object CskinCellLayers {
 
     private const val DEFAULT_CORNER_RADIUS = 8.5f
     private const val DEFAULT_INSET_H = 3.0f
-    private const val DEFAULT_INSET_TOP = 5.0f
+    private const val DEFAULT_INSET_TOP = 4.0f
     private const val DEFAULT_INSET_BOTTOM = 5.0f
 
     fun layersFor(
@@ -299,38 +291,12 @@ object CskinCellLayers {
         for (fgName in fgNames) {
             val fgStyle = document.styles[fgName] ?: continue
             out += buildForegroundLayers(
+                buttonName = button.name,
                 style = fgStyle,
                 bgColor = bgStyle?.normalColor ?: if (dark) 0xFF1C1C1E.toInt() else 0xFFD1D4D9.toInt(),
                 state = state,
                 schemeName = schemeName,
                 dark = dark,
-            )
-        }
-        // 上划提示（声明 center 靠上，不压主字符）。
-        button.swipeUpForegroundStyle
-            ?.takeIf { it !in fgNames }
-            ?.let { document.styles[it] }
-            ?.let {
-                out += buildForegroundLayers(
-                    it, bgStyle?.normalColor ?: if (dark) 0xFF1C1C1E.toInt() else 0xFFD1D4D9.toInt(),
-                    state, schemeName, dark,
-                )
-            }
-        if (button.name.contains("gotoPrimary") &&
-            out.none { it.phase == "foreground" && !it.text.isNullOrEmpty() }
-        ) {
-            out += CskinSkinLayer(
-                type = "text", phase = "foreground", text = "返回",
-                normalColor = "#FFFFFF", fontSize = 14.0, biasX = 0.5, biasY = 0.5,
-            )
-        }
-        if ((button.name.contains("enter", true) || button.name.contains("return", true)) &&
-            out.none { it.phase == "foreground" && !it.text.isNullOrEmpty() }
-        ) {
-            out += CskinSkinLayer(
-                type = "text", phase = "foreground",
-                text = state.returnKeyLabel.takeIf { it.isNotBlank() } ?: "换行",
-                normalColor = "#FFFFFF", fontSize = 16.0, biasX = 0.5, biasY = 0.5,
             )
         }
         return out
@@ -351,7 +317,7 @@ object CskinCellLayers {
             ?: lowerEdgeArgb
 
         val shadow = style.shadow ?: document.shadow
-        val shadowEnabled = shadow?.enabled != false && !CskinContrastGuard.isLowAlpha(normalArgb)
+        val shadowEnabled = shadow?.enabled == true && !CskinContrastGuard.isLowAlpha(normalArgb)
         val shadowColor = if (shadowEnabled) {
             shadow?.color ?: if (dark) 0x40000000 else 0x2E000000
         } else {
@@ -389,6 +355,7 @@ object CskinCellLayers {
     }
 
     private fun buildForegroundLayers(
+        buttonName: String,
         style: CskinStyleDef,
         bgColor: Int,
         state: CskinInputState,
@@ -403,13 +370,17 @@ object CskinCellLayers {
 
         return when (style.type) {
             CskinStyleType.SYSTEM_IMAGE -> {
-                val glyph = CskinIconGlyphMapper.glyphFor(style) ?: return emptyList()
+                val glyph = CskinIconGlyphMapper.glyphFor(style)
+                val vectorKind = inferSemanticVectorKind(buttonName, style)
+                if (glyph == null && vectorKind == null) return emptyList()
                 listOf(
                     CskinSkinLayer(
                         type = "text",
                         phase = "foreground",
-                        text = glyph,
-                        fontFamily = "material_symbols",
+                        text = glyph ?: " ",
+                        // Carry explicit semantic vector hint so CskinLayersView draws crisp Canvas icons
+                        // whenever no real icon font Typeface is bundled.
+                        fontFamily = if (vectorKind != null) "symbol:$vectorKind" else "material_symbols",
                         fontSize = style.fontSize.toDouble(),
                         normalColor = formatSkinHexColor(fgColor),
                         highlightColor = formatSkinHexColor(fgHighlight),
@@ -419,21 +390,6 @@ object CskinCellLayers {
                 )
             }
             CskinStyleType.ASSET_IMAGE, CskinStyleType.FILE_IMAGE -> {
-                val assetName = style.assetImageName.orEmpty()
-                if (assetName.contains("chinese", true) || assetName.contains("english", true)) {
-                    val zhFirst = assetName.contains("english", true)
-                    fun langLayer(text: String, x: Double, y: Double, size: Double) = CskinSkinLayer(
-                        type = "text", phase = "foreground", text = text,
-                        normalColor = formatSkinHexColor(fgColor),
-                        highlightColor = formatSkinHexColor(fgHighlight),
-                        fontSize = size, biasX = x, biasY = y,
-                    )
-                    return if (zhFirst) {
-                        listOf(langLayer("中", 0.32, 0.34, 11.0), langLayer("En", 0.64, 0.66, 15.0))
-                    } else {
-                        listOf(langLayer("En", 0.32, 0.34, 11.0), langLayer("中", 0.64, 0.66, 16.0))
-                    }
-                }
                 val ref = style.normalImageRef ?: style.assetImageName
                 if (ref.isNullOrBlank()) return emptyList()
                 listOf(
@@ -455,14 +411,13 @@ object CskinCellLayers {
             CskinStyleType.TEXT -> {
                 val template = style.text.orEmpty()
                 val resolved = if (template.contains('$')) {
-                    val label = state.returnKeyLabel.takeIf { it.isNotBlank() } ?: "换行"
                     val primary = KeyActionMapping.resolveForegroundLiveText(
                         template,
                         mapOf(
-                            com.jobeen.hime.skin.model.DynamicTextSource.SCHEME_NAME.jsonName to schemeName,
-                            com.jobeen.hime.skin.model.DynamicTextSource.RETURN_KEY_TYPE.jsonName to label,
+                            "\$rimeSchemaName" to schemeName,
+                            "\$returnKeyType" to state.returnKeyLabel,
                         ),
-                    ).ifEmpty { if (template.contains("\$returnKeyType")) label else "" }
+                    )
                     if (primary.contains('$')) {
                         CskinDynamicTextResolver.resolve(template, state, schemeName)
                     } else {
@@ -486,6 +441,27 @@ object CskinCellLayers {
                 )
             }
             CskinStyleType.GEOMETRY -> emptyList()
+        }
+    }
+
+    private fun inferSemanticVectorKind(buttonName: String, style: CskinStyleDef): String? {
+        val hint = "${buttonName}_${style.androidSystemImage.orEmpty()}_${style.iosSystemImage.orEmpty()}_${style.name}"
+            .lowercase()
+        return when {
+            hint.contains("shift") || hint.contains("caps") -> "shift"
+            hint.contains("backspace") || hint.contains("delete") -> "backspace"
+            hint.contains("space") -> "space"
+            hint.contains("enter") || hint.contains("return") -> "enter"
+            hint.contains("setting") || hint.contains("gear") || hint.contains("app") -> "settings"
+            hint.contains("skin") || hint.contains("palette") || hint.contains("theme") -> "palette"
+            hint.contains("tune") || hint.contains("toggle") || hint.contains("switch") || hint.contains("adjust") -> "tune"
+            hint.contains("update") || hint.contains("sync") || hint.contains("refresh") -> "sync"
+            hint.contains("vibrat") || hint.contains("haptic") -> "vibration"
+            hint.contains("transfer") || hint.contains("wifi") || hint.contains("finder") -> "transfer"
+            hint.contains("inline") || hint.contains("embed") || hint.contains("grid") -> "inline"
+            hint.contains("keyboard") || hint.contains("key") -> "keyboard"
+            hint.contains("home") -> "home"
+            else -> null
         }
     }
 }

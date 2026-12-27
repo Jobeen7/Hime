@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import com.jobeen.hime.input.keyboard.impl.CskinFloatType
 import com.jobeen.hime.input.keyboard.impl.CskinFloatingPanelHost
 import com.jobeen.hime.input.keyboard.impl.CskinFloatingSpec
@@ -16,6 +17,7 @@ import com.jobeen.hime.input.keyboard.impl.isAllowedCskinOpenUrl
 import com.jobeen.hime.input.keyboard.key.CskinBackdropBlur
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.panel.CskinPanelRenderer
+import com.jobeen.hime.input.panel.CskinPreeditColors
 import com.jobeen.hime.input.panel.CskinToolbarSymbol
 import com.jobeen.hime.skin.compat.cskin.CskinLayoutDocument
 import com.jobeen.hime.skin.compat.cskin.applyAlphaMultiplier
@@ -37,7 +39,7 @@ enum class CskinMountTransition { MOUNT, UPDATE, UNMOUNT, NONE }
 
 class CskinMountState {
     private var current: CskinMountRoute? = null
-    val isMounted: Boolean get() = current != null // 宿主兼容面
+    val isMounted: Boolean get() = current != null // 宿主适配面
 
     fun sync(next: CskinMountRoute?): CskinMountTransition {
         val prev = current
@@ -54,7 +56,7 @@ class CskinMountState {
 
 class CskinFloatState {
     private var activeSpec: CskinFloatingSpec? = null
-    val showing: Boolean get() = activeSpec != null // 宿主兼容面
+    val showing: Boolean get() = activeSpec != null // 宿主适配面
     val spec: CskinFloatingSpec? get() = activeSpec
 
     fun toggle(newSpec: CskinFloatingSpec): Boolean {
@@ -81,9 +83,8 @@ object CskinHostRouting {
     private const val PANEL_BAR_HEIGHT_DP = 45f
 
     fun panelBarHeightPx(density: Float): Int =
-        (PANEL_BAR_HEIGHT_DP * (density.takeIf { it > 0f } ?: 1f)).roundToInt()
+        (PANEL_BAR_HEIGHT_DP * density).roundToInt().coerceAtLeast(1)
 
-    /** Complete layout routing for 26-key, 9-key, 14-key, alphabetic, symbolic, numeric, and panel. */
     fun cskinTypeFor(keyboardType: String?): String? = when (keyboardType?.trim()?.lowercase()) {
         "pinyin", "temp_pinyin", "pinyin26" -> "pinyin"
         "pinyin9", "t9", "ninekey" -> "pinyin9"
@@ -127,7 +128,6 @@ object CskinHostRouting {
     fun candidateIndexOrNull(index: Int, size: Int): Int? =
         if (index in 0 until size) index else null
 
-    /** Zero-arg compatibility overload; prefer [toolbarSymbolsFor] when a document is available. */
     fun toolbarSymbols(): List<CskinToolbarSymbol> = listOf(
         CskinToolbarSymbol("，", mapOf("symbol" to "，")),
         CskinToolbarSymbol("。", mapOf("symbol" to "。")),
@@ -142,12 +142,18 @@ object CskinHostRouting {
             toolbarSymbols()
         }
 
-    /** Dispatches SELECT, COPY, and FORGET without dropping COPY or FORGET. */
     fun candidateMenuDispatch(item: CandidateMenuItem): CandidateMenuAction? = when (item.action) {
         CandidateMenuAction.SELECT -> CandidateMenuAction.SELECT
         CandidateMenuAction.COPY -> CandidateMenuAction.COPY
         CandidateMenuAction.FORGET -> CandidateMenuAction.FORGET
     }
+
+    /** Route label for diagnostics when showing the `PanelPortrait` floating menu. */
+    fun panelPortraitRouteLog(stem: String = "PanelPortrait"): String =
+        "[CskinRoute] panel_renderer renderer=CskinLayoutKeyboard node=panel_portrait_show stem=$stem"
+
+    fun preeditColorsFor(document: CskinLayoutDocument, dark: Boolean): CskinPreeditColors =
+        CskinPanelRenderer.preeditColorsFor(document, dark)
 
     fun dispatch(action: CskinKeyAction): CskinDispatch = when (action) {
         is CskinKeyAction.None -> CskinDispatch.None
@@ -160,27 +166,37 @@ object CskinHostRouting {
     }
 
     private fun dispatchCommand(name: String, value: String?): CskinDispatch = when (name) {
-        "floatKeyboardType" -> CskinDispatch.Float(CskinFloatingSpec.typeForActionValue(value))
+        "keyboardType" -> {
+            val target = cskinTypeFor(value) ?: value ?: "pinyin"
+            CskinDispatch.Key(KeyboardAction.SwitchKeyboardTypeAction(target))
+        }
+        "alphabeticButton", "englishButton" ->
+            CskinDispatch.Key(KeyboardAction.SwitchKeyboardTypeAction("alphabetic"))
+        "numericButton", "numberButton" ->
+            CskinDispatch.Key(KeyboardAction.SwitchKeyboardTypeAction("numeric"))
+        "pinyinButton" ->
+            CskinDispatch.Key(KeyboardAction.SwitchKeyboardTypeAction("pinyin"))
+        "floatKeyboardType" -> CskinDispatch.Float(CskinFloatType.KEYBOARD)
         "#RimeSwitcher", "#方案切换" -> CskinDispatch.Key(KeyboardAction.ShowInputMethodPickerAction)
-        "#收起键盘", "dismissKeyboard" -> CskinDispatch.Key(KeyboardAction.HideKeyboardAction)
+        "dismissKeyboard", "#收起键盘" -> CskinDispatch.Key(KeyboardAction.HideKeyboardAction)
         "#keyboardPerformance" -> CskinDispatch.Key(KeyboardAction.ShowPerformanceAction)
         "#showPasteboardView" -> CskinDispatch.Key(KeyboardAction.ShowPasteboardAction)
-        "#showPhraseView" -> CskinDispatch.Key(KeyboardAction.ShowPhraseViewAction)
-        "#toggleScriptView", "#toggleCommandView" -> CskinDispatch.Key(KeyboardAction.ToggleCommandViewAction)
+        "#showPhraseView" -> CskinDispatch.Key(KeyboardAction.NoOpAction)
+        "#toggleScriptView", "#toggleCommandView" -> CskinDispatch.Key(KeyboardAction.NoOpAction)
         "#keyboardMenu" -> CskinDispatch.Float(CskinFloatType.PANEL)
         "#candidatesBarStateToggle", "#toggleCandidates" ->
-            CskinDispatch.Key(KeyboardAction.CandidatesBarToggleAction)
+            CskinDispatch.Key(KeyboardAction.NoOpAction)
         "#简繁切换" -> CskinDispatch.Key(KeyboardAction.ToggleTraditionalAction)
         "#toggleFloatingKeyboard" -> CskinDispatch.Key(KeyboardAction.ToggleFloatingAction)
         "#toggleSplitKeyboard", "#toggleSplitState" ->
             CskinDispatch.Key(KeyboardAction.ToggleSplitAction)
-        "#次选上屏" -> CskinDispatch.Key(KeyboardAction.SelectCandidateIndexAction(1))
+        "#次选上屏" -> CskinDispatch.Key(KeyboardAction.NoOpAction)
         "backspace" -> CskinDispatch.Key(KeyboardAction.BackspaceAction)
         "space" -> CskinDispatch.Key(KeyboardAction.SpaceAction)
         "enter", "return" -> CskinDispatch.Key(KeyboardAction.ReturnAction())
         "shift" -> CskinDispatch.Key(KeyboardAction.CapsAction)
         "settings" -> CskinDispatch.Key(KeyboardAction.SettingsAction)
-        else -> CskinDispatch.None // 未知命令安全丢弃（仓库无通用 Command 动作）
+        else -> CskinDispatch.None
     }
 }
 
@@ -191,16 +207,29 @@ class CskinHostViews(
     private val onCandidateMenu: (Int, String, CandidateMenuItem) -> Unit,
 ) {
     private val mountState = CskinMountState()
-    val floatState = CskinFloatState() // 宿主兼容面
+    val floatState = CskinFloatState() // 宿主适配面
+    val isMounted: Boolean get() = mountState.isMounted
+    val panelView: CskinPanelRenderer? get() = panelViewRef
+    val floatView: CskinFloatingPanelHost? get() = floatHost
 
     private var keyboardView: CskinLayoutKeyboard? = null
-    var panelView: CskinPanelRenderer? = null
-        private set
+    private var panelViewRef: CskinPanelRenderer? = null
     private var floatHost: CskinFloatingPanelHost? = null
-    val floatView: CskinFloatingPanelHost? get() = floatHost // 宿主兼容面
-    val isMounted: Boolean get() = mountState.isMounted
+    private var lastRouteLog: String? = null
 
-    fun isPanelOrFloat(view: View): Boolean = view === panelView || view === floatHost
+    fun isPanelOrFloat(view: View): Boolean = view === panelViewRef || view === floatHost
+
+    fun lastRouteDiagnostic(): String? = lastRouteLog
+
+    fun applyPreeditAppearance(
+        preeditContainer: View?,
+        preeditText: TextView?,
+        document: CskinLayoutDocument,
+        dark: Boolean,
+    ) {
+        if (preeditContainer == null) return
+        CskinPanelRenderer.applyPreeditStyle(preeditContainer, preeditText, document, dark)
+    }
 
     fun sync(
         host: FrameLayout,
@@ -219,8 +248,8 @@ class CskinHostViews(
             CskinMountTransition.UNMOUNT -> {
                 keyboardView?.let { host.removeView(it) }
                 keyboardView = null
-                panelView?.let { (it.parent as? ViewGroup)?.removeView(it) }
-                panelView = null
+                panelViewRef?.let { (it.parent as? ViewGroup)?.removeView(it) }
+                panelViewRef = null
                 hideFloat(host)
                 originalKeyboard?.visibility = View.VISIBLE
                 originalPanel.visibility = View.VISIBLE
@@ -255,7 +284,7 @@ class CskinHostViews(
                 originalKeyboard?.visibility = View.GONE
 
                 val panelParent = originalPanel.parent as? ViewGroup
-                val panel = panelView ?: CskinPanelRenderer(
+                val panel = panelViewRef ?: CskinPanelRenderer(
                     context = context,
                     document = pnDoc,
                     onToolbarAction = onAction,
@@ -264,7 +293,7 @@ class CskinHostViews(
                     dark = dark,
                     schemeName = schemeName,
                 ).also {
-                    panelView = it
+                    panelViewRef = it
                     val idx = panelParent?.indexOfChild(originalPanel) ?: -1
                     if (panelParent != null && idx >= 0) {
                         panelParent.addView(
@@ -286,7 +315,7 @@ class CskinHostViews(
             }
             CskinMountTransition.NONE -> {
                 keyboardView?.updateState(state)
-                panelView?.updateState(state)
+                panelViewRef?.updateState(state)
             }
         }
         return transition
@@ -294,17 +323,20 @@ class CskinHostViews(
 
     fun updateState(state: CskinInputState) {
         keyboardView?.updateState(state)
-        panelView?.updateState(state)
+        panelViewRef?.updateState(state)
     }
 
     fun setCandidates(candidates: List<String>) {
-        panelView?.setCandidates(candidates)
+        panelViewRef?.setCandidates(candidates)
     }
 
     /**
-     * Shows or hides the floating panel (`PanelPortrait` 2x4 sheet), respecting
-     * the skin's declared background color, alpha, corner radius, and blur
-     * rather than hardcoding opaque `#1C1C1E` / `#D1D4D9`.
+     * Shows or hides the floating panel (`PanelPortrait` 2x4 sheet).
+     *
+     * Always guarantees a readable backing card (`minPanelAlpha = 0.92f`,
+     * opaque light/dark fallback when skin background alpha <= 0x0F), subtle
+     * 1dp stroke, and soft scrim backdrop so icons/labels never bleed over
+     * the underlying keyboard keys.
      */
     fun toggleFloat(
         host: FrameLayout,
@@ -316,8 +348,10 @@ class CskinHostViews(
         schemeName: String = "",
     ): Boolean {
         val density = context.resources.displayMetrics.density
-        // 宿主签名适配：仓库 CskinFloatingSpec 用 scaleX/scaleY/alpha/locked（面板恒不透明固定）。
-        val spec = CskinFloatingSpec.fromDocument(document, type)
+        val spec = CskinFloatingSpec(
+            type = type, scaleX = 0.8f, scaleY = 0.6f,
+            alpha = 0.92f, locked = true,
+        )
         val shouldShow = floatState.toggle(spec)
         if (!shouldShow) {
             hideFloat(host)
@@ -325,6 +359,8 @@ class CskinHostViews(
         }
 
         hideFloat(host)
+        lastRouteLog = CskinHostRouting.panelPortraitRouteLog("PanelPortrait")
+
         val panelKeyboard = CskinLayoutKeyboard(
             context = context,
             document = document,
@@ -338,30 +374,39 @@ class CskinHostViews(
 
         val panelBgStyle = (document.panelBackgroundStyleName ?: document.backgroundStyleName)
             ?.let { document.styles[it] }
-        val basePanelColor = panelBgStyle?.normalColor
-            ?: if (dark) 0xE61C1C1E.toInt() else 0xE6F2F2F7.toInt()
-        val effectiveAlpha = (document.floatKeyboardAlpha * (panelBgStyle?.alpha ?: 1f)).coerceIn(0f, 1f)
-        val resolvedPanelColor = applyAlphaMultiplier(basePanelColor, effectiveAlpha)
+        val fallbackSolid = if (dark) 0xFF1C1C1E.toInt() else 0xFFF2F2F7.toInt()
+        val rawBaseColor = panelBgStyle?.normalColor ?: fallbackSolid
+        val basePanelColor = if (((rawBaseColor ushr 24) and 0xFF) <= 0x0F) {
+            fallbackSolid
+        } else {
+            rawBaseColor
+        }
+        val minPanelAlpha = 0.92f
+        val effectiveAlpha = (document.floatKeyboardAlpha * (panelBgStyle?.alpha ?: 1f))
+            .coerceIn(0f, 1f)
+        val cardAlpha = maxOf(effectiveAlpha, minPanelAlpha)
+        val resolvedCardColor = applyAlphaMultiplier(basePanelColor, cardAlpha)
+        val strokeColor = if (dark) 0x33FFFFFF else 0x24000000
         val cornerPx = (panelBgStyle?.cornerRadius?.takeIf { it > 0f } ?: 16f) * density
 
         val card = FrameLayout(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = cornerPx
+                setColor(resolvedCardColor)
+                setStroke((1f * density).roundToInt().coerceAtLeast(1), strokeColor)
+            }
             val blur = panelBgStyle?.blur ?: document.blur
             if (blur != null && blur.enabled) {
                 CskinBackdropBlur.apply(
                     host = this,
                     blurConfig = blur,
-                    tintFallbackColor = resolvedPanelColor,
+                    tintFallbackColor = resolvedCardColor,
                     cornerRadiusPx = cornerPx,
                 )
-            } else {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = cornerPx
-                    setColor(resolvedPanelColor)
-                }
             }
             clipToOutline = true
-            elevation = 8f * density
+            elevation = 10f * density
             addView(
                 panelKeyboard,
                 FrameLayout.LayoutParams(
@@ -371,15 +416,12 @@ class CskinHostViews(
             )
         }
 
-        // 宿主签名适配：仓库 CskinFloatingPanelHost(context, spec)，card 作子视图挂入。
         val container = CskinFloatingPanelHost(context, spec).apply {
-            addView(
-                card,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                ),
-            )
+            addView(card, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ))
+            setBackgroundColor(if (dark) 0x66000000 else 0x33000000)
         }
         floatHost = container
         host.addView(
