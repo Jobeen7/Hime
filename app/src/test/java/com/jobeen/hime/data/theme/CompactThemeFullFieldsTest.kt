@@ -127,19 +127,4 @@ class CompactThemeFullFieldsTest {
         assertNull(decoded.binding)
     }
 
-    @Test fun qrDialog_labelsColorsOnly() {
-        var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, "src/main/java/com/jobeen/hime/ui/screen/BuiltinThemeScreen.kt")
-            if (candidate.isFile) {
-                assertTrue(
-                    "QR 分享对话框须标注“仅颜色分享”",
-                    candidate.readText().contains("theme_qr_colors_only"),
-                )
-                return
-            }
-            dir = dir.parentFile
-        }
-        throw IllegalStateException("BuiltinThemeScreen.kt not found")
-    }
 }

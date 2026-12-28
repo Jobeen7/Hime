@@ -33,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
 import com.jobeen.hime.mieskin.host.SkinHost
 import com.jobeen.hime.mieskin.keymap.CustomKeyboards
@@ -178,7 +177,7 @@ private fun KeyboardPreview(keyboard: CustomKeyboards.CustomKeyboard) {
                         Text(
                             text = key.label,
                             color = keyText,
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,

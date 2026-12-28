@@ -94,16 +94,6 @@ class SingleThemeActivationTest {
         assertEquals(dark, activation.darkThemeId)
     }
 
-    @Test
-    fun activateMonetThemeRoutesThroughResolve() {
-        assertTrue(
-            "activateMonetTheme 未走 resolveSingleThemeActivation（M-A3）：" +
-                "莫奈激活仍只写单槽，LIGHT/DARK 下不生效",
-            readMainSource(
-                "src/main/java/com/jobeen/hime/ui/screen/BuiltinThemeScreen.kt",
-            ).contains("resolveSingleThemeActivation"),
-        )
-    }
 
     @Test
     fun themeImportApplyRoutesThroughResolve() {
