@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.SharedFlow
  * Hime KeyboardActions; candidates/schema/options are fed by the
  * keyboard window. This is the interface adaptation layer.
  */
-class HostRimeApi : RimeApi {
+class HostEngineApi : RimeApi {
     private val flow = MutableSharedFlow<RimeMessage<*>>(extraBufferCapacity = 64)
     override val messageFlow: SharedFlow<RimeMessage<*>> = flow
     override val isReady: Boolean = true

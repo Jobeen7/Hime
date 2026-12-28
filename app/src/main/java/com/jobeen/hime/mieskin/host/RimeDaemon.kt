@@ -9,10 +9,10 @@ import kotlinx.coroutines.runBlocking
 
 /**
  * Host session holder replacing the source daemon: one session backed
- * by HostRimeApi for the whole process.
+ * by HostEngineApi for the whole process.
  */
 object RimeDaemon {
-    val api: HostRimeApi = HostRimeApi()
+    val api: HostEngineApi = HostEngineApi()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val session = object : RimeSession {
