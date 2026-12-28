@@ -71,7 +71,7 @@ class AuditChainFixGuardTest {
         val converter = source(
             "app/src/main/java/com/jobeen/hime/skin/compat/ExternalSkinPackConverter.kt",
         )
-        assertTrue("cskinEntryNames" in converter)
+        assertTrue("isLayoutBytes" in converter)
         assertFalse("读完剩余以便继续下一条目" in converter)
         val theme = source(
             "app/src/main/java/com/jobeen/hime/ui/screen/BuiltinThemeScreen.kt",

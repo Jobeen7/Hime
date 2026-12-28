@@ -177,7 +177,13 @@ data class ThemeOverrides(
         /** #RRGGBB 或 #AARRGGBB（alpha 在前，包内口径）。 */
         fun parseColor(s: String?): Int? {
             if (s.isNullOrEmpty() || !s.startsWith("#")) return null
-            return runCatching { Color.parseColor(s) }.getOrNull()
+            val hex = s.substring(1)
+            val v = hex.toLongOrNull(16) ?: return null
+            return when (hex.length) {
+                6 -> (0xFF000000L or v).toInt()
+                8 -> v.toInt()
+                else -> null
+            }
         }
     }
 }
