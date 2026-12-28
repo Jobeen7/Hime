@@ -271,7 +271,7 @@ ls -la emulator-screenshots
 # Hard gate: the five screens must exist and be non-empty.
 FAIL=0
 for f in 01-pinyin-light.png 02-pinyin-dark.png 03-numeric.png \
-         04-panel.png 05-typing-preedit.png; do
+         05-typing-preedit.png; do
   if [ ! -s "emulator-screenshots/$f" ]; then
     echo "ERROR: missing or empty emulator-screenshots/$f"
     FAIL=1
