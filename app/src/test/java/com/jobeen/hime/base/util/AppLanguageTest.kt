@@ -71,7 +71,6 @@ class AppLanguageTest {
             "src/main/java/com/jobeen/hime/ui/screen/VoiceAiSettingsScreen.kt",
             "src/main/java/com/jobeen/hime/ui/screen/KeyboardSettingsScreen.kt",
             "src/main/java/com/jobeen/hime/ui/settings/DictionaryLookupPanel.kt",
-            "src/main/java/com/jobeen/hime/ui/screen/IconThemeEditorScreen.kt",
             "src/main/java/com/jobeen/hime/ui/screen/LayoutEditorScreen.kt",
             "src/main/java/com/jobeen/hime/skin/compat/LayoutYamlCodec.kt",
             "src/main/java/com/jobeen/hime/skin/layout/LayoutEditorValidator.kt",

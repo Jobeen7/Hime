@@ -46,11 +46,7 @@ class NestedScrollGuardTest {
             "SchemaSettingsScreen.kt",
             "ScreenComponent.kt",
             "SettingsPage.kt",
-            "ThemeEditorScreen.kt",
             "RimeFileBrowserScreen.kt",
-            // E 组轮换池/Monet 映射对话框：滚动列均在 SettingsDialog
-            // 内且 heightIn(max) 有界，非脚手架嵌套。
-            "SkinRandomRotationSections.kt",
             // 词包选择在 scrollable=false 的 SettingsDialog 内，自有 480dp 上限。
             "PoetryScreen.kt",
         )

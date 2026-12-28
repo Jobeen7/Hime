@@ -15,6 +15,15 @@ import com.jobeen.hime.mieskin.core.InputView
 import com.jobeen.hime.mieskin.core.SkinInputMethodService
 import com.jobeen.hime.mieskin.keyboard.CommonKeyboardActionListener
 import com.jobeen.hime.mieskin.keyboard.KeyboardWindow
+import com.jobeen.hime.mieskin.keymap.CustomKeyboards
+import com.jobeen.hime.mieskin.keymap.KeyBindingOverrides
+import com.jobeen.hime.mieskin.keymap.ToolbarOverrides
+import com.jobeen.hime.mieskin.theme.FontOverrides
+import com.jobeen.hime.mieskin.voice.VoiceSettings
+import com.jobeen.hime.mieskin.db.CategoryHelper
+import com.jobeen.hime.mieskin.db.ClipboardHelper
+import com.jobeen.hime.mieskin.db.CollectionHelper
+import com.jobeen.hime.mieskin.stats.InputStats
 import com.jobeen.hime.mieskin.popup.PopupDelegate
 import com.jobeen.hime.mieskin.prefs.AppPrefs
 import com.jobeen.hime.mieskin.symbol.LiquidWindow
@@ -42,6 +51,7 @@ class SkinHostViews(
     private var di: DI? = null
     private var windowManager: BoardWindowManager? = null
     private var inputBar: InputBarDelegate? = null
+    private var initialized = false
     var broadcaster: InputBroadcaster? = null
         private set
 
@@ -87,12 +97,28 @@ class SkinHostViews(
 
     private fun ensureInit(context: Context) {
         SkinHost.appContext = context.applicationContext
+        if (initialized) return
+        // Source Application order: prefs, helpers, key bindings,
+        // custom keyboards (seeds builtin layouts + custom mode),
+        // toolbar/font/voice, then theme. Theme before keyboards
+        // resolves an empty standalone theme with no preset keyboards.
         runCatching {
             AppPrefs.initDefault(
                 context.getSharedPreferences("skin_prefs", Context.MODE_PRIVATE),
             )
-        }
+        }.onFailure { Timber.e(it, "skin prefs init failed") }
+        runCatching { ClipboardHelper.init(context) }.onFailure { Timber.e(it, "clipboard init failed") }
+        runCatching { CollectionHelper.init(context) }.onFailure { Timber.e(it, "collection init failed") }
+        runCatching { CategoryHelper.init(context) }.onFailure { Timber.e(it, "category init failed") }
+        runCatching { InputStats.init(context) }.onFailure { Timber.e(it, "stats init failed") }
+        runCatching { KeyBindingOverrides.init(context) }.onFailure { Timber.e(it, "key binding init failed") }
+        runCatching { CustomKeyboards.init(context) }.onFailure { Timber.e(it, "custom keyboards init failed") }
+        runCatching { ToolbarOverrides.init(context) }.onFailure { Timber.e(it, "toolbar overrides init failed") }
+        runCatching { FontOverrides.init(context) }.onFailure { Timber.e(it, "font overrides init failed") }
+        runCatching { VoiceSettings.init(context) }.onFailure { Timber.e(it, "voice settings init failed") }
         runCatching { ThemeManager.init(context.resources.configuration) }
+            .onFailure { Timber.e(it, "theme init failed") }
+        initialized = true
     }
 
     private fun buildContainer(service: ImeInputMethodService): LinearLayout {
@@ -145,6 +171,19 @@ class SkinHostViews(
             )
         }
         container = root
+        // Source InputView init: register broadcast receivers, cache
+        // resident windows, then attach the keyboard window by key.
+        val keyboardWindow: KeyboardWindow by module.instance()
+        val liquidWindow: LiquidWindow by module.instance()
+        val popup: PopupDelegate by module.instance()
+        val enterKeyDisplay: EnterKeyDisplayDelegate by module.instance()
+        val preedit: PreeditDelegate by module.instance()
+        val commonListener: CommonKeyboardActionListener by module.instance()
+        val candidates: CompactCandidateDelegate by module.instance()
+        listOf(bar, candidates, preedit, popup, enterKeyDisplay, commonListener)
+            .forEach { bc.addReceiver(it) }
+        wm.cacheResidentWindow(keyboardWindow, createView = true)
+        wm.cacheResidentWindow(liquidWindow)
         wm.attachWindow(KeyboardWindow)
         return root
     }

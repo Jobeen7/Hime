@@ -35,28 +35,6 @@ class ToolbarIconFix2Test {
         assertEquals("clip_img", fixed["clipboard_pill"])
     }
 
-    @Test fun bundledIconThemes_clipboardBarSlotsComplete() {
-        // 剪贴板条搜索/清空与复制药丸接线后，14 套随包主题
-        // 须都有对应槽位素材，缺一套该套就回落内置图混排。
-        val dir = bundledIconThemesDir()
-        val files = dir.listFiles { f -> f.extension == "json" }
-            ?.sortedBy { it.name }.orEmpty()
-        assertTrue("bundled icon themes: ${files.size}", files.size >= 14)
-        val missing = mutableListOf<String>()
-        for (file in files) {
-            val theme = JsonUtil.lenient.decodeFromString<HimeIconTheme>(file.readText())
-            for (slot in listOf(
-                "system.clipboard_search",
-                "system.clipboard_delete",
-                "toolbar.clipboard",
-            )) {
-                if (theme.icons[slot]?.isNotBlank() != true) {
-                    missing += "${file.name}:$slot"
-                }
-            }
-        }
-        assertEquals("missing clipboard bar slots", emptyList<String>(), missing)
-    }
 
     @Test fun rendererDrawsClipboardBarAndPillViaFixedSlots() {
         val source = mainSource(
@@ -76,30 +54,7 @@ class ToolbarIconFix2Test {
         )
     }
 
-    @Test fun startupRefreshesStaleBundledCopies() {
-        val startup = mainSource("engine/AppStartup.kt")
-        assertTrue(
-            "启动链未刷新已激活/绑定套的旧落盘副本，升级后补槽不生效",
-            startup.contains("refreshBundledCopies"),
-        )
-    }
 
-    @Test fun userSwitchKeepsBoundIconOverride() {
-        val section = mainSource("ui/screen/IconThemeSection.kt")
-        assertTrue(
-            "主题优先：用户自选不得清绑定图标覆盖（自选只存待恢复值）",
-            !section.contains("clearIconOverride"),
-        )
-        // 失效自检须比对用户选择而非绑定生效主题，否则重开页
-        // 会把用户包 id 抹掉。
-        assertTrue(
-            "失效自检仍拿绑定生效主题比对用户选择",
-            !section.contains(
-                "iconThemeSelectionStale(\n                selectedPack?.name,\n" +
-                    "                IconThemeManager.activeTheme(context),",
-            ),
-        )
-    }
 
     @Test fun iconPackForLoadsWhenUnloaded() {
         val store = mainSource("skin/pack/ThemePackStore.kt")
@@ -121,79 +76,9 @@ class ToolbarIconFix2Test {
         )
     }
 
-    @Test fun editorSaveInvalidatesActiveTheme() {
-        val editor = mainSource("ui/screen/IconThemeEditorScreen.kt")
-        assertTrue(
-            "编辑器保存已激活/绑定主题后未 invalidate，工具栏不更新",
-            editor.contains("onStoredThemeChanged"),
-        )
-    }
 
-    @Test fun bundledCopyNeedsRefresh_legacySubsetRefreshes() {
-        // 旧版本落盘无哈希记录：副本是 asset 严格子集（缺补槽）
-        // 时刷新；已一致不刷新。
-        val bundled = HimeIconTheme(
-            name = "t", author = "a",
-            icons = mapOf("toolbar.more" to "m", "text_editor.copy" to "c"),
-        )
-        val stored = bundled.copy(icons = mapOf("toolbar.more" to "m"))
-        assertTrue(
-            bundledCopyNeedsRefresh(stored, bundled, "h-old", "h-new", null),
-        )
-        assertFalse(
-            bundledCopyNeedsRefresh(bundled, bundled, "h-new", "h-new", null),
-        )
-    }
 
-    @Test fun bundledCopyNeedsRefresh_userEditsPreserved() {
-        // 用户编辑过的副本永不覆盖：改过槽值、禁用过分类、
-        // 多了自有槽、改过缩放，任一成立都不刷新。
-        val bundled = HimeIconTheme(
-            name = "t", author = "a",
-            icons = mapOf("toolbar.more" to "m", "text_editor.copy" to "c"),
-        )
-        val editedValue = bundled.copy(
-            icons = mapOf("toolbar.more" to "mine"),
-        )
-        assertFalse(
-            bundledCopyNeedsRefresh(editedValue, bundled, "h1", "h2", null),
-        )
-        val disabled = bundled.copy(
-            icons = mapOf("toolbar.more" to "m"),
-            disabledCategories = setOf(HimeIconTheme.CATEGORY_TOOLBAR),
-        )
-        assertFalse(
-            bundledCopyNeedsRefresh(disabled, bundled, "h1", "h2", null),
-        )
-        val extra = bundled.copy(
-            icons = bundled.icons + ("toolbar.undo" to "u"),
-        )
-        assertFalse(
-            bundledCopyNeedsRefresh(extra, bundled, "h1", "h2", null),
-        )
-        val scaled = bundled.copy(
-            icons = mapOf("toolbar.more" to "m"),
-            toolbarIconScale = 1.2f,
-        )
-        assertFalse(
-            bundledCopyNeedsRefresh(scaled, bundled, "h1", "h2", null),
-        )
-    }
 
-    @Test fun bundledCopyNeedsRefresh_recordedHashDecides() {
-        // 有随包哈希记录：副本哈希与记录一致＝未编辑，asset
-        // 变了就刷新（哪怕槽集相同）；不一致＝编辑过，不覆盖。
-        val bundled = HimeIconTheme(
-            name = "t", author = "a", icons = mapOf("toolbar.more" to "m2"),
-        )
-        val stored = bundled.copy(icons = mapOf("toolbar.more" to "m1"))
-        assertTrue(
-            bundledCopyNeedsRefresh(stored, bundled, "h-old", "h-new", "h-old"),
-        )
-        assertFalse(
-            bundledCopyNeedsRefresh(stored, bundled, "h-mine", "h-new", "h-old"),
-        )
-    }
 
     private fun bundledIconThemesDir(): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile

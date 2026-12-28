@@ -287,32 +287,7 @@ class HimeIconThemeTest {
         )
     }
 
-    @Test fun builtinIconThemes_passValidation() {
-        // M-F4 守门（报告 FMT-M4 失败测试草图，全量 15 套）：
-        // pulan 70 图标／最长 4047；全量最长 18370（zhijianshenghua）、
-        // 最多 125 图标（shuicai）。现状首个错误即 too_many_icons。
-        // BL-5：品牌名 twin 已删（sise 已升 v196 69 图标），
-        // 盘上 14 套。
-        val dir = bundledIconThemesDir()
-        val files = dir.listFiles { f -> f.extension == "json" }?.sortedBy { it.name }.orEmpty()
-        assertTrue("bundled icon themes: ${files.size}", files.size >= 14)
-        for (file in files) {
-            // 严格 Json 会因未知键 thumbnail_svg（预览缩略图，非模型字段）
-            // 拒收全部 14 套：解码用宽容实例，与生产侧 IconThemeStore 同口径。
-            val theme = JsonUtil.lenient.decodeFromString<HimeIconTheme>(file.readText())
-            assertNull("${file.name}: ${theme.validate(slugs, known)}", theme.validate(slugs, known))
-        }
-    }
 
-    private fun bundledIconThemesDir(): java.io.File {
-        var dir: java.io.File? = java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile
-        while (dir != null) {
-            val candidate = java.io.File(dir, "src/main/assets/skin/bundled/icon_themes")
-            if (candidate.isDirectory) return candidate
-            dir = dir.parentFile
-        }
-        throw IllegalStateException("bundled icon_themes dir not found")
-    }
 
     @Test fun iconThemeSelectionStale_emptyAppliedTheme() {
         // 空主题覆盖全文后：包名对得上但图标为空，选中态失效，
@@ -448,41 +423,6 @@ class HimeIconThemeTest {
         )
     }
 
-    @Test fun bundledIconThemes_toolbarSlotsComplete() {
-        // 素材完整性守门：每套随包主题对工具栏默认构成
-        // （左固定菜单＋中央默认五项＋右固定收起）与文本编辑
-        // 返回，候选槽至少一槽在位且非空——缺槽即回落内置图，
-        // 与两侧主题图混排（真机 .20 全选／复制／粘贴三钮）。
-        val required = mapOf(
-            "menu" to listOf("toolbar.more"),
-            "emoji" to listOf("toolbar.emoji", "keys.emoji"),
-            "select_all" to listOf("toolbar.select_all", "text_editor.select_all"),
-            "copy" to listOf("toolbar.copy", "text_editor.copy"),
-            "paste" to listOf("toolbar.paste", "text_editor.paste"),
-            "clipboard" to listOf("toolbar.clipboard"),
-            "back" to listOf("system.back"),
-            "close" to listOf("system.hide_keyboard"),
-            "traditional" to listOf(
-                "toolbar.traditional_chinese",
-                "toolbar.chinese_conversion.traditional",
-            ),
-            "simplified" to listOf("toolbar.chinese_conversion.simplified"),
-            "add_phrase" to listOf("toolbar.add_word"),
-        )
-        val dir = bundledIconThemesDir()
-        val files = dir.listFiles { f -> f.extension == "json" }?.sortedBy { it.name }.orEmpty()
-        assertTrue("bundled icon themes: ${files.size}", files.size >= 14)
-        val missing = mutableListOf<String>()
-        for (file in files) {
-            val theme = JsonUtil.lenient.decodeFromString<HimeIconTheme>(file.readText())
-            for ((id, slots) in required) {
-                if (slots.none { theme.icons[it]?.isNotBlank() == true }) {
-                    missing += "${file.name}:$id"
-                }
-            }
-        }
-        assertEquals("missing toolbar slots", emptyList<String>(), missing)
-    }
 
     @Test fun toolbarOverridesOf_jsToolsNotShadowedByMore() {
         // more 已归左固定菜单槽：command_panel 钮取 js_tools，

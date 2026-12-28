@@ -1,9 +1,9 @@
-Bundled theme packs, icon themes and icon font shipped with Hime.
-Assets under themes/, icon_themes/ and fonts/ come from an
+Bundled icon font and theme fonts shipped with Hime.
+Assets under fonts/ come from an
 upstream open-source project, licensed LGPL-2.1-or-later;
 see that project's LICENSE file.
 Hime itself is GPL-3.0-only. These asset files are data files
-used as bundled theme packs; no source code from that project
+used as bundled fonts; no source code from that project
 is included in Hime.
 
 Bundled keyboard layout packs shipped with Hime.

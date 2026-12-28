@@ -208,13 +208,13 @@ object ThemeManager {
     private fun evaluateActiveTheme(): Theme {
         val storedThemeId = prefs.selectedTheme.getValue()
         val selectedThemeId =
-            if (storedThemeId == DEPRECATED_THEME_ID) {
+            if (storedThemeId.isBlank() || storedThemeId == DEPRECATED_THEME_ID) {
                 prefs.selectedTheme.setValue(DEFAULT_THEME_ID)
                 DEFAULT_THEME_ID
             } else storedThemeId
         val resolvedTheme = getThemeById(selectedThemeId)
         val newTheme = resolvedTheme.theme
-        if (resolvedTheme.configId != selectedThemeId) {
+        if (resolvedTheme.configId.isNotBlank() && resolvedTheme.configId != selectedThemeId) {
             prefs.selectedTheme.setValue(resolvedTheme.configId)
         }
         applyTheme(resolvedTheme)
@@ -327,7 +327,7 @@ object ThemeManager {
                 }
                 throw error
             }
-            prefs.selectedTheme.setValue(resolvedTheme.configId)
+            if (resolvedTheme.configId.isNotBlank()) prefs.selectedTheme.setValue(resolvedTheme.configId)
             resolvedTheme.configId
         }
     }

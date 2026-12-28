@@ -207,15 +207,6 @@ class ToolbarIconFix3Test {
         )
     }
 
-    @Test fun editorApplyKeepsBindingAndClearsPackId() {
-        val source = mainSource("ui/screen/IconThemeEditorScreen.kt")
-        val applyBlock = source.substringAfter("IconThemeManager.applyTheme")
-        assertTrue(
-            "theme priority: editor apply must not clear bound icon override",
-            !source.contains("clearIconOverride"),
-        )
-        assertTrue(applyBlock.isNotEmpty())
-    }
 
     @Test fun resyncRestoresLostOverrideButKeepsLegacyClear() {
         val pack = IconThemePack(

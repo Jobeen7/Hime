@@ -30,46 +30,10 @@ import java.io.IOException
 object ThemePackStore {
 
     /** 资产文件 -> 稳定 id（文件名与 id 的映射是清单的一部分，不现算）。 */
-    val BUNDLED_THEMES: List<Pair<String, String>> = listOf(
-        "Caramel Dawn.json" to "pack:caramel-dawn",
-        "Caramel Ember.json" to "pack:caramel-ember",
-        "Rose Dawn.json" to "pack:rose-dawn",
-        "Rose Ember.json" to "pack:rose-ember",
-        "Chat Green Dark.json" to "pack:chat-green-dark",
-        "minimal-dark.json" to "pack:minimal-dark",
-        "minimal-light.json" to "pack:minimal-light",
-        "slate-dark-dim.json" to "pack:slate-dark-dim",
-        "industrial-orange-light.json" to "pack:industrial-orange-light",
-        "light-gray.json" to "pack:light-gray",
-        "sage-journey.json" to "pack:sage-journey",
-        "chat-green-light.json" to "pack:chat-green-light",
-        "senlinji-write.json" to "pack:senlinji-write",
-        "changri-jiangjin.json" to "pack:changri-jiangjin",
-        "pulan.json" to "pack:pulan",
-        "shuicai.json" to "pack:shuicai",
-        "baihu.json" to "pack:baihu",
-        "ios.json" to "pack:ios",
-        "ios-dark.json" to "pack:ios-dark",
-        "isGboard.json" to "pack:isgboard",
-    )
+    val BUNDLED_THEMES: List<Pair<String, String>> = emptyList()
 
     /** 资产文件 -> 稳定 id（图标主题）。 */
-    val BUNDLED_ICON_THEMES: List<Pair<String, String>> = listOf(
-        "wuti.json" to "icon:wuti",
-        "sise.json" to "icon:sise",
-        "changri-jiangjin.json" to "icon:changri-jiangjin",
-        "pulan.json" to "icon:pulan",
-        "shuicai.json" to "icon:shuicai",
-        "fengchuihe.json" to "icon:fengchuihe",
-        "lingshipu.json" to "icon:lingshipu",
-        "mitangcaihui.json" to "icon:mitangcaihui",
-        "songniyiduoxiaohonghua.json" to "icon:songniyiduoxiaohonghua",
-        "tangguomengwu.json" to "icon:tangguomengwu",
-        "xiangsumengchong.json" to "icon:xiangsumengchong",
-        "xiaobaihu.json" to "icon:xiaobaihu",
-        "zhijianshenghua.json" to "icon:zhijianshenghua",
-        "zuimoren.json" to "icon:zuimoren",
-    )
+    val BUNDLED_ICON_THEMES: List<Pair<String, String>> = emptyList()
 
     const val THEME_ASSET_DIR = "skin/bundled/themes"
     const val ICON_THEME_ASSET_DIR = "skin/bundled/icon_themes"

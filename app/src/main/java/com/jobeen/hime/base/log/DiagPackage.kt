@@ -10,7 +10,6 @@ import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.diag.DiagPrefs
-import com.jobeen.hime.skin.image.SceneryBackgrounds
 import com.jobeen.hime.skin.image.UserBackgroundStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import java.io.File
@@ -174,11 +173,10 @@ object DiagPackage {
         if (themeId != null && themeId.startsWith("scenery_")) {
             return themeId.removePrefix("scenery_")
         }
-        if (backgroundImageAsset != null) {
-            return SceneryBackgrounds.ALL
-                .firstOrNull { it.assetId == backgroundImageAsset }?.id
-        }
-        return null
+        return backgroundImageAsset
+            ?.takeIf { it.startsWith("scenery/") }
+            ?.removePrefix("scenery/")
+            ?.removeSuffix(".png")
     }
 
     /** 状态快照节：逐行 id/名/结果码，首行标注“导出时刻 prefs 值”。 */
@@ -383,10 +381,7 @@ object DiagPackage {
         val manifestShaPrefix = parseManifestSha256(
             runCatching { readManifestText() }.getOrNull(),
         )?.take(8)
-        val scenery = SceneryBackgrounds.ALL.map { bg ->
-            val size = runCatching { probeScenery(bg.assetPath) }.getOrNull()
-            SceneryAssetStatus(bg.id, bg.assetPath, size != null, size)
-        }
+        val scenery = emptyList<SceneryAssetStatus>()
         val listing = runCatching { listScenery() }.getOrDefault(emptyList())
         return AssetCheck(
             resourceVersionPresent = rawVersion != null,
@@ -523,11 +518,7 @@ object DiagPackage {
                     appContext.assets.open(path).use { it.available().toLong() }
                 }.getOrNull()
             },
-            listScenery = {
-                runCatching {
-                    appContext.assets.list(SceneryBackgrounds.ASSET_DIR)?.toList()
-                }.getOrNull().orEmpty()
-            },
+            listScenery = { emptyList() },
         )
         val crashDir = File(appContext.filesDir, "crash")
         val records = runCatching { CrashTrap.listCrashRecords(crashDir) }

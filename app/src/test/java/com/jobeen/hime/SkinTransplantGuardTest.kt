@@ -31,6 +31,11 @@ class SkinTransplantGuardTest {
         assertEquals(emptyList<String>(), offenders)
         assertFalse(File(main, "assets/frontend").exists())
         assertFalse(File(main, "assets/symbols").exists())
+        // 0.1.7: legacy bundled themes/icon themes/scenery removed.
+        assertFalse(File(main, "assets/skin/bundled/themes").exists())
+        assertFalse(File(main, "assets/skin/bundled/icon_themes").exists())
+        assertFalse(File(main, "assets/skin/scenery").exists())
+        assertFalse(File(main, "assets/skin/native/scenic.png").exists())
     }
 
     @Test
@@ -39,10 +44,17 @@ class SkinTransplantGuardTest {
             root(),
             "java/com/jobeen/hime/ui/screen/BuiltinThemeScreen.kt",
         ).readText(Charsets.UTF_8)
-        assertEquals(1, page.split("R.string.merged_skin_import").size - 1 - 1)
-        assertEquals(1, page.split("R.string.skin_edit_current_theme").size - 1)
-        assertFalse(page.contains("R.string.skin_lib_scan_import) {"))
-        assertFalse(page.contains("R.string.theme_group_glass"))
+        // mie-only page: one import entry, no legacy sections.
+        assertEquals(1, page.split("R.string.merged_skin_import").size - 1)
+        for (legacy in listOf(
+            "skin_section", "user_background_section", "icon_theme_section",
+            "custom_theme_section", "skin_random_section", "SkinMiniPreview",
+            "IconThemeSection", "SkinRandomRotationSection",
+        )) {
+            assertFalse(legacy, page.contains(legacy))
+        }
+        assertTrue(page.contains("CustomKeyboards.list()"))
+        assertTrue(page.contains("KeyboardPreview"))
     }
 
     @Test
@@ -54,5 +66,23 @@ class SkinTransplantGuardTest {
         )) {
             assertTrue(dir, File(base, dir).isDirectory)
         }
+    }
+
+    @Test
+    fun `host bridge initializes keyboards and resident windows like source`() {
+        val wiring = File(root(), "java/com/jobeen/hime/mieskin/host/SkinHostWiring.kt").readText(Charsets.UTF_8)
+        assertTrue(wiring.contains("cacheResidentWindow(keyboardWindow, createView = true)"))
+        assertTrue(wiring.contains("cacheResidentWindow(liquidWindow)"))
+        val customInit = wiring.indexOf("CustomKeyboards.init")
+        val themeInit = wiring.indexOf("ThemeManager.init")
+        assertTrue(customInit >= 0 && themeInit > customInit)
+        assertTrue(wiring.contains("addReceiver"))
+    }
+
+    @Test
+    fun `blank persisted theme id heals instead of poisoning selection`() {
+        val manager = File(root(), "java/com/jobeen/hime/mieskin/theme/ThemeManager.kt").readText(Charsets.UTF_8)
+        assertTrue(manager.contains("storedThemeId.isBlank()"))
+        assertTrue(manager.contains("resolvedTheme.configId.isNotBlank()"))
     }
 }

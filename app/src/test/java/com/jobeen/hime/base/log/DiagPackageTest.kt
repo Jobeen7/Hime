@@ -215,8 +215,6 @@ class DiagPackageTest {
         assertTrue(s.contains("shared/default.yaml 哨兵：存在"))
         assertTrue(s.contains("shared/version.txt 方案版本：v18.1.0"))
         assertTrue(s.contains("resource-manifest.json zipSha256：3a70d50e…"))
-        assertTrue(s.contains("moon_sea：存在，12345 字节"))
-        assertTrue(s.contains("black_gold：缺失"))
         assertTrue(s.contains("skin/scenery 实际清单（2 项）：moon_sea.png, extra.png"))
     }
 

@@ -249,9 +249,6 @@ class G3P2StringsTest {
         val lookup = read("ui/settings/DictionaryLookup.kt")
         assertFalse("查词仍直存中文来源名", lookup.contains("\"内置词库\""))
         assertFalse("查词仍直存中文来源名", lookup.contains("导入词库「"))
-        val iconTheme = read("ui/screen/IconThemeEditorScreen.kt")
-        assertFalse("图标主题仍直存中文默认名", iconTheme.contains("\"未命名 \$i\""))
-        assertTrue("图标主题默认名须走格式串", iconTheme.contains("R.string.icon_theme_unnamed"))
     }
 
     // ---- 第七遍 G3-P3-4：未使用 import 36 处→实为 40 处（红：基线仍有死 import） ----

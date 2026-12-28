@@ -43,17 +43,6 @@ object IconThemeManager {
             prefs.edit().putBoolean(KEY_MANUAL_RESIDUAL_HEALED, true).apply()
             return
         }
-        val asset = runCatching {
-            com.jobeen.hime.data.keyboard.theme.KeyboardColors
-                .resolve(context).backgroundImageAsset
-        }.getOrNull() ?: return
-        if (com.jobeen.hime.skin.image.SceneryKeycaps
-                .familyForBackground(asset) == null
-        ) {
-            // 不置已愈标记：当前非风景主题时残留仍在，之后切到
-            // 风景主题须再自愈（旧写法先置标记、一次错过永不清）。
-            return
-        }
         prefs.edit().putBoolean(KEY_MANUAL_RESIDUAL_HEALED, true).apply()
         IconThemeStore.setManualSelection(context, false)
         IconThemeStore.setActiveName(context, null)

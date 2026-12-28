@@ -10,7 +10,6 @@ import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.peroidKey
 import com.jobeen.hime.input.keyboard.key.schemaSwitchKey
 import com.jobeen.hime.input.panel.toolbar.ToolbarConfig
-import com.jobeen.hime.skin.image.SceneryKeycaps
 import com.jobeen.hime.skin.library.miniPreviewPalette
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -96,30 +95,8 @@ class DeviceListFix20261220Test {
     }
 
     // #11 主题编辑预览走风景键帽（与真机 BaseKeyboard 同链）
-    @Test
-    fun themeEditorPreview_appliesSceneryKeycaps() {
-        val src = sourceText("app/src/main/java/com/jobeen/hime/skin/editor/ThemeEditorState.kt")
-        assertTrue("previewKeyDefs 应叠 SceneryKeycaps", src.contains("SceneryKeycaps.applyToRows"))
-        val rows = SceneryKeycaps.applyToRows(
-            QwertyKeyboard.buildLayout(KeyDef.Appearance.Variant.Normal),
-            KeyboardThemePresets.SceneryCrimsonWall.colors.backgroundImageAsset,
-        )
-        val letter = rows[0][0]
-        assertTrue("字母键应有键帽图", letter.appearance.skinImageAssetId != null)
-    }
 
     // #12 深色/风景预览不是白骨架：调色深底深键白字，迷你预览带字
-    @Test
-    fun miniPreview_darkSceneryNotWhiteSkeleton() {
-        val palette = miniPreviewPalette(KeyboardThemePresets.SceneryCrimsonWall.colors)
-        fun lum(c: androidx.compose.ui.graphics.Color): Double =
-            0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue
-        assertTrue("预览底应深", lum(palette.background) < 0.25)
-        assertTrue("预览键应深", lum(palette.key) < 0.25)
-        assertTrue("预览字应浅", lum(palette.keyText) > 0.8)
-        val src = sourceText("app/src/main/java/com/jobeen/hime/skin/library/SkinMiniPreview.kt")
-        assertTrue("迷你预览应画键字", src.contains("drawText") || src.contains("nativeCanvas"))
-    }
 
     // #13 工具栏设置与实际 7 图标对齐：固定槽（菜单/收起）登记明示
     @Test
@@ -130,17 +107,6 @@ class DeviceListFix20261220Test {
     }
 
     // #14 数字面/ #15 表情面：深色风景下键面/搜索条深色不白
-    @Test
-    fun numericAndEmojiFaces_darkUnderDarkScenery() {
-        val c = KeyboardThemePresets.SceneryCrimsonWall.colors
-        assertTrue("数字键面应深", luminance(c.keyBackground) < 0.08)
-        assertTrue("表情卡/搜索条（special）应深", luminance(c.specialKeyBackground) < 0.08)
-        assertTrue("候选卡应深", luminance(c.panel.candidateBackground) < 0.08)
-        assertTrue("组字药丸应深", luminance(c.pinner.background) < 0.08)
-        // 数字面布局本身走主题色（commitKey Normal 变体），无写死白
-        val rows = NumberKeyboard.buildLayout(KeyDef.Appearance.Variant.Normal)
-        assertTrue(rows.flatten().isNotEmpty())
-    }
 
     // #16 设置空白/底栏压字：禁用 FAB 的预留清除，滚动区在底栏之上
     @Test

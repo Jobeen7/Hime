@@ -75,9 +75,6 @@ class PrismSpacingGuardTest {
             assertFalse(name, text.contains("Modifier.padding(16.dp)"))
             assertFalse(name, text.contains("padding(horizontal = 16.dp"))
         }
-        val icon = screen("IconThemeEditorScreen.kt")
-        assertFalse(icon.contains("Column(Modifier.padding(16.dp))"))
-        assertFalse(icon.contains("padding(horizontal = 16.dp, vertical = 12.dp)"))
     }
 
     @Test
