@@ -293,7 +293,6 @@ abstract class KeyView(
 
     /** 按压态独立图片层（重点候选 8-2）：构造期解码、初始隐藏，按压显隐。 */
     private var pressedFaceView: android.view.View? = null
-    private var cskinLayersView: CskinLayersView? = null
 
     protected val appearanceView = constraintLayout {
         isDuplicateParentStateEnabled = true
@@ -564,7 +563,7 @@ abstract class KeyView(
             (sourceWidth != bitmap.width || sourceHeight != bitmap.height)
         ) {
             val frame = spriteMaps[ref.file]?.get(ref.image)
-            if (frame != null) mapOf(ref.file to mapOf(ref.image to scaleCskinSpriteFrame(
+            if (frame != null) mapOf(ref.file to mapOf(ref.image to com.jobeen.hime.skin.model.scaleSpriteFrame(
                 frame, bitmap.width.toDouble() / sourceWidth, bitmap.height.toDouble() / sourceHeight,
             ))) else spriteMaps
         } else spriteMaps
@@ -600,20 +599,6 @@ abstract class KeyView(
             setupBackgroundWithPress()
         }
         add(appearanceView, lParams(matchParent, matchParent))
-        def.skinCskinLayers?.takeIf { it.isNotEmpty() }?.let { layers ->
-            val layerView = CskinLayersView(
-                context, layers, ::requestSpriteFace, def.skinFontSnapshot,
-            )
-            cskinLayersView = layerView
-            appearanceView.apply {
-                add(layerView, lParams(0, 0) {
-                    startToStart = parentId
-                    endToEnd = parentId
-                    topToTop = parentId
-                    bottomToBottom = parentId
-                })
-            }
-        }
         // G1 单键图片键面：有接纳资产且位图可解时铺满键面（在子类
         // 文本/图标加入之前，最底层）；无图或解码失败时不加任何层，
         // 颜色键面即回退结果（失败日志由 SkinImageStore 记一次）。
@@ -1291,8 +1276,7 @@ abstract class KeyView(
         val changed = pressed != wasPressed
         if (changed) {
             wasPressed = pressed
-            cskinLayersView?.highlight(pressed && userHighlightEnabled)
-            // 按压态内容（重点候选 8-2）：图片层显隐＋子类字形切换，
+                        // 按压态内容（重点候选 8-2）：图片层显隐＋子类字形切换，
             // 置于背景层检查之前——无边框特殊键无按压背景层亦然。
             // 键面光效分项：高亮关时按压面/按压字色不变；炫光与动画各自独立。
             pressedFaceView?.visibility =
@@ -1449,8 +1433,7 @@ abstract class KeyView(
         }
         // 按压态图片层同理复位（脱窗时按压信号不再送达，防残影）。
         pressedFaceView?.visibility = android.view.View.GONE
-        cskinLayersView?.highlight(false)
-        wasPressed = false
+                wasPressed = false
         // 动效复位：脱窗时缩放动画不再送达抬起信号，强制回 1.0 防残影。
         appearanceView.animate().cancel()
         appearanceView.scaleX = 1f

@@ -3,9 +3,9 @@ package com.jobeen.hime.skin.model
 
 import kotlinx.serialization.Serializable
 
-/** Ordered, serializable artwork layers imported from Cskin-style skins. */
+/** Ordered, serializable artwork layers imported artwork. */
 @Serializable
-data class CskinSkinLayer(
+data class SkinLayer(
     val type: String,
     /** Surface order; old documents remain foreground by default. */
     val phase: String = "foreground",

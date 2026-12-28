@@ -223,7 +223,7 @@ object KeyPatchApplier {
         copy.skinContentBiasY = source.skinContentBiasY
         copy.skinHeightFactor = source.skinHeightFactor
         copy.skinForegroundLayers = source.skinForegroundLayers
-        copy.skinCskinLayers = source.skinCskinLayers
+        copy.skinLayers = source.skinLayers
         copy.skinFontSnapshot = source.skinFontSnapshot
         copy.skinFontFamily = source.skinFontFamily
         copy.skinAltFontFamily = source.skinAltFontFamily

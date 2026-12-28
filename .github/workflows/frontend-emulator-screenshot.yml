@@ -1,4 +1,4 @@
-name: Cskin Emulator Screenshots
+name: Frontend Emulator Screenshots
 
 on:
   workflow_dispatch:
@@ -8,13 +8,13 @@ on:
     paths:
       - 'app/src/main/java/com/jobeen/hime/skin/**'
       - 'app/src/main/java/com/jobeen/hime/input/**'
-      - '.github/workflows/cskin-emulator-screenshot.yml'
-      - '.github/scripts/cskin-emulator.sh'
+      - '.github/workflows/frontend-emulator-screenshot.yml'
+      - '.github/scripts/frontend-emulator.sh'
 
 # Hime ships arm64-v8a only, so the emulator must be arm64 on an Apple
 # Silicon runner. Hosted macOS runners are VMs without nested
 # virtualization: the classic emulator dies with HVF HV_UNSUPPORTED.
-# .github/scripts/cskin-emulator.sh uses the next-generation emulator
+# .github/scripts/frontend-emulator.sh uses the next-generation emulator
 # (emulators;latest, QEMU 11) with ANDROID_I_WANT_MY_TCG=yes,
 # -accel off and -gpu lavapipe (software TCG + software graphics),
 # plus slow-emulator ANR mitigations. Boot of this configuration was
@@ -68,12 +68,12 @@ jobs:
             "platform-tools"
 
       - name: Boot arm64 emulator and capture screenshots
-        run: bash .github/scripts/cskin-emulator.sh
+        run: bash .github/scripts/frontend-emulator.sh
 
       - name: Upload real emulator screenshots and logcat
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cskin-real-emulator-screenshots
+          name: frontend-real-emulator-screenshots
           path: emulator-screenshots/
           retention-days: 14

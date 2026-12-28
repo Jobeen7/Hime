@@ -84,7 +84,7 @@ object KeyboardSkinRuntime {
                 val face = def.appearance
                 if ((face.variant != KeyDef.Appearance.Variant.Normal && face.variant != KeyDef.Appearance.Variant.AltForeground) ||
                     face.skinFaceColor != null || face.skinGradient != null ||
-                    face.skinImageAssetId != null || face.skinFaceSpriteRef != null || !face.skinCskinLayers.isNullOrEmpty()
+                    face.skinImageAssetId != null || face.skinFaceSpriteRef != null || !face.skinLayers.isNullOrEmpty()
                 ) def else {
                     val copy = KeyPatchApplier.copyAppearance(face).apply { skinGradient = gradient }
                     KeyDef(copy, def.behaviors, def.popups, def.id).also { it.copyDefVarsFrom(def) }
@@ -107,7 +107,7 @@ object KeyboardSkinRuntime {
                 // SkinSnapshot/KeyDef explicit styling wins as one complete face.
                 if (face.skinFaceColor != null || face.skinGradient != null ||
                     face.skinImageAssetId != null || face.skinFaceSpriteRef != null ||
-                    !face.skinCskinLayers.isNullOrEmpty()
+                    !face.skinLayers.isNullOrEmpty()
                 ) return@map def
                 val id = def.id.orEmpty().lowercase(Locale.ROOT)
                 val exact = id.takeIf { EXACT_KEY_ID.matches(it) }
@@ -480,7 +480,7 @@ object KeyboardSkinRuntime {
                 // before adding immutable layer/sprite references so later assembly never
                 // changes the source definition or another page's cached appearance.
                 val appearance = KeyPatchApplier.copyAppearance(resolved.appearance).apply {
-                    skinCskinLayers = face?.layers?.takeIf { it.isNotEmpty() }
+                    skinLayers = face?.layers?.takeIf { it.isNotEmpty() }
                         ?.map { layer ->
                             layer.copy(
                                 text = layer.text?.let {

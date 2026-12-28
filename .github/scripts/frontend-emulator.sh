@@ -214,7 +214,7 @@ echo "compile done after ${SECONDS}s"
 
 # ---- instrumented screenshot test first (the five screens) ----
 run_instrument() {
-  adb shell am instrument -w -e class com.jobeen.hime.skin.CskinScreenshotTest \
+  adb shell am instrument -w -e class com.jobeen.hime.skin.FrontendScreenshotTest \
     com.jobeen.hime.debug.test/androidx.test.runner.AndroidJUnitRunner \
     | tee -a emulator-screenshots/instrument.txt
   adb pull /sdcard/Download/hime-screenshots/. emulator-screenshots/ || true

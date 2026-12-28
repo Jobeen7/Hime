@@ -12,7 +12,7 @@ import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.SkinImageRef
 import com.jobeen.hime.skin.model.ImageContentMode
 import com.jobeen.hime.skin.model.SkinStyle
-import com.jobeen.hime.skin.model.CskinSkinLayer
+import com.jobeen.hime.skin.model.SkinLayer
 import com.jobeen.hime.skin.model.KeyStyleRole
 import com.jobeen.hime.skin.pack.KeyboardSkinDocument
 import com.jobeen.hime.skin.pack.KeyboardSkinPage
@@ -174,8 +174,8 @@ class KeyboardSkinRuntimeTest {
         val normal = SkinImageRef("resources/face.png", "normal")
         val pressed = SkinImageRef("resources/face.png", "pressed")
         val layers = listOf(
-            CskinSkinLayer(type = "geometry", normalColor = "#03FFFFFF", z = -1.0),
-            CskinSkinLayer(type = "image", normalImage = normal, highlightImage = pressed),
+            SkinLayer(type = "geometry", normalColor = "#03FFFFFF", z = -1.0),
+            SkinLayer(type = "image", normalImage = normal, highlightImage = pressed),
         )
         val style = SkinStyle(keyStyles = mapOf("letter" to SkinStyle.KeyFaceStyle(
             values = mapOf("text" to "#112233", "face" to "#03FFFFFF"), layers = layers,
@@ -207,7 +207,7 @@ class KeyboardSkinRuntimeTest {
             val appearance = KeyboardSkinRuntime.rowsFor(withOverride).single().single().appearance
             assertEquals(0xff445566.toInt(), appearance.skinTextColor)
             assertEquals(0x03ffffff, appearance.skinFaceColor)
-            assertEquals(runtimeLayers, appearance.skinCskinLayers)
+            assertEquals(runtimeLayers, appearance.skinLayers)
             assertSame(snapshot.spriteMaps, appearance.skinSpriteMaps)
             assertNotNull(appearance.skinSpriteMaps[path]?.get("pressed"))
         } finally {

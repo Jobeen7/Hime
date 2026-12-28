@@ -216,7 +216,7 @@ data class SkinStyle(
     @Transient
     val animations: Map<String, KeyAnimationDef> = emptyMap(),
     /** Keyboard-level decoration layers (keyboardStyle decorations), drawn over the card. */
-    val decorations: List<CskinSkinLayer> = emptyList(),
+    val decorations: List<SkinLayer> = emptyList(),
 ) {
     @Serializable
     data class Typography(
@@ -268,7 +268,7 @@ data class SkinStyle(
         /** 右连点九贴图：本键与右邻键贴图相接时用（右缘无缝）。 */
         val rightConnectedImage: SkinImageRef? = null,
         /** Ordered geometry and image layers from imported keyboard skins. */
-        val layers: List<CskinSkinLayer> = emptyList(),
+        val layers: List<SkinLayer> = emptyList(),
         /**
          * SK-N2：本键样式的动效名（经皮肤级 `animations` 表解析为
          * 定义列表；查无名丢弃）。BDS/外观直读目前不填（来源格式无
@@ -314,7 +314,7 @@ data class SkinStyle(
         val values: Map<String, String> = emptyMap(),
         val normalImage: SkinImageRef? = null,
         val pressedImage: SkinImageRef? = null,
-        val layers: List<CskinSkinLayer> = emptyList(),
+        val layers: List<SkinLayer> = emptyList(),
         val normalImageContentMode: ImageContentMode? = null,
         val pressedImageContentMode: ImageContentMode? = null,
         val overridesBackground: Boolean = false,
