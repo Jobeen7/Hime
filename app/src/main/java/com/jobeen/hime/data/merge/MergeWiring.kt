@@ -996,39 +996,6 @@ object MergeWiring {
         fileName: String,
         hintId: String? = null,
     ): SkinImporter.ImportResult {
-        // 前端 JSON 布局/弹窗文档：整套移植格式，导入即激活。
-        if (com.jobeen.hime.skin.frontend.FrontendLayoutStore.isLayoutBytes(bytes) ||
-            com.jobeen.hime.skin.frontend.FrontendLayoutStore.isPopupBytes(bytes) ||
-            com.jobeen.hime.skin.frontend.FrontendLayoutStore.isToolbarBytes(bytes) ||
-            com.jobeen.hime.skin.frontend.FrontendLayoutStore.isDefinitionsBytes(bytes)
-        ) {
-            val ok = com.jobeen.hime.skin.frontend.FrontendLayoutStore.importLayout(context, bytes) ||
-                com.jobeen.hime.skin.frontend.FrontendLayoutStore.importPopup(context, bytes) ||
-                com.jobeen.hime.skin.frontend.FrontendLayoutStore.importToolbar(context, bytes) ||
-                com.jobeen.hime.skin.frontend.FrontendLayoutStore.importDefinitions(context, bytes)
-            if (!ok) return SkinImporter.ImportResult(
-                null, null,
-                listOf(skinReadIssue("import_failed", "frontend import failed", hintId ?: fileName)),
-            )
-            val snapshot = com.jobeen.hime.skin.model.SkinSnapshot(
-                skinId = "frontend",
-                name = fileName,
-                source = com.jobeen.hime.skin.model.SkinSource.CSKIN,
-                sourceHash = "",
-                generation = 0,
-                layout = com.jobeen.hime.skin.layout.LayoutModel(
-                    layoutId = "frontend", name = fileName,
-                    rows = listOf(listOf(com.jobeen.hime.skin.layout.LayoutKeyModel(
-                        stableId = "k0", label = "a", widthWeight = 1.0,
-                        rowSpan = 1, alignSpanEnd = false, tap = null, swipeUp = null, swipeDown = null, longPress = null,
-                    ))),
-                ),
-                style = com.jobeen.hime.skin.model.SkinStyle(),
-                assetDir = App.skinLibraryDir,
-            )
-            DiagLog.i("FrontendRoute", "import", mapOf("result" to "ok", "file" to fileName))
-            return SkinImporter.ImportResult(snapshot, "frontend", emptyList())
-        }
         return runCatching {
             SkinImporter.import(App.skinLibraryDir, bytes, fileName, hintId)
         }.getOrElse { e ->
@@ -1052,7 +1019,6 @@ object MergeWiring {
      * 是两条互斥的应用路径（编辑器应用／皮肤激活），不双记。
      */
     fun activateSkin(context: Context, skinId: String): Boolean {
-        if (skinId == "frontend") return true
         val snapshotSource = runCatching {
             SkinSnapshotFactory.configure(App.skinLibraryDir)
             SkinSnapshotFactory.peek(skinId)?.source
@@ -1081,9 +1047,9 @@ object MergeWiring {
         val cskin = activated &&
             snapshotSource == com.jobeen.hime.skin.model.SkinSource.CSKIN
         DiagLog.i(
-            "FrontendRoute", "keyboard_renderer",
+            "SkinRoute", "keyboard_renderer",
             mapOf(
-                "renderer" to if (cskin) "FrontendLayoutKeyboard" else "builtin",
+                "renderer" to if (cskin) "skin" else "builtin",
                 "node" to "theme_switch",
                 "source" to (snapshotSource?.name ?: "null"),
                 "skinId" to skinId,
@@ -1091,7 +1057,7 @@ object MergeWiring {
             ),
         )
         DiagLog.i(
-            "FrontendRoute", "panel_renderer",
+            "SkinRoute", "panel_renderer",
             mapOf(
                 "renderer" to "builtin",
                 "node" to "theme_switch",

@@ -274,7 +274,6 @@ fun BuiltinThemeScreen(
         } ?: IconThemeEditorViewModel()
     }
     var showBackgroundStudio by rememberSaveable { mutableStateOf(false) }
-    var showGlassTheme by rememberSaveable { mutableStateOf(false) }
     // 布局感知预览行：初值通用示意行；解析出当前布局后换真实行键结构。
     var previewRows by remember { mutableStateOf(genericPreviewRows()) }
     LaunchedEffect(Unit) {
@@ -1423,12 +1422,6 @@ fun BuiltinThemeScreen(
         BackgroundStudioScreen(onBack = { showBackgroundStudio = false })
         return
     }
-    // 液态玻璃档位唯一设置在主题页；皮肤页只给导航入口，不复制控件。
-    BackHandler(enabled = showGlassTheme) { showGlassTheme = false }
-    if (showGlassTheme) {
-        HimeThemeScreen(onBack = { showGlassTheme = false })
-        return
-    }
 
     BackHandler(enabled = showScanSourceDialog) { showScanSourceDialog = false }
     if (showScanSourceDialog) {
@@ -1485,12 +1478,6 @@ fun BuiltinThemeScreen(
                 onDismiss = { showTopMenu = false },
                 offset = topBarMenuOffset(),
                 items = listOf(
-                    PrismGlassMenuItem(stringResource(R.string.skin_lib_scan_import)) {
-                        showScanSourceDialog = true
-                    },
-                    PrismGlassMenuItem(stringResource(R.string.merged_skin_import)) {
-                        skinImportLauncher.launch(arrayOf("*/*"))
-                    },
                     PrismGlassMenuItem(stringResource(R.string.share)) {
                         val code = ThemeCode.encode(currentTheme())
                         qrCodeText = code
@@ -1564,16 +1551,6 @@ fun BuiltinThemeScreen(
                         onClick = { if (deactivateImportedSkin()) toast(importedDeactivatedText) },
                     )
                 }
-                NavRow(
-                    title = stringResource(R.string.skin_edit_current_theme),
-                    onClick = {
-                        when {
-                            isThemeEditorBlockedByPack(activePackFamily) -> toast(packNotEditableText)
-                            activeSkin != null -> toast(skinNotEditableText)
-                            else -> showThemeEditor = true
-                        }
-                    },
-                )
             }
             Spacer(Modifier.height(16.dp))
             GroupCard {
@@ -1590,8 +1567,6 @@ fun BuiltinThemeScreen(
             Spacer(Modifier.height(16.dp))
             GroupCard {
                 NavRow(title = stringResource(R.string.merged_skin_import), onClick = { showScanSourceDialog = true })
-                ScreenComponent.GroupDivider()
-                NavRow(title = stringResource(R.string.theme_group_glass), onClick = { showGlassTheme = true })
             }
         }
         // 键盘皮肤页排版（2026-12-12 Jobeen 令重排）：按重要性五组——
@@ -1601,7 +1576,7 @@ fun BuiltinThemeScreen(
         // 颜色模式不套分组卡：分段轨道本身就是框，再套 26dp 圆角玻璃卡
         // 会成双层框（外卡被撑成胶囊、内轨四边大留白，2026-12-12 装机）。
         // 组头与轨道直接排，轨道左右缘与下方分组卡对齐。
-        if (librarySection == null || librarySection == "skins") {
+        if (librarySection == null) {
         Column(modifier = Modifier.fillMaxWidth()) {
         val colorModeTitle = stringResource(R.string.skin_color_mode_section)
         PrismSectionHeader(
@@ -1675,16 +1650,6 @@ fun BuiltinThemeScreen(
             // B3：已激活导入皮肤时给出停用入口（清激活态＋属于该皮肤的
             // 当前布局）；无激活皮肤时不占位。切包／风景／内置卡／重置
             // 时同样先停用（见各激活口），导入皮肤与内置侧二选一。
-            if (activeSkin != null) {
-                val skin = activeSkin!!
-                NavRow(
-                    title = String.format(importedActiveFormat, skin.name),
-                    subtitle = deactivateImportedText,
-                    onClick = {
-                        if (deactivateImportedSkin()) toast(importedDeactivatedText)
-                    },
-                )
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1856,7 +1821,6 @@ fun BuiltinThemeScreen(
             // 内置主题覆盖层、键盘却毫无变化——入口处拦截并提示。
             NavRow(
                 title = stringResource(R.string.skin_edit_current_theme),
-                subtitle = currentTheme().displayName(),
                 onClick = {
                     if (isThemeEditorBlockedByPack(activePackFamily)) {
                         toast(packNotEditableText)

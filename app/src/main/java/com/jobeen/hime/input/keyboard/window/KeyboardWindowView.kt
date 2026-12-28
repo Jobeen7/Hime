@@ -643,129 +643,51 @@ class KeyboardWindowView(
         listener = panelListener,
     )
 
-    // 前端布局宿主：JSON 布局键盘覆盖内置键盘（字母/拼音/数字）。
-    private val frontendHosts: FrontendHostViews = FrontendHostViews(
-        context = context,
-        onAction = { action -> keyActionListener.onKeyAction(action) },
-        onSwitchType = { target ->
-            when (target) {
-                "symbols" -> frontendHosts.showSymbolsBoard("symbols")
-                "emoji" -> frontendHosts.showSymbolsBoard("emoji")
-                "kaomoji" -> frontendHosts.showSymbolsBoard("kaomoji")
-                "text_editor" -> frontendHosts.showTextEditorOverlay()
-                else -> keyboardStateManager.switchKeyboardType(target)
-            }
-        },
-        onAppCommand = { command, argument ->
-            handleFrontendAppCommand(command, argument)
-        },
-        onCandidateIndex = { index ->
+    // 皮肤系统宿主（整面替换内置键盘面；工具栏/候选/弹窗/开关/
+    // 符号/剪贴板窗口由其 BoardWindowManager 管理）。
+    private val skinHosts: com.jobeen.hime.mieskin.host.SkinHostViews? =
+        (context as? ImeInputMethodService)?.let {
+            com.jobeen.hime.mieskin.host.SkinHostViews(it)
+        }
+
+    private fun syncSkinHosts() {
+        val hosts = skinHosts ?: return
+        val host = com.jobeen.hime.mieskin.host.SkinHost
+        host.onAction = { action -> keyActionListener.onKeyAction(action) }
+        host.onCandidateIndex = { index ->
             lastCandidateList?.getOrNull(index)?.let { candidate ->
                 panel.listener?.onCandidateSelected(candidate)
             }
-        },
-        onExpandCandidates = {
-            frontendHosts.showCandidateGrid()
-        },
-        onToolbarButton = { id ->
-            DiagLog.i("FrontendRoute", "toolbar_button", mapOf("id" to id))
-        },
-    )
-
-    /** 前端 app 命令宿主映射（注册表全集，键盘层已处理者不进此处）。 */
-    private fun handleFrontendAppCommand(command: String, argument: String) {
-        if (command.startsWith("js.")) {
-            // js.* 插件命令：目录解析 appId → 既有 Rhino 运行时执行通道
-            val appId = command.removePrefix("js.")
-            val spec = com.jobeen.hime.data.merge.JsPluginCatalog.cached()
-                .firstOrNull { s -> s.apps.any { it.id == appId } }
-            if (spec == null) {
-                showImeToast("插件未注册：$command")
-            } else {
-                panel.listener?.onToolbarAction(
-                    com.jobeen.hime.input.panel.PanelAction.JsPluginApp(
-                        spec.providerId, appId))
-            }
-            return
         }
-        when (command) {
-            "schema_list" ->
-                keyActionListener.onKeyAction(KeyboardAction.ShowInputMethodPickerAction)
-            "theme" -> frontendHosts.showThemePicker()
-            "keyboard_layout" -> frontendHosts.showLayoutPicker()
-            "data_directory_list" -> frontendHosts.showDataDirectoryPicker()
-            "voice_engine" -> frontendHosts.showVoiceEnginePicker()
-            "keyboard_adjust_start", "split_adjust_start" -> frontendHosts.showAdjust()
-            "keyboard_adjust_end" -> frontendHosts.hideOverlay()
-            "tokenize_clipboard" -> frontendHosts.tokenizeClipboard()
-            "toggle_key_sound" -> frontendHosts.toggleKeySound()
-            "toggle_key_vibration" -> frontendHosts.toggleKeyVibration()
-            "expand_switches" -> frontendHosts.showMenuOverlay()
-            "text_editor" -> frontendHosts.showTextEditorOverlay()
-            "clipboard_category" -> frontendHosts.showClipboardOverlay(argument)
-            "frontend_remount" -> syncFrontendHosts()
-            "one_handed" -> {
-                val next = when (MergeWiring.oneHandMode(context)) {
-                    OneHandMode.OFF -> OneHandMode.LEFT
-                    OneHandMode.LEFT -> OneHandMode.RIGHT
-                    OneHandMode.RIGHT -> OneHandMode.OFF
-                }
-                MergeWiring.setOneHandMode(context, next)
-                requestLayout()
-            }
-            "editor_select_step" -> {
-                val code = when (argument) {
-                    "left" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT
-                    "right" -> android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-                    "up" -> android.view.KeyEvent.KEYCODE_DPAD_UP
-                    "down" -> android.view.KeyEvent.KEYCODE_DPAD_DOWN
-                    else -> null
-                }
-                if (code != null) {
-                    keyActionListener.onKeyAction(
-                        KeyboardAction.AppKeyEventAction(code, shift = true),
-                    )
-                }
-            }
-            "select_switch_option" -> {
-                val name = argument.substringBefore("=")
-                if (name.isNotEmpty()) {
-                    keyActionListener.onKeyAction(
-                        KeyboardAction.ToggleRimeOptionAction(name),
-                    )
-                }
-            }
-            else -> DiagLog.i(
-                "FrontendRoute", "app_command_unhandled",
-                mapOf("command" to command),
-            )
+        host.onCommitText = { text ->
+            keyActionListener.onKeyAction(KeyboardAction.CommitAction(text))
         }
-    }
-
-    private fun frontendState(preediting: Boolean = lastComposing != null) =
-        com.jobeen.hime.input.keyboard.impl.FrontendInputState(
-            composing = preediting,
-            asciiMode = lastKnownOptionValues["ascii_mode"] == true,
-            schemaName = keyboardStateManager.getCurrentSchema()?.let { it.name.takeIf { n -> n.isNotBlank() } ?: it.id }.orEmpty(),
-            schemaId = keyboardStateManager.getCurrentSchema()?.id.orEmpty(),
-            returnLabel = keyboardStateManager.currentReturnKeyLabel(),
-            options = lastKnownOptionValues,
-        )
-
-    private fun syncFrontendHosts() {
-        val dark = com.jobeen.hime.skin.runtime.SkinColorMode.isDark(context)
-        val mounted = runCatching {
-            frontendHosts.sync(
-                kbHost, currentKeyboard as? View,
-                keyboardStateManager.currentKeyboardType ?: "alphabetic", dark,
-                frontendState(), panel.view,
-            )
-        }.getOrDefault(false)
+        host.onSelectSchema = { schemaId ->
+            keyActionListener.onKeyAction(KeyboardAction.SelectSchema(schemaId))
+        }
+        host.onToggleOption = { name, _ ->
+            keyActionListener.onKeyAction(KeyboardAction.ToggleRimeOptionAction(name))
+        }
+        host.onShowMenu = {
+            keyActionListener.onKeyAction(KeyboardAction.ShowInputMethodPickerAction)
+        }
+        val schema = keyboardStateManager.getCurrentSchema()
+        host.schemaId = schema?.id.orEmpty()
+        host.schemaName = schema?.name.orEmpty()
+        host.schemas = keyboardStateManager.getSchemas().map {
+            com.jobeen.hime.mieskin.hostcore.SchemaItem(it.id, it.name)
+        }
+        host.options = lastKnownOptionValues
+        host.asciiMode = lastKnownOptionValues["ascii_mode"] == true
+        val mounted = hosts.sync(kbHost)
         DiagLog.i(
-            "FrontendRoute", "keyboard_renderer",
-            mapOf("renderer" to if (mounted) "FrontendLayoutKeyboard" else "builtin"),
+            "SkinRoute", "keyboard_renderer",
+            mapOf("renderer" to if (mounted) "skin" else "builtin"),
         )
-        if (mounted) requestLayout()
+        if (mounted) {
+            panel.view.visibility = View.GONE
+            requestLayout()
+        }
     }
 
     // E04 外语学习条：候选栏上方的一组释义行（默认 GONE，不占高）。
@@ -1515,7 +1437,7 @@ class KeyboardWindowView(
         currentLayoutModel = layoutModelForHeight(keyboard.name())
         pushCompactGrouping(keyboard)
         addKeyboardView(keyboard)
-        syncFrontendHosts()
+        syncSkinHosts()
         pushDynamicTexts()
         
         feedSchemeAndReturnKeyEvents()
@@ -1524,15 +1446,14 @@ class KeyboardWindowView(
     fun onHideKeyboard(keyboard: IKeyboard) {
         currentLayoutModel = null
         removeKeyboardView(keyboard)
-        // 收起即卸载 CSKIN 宿主并恢复原面板；原键盘已移除不复活可见。
-        frontendHosts.unmount(kbHost)
+        skinHosts?.unmount(kbHost)
     }
 
     fun onKeyboardChanged(keyboard: IKeyboard) {
         currentLayoutModel = layoutModelForHeight(keyboard.name())
         pushCompactGrouping(keyboard)
         addKeyboardView(keyboard)
-        syncFrontendHosts()
+        syncSkinHosts()
         pushDynamicTexts()
         
         feedSchemeAndReturnKeyEvents()
@@ -1994,7 +1915,6 @@ class KeyboardWindowView(
             android.view.View.MeasureSpec.makeMeasureSpec(kbW, android.view.View.MeasureSpec.EXACTLY),
             android.view.View.MeasureSpec.makeMeasureSpec(barH, android.view.View.MeasureSpec.EXACTLY),
         )
-        frontendHosts.measureBar(contentW, barH)
 
         // E04：学习条可见时按内容高（最多 4 行）度量，计入窗口总高；
         // GONE 时 0，不影响既有高度口径。宽度按布局宽 contentW 度量
@@ -2013,7 +1933,7 @@ class KeyboardWindowView(
         val clipStripH = clipSearchStripHeight(cHeight, barH, bPad, bottomInset)
         for (i in 0 until kbHost.childCount) {
             val child = kbHost.getChildAt(i)
-            if (child === panel.view || child === frontendHosts.barView || child === glossaryStripView || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || child.isGone) continue
+            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || child.isGone) continue
             child.measure(
                 android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(cHeight, android.view.View.MeasureSpec.EXACTLY),
@@ -2153,7 +2073,6 @@ class KeyboardWindowView(
         videoBackgroundView.layout(0, 0, right - left, bottom - top)
         glossaryStripView.layout(baseLeft, tPad + stripH, baseLeft + contentW, tPad + stripH + glossaryH)
         panel.view.layout(baseLeft, tPad + stripH + glossaryH, baseLeft + contentW, tPad + stripH + glossaryH + barH)
-        frontendHosts.layoutBar(baseLeft, tPad + stripH + glossaryH, baseLeft + contentW, tPad + stripH + glossaryH + barH)
 
         // 内联自动填充覆盖层：与条区同矩形，画在条区视图之上。
         inlineAutofillBar.layout(baseLeft, tPad + stripH + glossaryH, baseLeft + contentW, tPad + stripH + glossaryH + barH)
@@ -2165,7 +2084,7 @@ class KeyboardWindowView(
         )
         for (i in 0 until kbHost.childCount) {
             val child = kbHost.getChildAt(i)
-            if (child === panel.view || child === frontendHosts.barView || child === glossaryStripView || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || child.isGone) continue
+            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || child.isGone) continue
             if (clipStripH > 0 && child !== panel.candidateGrid) {
                 child.layout(baseLeft, y0 + clipStripH, baseLeft + contentW, y0 + clipStripH + cHeight)
             } else {
@@ -2637,7 +2556,6 @@ class KeyboardWindowView(
         imeToastView.refreshTheme(cachedColors)
         preeditPinner.refreshTheme(context)
         keyboardStateManager.rebuild()
-        syncFrontendHosts()
         if (!skinShowsComposition()) preeditPinner.hide(wm)
         voiceOverlay.applyColors(
             cachedColors.background,
@@ -3175,8 +3093,6 @@ class KeyboardWindowView(
     /** Rebuild once when a source skin's visual face selector changes. */
     fun onReturnKeyTypeChanged(returnKeyType: String) {
         lastFedReturnKeyType = returnKeyType
-        // 回车文案随编辑框动作刷新 CSKIN 宿主（发送/换行/搜索/完成）。
-        if (frontendHosts.isMounted) frontendHosts.updateState(frontendState())
         refreshSkinFaceConditionsIfChanged(returnKeyType)
     }
 
@@ -3337,15 +3253,27 @@ class KeyboardWindowView(
         // 代码整体删除，不再保留。
         val embedded = CandidateManager.isInlineInputModeEnabled(context)
         panel.setCandidates(list, hasMore, highlightedIndex, pageNo, isLastPage, pagingMode)
-        frontendHosts.setCandidates(
-            list.map {
-                com.jobeen.hime.input.keyboard.impl.FrontendCandidate(
+        run {
+            val host = com.jobeen.hime.mieskin.host.SkinHost
+            host.candidates = list.map {
+                com.jobeen.hime.mieskin.hostcore.CandidateProto(
                     it.text, it.comment, (it.index + 1).toString(),
                 )
-            },
-            highlightedIndex, hasMore, lastComposing.orEmpty(),
-        )
-        frontendHosts.updateState(frontendState(preediting = lastComposing != null || list.isNotEmpty()))
+            }
+            host.highlighted = highlightedIndex
+            host.hasNextPage = hasMore
+            host.hasPrevPage = pageNo > 0
+            host.composing = lastComposing.orEmpty()
+            skinHosts?.broadcaster?.onCandidateListUpdate(
+                com.jobeen.hime.mieskin.hostcore.Candidates.Bulk(
+                    highlighted = highlightedIndex,
+                    candidates = host.candidates.toTypedArray(),
+                ),
+            )
+            skinHosts?.broadcaster?.onCompositionUpdate(
+                com.jobeen.hime.mieskin.hostcore.CompositionProto(lastComposing.orEmpty()),
+            )
+        }
         // 细化探针（2026-12-09，Hime 适配）：对照实现的注记点在 preedit
         // pinner 分支之后；Hime 此处无该分支，阶段即 panel.setCandidates
         // 同步调用本身，紧随其后记。

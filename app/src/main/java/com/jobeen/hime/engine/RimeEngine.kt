@@ -862,7 +862,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
     /**
      * 前端提交（剪贴板/常用语/语音/符号键等经 [requestCommit]）待
-     * 发起预测的文本队列（FIFO，规格见 [FrontendPredictionQueue]）：
+     * 发起预测的文本队列（FIFO，规格见 [PredictionQueue]）：
      * requestCommit 的 job 先把文本入队、再 emitCommit 产生消息
      * （条目先于消息可见；emit 抛错按令牌回滚本条目），
      * handleRimeMessage 在对应直送 Commit 落屏（emitMessage）之
@@ -875,7 +875,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
      * 果仅为一轮以落屏后真实前文计算的预测提前/缺席，不产生错
      * 误上屏、不参与搭配学习（本路径 learnable 恒 false）。
      */
-    private val pendingFrontendPredictions = FrontendPredictionQueue()
+    private val pendingPredictions = PredictionQueue()
 
     /** 上一个输入框的身份快照：restarting 重启时比对是否实为换框（见 [InputFieldKey]）。 */
     @Volatile
@@ -1426,7 +1426,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             dispatchAction(Action.Behavior(InputString(text)))
             return
         }
-        pendingFrontendPredictions.offerAndEmit(normalized, predictionFieldGen.get()) {
+        pendingPredictions.offerAndEmit(normalized, predictionFieldGen.get()) {
             emitCommit(normalized)
         }
     }
@@ -1706,7 +1706,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         // 里调：删段已在主线程 await 完成，入队提交必在其后（与
         // requestCommit 同模式——入队在 emit 之前，认领在落屏后）
         sendJob {
-            pendingFrontendPredictions.offerAndEmit(full, predictionFieldGen.get()) {
+            pendingPredictions.offerAndEmit(full, predictionFieldGen.get()) {
                 emitCommit(full)
             }
         }
@@ -2767,13 +2767,13 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 requestPrediction(text, learnable = true, t9Code = code.ifEmpty { null })
             }
         }
-        // 前端提交的预测发起点（见 pendingFrontendPredictions）：
+        // 引擎提交的预测发起点（见 pendingPredictions）：
         // 直送 Commit 已在上方 emitMessage 落屏，此刻认领并发起
         // ——job 内同读落屏后前文，不拼接。认领须队首文本与当
         // 前输入框代次都对上（换框时队列已整队清空，认领侧再
-        // 按代次挡一层，见 FrontendPredictionQueue）
+        // 按代次挡一层，见 PredictionQueue）
         if (msg is EngineMessage.Commit && msg.direct &&
-            pendingFrontendPredictions.claim(msg.text, predictionFieldGen.get())
+            pendingPredictions.claim(msg.text, predictionFieldGen.get())
         ) {
             requestPrediction(msg.text)
         }
@@ -3705,8 +3705,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             invalidatePendingCandidates()
             // 前端提交队列整队清空：条目带的是旧框代次、再无认
             // 领方，留着只会占住新框的队首（认领侧另有代次校
-            // 验兜底，见 FrontendPredictionQueue）
-            pendingFrontendPredictions.clear()
+            // 验兜底，见 PredictionQueue）
+            pendingPredictions.clear()
         }
         lastInputFieldKey = fieldKey
         invalidateBeforeCursorCache()
@@ -4498,7 +4498,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             // 回退量走侧队列（JNI 构造签名固定，消息体带不了）：
             // 入队在 emit 之前、同一作业内；emit 抛错（消息未产生）
             // 时回滚入队，避免污染下一条提交。
-            pendingFrontendPredictions.offerAndEmit(
+            pendingPredictions.offerAndEmit(
                 pair, predictionFieldGen.get(),
             ) {
                 PairCommitQueue.offer(1)
@@ -4537,10 +4537,10 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             // 不按打字上屏记账，与旧直送路径行为等价（见 emitCommit）。
             // 预测不在此另发 Action：入队待发后由 handleRimeMessage
             // 在这条直送 Commit 落屏之后认领并发起（见
-            // pendingFrontendPredictions）——旧形态在此读落屏前基
+            // pendingPredictions）——旧形态在此读落屏前基
             // 底、与 Predict 一并定格带走，基底必然缺管线中尚未落
             // 屏的上一键上屏词。入队排在 emitCommit 之前（条目先
-            // 于消息可见，见 FrontendPredictionQueue.offerAndEmit）：
+            // 于消息可见，见 PredictionQueue.offerAndEmit）：
             // 消息在 emit 返回前就已对消费者可见，认领可能抢先到
             // 达，入队在后则认领落空、条目滞留队首；emitCommit
             // 抛错时按令牌回滚本条目（消息不会产生、无人认领）
@@ -4559,14 +4559,14 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     if (!isT9Digit && before != null &&
                         EmailSuffixes.continues(before, normalized)
                     ) {
-                        pendingFrontendPredictions.offerAndEmit(
+                        pendingPredictions.offerAndEmit(
                             normalized, predictionFieldGen.get(),
                         ) { emitCommit(normalized) }
                         return@sendJob
                     }
                 }
             }
-            pendingFrontendPredictions.offerAndEmit(
+            pendingPredictions.offerAndEmit(
                 text, predictionFieldGen.get(),
             ) { emitCommit(text) }
         }

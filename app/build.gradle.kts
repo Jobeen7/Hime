@@ -79,8 +79,8 @@ fun readBundledWanxiangVersionForStamp(): String {
         // P1-1：正式版线 versionCode 从 2 起——历史上 versionCode 恒为 1
         //（初版 1.0.0 草稿与预览 v0.0.1.1 均用 1），已装机的预览版
         //（versionCode 1）须能覆盖升级到正式版，故正式版必须高于 1。
-        versionCode = 41
-        versionName = "0.1.5"
+        versionCode = 42
+        versionName = "0.1.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 应用名/输入法名不写在 strings.xml 里：debug 需要在同一资源名上
@@ -395,6 +395,21 @@ dependencies {
     implementation(libs.splitties.bitflags)
     implementation(libs.splitties.views.dsl)
     implementation(libs.splitties.views.dsl.constraintlayout)
+    implementation(libs.kaml)
+    implementation(libs.kodein.di)
+    implementation(libs.iconics.core)
+    implementation(libs.androidx.recyclerview)
+    implementation(libs.flexbox)
+    implementation(libs.bravh)
+    implementation(libs.paging.runtime)
+    implementation(libs.androidx.preference)
+    implementation(libs.androidx.documentfile)
+    implementation(libs.androidx.room.paging)
+    implementation(libs.splitties.systemservices)
+    implementation(libs.splitties.resources)
+    implementation(libs.splitties.views.dsl.recyclerview)
+    implementation(libs.splitties.views.recyclerview)
+    implementation(libs.splitties.views.dsl.coordinatorlayout)
     // B-D9 跟进：主源码直接用 androidx.appcompat（见上 libs.versions.toml 注），直引。
     implementation(libs.androidx.appcompat)
     constraints {
