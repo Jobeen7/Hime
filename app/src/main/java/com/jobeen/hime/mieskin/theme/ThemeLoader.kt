@@ -264,7 +264,7 @@ object ThemeLoader {
 
     /** Whether this file really lives in [root]: `..` and absolute ids are escapes. */
     private fun File.isInside(root: File): Boolean = runCatching {
-        canonicalFile.toPath().startsWith(root.canonicalFile.toPath())
+        canonicalPath == root.canonicalPath || canonicalPath.startsWith(root.canonicalPath + java.io.File.separator)
     }.getOrDefault(false)
 
     /**

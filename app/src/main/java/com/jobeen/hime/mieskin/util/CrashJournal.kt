@@ -16,7 +16,7 @@ object CrashJournal {
         val file=File(root,"skin-last-crash.txt")
         val previous=File(root,"skin-previous-crash.txt")
         if(file.isFile) { previous.delete();check(file.renameTo(previous)) }
-        val info="time=${java.time.Instant.now()} version=${BuildConfig.VERSION_NAME} api=${Build.VERSION.SDK_INT} pid=${android.os.Process.myPid()} stage=$stage locked=${BootStorage.locked(context)} deviceProtected=${BootStorage.deviceProtected(context)} thread=${thread.name.take(100)}\n"
+        val info="time=${System.currentTimeMillis()} version=${BuildConfig.VERSION_NAME} api=${Build.VERSION.SDK_INT} pid=${android.os.Process.myPid()} stage=$stage locked=${BootStorage.locked(context)} deviceProtected=${BootStorage.deviceProtected(context)} thread=${thread.name.take(100)}\n"
         file.writeAtomicText((info+error.stackTraceToString()).take(LIMIT))
     }
     @Synchronized fun snapshot(context:Context):String = listOf("skin-previous-crash.txt","skin-last-crash.txt").joinToString("\n") { name ->

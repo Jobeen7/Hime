@@ -3,8 +3,6 @@ package com.jobeen.hime.mieskin.hostdata
 
 import java.io.File
 import java.io.FileOutputStream
-import java.nio.file.FileAlreadyExistsException
-import java.nio.file.Files
 
 /** Publishes only complete files. A killed copy leaves a .tmp, never a truncated dictionary. */
 internal object MissingFileCopier {
@@ -16,8 +14,7 @@ internal object MissingFileCopier {
             FileOutputStream(temporary).use { output ->
                 source.inputStream().use { it.copyTo(output) }; output.fd.sync()
             }
-            try { Files.move(temporary.toPath(), target.toPath()) }
-            catch (_: FileAlreadyExistsException) { /* Existing user config wins. */ }
+            if (!target.exists()) temporary.renameTo(target) /* Existing user config wins. */
         } finally { temporary.delete() }
     }
 
@@ -52,8 +49,7 @@ internal object MissingFileCopier {
                     }
                     temporary.setLastModified(modified)
                     // No REPLACE_EXISTING: preserve a file created by another writer meanwhile.
-                    try { Files.move(temporary.toPath(), dest.toPath()); copied++ }
-                    catch (_: FileAlreadyExistsException) { /* The existing target wins. */ }
+                    if (!dest.exists() && temporary.renameTo(dest)) copied++ /* The existing target wins. */
                 } finally { temporary.delete() }
             }
         }

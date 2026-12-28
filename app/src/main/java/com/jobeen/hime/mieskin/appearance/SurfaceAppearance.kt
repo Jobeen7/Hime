@@ -17,7 +17,7 @@ data class SurfaceStyle(
     fun sanitized() = copy(radius=radius?.takeIf { it.isFinite() }?.coerceIn(0f,64f),borderWidth=borderWidth?.takeIf { it.isFinite() }?.coerceIn(0f,32f))
     val overridesBorder get() = borderWidth != null || borderColor.isNotBlank()
     val customized get() = background.isNotEmpty() || overridesBorder || radius != null || blur
-    fun color(fallback: Int) = runCatching { Color.parseColor(borderColor) }.getOrDefault(fallback)
+    fun color(fallback: Int) = if (borderColor.isEmpty()) fallback else runCatching { Color.parseColor(borderColor) }.getOrDefault(fallback)
 }
 
 /**

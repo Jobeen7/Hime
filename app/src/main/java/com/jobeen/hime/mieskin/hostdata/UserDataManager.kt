@@ -8,7 +8,6 @@ package com.jobeen.hime.mieskin.hostdata
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Build
-import android.util.Base64
 import androidx.core.util.AtomicFile
 import com.jobeen.hime.mieskin.SkinApplication
 import com.jobeen.hime.mieskin.hostdata.UserDataManager.sync
@@ -66,7 +65,7 @@ object UserDataManager {
         if (hashes.isEmpty()) return ""
         return MessageDigest.getInstance("SHA-256")
             .digest(hashes.joinToString("").encodeToByteArray())
-            .let { Base64.encodeToString(it, 0).trim() }
+            .let { com.jobeen.hime.base.speech.cloud.AndroidBase64Codec.encodeToString(it).trim() }
     }
 
     private suspend fun hashStream(input: InputStream): String = withContext(Dispatchers.IO) {
@@ -77,7 +76,7 @@ object UserDataManager {
             if (read < 0) break
             digest.update(buffer, 0, read)
         }
-        Base64.encodeToString(digest.digest(), 0).trim()
+        com.jobeen.hime.base.speech.cloud.AndroidBase64Codec.encodeToString(digest.digest()).trim()
     }
 
     private suspend fun localHash(file: File): String? = runCatching {

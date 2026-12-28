@@ -53,7 +53,7 @@ object FloatingCandidateRenderer {
 }
 
 /** Text remains crisp above its material; press transforms never change row measurement. */
-class FloatingCandidateTextView(context: Context) : android.widget.TextView(context) {
+class FloatingCandidateTextView(context: Context) : androidx.appcompat.widget.AppCompatTextView(context) {
     private var effectConfig: KeyEffects? = null
     fun applyEffects(effects: KeyEffects) {
         if(effectConfig==effects) return

@@ -11,7 +11,7 @@ object DiagnosticLog {
     private val writer = Executors.newSingleThreadExecutor { task -> Thread(task, "skin-diagnostics").apply { isDaemon = true } }
     private val lock = Any()
     fun event(area: String, stage: String, metrics: String = "") {
-        val line = "${java.time.Instant.now()} uptime=${SystemClock.elapsedRealtime()} $area/$stage $metrics"
+        val line = "${System.currentTimeMillis()} uptime=${SystemClock.elapsedRealtime()} $area/$stage $metrics"
         Timber.tag("SkinDiagnostics").i(line)
         writer.execute {
             runCatching { synchronized(lock) {

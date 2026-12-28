@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.jobeen.hime.mieskin.appearance
 
+import android.annotation.SuppressLint
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -127,6 +129,7 @@ object SystemBackdrop {
      */
     private val regionBlurProbe = lazy {
         runCatching {
+            @SuppressLint("BlockedPrivateApi")
             Class.forName("android.view.ViewRootImpl").getDeclaredMethod("createBackgroundBlurDrawable")
         }.isSuccess
     }
@@ -236,7 +239,7 @@ object SystemBackdrop {
      */
     private fun systemBlurSuffix(host: View): String = runCatching {
         val wm = host.context.getSystemService(WindowManager::class.java)
-        val enabled = wm?.isCrossWindowBlurEnabled ?: true
+        val enabled = if (Build.VERSION.SDK_INT >= 31) wm?.isCrossWindowBlurEnabled ?: true else true
         if (enabled) "" else " system_blur=off"
     }.getOrDefault("")
 

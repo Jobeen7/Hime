@@ -654,18 +654,26 @@ object InputStats {
     private var periodCacheZone = ""
     private var periodCache = LongArray(4)
     private fun periodStarts(nowMs: Long): LongArray {
-        val zone = ZoneId.systemDefault()
+        val zone = java.util.TimeZone.getDefault()
         val minute = nowMs / 60000
         if (periodCacheMinute == minute && periodCacheZone == zone.id) return periodCache
         periodCacheMinute = minute; periodCacheZone = zone.id
-        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
-        fun startOf(date: java.time.LocalDate): Long = date.atStartOfDay(zone).toInstant().toEpochMilli()
-
-        val dayTs = startOf(today)
-        val weekTs = startOf(today.with(DayOfWeek.MONDAY))
-        val monthTs = startOf(today.withDayOfMonth(1))
-        val yearTs = startOf(today.withDayOfYear(1))
-
+        fun startOf(cal: java.util.Calendar): Long = cal.apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val today = java.util.Calendar.getInstance(zone).apply { timeInMillis = nowMs }
+        val dayTs = startOf(today.clone() as java.util.Calendar)
+        val week = today.clone() as java.util.Calendar
+        val dow = week.get(java.util.Calendar.DAY_OF_WEEK)
+        week.add(java.util.Calendar.DAY_OF_YEAR, -((dow + 5) % 7))
+        val weekTs = startOf(week)
+        val month = today.clone() as java.util.Calendar
+        month.set(java.util.Calendar.DAY_OF_MONTH, 1)
+        val monthTs = startOf(month)
+        val year = today.clone() as java.util.Calendar
+        year.set(java.util.Calendar.DAY_OF_YEAR, 1)
+        val yearTs = startOf(year)
         periodCache = longArrayOf(dayTs, weekTs, monthTs, yearTs)
         return periodCache
     }

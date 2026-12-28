@@ -129,15 +129,15 @@ class SkinInputMethodService(
     fun notifyPetKeyboard(keyboard: Keyboard) = Unit
 
     fun switchToPrevIme() {
-        runCatching { delegate.switchToPreviousInputMethod() }
+        if (android.os.Build.VERSION.SDK_INT >= 28) runCatching { delegate.switchToPreviousInputMethod() }
     }
 
     fun switchToNextIme() {
-        runCatching { delegate.switchToNextInputMethod(false) }
+        if (android.os.Build.VERSION.SDK_INT >= 28) runCatching { delegate.switchToNextInputMethod(false) }
     }
 
     fun switchInputMethod(id: String, subtype: android.view.inputmethod.InputMethodSubtype?) {
-        runCatching { delegate.switchInputMethod(id, subtype) }
+        if (android.os.Build.VERSION.SDK_INT >= 28) runCatching { delegate.switchInputMethod(id, subtype) }
     }
 
     fun shareText(): Boolean = false
