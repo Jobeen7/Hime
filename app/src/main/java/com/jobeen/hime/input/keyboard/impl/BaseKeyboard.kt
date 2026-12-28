@@ -48,9 +48,11 @@ import com.jobeen.hime.input.keyboard.key.SpaceCursorDrag
 import com.jobeen.hime.input.keyboard.key.SwipeThresholds
 import com.jobeen.hime.input.keyboard.key.TextKeyView
 import com.jobeen.hime.skin.icon.KeyIconResolver
-import com.jobeen.hime.skin.image.SceneryKeycaps
 import com.jobeen.hime.skin.layout.ShuangpinHintOverlay
 import com.jobeen.hime.skin.model.StyleStatePriority
+import com.jobeen.hime.skin.model.containsPeerVariable
+import com.jobeen.hime.skin.model.resolvePeerVariables
+import com.jobeen.hime.skin.model.resolveSchemaNameVariable
 import com.jobeen.hime.skin.runtime.KeyActionMapping
 import com.jobeen.hime.skin.runtime.KeyboardSkinRuntime
 import com.jobeen.hime.skin.store.SkinSnapshotStore
@@ -235,8 +237,14 @@ abstract class BaseKeyboard(
          * 皮肤未定义空格文案（空串/缺失）时回落传入的方案名（现行行为）。
          * 纯函数，可单测；视图刷新本身依赖 Android View，走真机验收。
          */
-        fun resolveSpaceText(skinText: String?, fallback: String): String =
-            if (!skinText.isNullOrEmpty()) skinText else fallback
+        fun resolveSpaceText(skinText: String?, fallback: String): String {
+            if (skinText.isNullOrEmpty()) return fallback
+            // legacy bundle 路径空格文案即 $rimeSchemaName 原文：
+            // 以回落方案名替换，禁原文上屏；解析后为空回落方案名。
+            if (!containsPeerVariable(skinText)) return skinText
+            return resolveSchemaNameVariable(skinText, fallback)
+                .ifEmpty { fallback }
+        }
 
         /**
          * 空格标决议（m5）：组字中标「选定」（压过皮肤文案与方案名），
@@ -396,7 +404,11 @@ abstract class BaseKeyboard(
         )
     }
 
+    /** 最近一次动态值（建键初值解析用，含方案名）。 */
+    private var lastDynamicValues: Map<String, String> = emptyMap()
+
     override fun updateDynamicTexts(values: Map<String, String>) {
+        lastDynamicValues = values
         for (dynamic in dynamicViews) {
             dynamic.setText(
                 KeyActionMapping.resolveDynamicDisplayText(
@@ -464,11 +476,7 @@ abstract class BaseKeyboard(
         val patched = patchLayoutId?.let {
             SkinSnapshotStore.patchedKeyDefs(it, keyLayout, colors)
         } ?: keyLayout
-        // 风景主题逐键键帽：生效背景是风景底图时给字母/功能键写
-        // 键帽资产 id（KeyView 面层异步解码）；单键补丁贴图优先，
-        // 非风景主题原样返回同一对象。
-        val themeStyled = KeyboardSkinRuntime.applyThemePackStyles(context, patched, colors, patchLayoutId)
-        val layout = SceneryKeycaps.applyToRows(themeStyled, colors.backgroundImageAsset)
+        val layout = KeyboardSkinRuntime.applyThemePackStyles(context, patched, colors, patchLayoutId)
         /**
          * L1 跨行列模型：spanCol = 其左侧的行内键数（0 = 行首，
          * 已按起始行行内键数钳制）；null 列信息沿用 alignSpanEnd
@@ -799,6 +807,19 @@ abstract class BaseKeyboard(
                 spaceKeyView = this
                 spaceKeySkinText =
                     (def.appearance as? KeyDef.Appearance.Text)?.displayText
+                // 首帧不露占位原文：以已知方案名/回落文案先解析，
+                // updateSpaceKeyText 到达后以专属决议覆盖。
+                if (containsPeerVariable(spaceKeySkinText)) {
+                    updateText(
+                        resolveSpaceText(
+                            spaceKeySkinText,
+                            lastDynamicValues[
+                                com.jobeen.hime.skin.model.DynamicTextSource
+                                    .SCHEME_NAME.jsonName,
+                            ] ?: lastSpaceFallback,
+                        ),
+                    )
+                }
             }
             // B3 主题图标（建键初态）：按 Press 动作取槽位画主题图标；
             // 无图标（null）时不动，回落现有文字／icon 逻辑。回车与
@@ -878,6 +899,28 @@ abstract class BaseKeyboard(
                         def.appearance.skinDynamicFallback ?: (displayText ?: ""),
                     )
                 }
+            }
+            // legacy bundle 等路径键面文案含 $rimeSchemaName 等对端
+            // 变量且无动态来源登记时，按模板登记刷新（与前景层同一
+            // 供给链），初值以最近动态值解析，永不原文上屏。空格键
+            // 除外：走专属决议（resolveSpaceText，含组字「选定」优先）。
+            val labelTemplate = (def.appearance as? KeyDef.Appearance.Text)
+                ?.displayText
+            if (dynamicSource == null && this !== spaceKeyView &&
+                containsPeerVariable(labelTemplate)) {
+                textSetter(this)?.let { setter ->
+                    setter(resolvePeerVariables(labelTemplate!!, lastDynamicValues))
+                    this@BaseKeyboard.foregroundDynamicViews +=
+                        KeyView.ForegroundDynamic(labelTemplate, setter)
+                }
+            }
+            val altTemplate = (def.appearance as? KeyDef.Appearance.AltText)
+                ?.altText
+            if (containsPeerVariable(altTemplate) && this is AltTextKeyView) {
+                val setter: (String) -> Unit = { text -> altText.text = text }
+                setter(resolvePeerVariables(altTemplate!!, lastDynamicValues))
+                this@BaseKeyboard.foregroundDynamicViews +=
+                    KeyView.ForegroundDynamic(altTemplate, setter)
             }
             onPressedChanged = { key ->
                 val pressAction = def.behaviors

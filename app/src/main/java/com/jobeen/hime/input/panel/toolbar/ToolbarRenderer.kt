@@ -378,7 +378,12 @@ class ToolbarRenderer(
         // 见 ToolbarVoiceVisibility）；其余池钮重新均分。
         // m5：图标解不到的池钮也不占槽位（空白按钮仍可触发是误触源；
         // 静默版解析，避免每帧刷日志；丢弃在 updateUserCenter 记一次）。
-        val visibleItems = items.filter { item ->
+        val visibleItems = items.distinctBy { item ->
+            when (item) {
+                is UserCenterItem.Pool -> "pool:" + item.action
+                is UserCenterItem.Custom -> "custom:" + item.def.id
+            }
+        }.filter { item ->
             item !is UserCenterItem.Pool ||
                 (isToolbarActionVisible(item.action, isVoiceEnabledNow()) &&
                     userCenterIconQuiet(item.action) != null)
@@ -441,7 +446,7 @@ class ToolbarRenderer(
                         // 全彩主题/上传图不染色；tint=1 单色图与
                         // 默认图染工具栏图标色。
                         applyTint = themed?.second != false && uploaded == null,
-                    ).draw(canvas, cx, cy, paints, density)
+                    ).draw(canvas, cx, cy, paints, density, slot.right - slot.left)
                     if (disabled) {
                         paints.toolbarIconColor = savedColor
                     }
@@ -548,7 +553,7 @@ class ToolbarRenderer(
         } else {
             fallbackCenterIconOverrides
         }
-        return fallbackCenterActions.mapNotNull { action ->
+        return fallbackCenterActions.distinct().mapNotNull { action ->
             iconForThemed(action, overrides, toolbarInkColorProvider?.invoke())
                 ?.let { (drawable, applyTint) ->
                 ImageButton(
@@ -1043,7 +1048,7 @@ class ToolbarRenderer(
                 }
                 btn.draw(
                     canvas, centerAreaLeft + otherW * i + otherW / 2f,
-                    barCy, paints, density,
+                    barCy, paints, density, otherW,
                 )
                 if (disabled || toggleOn) {
                     paints.toolbarIconColor = savedColor

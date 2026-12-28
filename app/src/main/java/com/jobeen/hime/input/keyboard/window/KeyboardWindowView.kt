@@ -643,6 +643,53 @@ class KeyboardWindowView(
         listener = panelListener,
     )
 
+    // 皮肤系统宿主（整面替换内置键盘面；工具栏/候选/弹窗/开关/
+    // 符号/剪贴板窗口由其 BoardWindowManager 管理）。
+    private val skinHosts: com.jobeen.hime.mieskin.host.SkinHostViews? =
+        (context as? ImeInputMethodService)?.let {
+            com.jobeen.hime.mieskin.host.SkinHostViews(it)
+        }
+
+    private fun syncSkinHosts() {
+        val hosts = skinHosts ?: return
+        val host = com.jobeen.hime.mieskin.host.SkinHost
+        host.onAction = { action -> keyActionListener.onKeyAction(action) }
+        host.onCandidateIndex = { index ->
+            lastCandidateList?.getOrNull(index)?.let { candidate ->
+                panel.listener?.onCandidateSelected(candidate)
+            }
+        }
+        host.onCommitText = { text ->
+            keyActionListener.onKeyAction(KeyboardAction.CommitAction(text))
+        }
+        host.onSelectSchema = { schemaId ->
+            keyActionListener.onKeyAction(KeyboardAction.SelectSchema(schemaId))
+        }
+        host.onToggleOption = { name, _ ->
+            keyActionListener.onKeyAction(KeyboardAction.ToggleRimeOptionAction(name))
+        }
+        host.onShowMenu = {
+            keyActionListener.onKeyAction(KeyboardAction.ShowInputMethodPickerAction)
+        }
+        val schema = keyboardStateManager.getCurrentSchema()
+        host.schemaId = schema?.id.orEmpty()
+        host.schemaName = schema?.name.orEmpty()
+        host.schemas = keyboardStateManager.getSchemas().map {
+            com.jobeen.hime.mieskin.hostcore.SchemaItem(it.id, it.name)
+        }
+        host.options = lastKnownOptionValues
+        host.asciiMode = lastKnownOptionValues["ascii_mode"] == true
+        val mounted = hosts.sync(kbHost)
+        DiagLog.i(
+            "SkinRoute", "keyboard_renderer",
+            mapOf("renderer" to if (mounted) "skin" else "builtin"),
+        )
+        if (mounted) {
+            panel.view.visibility = View.GONE
+            requestLayout()
+        }
+    }
+
     // E04 外语学习条：候选栏上方的一组释义行（默认 GONE，不占高）。
     // 点一行即单独上屏该词，与点候选药丸同一通道（PanelListener）。
     private val glossaryStripView = GlossaryStripView(context).apply {
@@ -1217,6 +1264,9 @@ class KeyboardWindowView(
             options = lastKnownOptionValues.filterValues { it }.keys,
             returnKeyType = keyboardStateManager.currentReturnKeyType(),
             skinStates = com.jobeen.hime.skin.runtime.SkinStateStore.snapshot(),
+            schemaName = keyboardStateManager.getCurrentSchema()
+                ?.let { it.name.takeIf { n -> n.isNotBlank() } ?: it.id }
+                .orEmpty(),
             splitActive = runCatching {
                 com.jobeen.hime.data.merge.MergeWiring.splitConfiguration(context).activation !=
                     com.jobeen.hime.skin.layout.SplitConfiguration.Activation.OFF
@@ -1386,21 +1436,26 @@ class KeyboardWindowView(
     fun onShowKeyboard(keyboard: IKeyboard) {
         currentLayoutModel = layoutModelForHeight(keyboard.name())
         pushCompactGrouping(keyboard)
-        pushDynamicTexts()
         addKeyboardView(keyboard)
+        syncSkinHosts()
+        pushDynamicTexts()
+        
         feedSchemeAndReturnKeyEvents()
     }
 
     fun onHideKeyboard(keyboard: IKeyboard) {
         currentLayoutModel = null
         removeKeyboardView(keyboard)
+        skinHosts?.unmount(kbHost)
     }
 
     fun onKeyboardChanged(keyboard: IKeyboard) {
         currentLayoutModel = layoutModelForHeight(keyboard.name())
         pushCompactGrouping(keyboard)
-        pushDynamicTexts()
         addKeyboardView(keyboard)
+        syncSkinHosts()
+        pushDynamicTexts()
+        
         feedSchemeAndReturnKeyEvents()
         // G1/G2 面板按类型刷新：键盘按类型切换时面板共享不重建，
         // 此处把当前类型喂给面板（颜色 + 区域按类型样式集/区域集取）。
@@ -1533,6 +1588,7 @@ class KeyboardWindowView(
     }
 
     fun toggleMenu() {
+        
         panel.toggleMenu()
     }
 
@@ -2090,37 +2146,6 @@ class KeyboardWindowView(
      * 开则按比例存取算悬浮帧并占满全屏根，关则回普通全宽键盘。
      * 状态无变化时不触发重排；异常回普通形态，绝不拖垮输入进程。
      */
-    private var decorationsView: android.view.View? = null
-    private var decorationsKey: List<com.jobeen.hime.skin.model.CskinSkinLayer>? = null
-
-    /** Keyboard-level decoration layers from the active skin page, over the keys. */
-    private fun refreshDecorations() {
-        val snapshot = com.jobeen.hime.input.panel.panelSkinSnapshot(
-            context, keyboardStateManager.currentKeyboardType,
-        )
-        val layers = snapshot?.style?.decorations.orEmpty()
-        if (layers == decorationsKey) return
-        decorationsKey = layers
-        decorationsView?.let { kbHost.removeView(it) }
-        decorationsView = null
-        if (layers.isEmpty()) return
-        val view = com.jobeen.hime.input.keyboard.key.CskinLayersView(
-            context, layers,
-            { ref, _, onDrawable ->
-                SkinImageStore.request(context, ref.file, 512, 512) { bitmap ->
-                    onDrawable(bitmap?.let {
-                        android.graphics.drawable.BitmapDrawable(resources, it)
-                    })
-                }
-            },
-            snapshot,
-        )
-        decorationsView = view
-        kbHost.addView(view, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
-        ))
-    }
-
     fun onFloatingToggled() {
         applyFloatingMode()
         refreshColors()
@@ -2128,7 +2153,6 @@ class KeyboardWindowView(
     }
 
     private fun applyFloatingMode() {
-        refreshDecorations()
         val on = runCatching { MergeWiring.isFloatingOn(context) }.getOrDefault(false)
         var frame: FloatingKeyboard.Frame? = null
         if (on) {
@@ -2950,6 +2974,7 @@ class KeyboardWindowView(
 
     /** Measurement and layout share the bounded imported strip height; ordinary Hime stays 48dp. */
     private fun panelBarHeightPx(density: Float): Int {
+        // CSKIN 挂载时条高恒 48dp，不吃皮肤声明条高。
         val external = com.jobeen.hime.input.panel.panelSkinSnapshot(
             context, keyboardStateManager.currentKeyboardType,
         )?.style?.externalPanel
@@ -3153,8 +3178,11 @@ class KeyboardWindowView(
         val values = buildMap<String, String> {
             lastCandidateFirst?.let { put(DynamicTextSource.CANDIDATE_FIRST.jsonName, it) }
             lastComposing?.let { put(DynamicTextSource.COMPOSING.jsonName, it) }
-            keyboardStateManager.getCurrentSchema()?.name?.let {
-                put(DynamicTextSource.SCHEME_NAME.jsonName, it)
+            keyboardStateManager.getCurrentSchema()?.let { scheme ->
+                put(
+                    DynamicTextSource.SCHEME_NAME.jsonName,
+                    scheme.name.takeIf { it.isNotBlank() } ?: scheme.id,
+                )
             }
             put(
                 DynamicTextSource.RETURN_KEY_TYPE.jsonName,
@@ -3225,6 +3253,27 @@ class KeyboardWindowView(
         // 代码整体删除，不再保留。
         val embedded = CandidateManager.isInlineInputModeEnabled(context)
         panel.setCandidates(list, hasMore, highlightedIndex, pageNo, isLastPage, pagingMode)
+        run {
+            val host = com.jobeen.hime.mieskin.host.SkinHost
+            host.candidates = list.map {
+                com.jobeen.hime.mieskin.hostcore.CandidateProto(
+                    it.text, it.comment, (it.index + 1).toString(),
+                )
+            }
+            host.highlighted = highlightedIndex
+            host.hasNextPage = hasMore
+            host.hasPrevPage = pageNo > 0
+            host.composing = lastComposing.orEmpty()
+            skinHosts?.broadcaster?.onCandidateListUpdate(
+                com.jobeen.hime.mieskin.hostcore.Candidates.Bulk(
+                    highlighted = highlightedIndex,
+                    candidates = host.candidates.toTypedArray(),
+                ),
+            )
+            skinHosts?.broadcaster?.onCompositionUpdate(
+                com.jobeen.hime.mieskin.hostcore.CompositionProto(lastComposing.orEmpty()),
+            )
+        }
         // 细化探针（2026-12-09，Hime 适配）：对照实现的注记点在 preedit
         // pinner 分支之后；Hime 此处无该分支，阶段即 panel.setCandidates
         // 同步调用本身，紧随其后记。

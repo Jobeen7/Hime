@@ -6,7 +6,7 @@ import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.SkinImageRef
 import com.jobeen.hime.skin.model.SkinStyle
-import com.jobeen.hime.skin.model.CskinSkinLayer
+import com.jobeen.hime.skin.model.SkinLayer
 import com.jobeen.hime.skin.compat.LayoutModelJson
 import java.io.File
 import java.nio.file.Files
@@ -47,7 +47,7 @@ class KeyboardSkinDocumentTest {
                     keyStyles = mapOf(
                         "letter" to SkinStyle.KeyFaceStyle(
                             normalImage = SkinImageRef("resources/key.webp", "normal"),
-                            layers = listOf(CskinSkinLayer(
+                            layers = listOf(SkinLayer(
                                 type = "image",
                                 normalImage = SkinImageRef("resources/layer.png", "normal"),
                             )),

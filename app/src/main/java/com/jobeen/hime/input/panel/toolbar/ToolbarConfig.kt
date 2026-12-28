@@ -80,7 +80,7 @@ object ToolbarConfig {
 
     /** Imported empty lists intentionally hide the middle buttons. */
     fun actionsFor(ids: List<String>?): List<PanelAction> =
-        ids?.take(MAX_ITEMS)?.mapNotNull { BY_ID[it]?.action } ?: DEFAULT_ACTIONS
+        ids?.distinct()?.take(MAX_ITEMS)?.mapNotNull { BY_ID[it]?.action } ?: DEFAULT_ACTIONS
 
     fun item(id: String): Item? = BY_ID[id]
 }

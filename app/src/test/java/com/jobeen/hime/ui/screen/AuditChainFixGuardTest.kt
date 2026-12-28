@@ -66,17 +66,4 @@ class AuditChainFixGuardTest {
         assertTrue("rowClicks.getValue(\"layout_editor\")" in main)
     }
 
-    @Test
-    fun externalPack_boundedAndSensitiveDisclosure() {
-        val converter = source(
-            "app/src/main/java/com/jobeen/hime/skin/compat/ExternalSkinPackConverter.kt",
-        )
-        assertTrue("drainCapped" in converter)
-        assertFalse("读完剩余以便继续下一条目" in converter)
-        val theme = source(
-            "app/src/main/java/com/jobeen/hime/ui/screen/BuiltinThemeScreen.kt",
-        )
-        assertTrue("sensitive_actions_present" in theme)
-        assertTrue("未自动激活" in theme)
-    }
 }

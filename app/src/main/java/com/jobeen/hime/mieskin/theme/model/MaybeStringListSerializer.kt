@@ -1,0 +1,58 @@
+/*
+ * SPDX-FileCopyrightText: 2015 - 2026 Rime community
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package com.jobeen.hime.mieskin.theme.model
+
+import com.charleskorn.kaml.YamlList
+import com.charleskorn.kaml.YamlNull
+import com.charleskorn.kaml.YamlScalar
+import com.jobeen.hime.mieskin.util.string
+import com.jobeen.hime.mieskin.util.yamlNode
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.*
+import kotlinx.serialization.InternalSerializationApi
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.SerialKind
+import kotlinx.serialization.descriptors.buildSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+
+/**
+ * Reads a font that may be written as a scalar, as a list, or without a value
+ * at all (`candidate_font:`), which used to be read as "no font".
+ *
+ * Contextual for the same reason as [LenientStringListSerializer]: an empty
+ * value has to reach this serializer instead of being rejected by kaml first.
+ */
+@OptIn(InternalSerializationApi::class,kotlinx.serialization.ExperimentalSerializationApi::class)
+object MaybeStringListSerializer : KSerializer<MaybeStringList> {
+    override val descriptor: SerialDescriptor = buildSerialDescriptor("MaybeStringList", SerialKind.CONTEXTUAL)
+
+    override fun serialize(encoder: Encoder, value: MaybeStringList) {
+        when(value) {
+            MaybeStringList.Empty -> encoder.encodeNull()
+            is MaybeStringList.Scalar -> encoder.encodeString(value.value)
+            is MaybeStringList.Sequence -> encoder.encodeSerializableValue(ListSerializer(String.serializer()),value.value)
+        }
+    }
+
+    override fun deserialize(decoder: Decoder): MaybeStringList {
+        if(decoder is JsonDecoder) return when(val value=decoder.decodeJsonElement()) {
+            JsonNull -> MaybeStringList.Empty
+            is JsonPrimitive -> MaybeStringList.Scalar(value.content)
+            is JsonArray -> MaybeStringList.Sequence(value.mapNotNull { (it as? JsonPrimitive)?.contentOrNull })
+            else -> throw SerializationException("Expect a font name or font list")
+        }
+        return when (val node = decoder.yamlNode()) {
+        is YamlNull -> MaybeStringList.Empty
+        is YamlScalar -> MaybeStringList.Scalar(node.content)
+        is YamlList -> MaybeStringList.Sequence(node.items.mapNotNull { it.string })
+        else -> throw SerializationException("Expect a scalar, a list or no value")
+        }
+    }
+}

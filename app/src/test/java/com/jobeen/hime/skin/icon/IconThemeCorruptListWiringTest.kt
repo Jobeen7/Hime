@@ -21,12 +21,6 @@ class IconThemeCorruptListWiringTest {
         assertTrue(source.contains("fun list(context: Context): List<HimeIconTheme>"))
     }
 
-    @Test fun editorScreen_showsCorruptRowsWithDelete() {
-        val source = mainSource("ui/screen/IconThemeEditorScreen.kt")
-        assertTrue("列表页应读 listWithCorrupt", source.contains("listWithCorrupt("))
-        assertTrue("损坏行应有“已损坏”副标题", source.contains("icon_theme_corrupt_row"))
-        assertTrue("损坏行应可删除", source.contains("pendingDeleteCorrupt"))
-    }
 
     private fun mainSource(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile

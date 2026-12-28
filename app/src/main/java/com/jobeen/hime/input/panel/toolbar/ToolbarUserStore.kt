@@ -455,9 +455,12 @@ object ToolbarUserStore {
         data: ToolbarUserData,
     ): List<EffectiveToolbarButton> {
         val out = mutableListOf<EffectiveToolbarButton>()
+        val seenRefs = mutableSetOf<String>()
         for (entry in entries) {
             if (out.size >= MAX_BUTTONS) break
             if (!entry.enabled) continue
+            // 中央区重复 ref 去重：重复图标挤占槽宽是重叠来源之一。
+            if (!seenRefs.add(entry.ref)) continue
             if (isCustomRef(entry.ref)) {
                 val def = data.customButtons[entry.ref] ?: continue
                 out += EffectiveToolbarButton.Custom(def)

@@ -200,7 +200,7 @@ open class KeyDef(
         /** G1 前景多层叠加（装配期已解析，渲染层按序叠加、后层压前层）。 */
         var skinForegroundLayers: List<com.jobeen.hime.skin.model.ResolvedForegroundLayer>? = null
         /** Imported ordered geometry/image layers; immutable and shared across a keyboard. */
-        var skinCskinLayers: List<com.jobeen.hime.skin.model.CskinSkinLayer>? = null
+        var skinLayers: List<com.jobeen.hime.skin.model.SkinLayer>? = null
         var skinSpriteMaps: Map<String, Map<String, com.jobeen.hime.skin.model.SpriteFrame>> = emptyMap()
         /**
          * t9Symbols 集合键的分区符号（Bin 皮肤左竖栏 tall 键）：

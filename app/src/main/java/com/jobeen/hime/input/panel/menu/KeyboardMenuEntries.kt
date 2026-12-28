@@ -54,8 +54,8 @@ object KeyboardMenuEntries {
     val ALL: List<Entry> get() = PAGES.flatten()
 
     /**
-     * 复制项（外部皮肤键盘菜单设置行尾复制图标）：副本键＝`<基 id>#<序号>`
-     * （如 `emoji#1`），与基 id 同动作、同标签、同图标；列表内唯一。
+     * 旧版副本键（`<基 id>#<序号>`，如 `emoji#1`）：仅作存档兼容解析，
+     * 抉择时归一到基 id 去重，不再产生新副本。
      */
     const val COPY_SEP = "#"
 

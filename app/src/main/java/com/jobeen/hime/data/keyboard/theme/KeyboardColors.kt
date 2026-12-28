@@ -302,8 +302,12 @@ object KeyboardColors {
     ): Boolean =
         effectiveWindowBackgroundAsset(userOverrideAsset, scheme.backgroundImageAsset) != null
 
-    fun resolve(context: Context): ColorScheme {
-        val isDark = SkinColorMode.isDark(context)
+    /**
+     * [darkOverride] 非空时只按该深浅解析（预览卡片太阳/月亮
+     * 本地状态），不读不写全局颜色模式、不通知快照代次翻转。
+     */
+    fun resolve(context: Context, darkOverride: Boolean? = null): ColorScheme {
+        val isDark = darkOverride ?: SkinColorMode.isDark(context)
         // 已激活皮肤快照分支（F10，SkinSnapshotFactory）：已激活皮肤时，
         // 快照配色优先于内置主题；优先级由下方 decideColorSource 定。
         // B3：激活层已互斥（导入皮肤与主题包二选一，见 MergeWiring.activateSkin /
@@ -311,15 +315,15 @@ object KeyboardColors {
         // 快照配色仍优先，不静默丢皮肤。
         // 深浅翻转时工厂代次 +1（noteDarkMode），先通知再取快照，重建后的快照即新代次。
         runCatching { SkinSnapshotFactory.configure(App.skinLibraryDir) }
-        SkinSnapshotFactory.noteDarkMode(isDark)
+        if (darkOverride == null) SkinSnapshotFactory.noteDarkMode(isDark)
         val snapshot = SkinSnapshotFactory.peekActive()
-        val theme = themeFor(context)
+        val theme = themeFor(context, darkOverride)
         // 莫奈色是动态主题：Android 12+ 跟随系统 Material You 取色，
         // 低版本或取色失败时 MonetPalette 内部回落静态色板。
         // m3：真实 Context 下莫奈深浅走 SkinColorMode.isDark（与快照路径
         // 同口径），不直接读 configuration.uiMode。
         val c = if (theme.id == MonetPalette.ID) {
-            MonetPalette.build(context, dark = SkinColorMode.isDark(context))
+            MonetPalette.build(context, dark = isDark)
         } else {
             theme.colors
         }
@@ -377,7 +381,7 @@ object KeyboardColors {
         // 落地后复核（设置页改版是他的活，本批只钉文档，不改行为）。
         val style = runCatching { AppearanceStore.resolveActiveStyle(context) }.getOrNull()
         val withAppearance = if (style != null) {
-            AppearanceStyleMapping.applyToScheme(resolved, style, SkinColorMode.isDark(context))
+            AppearanceStyleMapping.applyToScheme(resolved, style, isDark)
         } else {
             resolved
         }
@@ -529,12 +533,12 @@ object KeyboardColors {
         }
     }
 
-    fun themeFor(context: Context): KeyboardTheme {
+    fun themeFor(context: Context, darkOverride: Boolean? = null): KeyboardTheme {
         // F09b 内置主题包分支（F10 快照分支的同款位置：有生效包时包优先）：
         // 生效包家族按当前深浅取对应变体（单变体家族取唯一一侧）；
         // 家族不可解析（包损坏/登记缺失）时记错并回落内置——包在选择时
         // 已校验可解析，此分支正常不可达，回落只防资产损坏的极端情形。
-        val isDark = SkinColorMode.isDark(context)
+        val isDark = darkOverride ?: SkinColorMode.isDark(context)
         val activeFamily = SkinLibraryPrefs.getActivePackFamily(context)
         if (activeFamily != null) {
             val packTheme = ThemePackStore.themeForFamily(context, activeFamily, isDark)
@@ -546,7 +550,7 @@ object KeyboardColors {
         }
         // v3 快照分支在 resolve() 中优先于本函数；无快照时走下方
         // 内置主题口径（builtinThemeFor，颜色模式唯一决定逻辑）。
-        return builtinThemeFor(context)
+        return builtinThemeFor(context, darkOverride)
     }
 
     /**
@@ -556,13 +560,20 @@ object KeyboardColors {
      * 系统夜间态，LIGHT/DARK 模式下该参数本就不用，不存在模式
      * double-apply。
      */
-    fun builtinThemeFor(context: Context): KeyboardTheme {
+    fun builtinThemeFor(
+        context: Context,
+        darkOverride: Boolean? = null,
+    ): KeyboardTheme {
         val themeId = effectiveBuiltinThemeId(
-            SkinLibraryPrefs.getColorMode(context),
+            when (darkOverride) {
+                true -> LibraryColorMode.DARK
+                false -> LibraryColorMode.LIGHT
+                null -> SkinLibraryPrefs.getColorMode(context)
+            },
             KeyboardManager.Keyboard.getThemeId(context),
             KeyboardManager.Keyboard.getLightThemeId(context),
             KeyboardManager.Keyboard.getDarkThemeId(context),
-            SkinColorMode.isDark(context),
+            darkOverride ?: SkinColorMode.isDark(context),
         )
         return KeyboardTheme.byId(themeId)
     }

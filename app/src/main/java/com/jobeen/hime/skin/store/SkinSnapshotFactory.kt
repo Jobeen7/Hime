@@ -3,11 +3,13 @@ package com.jobeen.hime.skin.store
 
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.compat.AppearanceJsonReader
-import com.jobeen.hime.skin.compat.BdsSkinParser
 import com.jobeen.hime.skin.compat.CompatLayoutMapper
 import com.jobeen.hime.skin.compat.CustomLayoutReader
 import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.skin.compat.ThemeModelBuilder
+import com.jobeen.hime.skin.model.formatSkinHexColor
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
 import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinIssue
@@ -214,7 +216,7 @@ object SkinSnapshotFactory {
         val entry = SkinCatalog.get(root, skinId) ?: return null
         if (!entry.hasLayout || entry.layoutSource == null || entry.layoutKind == null) return null
         val assetDir = SkinCatalog.assetDir(root, skinId)
-        val maxBytes = if (entry.layoutKind == SkinSource.BDS.name) {
+        val maxBytes = if (entry.layoutKind == SkinSource.BDS.name || entry.layoutKind == SkinSource.CSKIN.name) {
             MAX_BDS_BYTES
         } else if (entry.layoutKind == SkinSource.LAYOUT_JSON.name) {
             MAX_LAYOUT_JSON_BYTES
@@ -227,12 +229,17 @@ object SkinSnapshotFactory {
         val (layout, name, styleFromLayout, layoutIssues, layoutSpriteMaps) =
             parseLayoutSource(layoutFile, entry.layoutKind, skinId) ?: return null
         if (layoutIssues.isNotEmpty()) {
-            // 重建路径解析 issue 不静默丢：只记 code 元数据。
+            // 重建路径解析 issue 不静默丢：code + 具体原因一并记
+            // （此前只记 code，11 条 cskin_convert_issue 无从查因）。
             com.jobeen.hime.base.log.DiagLog.w(
                 "skin-library", "snapshot_rebuild_issues",
                 mapOf(
                     "skinId" to skinId,
+                    "count" to layoutIssues.size.toString(),
                     "codes" to layoutIssues.joinToString(",") { it.code },
+                    "reasons" to layoutIssues.joinToString(" | ") {
+                        it.detail.take(120)
+                    }.take(2000),
                 ),
             )
         }
@@ -271,16 +278,8 @@ object SkinSnapshotFactory {
     ): ParsedLayout? {
         return runCatching {
             when (kind) {
-                SkinSource.BDS.name -> {
-                    val hash = sha256HexStreaming(file)
-                    val assetDir = File(file.parentFile, SkinCatalog.ASSETS_DIR)
-                    val result = BdsSkinParser.parse(file, skinId, assetDir, hash)
-                    val snap = result.snapshot ?: return null
-                    // M-R2：BDS 的 .til 矩形未进表——BDS 键面只写
-                    // keyStyles values，未转 SkinImageRef，表无消费方；
-                    // 待 values→refs 打通后再登记（见最终报告）。
-                    ParsedLayout(snap.layout, snap.name, snap.style, result.issues)
-                }
+                // BDS 旧桥接已删除：存量 BDS 登记不再重建（回退极简默认）。
+                SkinSource.BDS.name -> null
                 SkinSource.YAML_THEME.name -> {
                     val text = file.readText(Charsets.UTF_8)
                     val hash = DigestUtil.sha256Hex(text.toByteArray(Charsets.UTF_8))

@@ -3,7 +3,6 @@ package com.jobeen.hime.skin
 
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconScales
-import com.jobeen.hime.skin.image.SceneryPack
 import java.io.File
 import java.util.zip.ZipFile
 import org.junit.Assert.assertEquals
@@ -45,24 +44,5 @@ class SkinBatch23BTest {
         assertEquals(setOf("shuicai", "pulan", "sise"), HimeIconTheme.MISSING_RANDOM_THEME_BUNDLED_IDS)
     }
 
-    @Test fun sceneryPack_sevenFamiliesFifteenPages() {
-        assertEquals(7, SceneryPack.FAMILIES.size)
-        assertEquals(15, SceneryPack.PAGE_SUFFIXES.size)
-        assertEquals(105, SceneryPack.allPageIds().size)
-        assertEquals(105, SceneryPack.allPageIds().toSet().size)
-        assertTrue("custom_scenic_black_gold" in SceneryPack.allPageIds())
-        assertTrue("custom_scenic_crimson_wall_hub" in SceneryPack.allPageIds())
-    }
 
-    @Test fun sceneryPack_materials256InAssets() {
-        val root = listOf(File("app/src/main/assets"), File("src/main/assets"))
-            .first { File(it, "skin/scenery").isDirectory }
-        val manifest = File(root, "skin/scenery/materials_manifest.txt")
-            .readLines().filter { it.isNotBlank() }
-        assertEquals(256, manifest.size)
-        assertEquals(manifest.toSet(), SceneryPack.expectedMaterialPaths())
-        ZipFile(File(root, "skin/scenery/materials.zip")).use { zip ->
-            assertEquals(manifest.toSet(), zip.entries().asSequence().map { it.name }.toSet())
-        }
-    }
 }

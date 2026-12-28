@@ -71,6 +71,8 @@ object SkinCatalog {
         val styleKind: String? = null,
         /** Source wire dialect for ambiguous JSON colors (e.g. 外观 RGBA). */
         val styleFormat: String? = null,
+        /** CSKIN 原始布局 YAML 在包内的路径（如 `名/light/PinyinPortrait.yaml`）。 */
+        val sourceYamlPath: String? = null,
         val generation: Int = 1,
     )
 

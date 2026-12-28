@@ -2,10 +2,10 @@
 package com.jobeen.hime.skin.store
 
 import com.jobeen.hime.R
+import com.jobeen.hime.base.log.DiagLog
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.compat.AppearanceJsonReader
 import com.jobeen.hime.skin.compat.AppearanceBackgroundAssets
-import com.jobeen.hime.skin.compat.BdsSkinParser
 import com.jobeen.hime.skin.compat.CustomLayoutReader
 import com.jobeen.hime.skin.compat.ThemeModelBuilder
 import com.jobeen.hime.skin.model.SkinIssue
@@ -92,7 +92,8 @@ object SkinImporter {
                 listOf(skinReadIssue("unknown_format", "", fileName, template = R.string.skin_issue_unknown_format, args = listOf(fileName))),
             )
         return when (kind) {
-            SkinSource.BDS -> importBds(root, bytes, hash, hintId)
+            SkinSource.BDS -> ImportResult(null, null, listOf(skinReadIssue("unknown_format", "", fileName, template = R.string.skin_issue_unknown_format, args = listOf(fileName))))
+            SkinSource.CSKIN -> ImportResult(null, null, listOf(skinReadIssue("unknown_format", "", fileName, template = R.string.skin_issue_unknown_format, args = listOf(fileName))))
             SkinSource.YAML_THEME -> importYaml(root, bytes, hash, hintId)
             SkinSource.APPEARANCE_JSON -> importJson(
                 root, bytes, hash, hintId, isAppearance = true,
@@ -114,7 +115,7 @@ object SkinImporter {
                 head.contentEquals(byteArrayOf(0x50, 0x4B, 0x05, 0x06)) ||
                 head.contentEquals(byteArrayOf(0x50, 0x4B, 0x07, 0x08))
             ) {
-                return SkinSource.BDS
+                return null
             }
         }
         val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull() ?: return null
@@ -178,6 +179,7 @@ object SkinImporter {
         styleSource: String?,
         styleKind: SkinSource?,
         styleFormat: String? = null,
+        sourceYamlPath: String? = null,
     ): Boolean {
         val existing = SkinCatalog.get(root, skinId)
         val generation = existing?.let { if (it.hash != hash) it.generation + 1 else it.generation } ?: 1
@@ -195,54 +197,12 @@ object SkinImporter {
             styleSource = styleSource ?: existing?.styleSource,
             styleKind = styleKind?.name ?: existing?.styleKind,
             styleFormat = if (styleSource != null) styleFormat else existing?.styleFormat,
+            sourceYamlPath = sourceYamlPath ?: existing?.sourceYamlPath,
             generation = generation,
         )
         val saved = SkinCatalog.upsert(root, entry)
         SkinSnapshotFactory.invalidate(skinId)
         return saved
-    }
-
-    private fun importBds(root: File, bytes: ByteArray, hash: String, hintId: String?): ImportResult {
-        val stagingDir = SkinCatalog.stagingDir(root).apply { mkdirs() }
-        val stagingFile = File(stagingDir, "import-${hash.take(8)}.bds")
-        runCatching { stagingFile.writeBytes(bytes) }.getOrNull()
-            ?: return ImportResult(null, null, listOf(skinReadIssue("staging_failed", "", hintId ?: "skin", template = R.string.skin_issue_staging_failed)))
-        // 探查解析只写 staging 探查目录，绝不写 skins/<probeId>：
-        // hint 指向已装皮肤时，坏包解析失败不得删/改已装皮肤的
-        // 文件与资产（登记表仍指向它）。成功后才把资产装入目标。
-        val probeId = hintId?.trim()?.takeIf { isValidSkinId(it) } ?: "skin-${hash.take(8)}"
-        val probeDir = File(stagingDir, "probe-${hash.take(8)}")
-        runCatching { probeDir.deleteRecursively() }
-        val probeAssets = File(probeDir, SkinCatalog.ASSETS_DIR)
-        val parsed = BdsSkinParser.parse(stagingFile, probeId, probeAssets, hash)
-        val snapshot = parsed.snapshot
-        if (snapshot == null) {
-            runCatching { stagingFile.delete() }
-            runCatching { probeDir.deleteRecursively() }
-            return ImportResult(null, null, parsed.issues)
-        }
-        val skinId = resolveSkinId(root, hintId, snapshot.name, hash)
-        if (!installProbeAssets(root, skinId, probeAssets)) {
-            // 资产装入失败即整包失败（不静默吞掉）：只清 staging
-            // 探查目录，不上登记，报 rename_failed（原因可见）；
-            // 预置的未登记目标目录与已装皮肤文件均不动。
-            runCatching { probeDir.deleteRecursively() }
-            runCatching { stagingFile.delete() }
-            return ImportResult(
-                null, null,
-                listOf(skinReadIssue("rename_failed", "", skinId, template = R.string.skin_issue_rename_failed)),
-            )
-        }
-        runCatching { probeDir.deleteRecursively() }
-        if (!installSourceFile(root, skinId, "skin.bds", bytes)) {
-            runCatching { stagingFile.delete() }
-            return installFailed(skinId)
-        }
-        runCatching { stagingFile.delete() }
-        if (!upsertEntry(root, skinId, snapshot.name, SkinSource.BDS, hash, "skin.bds", SkinSource.BDS, null, null)) {
-            return installFailed(skinId)
-        }
-        return withSensitiveDisclosure(ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues))
     }
 
     /**

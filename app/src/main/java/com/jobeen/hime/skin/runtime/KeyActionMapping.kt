@@ -4,6 +4,7 @@ import com.jobeen.hime.engine.event.KeyModifier
 import com.jobeen.hime.engine.event.KeyModifiers
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.skin.model.DynamicTextSource
+import com.jobeen.hime.skin.model.resolvePeerVariables
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.notify.NotificationActionNames
@@ -60,13 +61,7 @@ object KeyActionMapping {
     fun resolveForegroundLiveText(
         template: String,
         values: Map<String, String>,
-    ): String =
-        TOKEN.replace(template) { match ->
-            val source = DynamicTextSource.fromPeerVariable(match.value) ?: return@replace match.value
-            values[source.jsonName]?.takeIf { it.isNotEmpty() } ?: ""
-        }
-
-    private val TOKEN = Regex("\\$[A-Za-z][A-Za-z0-9]*")
+    ): String = resolvePeerVariables(template, values)
 
     /** 强类型动作 → 运行时动作（详设 §3.2 映射表；占位类型不得到达此处）。 */
     fun toRuntime(action: SkinAction): KeyboardAction = when (action) {

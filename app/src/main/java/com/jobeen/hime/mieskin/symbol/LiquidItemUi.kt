@@ -1,0 +1,73 @@
+/*
+ * SPDX-FileCopyrightText: 2015 - 2025 Rime community
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package com.jobeen.hime.mieskin.symbol
+
+import android.content.Context
+import com.jobeen.hime.mieskin.theme.Theme
+import com.jobeen.hime.mieskin.theme.ThemeScope
+import com.jobeen.hime.mieskin.core.AutoScaleTextView
+import com.jobeen.hime.mieskin.keyboard.GestureFrame
+import splitties.dimensions.dp
+import splitties.views.dsl.constraintlayout.centerInParent
+import splitties.views.dsl.constraintlayout.constraintLayout
+import splitties.views.dsl.constraintlayout.lParams
+import splitties.views.dsl.core.Ui
+import splitties.views.dsl.core.add
+import splitties.views.dsl.core.lParams
+import splitties.views.dsl.core.matchParent
+import splitties.views.dsl.core.view
+import splitties.views.dsl.core.wrapContent
+import splitties.views.setPaddingDp
+
+class LiquidItemUi(
+    override val ctx: Context,
+    private val scope: ThemeScope,
+) : Ui {
+    private val theme: Theme get() = scope.theme
+
+    val mainText = view(::AutoScaleTextView) {
+        isClickable = false
+        isFocusable = false
+        background = null
+        textSize = theme.style.keyTextSize
+        typeface = theme.fonts.key
+        setPaddingDp(8, 4, 8, 4)
+        setTextColor(scope.colors.keyTextColor)
+    }
+
+    private val content = constraintLayout {
+        background = scope.decorDrawable(
+            "key_back_color",
+            "key_border_color",
+            dp(theme.style.keyBorder),
+            dp(theme.style.roundCorner),
+        )
+        add(
+            mainText,
+            lParams(wrapContent, wrapContent) {
+                centerInParent()
+            },
+        )
+    }
+
+    val deleteBadge = symbolDeleteBadge(ctx)
+    override val root = view(::GestureFrame) {
+        add(content, lParams(matchParent, matchParent))
+        add(deleteBadge,android.widget.FrameLayout.LayoutParams(ctx.dp(14),ctx.dp(14),android.view.Gravity.TOP or android.view.Gravity.END))
+    }
+
+    /** Restyles the item after a scheme switch. */
+    fun refreshColors() {
+        mainText.setTextColor(scope.colors.keyTextColor)
+        deleteBadge.setTextColor(scope.colors.keyTextColor)
+        content.background = scope.decorDrawable(
+            "key_back_color",
+            "key_border_color",
+            ctx.dp(theme.style.keyBorder),
+            ctx.dp(theme.style.roundCorner),
+        )
+    }
+}

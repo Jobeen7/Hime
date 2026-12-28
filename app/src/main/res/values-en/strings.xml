@@ -1172,7 +1172,6 @@
     <string name="keyboard_height">Keyboard height (portrait)</string>
     <string name="keyboard_height_landscape">Keyboard height (landscape)</string>
     <string name="keyboard_layout">Keyboard layout</string>
-    <string name="keyboard_menu_duplicate">Duplicate menu item</string>
     <string name="keyboard_menu_addable">Can be added:</string>
     <string name="keyboard_menu_desc">The list order is the keyboard menu order. Long-press and drag a row to reorder, tap the copy icon to duplicate an item, or tap a row to open its details and remove it.</string>
     <string name="keyboard_menu_note">Changes take effect the next time the keyboard menu opens; removing everything leaves the menu empty.</string>

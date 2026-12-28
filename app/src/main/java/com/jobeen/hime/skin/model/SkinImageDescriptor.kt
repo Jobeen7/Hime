@@ -555,3 +555,18 @@ fun parseNinePatchPng(
     if (chunk.toCapInsets(imageWidth, imageHeight) == null) return null
     return chunk
 }
+
+fun scaleSpriteFrame(frame: SpriteFrame, scaleX: Double, scaleY: Double): SpriteFrame {
+    if (!scaleX.isFinite() || !scaleY.isFinite() || scaleX <= 0 || scaleY <= 0) return frame
+    val left = kotlin.math.floor(frame.rect.x * scaleX).toInt()
+    val top = kotlin.math.floor(frame.rect.y * scaleY).toInt()
+    val right = kotlin.math.ceil((frame.rect.x.toLong() + frame.rect.width) * scaleX).toInt()
+    val bottom = kotlin.math.ceil((frame.rect.y.toLong() + frame.rect.height) * scaleY).toInt()
+    return SpriteFrame(
+        SpriteRect(left, top, (right - left).coerceAtLeast(1), (bottom - top).coerceAtLeast(1)),
+        SpriteInsets(
+            left = (frame.insets.left * scaleX).toInt(), right = (frame.insets.right * scaleX).toInt(),
+            top = (frame.insets.top * scaleY).toInt(), bottom = (frame.insets.bottom * scaleY).toInt(),
+        ),
+    )
+}

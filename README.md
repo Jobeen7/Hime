@@ -1,72 +1,57 @@
-
 # Hime
 
-Hime 是一款简洁、高效的智能拼音输入法，支持多种输入方案，致力于提供流畅舒适的输入体验。
+Hime 是一款 Android 开源输入法：拼音输入、离线语音、剪贴板、常用语、备份与同步，键盘皮肤可自定义。
 
-开源、免费、无广告、无统计、无埋点。
+开源、免费、无广告。
 
 ## 功能
 
-- 拼音输入，支持多种输入方案
-- 离线语音输入与云端语音插件
+- 拼音输入：26 键、九宫格、14 键等布局，方案切换与中英切换
+- 候选栏、工具栏、符号与表情面板、剪贴板面板、文本编辑
+- 离线语音输入
 - 剪贴板历史与常用语
-- 备份与 WebDAV 同步
-- 主题与皮肤，扫码导入主题与配置
+- 备份还原与 WebDAV 同步
+- 内联自动填充建议
+
+## 键盘皮肤
+
+键盘面由一套皮肤系统渲染：工具栏、候选栏、弹窗、开关面板、符号与剪贴板窗口统一管理。
+
+- 内置多套键盘（五色、风景、玻璃等），首次启动默认启用一套，可直接打字
+- 皮肤页：使用中预览、键盘列表点选生效、导入键盘文件、恢复内置键盘
+- 支持导入自定义键盘文档（YAML / JSON），导入后在皮肤页列表中选择
+- 方案与布局联动：九宫格方案切九宫格面，方案入口在键盘开关面板
+- 夜间可整套切换键盘（布局、按键、外观一起换）
+
+旧版内置主题、背景图、图标主题、随机轮换已移除，皮肤页只保留上述支持项。
 
 ## 隐私
 
-输入法能看到你输入的一切，因此隐私边界单独写明，逐条对应代码实现：见 [PRIVACY.md](PRIVACY.md)。
-
-要点：无账号体系；输入数据（用户词库、选词偏好、剪贴板历史、常用语）只保存在本机，
-仅在你主动使用备份或 WebDAV 同步时才离开设备；联网只发生在你明确触发的操作（AI 指令、更新检查、
-模型下载、你配置的同步），其余情况不上传。
+输入数据保存在本机；仅在主动使用备份或 WebDAV 同步时离开设备。联网只发生在明确触发的操作（AI 指令、更新检查、模型下载、配置的同步）。详见 PRIVACY.md。
 
 ## 构建
 
+需要 JDK 21 与 Android SDK。构建 debug 包：
+
 ```sh
-./install-deps.sh        # 拉取并锁定原生依赖（进 app/src/main/cpp/deps）
-bash tools/wanxiang-builtin/build-resource.sh  # 打内置方案包 app/src/main/assets/resource.zip
-./gradlew clean assembleFullDebug  # 打 full 风味 debug 包（offline 风味用 assembleOfflineDebug）
+./gradlew :app:assembleFullDebug
 ```
 
-先跑 `./gradlew clean` 再构建，避免增量残留；发版前用 `tools/verify_release.sh <apk> <versionName> <versionCode>` 验包（见下「签名」一节）。
+运行单元测试与 lint：
 
-`app/src/main/assets/resource.zip` 不入版本库（.gitignore 排除）：干净检出时
-该文件不存在，构建本身仍能通过，但内置方案版本回落为哨兵 `v0.0.0-unknown`，
-且装包后输入引擎因无方案资源无法启动。先跑 `build-resource.sh` 打出正确的包
-再构建；成品 sha256 以 `tools/wanxiang-builtin/README.md`「当前成品登记」与
-`tools/verify_release.sh` 的 `EXPECTED_RESOURCE_SHA256` 为准，CI 在构建前
-重打并校验该值。换内置方案包后必须同步升 versionCode，否则 App 启动时认不出
-新包（见 `tools/wanxiang-builtin/README.md`「换包纪律」）。
-
-## 签名
-
-release 构建必须配正式签名，否则在请求 release 产物任务时直接拦截，
-不回落 debug 签名。在 `gradle.properties` 或命令行 `-P` 配
-`HIME_STORE_FILE`、`HIME_STORE_PASSWORD`、`HIME_KEY_ALIAS`、
-`HIME_KEY_PASSWORD`，指向正式 keystore。发版前用
-`tools/verify_release.sh <apk> <versionName> <versionCode>` 验包：
-核对版本名/版本号、签名指纹、resource.zip 哈希、sherpa 三库字节与 dex 名单。
+```sh
+./gradlew :app:testFullDebugUnitTest :app:lintFullDebug
+```
 
 ## 支持设备
 
-- Android 7.0（API 24）及以上，targetSdk 36。
-- 仅 arm64-v8a 一个架构。
+- Android 7.0（API 24）及以上
+- 仅 arm64-v8a
 
-## 已知限制
+## 状态
 
-- 当前为预览版，正式版尚未发布。最新版本见 [Releases](https://github.com/Jobeen7/Hime/releases)。
-- x86_64 设备与 x86_64 模拟器镜像无法安装运行本 App（仅 arm64-v8a）。
-- 干净检出未跑 `build-resource.sh` 时，装包后输入引擎不可用（见构建一节）。
+预览版迭代中，正式版尚未发布。最新版本见 Releases。
 
-## 开源许可
+## 许可
 
-- 本仓库代码：GPL-3.0，见 [LICENSE](LICENSE)。
-- 第三方组件（输入法引擎 librime 等）索引与许可证全文：见
-  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 `licenses/` 目录。
-
-## 文档
-
-- 皮肤格式：[docs/skin-format-v3.md](docs/skin-format-v3.md)
-- 主题格式：[docs/theme-format.md](docs/theme-format.md)
-
+GPL-3.0-or-later，见 LICENSE 与 THIRD_PARTY_NOTICES.md。

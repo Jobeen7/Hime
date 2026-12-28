@@ -6,11 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 主页「我的键盘」卡太阳/月亮深浅切换守门（2026-12-20 Lee 真机报
- * 无效）：两枚图标必须是真控件——点击写皮肤颜色模式落盘
- * （SkinLibraryPrefs.setColorMode，与皮肤页三段选择器同一键），
- * 选中态随当前模式，键盘预览调色板随模式重算。装饰性假控件
- * （无 clickable、太阳恒高亮）即本测试要拦的回归。
+ * 主页「我的键盘」卡太阳/月亮守门（2026-12-21 Lee 定）：只更新
+ * 预览键盘本地状态 previewIsDark（切换预览区皮肤 light/dark），
+ * 禁止修改全局 App 主题色或颜色模式设置；预览调色板随本地
+ * 状态重算。装饰性假控件与写全局模式都是本测试要拦的回归。
  */
 class HomeDarkToggleWiringTest {
 
@@ -29,19 +28,21 @@ class HomeDarkToggleWiringTest {
     }
 
     @Test
-    fun homeDarkToggle_writesSkinColorModeAndRecomputesPalette() {
+    fun homeDarkToggle_onlyPreviewLocalStateAndRecomputesPalette() {
         val src = mainScreenSource()
         assertTrue(
-            "主页深浅切换必须写 SkinLibraryPrefs.setColorMode 落盘",
-            "SkinLibraryPrefs.setColorMode" in src,
+            "主页太阳/月亮禁止写全局颜色模式",
+            "SkinLibraryPrefs.setColorMode" !in src,
         )
         assertTrue(
-            "太阳应切 LIGHT、月亮应切 DARK",
-            "SkinColorMode.LIGHT" in src && "SkinColorMode.DARK" in src,
+            "太阳/月亮应只改本地 previewIsDark",
+            "previewState.select(dark = false)" in src &&
+                "previewState.select(dark = true)" in src,
         )
         assertTrue(
-            "键盘预览调色板须随颜色模式重算（remember(colorMode)）",
-            "remember(colorMode)" in src,
+            "键盘预览调色板须随本地深浅重算",
+            "remember(previewIsDark)" in src &&
+                "KeyboardColors.resolve(context, previewIsDark)" in src,
         )
     }
 }

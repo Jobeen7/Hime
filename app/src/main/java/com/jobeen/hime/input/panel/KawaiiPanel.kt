@@ -1869,6 +1869,12 @@ class KawaiiPanel(
         state = State.Clipboard
     }
 
+    /** 打开文本编辑触控板（前端 text_editor 命令入口）。 */
+    fun showTextEditing() {
+        view.setExpanded(false)
+        state = State.TextEditing
+    }
+
     /** 打开性能面板（P2-10：#keyboardPerformance 键动作与菜单入口）。 */
     fun showPerformance() {
         state = State.Performance
