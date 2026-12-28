@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.skin.frontend.AppCommands
 import com.jobeen.hime.skin.frontend.LayoutDocument
 import com.jobeen.hime.skin.frontend.PopupProfile
 import com.jobeen.hime.skin.frontend.ThemeOverrides
@@ -22,7 +23,10 @@ data class FrontendInputState(
     val composing: Boolean = false,
     val asciiMode: Boolean = false,
     val schemaName: String = "",
+    val schemaId: String = "",
     val returnLabel: String = "换行",
+    val options: Map<String, Boolean> = emptyMap(),
+    val disabled: Boolean = false,
 )
 
 /**
@@ -38,6 +42,7 @@ class FrontendLayoutKeyboard(
     private val dark: Boolean,
     private val onAction: (KeyboardAction) -> Unit,
     private val onSwitchType: (String) -> Unit,
+    private val onAppCommand: (String, String) -> Unit = { _, _ -> },
 ) : View(context) {
 
     private val theme = ThemeOverrides.fromDocument(document, dark)
@@ -53,6 +58,15 @@ class FrontendLayoutKeyboard(
     private var longFired = false
     private var popupItems: List<String> = emptyList()
     private var popupAnchor: RectF? = null
+    private var popupFocus: Int = -1
+    private var popupRects: List<RectF> = emptyList()
+    private var holdFired = false
+    private var dragAccum = 0f
+    private var dragKey: Placed? = null
+    private var lastTapKey: Placed? = null
+    private var lastTapTime = 0L
+    private var pendingReturn: Pair<String, Set<String>>? = null
+    private var composingAtSwitch = false
     private val handler = Handler(Looper.getMainLooper())
     private var repeatRunnable: Runnable? = null
 
@@ -60,9 +74,35 @@ class FrontendLayoutKeyboard(
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
-    fun setState(s: FrontendInputState) { state = s; invalidate() }
+    fun setState(s: FrontendInputState) {
+        val wasComposing = state.composing
+        state = s
+        if (wasComposing && !s.composing) noteCompositionEnd()
+        if (s.composing) composingAtSwitch = true
+        invalidate()
+    }
     fun showLayout(id: String) {
         if (document.layouts.containsKey(id)) { layoutId = id; requestLayout(); invalidate() }
+    }
+
+    /** 方案选布局：schema id → schema 名 → default（包内口径）。 */
+    fun selectForSchema(schemaId: String?, schemaName: String?) {
+        val id = document.selectLayout(schemaId, schemaName)
+        if (id != layoutId && document.layouts.containsKey(id)) showLayout(id)
+    }
+
+    private fun noteInput() {
+        val pending = pendingReturn ?: return
+        if ("next_input" in pending.second) {
+            pendingReturn = null; showLayout(pending.first)
+        }
+    }
+
+    private fun noteCompositionEnd() {
+        val pending = pendingReturn ?: return
+        if ("composition_end" in pending.second && composingAtSwitch) {
+            pendingReturn = null; showLayout(pending.first)
+        }
     }
     fun currentLayoutId(): String = layoutId
 
@@ -177,18 +217,55 @@ class FrontendLayoutKeyboard(
         placed = measurePlaced(w, h)
     }
 
-    /** variants 条件求值：composing/ascii_mode（包内口径，末匹配胜）。 */
+    /** variants 条件求值（包内口径：末匹配胜，remove 掩码）。 */
+    private fun conditionMatches(cond: JSONObject): Boolean {
+        cond.optJSONArray("all_of")?.let { a ->
+            for (i in 0 until a.length()) {
+                val c = a.optJSONObject(i) ?: continue
+                if (!conditionMatches(c)) return false
+            }
+        }
+        cond.optJSONArray("any_of")?.let { a ->
+            var any = false
+            for (i in 0 until a.length()) {
+                val c = a.optJSONObject(i) ?: continue
+                if (conditionMatches(c)) { any = true; break }
+            }
+            if (!any) return false
+        }
+        cond.optJSONArray("none_of")?.let { a ->
+            for (i in 0 until a.length()) {
+                val c = a.optJSONObject(i) ?: continue
+                if (conditionMatches(c)) return false
+            }
+        }
+        val rime = cond.optJSONObject("rime") ?: cond
+        if (rime.has("composing") && rime.optBoolean("composing") != state.composing) return false
+        if (rime.has("ascii_mode") && rime.optBoolean("ascii_mode") != state.asciiMode) return false
+        if (rime.has("disabled") && rime.optBoolean("disabled") != state.disabled) return false
+        val optName = rime.optString("option")
+        if (optName.isNotEmpty()) {
+            val want = if (rime.has("value")) rime.optBoolean("value") else true
+            if ((state.options[optName] ?: false) != want) return false
+        }
+        rime.optJSONObject("options")?.let { o ->
+            val it = o.keys()
+            while (it.hasNext()) {
+                val k = it.next()
+                if ((state.options[k] ?: false) != o.optBoolean(k)) return false
+            }
+        }
+        return true
+    }
+
     private fun effectiveKey(key: JSONObject): JSONObject {
         val variants = key.optJSONArray("variants") ?: return key
         var out = key
         for (i in 0 until variants.length()) {
             val v = variants.optJSONObject(i) ?: continue
+            if (v.optBoolean("remove")) continue
             val whenObj = v.optJSONObject("when") ?: continue
-            val rime = whenObj.optJSONObject("rime") ?: whenObj
-            var match = true
-            if (rime.has("composing")) match = match && rime.optBoolean("composing") == state.composing
-            if (rime.has("ascii_mode")) match = match && rime.optBoolean("ascii_mode") == state.asciiMode
-            if (match) {
+            if (conditionMatches(whenObj)) {
                 val merged = JSONObject(out.toString())
                 val it = v.keys()
                 while (it.hasNext()) { val k = it.next(); if (k != "when") merged.put(k, v.opt(k)) }
@@ -199,8 +276,14 @@ class FrontendLayoutKeyboard(
     }
 
     private fun labelOf(key: JSONObject): String {
-        val status = key.optString("statusLabel")
+        val status = key.optString("statusLabel").ifEmpty {
+            key.optJSONObject("statusLabel")?.optString("source") ?: ""
+        }
         if (status == "schema_name" && state.schemaName.isNotEmpty()) return state.schemaName
+        if (status.startsWith("switch:")) {
+            val name = status.removePrefix("switch:")
+            return if (state.options[name] == true) name else name
+        }
         val shifted = shiftOneshot || shiftLocked
         if (shifted) key.optString("shiftedLabel").takeIf { it.isNotEmpty() }?.let { return it }
         val label = key.optString("label")
@@ -224,19 +307,69 @@ class FrontendLayoutKeyboard(
             val colors = theme.colorsFor(keyType)
             val keyColors = key.optJSONObject("colors")
             val isPressed = pressed === p
-            var bg = ThemeOverrides.parseColor(keyColors?.optString("background")) ?: colors.background
-            if (isPressed) bg = ThemeOverrides.parseColor(keyColors?.optString("pressed")) ?: colors.pressed
-            val fg = ThemeOverrides.parseColor(keyColors?.optString("text")) ?: colors.textColor
+            val isModifier = key.optString("modifier") == "SHIFT" ||
+                key.optString("ref") == "hime.Shift"
+            // 颜色优先级：theme < keyType < key colors <
+            // modifierActive < modifierLocked < pressed（包内口径）
+            val states = keyColors?.optJSONObject("states")
+            fun stateColor(stateName: String, role: String): Int? =
+                ThemeOverrides.parseColor(
+                    states?.optJSONObject(stateName)?.optString(role),
+                )
+            var bg = ThemeOverrides.parseColor(keyColors?.optString("background"))
+                ?: theme.keyBackgroundColor ?: colors.background
+            var fg = ThemeOverrides.parseColor(keyColors?.optString("text"))
+                ?: theme.keyTextColor ?: colors.textColor
+            if (isModifier && shiftOneshot && !shiftLocked) {
+                bg = stateColor("modifierActive", "background") ?: bg
+                fg = stateColor("modifierActive", "text") ?: fg
+            }
+            if (isModifier && shiftLocked) {
+                bg = stateColor("modifierLocked", "background") ?: bg
+                fg = stateColor("modifierLocked", "text") ?: fg
+            }
+            if (isPressed) {
+                bg = stateColor("pressed", "background")
+                    ?: ThemeOverrides.parseColor(keyColors?.optString("pressed"))
+                    ?: theme.keyPressedColor ?: colors.pressed
+                fg = stateColor("pressed", "text") ?: fg
+            }
             val r = RectF(p.rect.left + gap, p.rect.top + gap, p.rect.right - gap, p.rect.bottom - gap)
-            // 立体底边
-            fill.color = ThemeOverrides.parseColor(keyColors?.optString("shadow"))
-                ?: Color.argb(60, 0, 0, 0)
-            canvas.drawRoundRect(RectF(r.left, r.top + 1.5f * density(), r.right, r.bottom + 1.5f * density()),
-                8f * density(), 8f * density(), fill)
+            val corner = 8f * density()
+            val hideShadow = (isPressed || (isModifier && shiftLocked)) &&
+                stateColor(if (isPressed) "pressed" else "modifierLocked", "shadow") == null
+            if (!hideShadow) {
+                fill.color = ThemeOverrides.parseColor(keyColors?.optString("shadow"))
+                    ?: colors.shadow ?: theme.keyShadowColor
+                    ?: Color.argb(60, 0, 0, 0)
+                canvas.drawRoundRect(
+                    RectF(r.left, r.top + 1.5f * density(), r.right, r.bottom + 1.5f * density()),
+                    corner, corner, fill,
+                )
+            }
             fill.color = bg
-            canvas.drawRoundRect(r, 8f * density(), 8f * density(), fill)
-            val label = labelOf(key)
-            val icon = key.optString("icon")
+            canvas.drawRoundRect(r, corner, corner, fill)
+            val border = ThemeOverrides.parseColor(keyColors?.optString("border"))
+                ?: colors.border ?: theme.keyBorderColor
+            if (border != null && theme.keyBorderEnabled != false) {
+                fill.style = Paint.Style.STROKE
+                fill.strokeWidth = 1f * density()
+                fill.color = border
+                canvas.drawRoundRect(r, corner, corner, fill)
+                fill.style = Paint.Style.FILL
+            }
+            var label = labelOf(key)
+            var icon = key.optString("icon")
+            // modifierStates：off/oneshot/locked 只改图标/标签
+            if (isModifier) {
+                val msName = when {
+                    shiftLocked -> "locked"; shiftOneshot -> "oneshot"; else -> "off"
+                }
+                key.optJSONObject("modifierStates")?.optJSONObject(msName)?.let { ms ->
+                    if (ms.has("icon")) icon = ms.optString("icon")
+                    if (ms.has("label")) label = ms.optString("label")
+                }
+            }
             textPaint.color = fg
             val textSizeSp = key.optDouble("textSize", 20.0).toFloat()
             textPaint.textSize = textSizeSp * resources.displayMetrics.scaledDensity
@@ -250,15 +383,50 @@ class FrontendLayoutKeyboard(
                 val ty = r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                 canvas.drawText(shown, r.centerX(), ty, textPaint)
             }
-            // 上划提示
-            val swipeUp = key.optJSONObject("swipe")?.optJSONObject("up")
-            val hint = swipeUp?.optString("label")?.takeIf { it.isNotEmpty() }
-                ?: swipeUp?.optString("ref")?.substringAfterLast('.')?.takeIf { it.length == 1 }
-            if (hint != null && key.optString("keyType") == "LETTER") {
-                hintPaint.color = ThemeOverrides.parseColor(keyColors?.optString("hint"))
-                    ?: Color.argb(150, Color.red(fg), Color.green(fg), Color.blue(fg))
-                hintPaint.textSize = 10f * resources.displayMetrics.scaledDensity
-                canvas.drawText(hint, r.centerX(), r.top + 13f * density(), hintPaint)
+            // 四向滑动提示（hint 角色色，hintTextSize 可分向）
+            val swipe = key.optJSONObject("swipe")
+            if (swipe != null) {
+                val hintSizes = key.opt("hintTextSize")
+                fun hintSize(dir: String): Float = when (hintSizes) {
+                    is JSONObject -> hintSizes.optDouble(dir, 10.0).toFloat()
+                    is Number -> hintSizes.toFloat()
+                    else -> 10f
+                }
+                fun hintColor(dir: String): Int {
+                    val role = when (dir) {
+                        "up" -> "hintTop"; "down" -> "hintBottom"
+                        "left" -> "hintLeft"; else -> "hintRight"
+                    }
+                    val typeHint = when (dir) {
+                        "up" -> colors.hintTop; "down" -> colors.hintBottom
+                        "left" -> colors.hintLeft; else -> colors.hintRight
+                    }
+                    return ThemeOverrides.parseColor(keyColors?.optString(role))
+                        ?: ThemeOverrides.parseColor(keyColors?.optString("hint"))
+                        ?: typeHint ?: colors.hint ?: theme.keyHintTextColor
+                        ?: Color.argb(150, Color.red(fg), Color.green(fg), Color.blue(fg))
+                }
+                for (dir in listOf("up", "down", "left", "right")) {
+                    val g = swipe.optJSONObject(dir) ?: continue
+                    if (g.has("popup") && !g.optBoolean("popup", true)) continue
+                    val hint = g.optString("label").takeIf { it.isNotEmpty() }
+                        ?: g.optString("ref").substringAfterLast('.')
+                            .takeIf { it.length == 1 }
+                        ?: continue
+                    hintPaint.color = hintColor(dir)
+                    hintPaint.textSize = hintSize(dir) * resources.displayMetrics.scaledDensity
+                    val hx = when (dir) {
+                        "left" -> r.left + 10f * density()
+                        "right" -> r.right - 10f * density()
+                        else -> r.centerX()
+                    }
+                    val hy = when (dir) {
+                        "up" -> r.top + 13f * density()
+                        "down" -> r.bottom - 4f * density()
+                        else -> r.centerY() - (hintPaint.descent() + hintPaint.ascent()) / 2f
+                    }
+                    canvas.drawText(hint, hx, hy, hintPaint)
+                }
             }
         }
         drawPopup(canvas)
@@ -267,33 +435,71 @@ class FrontendLayoutKeyboard(
     private fun drawPopup(canvas: Canvas) {
         val anchor = popupAnchor ?: return
         if (popupItems.isEmpty()) return
-        val cell = 44f * density()
-        val w = cell * popupItems.size
+        val style = theme.popupMenuStyle
+        val cell = style.minCellSizeDp * density()
+        val outer = style.outerPaddingDp * density()
+        val padH = style.horizontalPaddingDp * density()
+        val padV = style.verticalPaddingDp * density()
+        val maxCols = ((width - outer * 2) / cell).toInt().coerceAtLeast(1)
+        val cols = minOf(popupItems.size, maxCols)
+        val rows = (popupItems.size + cols - 1) / cols
+        val w = cols * cell + outer * 2
+        val h = rows * cell + outer * 2
         val left = (anchor.centerX() - w / 2f).coerceIn(0f, (width - w).coerceAtLeast(0f))
-        val top = (anchor.top - cell - 6f * density()).coerceAtLeast(0f)
-        fill.color = if (dark) Color.rgb(58, 58, 62) else Color.WHITE
-        canvas.drawRoundRect(RectF(left, top, left + w, top + cell), 8f * density(), 8f * density(), fill)
-        textPaint.color = if (dark) Color.WHITE else Color.BLACK
-        textPaint.textSize = 18f * resources.displayMetrics.scaledDensity
+        val top = (anchor.top - h - 6f * density()).coerceAtLeast(0f)
+        fill.color = theme.popupBackgroundColor
+            ?: if (dark) Color.rgb(58, 58, 62) else Color.WHITE
+        val radius = style.itemCornerRadiusDp * density() / 2f
+        canvas.drawRoundRect(RectF(left, top, left + w, top + h), radius, radius, fill)
+        popupRects = popupItems.mapIndexed { i, _ ->
+            val col = i % cols; val row = i / cols
+            RectF(
+                left + outer + col * cell + padH,
+                top + outer + row * cell + padV,
+                left + outer + (col + 1) * cell - padH,
+                top + outer + (row + 1) * cell - padV,
+            )
+        }
         popupItems.forEachIndexed { i, s ->
-            val cx = left + cell * i + cell / 2f
-            val ty = top + cell / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
-            canvas.drawText(s, cx, ty, textPaint)
+            val rect = popupRects[i]
+            val focused = i == popupFocus
+            if (focused) {
+                fill.color = theme.candidateHighlightColor ?: theme.accentColor
+                    ?: Color.argb(40, 0, 122, 255)
+                canvas.drawRoundRect(rect, radius, radius, fill)
+            }
+            textPaint.color = theme.popupTextColor
+                ?: if (dark) Color.WHITE else Color.BLACK
+            val base = 18f * resources.displayMetrics.scaledDensity
+            textPaint.textSize = if (focused) base * style.focusedTextScale else base
+            val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(s, rect.centerX(), ty, textPaint)
         }
     }
+
+    private fun popupIndexAt(x: Float, y: Float): Int =
+        popupRects.indexOfFirst { it.contains(x, y) }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = event.x; downY = event.y; downTime = event.eventTime; longFired = false
+                downX = event.x; downY = event.y; downTime = event.eventTime
+                longFired = false; holdFired = false; dragAccum = 0f; dragKey = null
                 pressed = placed.firstOrNull { it.rect.contains(event.x, event.y) }
                 invalidate()
                 pressed?.let { p ->
-                    val lp = effectiveKey(p.key).optJSONObject("longPress")
-                    if (lp != null) {
+                    val key = effectiveKey(p.key)
+                    val lp = key.optJSONObject("longPress")
+                    val hold = key.optJSONObject("hold")
+                    if (lp != null || hold != null) {
                         val r = Runnable {
                             longFired = true
-                            onLongPress(p, lp)
+                            if (hold != null && lp == null) {
+                                holdFired = true
+                                hold.optJSONObject("start")?.let { dispatchAction(it) }
+                            } else if (lp != null) {
+                                onLongPress(p, lp)
+                            }
                         }
                         repeatRunnable = r
                         handler.postDelayed(r, 400)
@@ -302,6 +508,25 @@ class FrontendLayoutKeyboard(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if (popupItems.isNotEmpty()) {
+                    val idx = popupIndexAt(event.x, event.y)
+                    if (idx != popupFocus) { popupFocus = idx; invalidate() }
+                    return true
+                }
+                val p = pressed
+                if (p != null) {
+                    val drag = effectiveKey(p.key).optJSONObject("drag")
+                    if (drag != null) {
+                        val step = drag.optDouble("step", 16.0).toFloat() * density()
+                        val dx = event.x - downX
+                        if (kotlin.math.abs(dx) >= step) {
+                            val dir = if (dx > 0) "right" else "left"
+                            drag.optJSONObject(dir)?.let { dispatchGesture(it) }
+                            downX = event.x; dragKey = p; longFired = true
+                        }
+                        return true
+                    }
+                }
                 if (abs(event.x - downX) > 24f * density() || abs(event.y - downY) > 24f * density()) {
                     repeatRunnable?.let { handler.removeCallbacks(it) }
                 }
@@ -311,17 +536,24 @@ class FrontendLayoutKeyboard(
                 repeatRunnable?.let { handler.removeCallbacks(it) }
                 val p = pressed; pressed = null
                 if (popupItems.isNotEmpty()) {
-                    // 弹窗选择：按 x 落点取项上屏
-                    val cell = 44f * density()
-                    val anchor = popupAnchor
-                    if (anchor != null) {
-                        val w = cell * popupItems.size
-                        val left = (anchor.centerX() - w / 2f).coerceIn(0f, (width - w).coerceAtLeast(0f))
-                        val idx = ((event.x - left) / cell).toInt()
-                        popupItems.getOrNull(idx)?.let { onAction(KeyboardAction.CommitAction(it)) }
+                    val idx = popupIndexAt(event.x, event.y)
+                        .takeIf { it >= 0 } ?: popupFocus
+                    popupItems.getOrNull(idx)?.let {
+                        onAction(KeyboardAction.CommitAction(it)); noteInput()
                     }
-                    popupItems = emptyList(); popupAnchor = null; invalidate()
+                    popupItems = emptyList(); popupAnchor = null
+                    popupFocus = -1; popupRects = emptyList(); invalidate()
                     return true
+                }
+                if (holdFired && p != null) {
+                    effectiveKey(p.key).optJSONObject("hold")
+                        ?.optJSONObject("end")?.let { dispatchAction(it) }
+                    holdFired = false; invalidate(); return true
+                }
+                if (dragKey != null && p != null) {
+                    effectiveKey(p.key).optJSONObject("drag")
+                        ?.optJSONObject("end")?.let { dispatchGesture(it) }
+                    dragKey = null; invalidate(); return true
                 }
                 if (p != null && !longFired) {
                     val dx = event.x - downX; val dy = event.y - downY
@@ -335,14 +567,35 @@ class FrontendLayoutKeyboard(
                     if (dir != null) {
                         val swipe = key.optJSONObject("swipe")?.optJSONObject(dir)
                         if (swipe != null) dispatchGesture(swipe) else dispatchTap(key)
-                    } else dispatchTap(key)
+                    } else {
+                        val now = event.eventTime
+                        val doubleTap = key.optJSONObject("doubleTap")
+                        if (doubleTap != null && lastTapKey === p &&
+                            now - lastTapTime < 350
+                        ) {
+                            lastTapKey = null
+                            dispatchGesture(doubleTap)
+                        } else {
+                            lastTapKey = p; lastTapTime = now
+                            dispatchTap(key)
+                        }
+                    }
                 }
                 invalidate()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 repeatRunnable?.let { handler.removeCallbacks(it) }
-                pressed = null; invalidate(); return true
+                if (holdFired) {
+                    pressed?.let { p ->
+                        effectiveKey(p.key).optJSONObject("hold")
+                            ?.optJSONObject("end")?.let { dispatchAction(it) }
+                    }
+                    holdFired = false
+                }
+                pressed = null
+                popupItems = emptyList(); popupAnchor = null; popupFocus = -1
+                invalidate(); return true
             }
         }
         return super.onTouchEvent(event)
@@ -351,9 +604,13 @@ class FrontendLayoutKeyboard(
     private fun onLongPress(p: Placed, lp: JSONObject) {
         val popupKey = lp.optString("popupKey")
         if (popupKey.isNotEmpty() && popup != null) {
-            val items = popup.popupFor(popupKey, shiftOneshot || shiftLocked)
+            val items = popup.popupFor(popupKey, shiftOneshot || shiftLocked, state.schemaId)
             if (items.isNotEmpty()) {
-                popupItems = items; popupAnchor = p.rect; invalidate(); return
+                popupItems = items; popupAnchor = p.rect
+                popupFocus = items.indexOfFirst {
+                    it.equals(popupKey, ignoreCase = true)
+                }.coerceAtLeast(0)
+                invalidate(); return
             }
         }
         if (lp.optBoolean("repeat")) {
@@ -371,6 +628,17 @@ class FrontendLayoutKeyboard(
     }
 
     private fun dispatchGesture(g: JSONObject) {
+        g.optJSONObject("popup")?.let { pop ->
+            val popupKey = pop.optString("popupKey")
+            if (popupKey.isNotEmpty() && popup != null) {
+                val items = popup.popupFor(popupKey, shiftOneshot || shiftLocked, state.schemaId)
+                if (items.isNotEmpty()) {
+                    popupItems = items
+                    popupAnchor = pressed?.rect
+                    popupFocus = 0; invalidate(); return
+                }
+            }
+        }
         g.optJSONObject("action")?.let { dispatchAction(it); return }
         g.optJSONArray("actions")?.let { dispatchActions(it); return }
         val ref = g.optString("ref")
@@ -399,9 +667,14 @@ class FrontendLayoutKeyboard(
         val tap = key.opt("tap")
         when (tap) {
             is JSONObject -> dispatchAction(tap)
-            is String -> document.keys[tap]?.let { dispatchTap(document.resolveKey(it)) }
+            is String -> {
+                val def = document.definitions.actions[tap]
+                if (def != null) dispatchAction(def)
+                else document.keys[tap]?.let { dispatchTap(document.resolveKey(it)) }
+            }
             else -> if (ref.isNotEmpty()) dispatchRef(ref)
         }
+        noteInput()
         if (shiftOneshot && !shiftLocked) { shiftOneshot = false; invalidate() }
     }
 
@@ -410,6 +683,7 @@ class FrontendLayoutKeyboard(
             ref.startsWith("rime.") -> dispatchRimeKey(ref.removePrefix("rime."))
             ref == "hime.LayoutNumpad" -> showLayout("numpad")
             ref == "hime.LayoutDefault" -> showLayout("default")
+            ref.startsWith("hime.") -> document.builtinKey(ref)?.let { dispatchTap(it) }
             else -> document.keys[ref]?.let { dispatchTap(document.resolveKey(it)) }
         }
     }
@@ -419,21 +693,44 @@ class FrontendLayoutKeyboard(
         when (name) {
             "BackSpace" -> onAction(KeyboardAction.BackspaceAction)
             "Return", "KP_Enter" -> onAction(KeyboardAction.ReturnAction())
-            "space" -> onAction(KeyboardAction.SpaceAction)
-            "comma" -> onAction(KeyboardAction.KeySequenceAction(","))
-            "period" -> onAction(KeyboardAction.KeySequenceAction("."))
-            "Left" -> onAction(KeyboardAction.CursorMoveAction(-1))
-            "Right" -> onAction(KeyboardAction.CursorMoveAction(1))
-            "Up", "Down" -> onAction(KeyboardAction.KeySequenceAction(name))
+            "space", "KP_Space" -> onAction(KeyboardAction.SpaceAction)
+            "Left", "KP_Left" -> onAction(KeyboardAction.CursorMoveAction(-1))
+            "Right", "KP_Right" -> onAction(KeyboardAction.CursorMoveAction(1))
+            "Delete", "KP_Delete" -> onAction(KeyboardAction.DeleteForwardAction)
+            "Tab", "KP_Tab" -> onAction(
+                KeyboardAction.AppKeyEventAction(android.view.KeyEvent.KEYCODE_TAB),
+            )
+            "Escape" -> onAction(
+                KeyboardAction.AppKeyEventAction(android.view.KeyEvent.KEYCODE_ESCAPE),
+            )
+            "Home", "KP_Home" -> onAction(
+                KeyboardAction.AppKeyEventAction(android.view.KeyEvent.KEYCODE_MOVE_HOME),
+            )
+            "End", "KP_End" -> onAction(
+                KeyboardAction.AppKeyEventAction(android.view.KeyEvent.KEYCODE_MOVE_END),
+            )
+            "Page_Up", "Prior", "KP_Page_Up", "KP_Prior" -> onAction(
+                KeyboardAction.PageCandidatesAction(backward = true),
+            )
+            "Page_Down", "Next", "KP_Page_Down", "KP_Next" -> onAction(
+                KeyboardAction.PageCandidatesAction(backward = false),
+            )
+            "Up", "KP_Up" -> onAction(
+                KeyboardAction.AppKeyEventAction(android.view.KeyEvent.KEYCODE_DPAD_UP),
+            )
+            "Down", "KP_Down" -> onAction(
+                KeyboardAction.AppKeyEventAction(android.view.KeyEvent.KEYCODE_DPAD_DOWN),
+            )
             else -> {
                 val text = when {
                     name.startsWith("KP_") -> when (name) {
                         "KP_Add" -> "+"; "KP_Subtract" -> "-"; "KP_Multiply" -> "*"
                         "KP_Divide" -> "/"; "KP_Equal" -> "="; "KP_Decimal" -> "."
+                        "KP_Separator" -> ","
                         else -> name.removePrefix("KP_")
                     }
                     name.length == 1 && shifted && name[0].isLetter() -> name.uppercase()
-                    else -> name
+                    else -> RIME_PUNCT[name] ?: name
                 }
                 onAction(KeyboardAction.KeySequenceAction(text))
             }
@@ -443,43 +740,183 @@ class FrontendLayoutKeyboard(
     private fun dispatchAction(a: JSONObject) {
         val ref = a.optString("ref")
         if (ref.isNotEmpty()) { dispatchRef(ref); return }
+        a.optString("macro").takeIf { it.isNotEmpty() }?.let { name ->
+            document.definitions.macros[name]?.let { steps ->
+                for (i in 0 until steps.length()) {
+                    when (val step = steps.opt(i)) {
+                        is JSONObject -> dispatchAction(step)
+                        is String -> document.definitions.actions[step]
+                            ?.let { dispatchAction(it) }
+                    }
+                }
+            }
+            return
+        }
         when (a.optString("type")) {
-            "key" -> when (a.optString("key").uppercase()) {
-                "BACKSPACE" -> onAction(KeyboardAction.BackspaceAction)
-                "RETURN", "ENTER" -> onAction(KeyboardAction.ReturnAction())
-                "SPACE" -> onAction(KeyboardAction.SpaceAction)
-                else -> onAction(KeyboardAction.KeySequenceAction(a.optString("key")))
+            "key" -> {
+                val meta = a.optJSONArray("meta")
+                val metas = buildSet {
+                    if (meta != null) for (i in 0 until meta.length()) {
+                        add(meta.optString(i).uppercase())
+                    }
+                }
+                val keyName = a.optString("key")
+                when {
+                    metas.isNotEmpty() -> {
+                        val code = keyCodeFor(keyName)
+                        if (code != null) {
+                            onAction(
+                                KeyboardAction.AppKeyEventAction(
+                                    code,
+                                    ctrl = "CTRL" in metas,
+                                    shift = "SHIFT" in metas,
+                                    alt = "ALT" in metas,
+                                    meta = "META" in metas,
+                                ),
+                            )
+                        }
+                    }
+                    else -> when (keyName.uppercase()) {
+                        "BACKSPACE" -> onAction(KeyboardAction.BackspaceAction)
+                        "RETURN", "ENTER" -> onAction(KeyboardAction.ReturnAction())
+                        "SPACE" -> onAction(KeyboardAction.SpaceAction)
+                        "TAB" -> onAction(
+                            KeyboardAction.AppKeyEventAction(
+                                android.view.KeyEvent.KEYCODE_TAB,
+                            ),
+                        )
+                        "ESCAPE", "ESC" -> onAction(
+                            KeyboardAction.AppKeyEventAction(
+                                android.view.KeyEvent.KEYCODE_ESCAPE,
+                            ),
+                        )
+                        "DELETE", "DEL" -> onAction(KeyboardAction.DeleteForwardAction)
+                        "LEFT" -> onAction(KeyboardAction.CursorMoveAction(-1))
+                        "RIGHT" -> onAction(KeyboardAction.CursorMoveAction(1))
+                        else -> onAction(KeyboardAction.KeySequenceAction(keyName))
+                    }
+                }
             }
             "text" -> onAction(KeyboardAction.CommitAction(a.optString("text")))
             "switch_layout", "switch_layout_once" -> {
                 val target = a.optString("layout")
-                if (document.layouts.containsKey(target)) showLayout(target)
-                else onSwitchType(target)
+                val once = a.optString("type") == "switch_layout_once"
+                val returnWhen = buildSet {
+                    a.optJSONArray("returnWhen")?.let { arr ->
+                        for (i in 0 until arr.length()) add(arr.optString(i))
+                    }
+                    if (once) add("next_input")
+                }.filter { it == "next_input" || it == "composition_end" }.toSet()
+                if (document.layouts.containsKey(target)) {
+                    if (returnWhen.isNotEmpty()) {
+                        pendingReturn = layoutId to returnWhen
+                        composingAtSwitch = state.composing
+                    } else {
+                        pendingReturn = null
+                    }
+                    showLayout(target)
+                } else {
+                    onSwitchType(target)
+                }
             }
-            "modifier" -> if (a.optString("modifier") == "SHIFT") {
-                shiftOneshot = true; onAction(KeyboardAction.CapsAction); invalidate()
+            "modifier" -> {
+                if (a.optString("modifier") == "SHIFT") {
+                    when (a.optString("state").uppercase()) {
+                        "LOCKED" -> { shiftLocked = true; shiftOneshot = false }
+                        "OFF" -> { shiftLocked = false; shiftOneshot = false }
+                        else -> shiftOneshot = true
+                    }
+                    onAction(KeyboardAction.CapsAction); invalidate()
+                }
             }
             "app" -> dispatchApp(a.optString("command"), a.optString("argument"))
-            else -> a.optString("macro").takeIf { it.isNotEmpty() }?.let { name ->
-                document.raw.optJSONObject("definitions")?.optJSONObject("macros")
-                    ?.optJSONArray(name)?.let { dispatchActions(it) }
+            else -> {
+                // 动作名引用（definitions.actions）
+                val name = a.optString("action")
+                if (name.isNotEmpty()) {
+                    document.definitions.actions[name]?.let { dispatchAction(it) }
+                }
             }
         }
     }
 
+    private fun keyCodeFor(name: String): Int? = when (name.uppercase()) {
+        "BACKSPACE" -> android.view.KeyEvent.KEYCODE_DEL
+        "RETURN", "ENTER" -> android.view.KeyEvent.KEYCODE_ENTER
+        "SPACE" -> android.view.KeyEvent.KEYCODE_SPACE
+        "TAB" -> android.view.KeyEvent.KEYCODE_TAB
+        "ESCAPE", "ESC" -> android.view.KeyEvent.KEYCODE_ESCAPE
+        "DELETE", "DEL" -> android.view.KeyEvent.KEYCODE_FORWARD_DEL
+        "LEFT" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT
+        "RIGHT" -> android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+        "UP" -> android.view.KeyEvent.KEYCODE_DPAD_UP
+        "DOWN" -> android.view.KeyEvent.KEYCODE_DPAD_DOWN
+        "HOME" -> android.view.KeyEvent.KEYCODE_MOVE_HOME
+        "END" -> android.view.KeyEvent.KEYCODE_MOVE_END
+        else -> if (name.length == 1 && name[0].isLetter()) {
+            android.view.KeyEvent.KEYCODE_A + (name.uppercase()[0] - 'A')
+        } else if (name.length == 1 && name[0].isDigit()) {
+            android.view.KeyEvent.KEYCODE_0 + (name[0] - '0')
+        } else {
+            null
+        }
+    }
+
     private fun dispatchApp(command: String, argument: String) {
-        when (command) {
+        val canonical = AppCommands.resolve(command)?.name ?: command
+        when (canonical) {
             "copy" -> onAction(KeyboardAction.ClipboardAction(KeyboardAction.ClipboardAction.Kind.COPY))
             "paste" -> onAction(KeyboardAction.ClipboardAction(KeyboardAction.ClipboardAction.Kind.PASTE))
             "cut" -> onAction(KeyboardAction.ClipboardAction(KeyboardAction.ClipboardAction.Kind.CUT))
-            "undo" -> onAction(KeyboardAction.UndoAction)
-            "redo" -> onAction(KeyboardAction.RedoAction)
+            "undo" -> onAction(KeyboardAction.HostUndoAction)
+            "redo" -> onAction(KeyboardAction.HostRedoAction)
+            "select_all" -> onAction(KeyboardAction.SelectAllAction)
             "settings" -> onAction(KeyboardAction.SettingsAction)
-            "voice_start" -> onAction(KeyboardAction.VoiceInputAction())
+            "voice_start", "voice" -> onAction(KeyboardAction.VoiceInputAction())
             "voice_stop" -> onAction(KeyboardAction.StopVoiceInputAction)
-            "text_editor" -> onSwitchType("text_editor")
             "delete_selection" -> onAction(KeyboardAction.DeleteTextAction)
-            else -> Unit // 未映射 app 命令静默忽略（偏差清单列明）
+            "hide_keyboard" -> onAction(KeyboardAction.HideKeyboardAction)
+            "ime_picker" -> onAction(KeyboardAction.OpenSystemImePickerAction)
+            "candidate_previous" -> onAction(KeyboardAction.PageCandidatesAction(true))
+            "candidate_next" -> onAction(KeyboardAction.PageCandidatesAction(false))
+            "deploy" -> onAction(KeyboardAction.RimeDeployAction)
+            "sync" -> onAction(KeyboardAction.RimeSyncAction)
+            "floating_keyboard" -> onAction(KeyboardAction.ToggleFloatingAction)
+            "split_keyboard" -> onAction(KeyboardAction.ToggleSplitAction)
+            "clipboard" -> onAction(KeyboardAction.ShowPasteboardAction)
+            "commit_text" -> onAction(KeyboardAction.CommitAction(argument))
+            "select_schema" -> if (argument.isNotEmpty()) {
+                onAction(KeyboardAction.SelectSchema(argument))
+            }
+            "toggle_switch" -> if (argument.isNotEmpty()) {
+                onAction(KeyboardAction.ToggleRimeOptionAction(argument))
+            }
+            "symbols" -> onSwitchType("symbols")
+            "emoji" -> onSwitchType("emoji")
+            "kaomoji" -> onSwitchType("kaomoji")
+            "numpad" -> if (document.layouts.containsKey("numpad")) {
+                showLayout("numpad")
+            } else {
+                onSwitchType("numpad")
+            }
+            "text_editor" -> onSwitchType("text_editor")
+            else -> onAppCommand(canonical, argument)
         }
+    }
+
+    companion object {
+        private val RIME_PUNCT = mapOf(
+            "comma" to ",", "period" to ".", "semicolon" to ";", "colon" to ":",
+            "minus" to "-", "equal" to "=", "grave" to "`", "quoteleft" to "`",
+            "slash" to "/", "apostrophe" to "'", "quoteright" to "'",
+            "backslash" to "\\", "bracketleft" to "[", "bracketright" to "]",
+            "exclam" to "!", "at" to "@", "numbersign" to "#", "dollar" to "$",
+            "percent" to "%", "asciicircum" to "^", "ampersand" to "&",
+            "asterisk" to "*", "parenleft" to "(", "parenright" to ")",
+            "quotedbl" to "\"", "underscore" to "_", "plus" to "+",
+            "less" to "<", "greater" to ">", "braceleft" to "{", "braceright" to "}",
+            "bar" to "|", "asciitilde" to "~", "question" to "?", "Question" to "?",
+            "ApostropheShift" to "\"",
+        )
     }
 }

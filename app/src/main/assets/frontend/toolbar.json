@@ -1,0 +1,17 @@
+{
+  "type": "hime.toolbar",
+  "version": 1,
+  "main": ["schema", "deploy", "settings", "clipboard", "text_services", "keyboard_tools", "rime_switches", "hide_keyboard"],
+  "expanded": ["theme", "size", "one_hand", "split_keyboard"],
+  "buttons": {},
+  "containers": {
+    "keyboard_tools": {
+      "id": "keyboard_tools",
+      "title": "Keyboard tools",
+      "contents": ["theme", "size", "one_hand", "split_keyboard"],
+      "popup": true
+    }
+  },
+  "builtinContainerPopups": ["keyboard_tools"],
+  "pins": []
+}

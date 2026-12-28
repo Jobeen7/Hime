@@ -998,10 +998,14 @@ object MergeWiring {
     ): SkinImporter.ImportResult {
         // 前端 JSON 布局/弹窗文档：整套移植格式，导入即激活。
         if (com.jobeen.hime.skin.frontend.FrontendLayoutStore.isLayoutBytes(bytes) ||
-            com.jobeen.hime.skin.frontend.FrontendLayoutStore.isPopupBytes(bytes)
+            com.jobeen.hime.skin.frontend.FrontendLayoutStore.isPopupBytes(bytes) ||
+            com.jobeen.hime.skin.frontend.FrontendLayoutStore.isToolbarBytes(bytes) ||
+            com.jobeen.hime.skin.frontend.FrontendLayoutStore.isDefinitionsBytes(bytes)
         ) {
             val ok = com.jobeen.hime.skin.frontend.FrontendLayoutStore.importLayout(context, bytes) ||
-                com.jobeen.hime.skin.frontend.FrontendLayoutStore.importPopup(context, bytes)
+                com.jobeen.hime.skin.frontend.FrontendLayoutStore.importPopup(context, bytes) ||
+                com.jobeen.hime.skin.frontend.FrontendLayoutStore.importToolbar(context, bytes) ||
+                com.jobeen.hime.skin.frontend.FrontendLayoutStore.importDefinitions(context, bytes)
             if (!ok) return SkinImporter.ImportResult(
                 null, null,
                 listOf(skinReadIssue("import_failed", "frontend import failed", hintId ?: fileName)),

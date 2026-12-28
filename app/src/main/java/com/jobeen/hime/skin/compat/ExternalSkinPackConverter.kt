@@ -16,7 +16,9 @@ object ExternalSkinPackConverter {
     fun isExternalPack(bytes: ByteArray): Boolean {
         if (bytes.isEmpty() || bytes.size > MAX_ARCHIVE_BYTES) return false
         return FrontendLayoutStore.isLayoutBytes(bytes) ||
-            FrontendLayoutStore.isPopupBytes(bytes)
+            FrontendLayoutStore.isPopupBytes(bytes) ||
+            FrontendLayoutStore.isToolbarBytes(bytes) ||
+            FrontendLayoutStore.isDefinitionsBytes(bytes)
     }
 
     internal fun parseColor(raw: String?): Int? {

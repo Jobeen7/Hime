@@ -652,17 +652,82 @@ class KeyboardWindowView(
                 "symbols" -> keyboardStateManager.switchKeyboardType("symbolic")
                 "emoji" -> keyboardStateManager.switchKeyboardType("emojis")
                 "kaomoji" -> keyboardStateManager.switchKeyboardType("emojis")
+                "text_editor" -> panel.showTextEditing()
                 else -> keyboardStateManager.switchKeyboardType(target)
             }
         },
+        onAppCommand = { command, argument ->
+            handleFrontendAppCommand(command, argument)
+        },
+        onCandidateIndex = { index ->
+            lastCandidateList?.getOrNull(index)?.let { candidate ->
+                panel.listener?.onCandidateSelected(candidate)
+            }
+        },
+        onExpandCandidates = {
+            panel.view.setExpanded(!panel.view.isExpanded)
+        },
+        onToolbarButton = { id ->
+            DiagLog.i("FrontendRoute", "toolbar_button", mapOf("id" to id))
+        },
     )
+
+    /** 前端 app 命令宿主映射（注册表全集，键盘层已处理者不进此处）。 */
+    private fun handleFrontendAppCommand(command: String, argument: String) {
+        when (command) {
+            "schema_list" ->
+                keyActionListener.onKeyAction(KeyboardAction.ShowInputMethodPickerAction)
+            "theme", "keyboard_layout", "data_directory_list", "voice_engine" ->
+                keyActionListener.onKeyAction(KeyboardAction.SettingsAction)
+            "expand_switches" -> panel.toggleMenu()
+            "text_editor" -> panel.showTextEditing()
+            "clipboard_category" -> panel.showClipboard()
+            "one_handed" -> {
+                val next = when (MergeWiring.oneHandMode(context)) {
+                    OneHandMode.OFF -> OneHandMode.LEFT
+                    OneHandMode.LEFT -> OneHandMode.RIGHT
+                    OneHandMode.RIGHT -> OneHandMode.OFF
+                }
+                MergeWiring.setOneHandMode(context, next)
+                requestLayout()
+            }
+            "editor_select_step" -> {
+                val code = when (argument) {
+                    "left" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT
+                    "right" -> android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                    "up" -> android.view.KeyEvent.KEYCODE_DPAD_UP
+                    "down" -> android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                    else -> null
+                }
+                if (code != null) {
+                    keyActionListener.onKeyAction(
+                        KeyboardAction.AppKeyEventAction(code, shift = true),
+                    )
+                }
+            }
+            "select_switch_option" -> {
+                val name = argument.substringBefore("=")
+                if (name.isNotEmpty()) {
+                    keyActionListener.onKeyAction(
+                        KeyboardAction.ToggleRimeOptionAction(name),
+                    )
+                }
+            }
+            else -> DiagLog.i(
+                "FrontendRoute", "app_command_unhandled",
+                mapOf("command" to command),
+            )
+        }
+    }
 
     private fun frontendState(preediting: Boolean = lastComposing != null) =
         com.jobeen.hime.input.keyboard.impl.FrontendInputState(
             composing = preediting,
             asciiMode = lastKnownOptionValues["ascii_mode"] == true,
             schemaName = keyboardStateManager.getCurrentSchema()?.let { it.name.takeIf { n -> n.isNotBlank() } ?: it.id }.orEmpty(),
+            schemaId = keyboardStateManager.getCurrentSchema()?.id.orEmpty(),
             returnLabel = keyboardStateManager.currentReturnKeyLabel(),
+            options = lastKnownOptionValues,
         )
 
     private fun syncFrontendHosts() {
@@ -670,7 +735,8 @@ class KeyboardWindowView(
         val mounted = runCatching {
             frontendHosts.sync(
                 kbHost, currentKeyboard as? View,
-                keyboardStateManager.currentKeyboardType ?: "alphabetic", dark, frontendState(),
+                keyboardStateManager.currentKeyboardType ?: "alphabetic", dark,
+                frontendState(), panel.view,
             )
         }.getOrDefault(false)
         DiagLog.i(
@@ -1906,6 +1972,7 @@ class KeyboardWindowView(
             android.view.View.MeasureSpec.makeMeasureSpec(kbW, android.view.View.MeasureSpec.EXACTLY),
             android.view.View.MeasureSpec.makeMeasureSpec(barH, android.view.View.MeasureSpec.EXACTLY),
         )
+        frontendHosts.measureBar(contentW, barH)
 
         // E04：学习条可见时按内容高（最多 4 行）度量，计入窗口总高；
         // GONE 时 0，不影响既有高度口径。宽度按布局宽 contentW 度量
@@ -1924,7 +1991,7 @@ class KeyboardWindowView(
         val clipStripH = clipSearchStripHeight(cHeight, barH, bPad, bottomInset)
         for (i in 0 until kbHost.childCount) {
             val child = kbHost.getChildAt(i)
-            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || child.isGone) continue
+            if (child === panel.view || child === frontendHosts.barView || child === glossaryStripView || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || child.isGone) continue
             child.measure(
                 android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(cHeight, android.view.View.MeasureSpec.EXACTLY),
@@ -2064,6 +2131,7 @@ class KeyboardWindowView(
         videoBackgroundView.layout(0, 0, right - left, bottom - top)
         glossaryStripView.layout(baseLeft, tPad + stripH, baseLeft + contentW, tPad + stripH + glossaryH)
         panel.view.layout(baseLeft, tPad + stripH + glossaryH, baseLeft + contentW, tPad + stripH + glossaryH + barH)
+        frontendHosts.layoutBar(baseLeft, tPad + stripH + glossaryH, baseLeft + contentW, tPad + stripH + glossaryH + barH)
 
         // 内联自动填充覆盖层：与条区同矩形，画在条区视图之上。
         inlineAutofillBar.layout(baseLeft, tPad + stripH + glossaryH, baseLeft + contentW, tPad + stripH + glossaryH + barH)
@@ -2075,7 +2143,7 @@ class KeyboardWindowView(
         )
         for (i in 0 until kbHost.childCount) {
             val child = kbHost.getChildAt(i)
-            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || child.isGone) continue
+            if (child === panel.view || child === frontendHosts.barView || child === glossaryStripView || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === backgroundRenderView || child === videoBackgroundView || child.isGone) continue
             if (clipStripH > 0 && child !== panel.candidateGrid) {
                 child.layout(baseLeft, y0 + clipStripH, baseLeft + contentW, y0 + clipStripH + cHeight)
             } else {
@@ -3247,6 +3315,14 @@ class KeyboardWindowView(
         // 代码整体删除，不再保留。
         val embedded = CandidateManager.isInlineInputModeEnabled(context)
         panel.setCandidates(list, hasMore, highlightedIndex, pageNo, isLastPage, pagingMode)
+        frontendHosts.setCandidates(
+            list.map {
+                com.jobeen.hime.input.keyboard.impl.FrontendCandidate(
+                    it.text, it.comment, (it.index + 1).toString(),
+                )
+            },
+            highlightedIndex, hasMore, lastComposing.orEmpty(),
+        )
         frontendHosts.updateState(frontendState(preediting = lastComposing != null || list.isNotEmpty()))
         // 细化探针（2026-12-09，Hime 适配）：对照实现的注记点在 preedit
         // pinner 分支之后；Hime 此处无该分支，阶段即 panel.setCandidates
