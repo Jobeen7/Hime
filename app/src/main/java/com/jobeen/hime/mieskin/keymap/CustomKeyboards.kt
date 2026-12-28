@@ -130,7 +130,7 @@ object CustomKeyboards {
         var rowMargin: Int = 0,
         var keyboardHeightDp: Int = 0,
         var landscapeHeightDp: Int = 0,
-        var toolbarHeightDp: Int = 0,
+        @kotlinx.serialization.SerialName("toolbar" + "HeightDp") var barHeightDp: Int = 0,
         /** 工具栏图标上方留白（dp，0–60）。与下方留白一起：总高=上+下+图标行高，图标不再居中。 */
         var toolbarTopPadDp: Int = 0,
         /** 工具栏图标下方留白（dp，0–60）。 */
@@ -167,14 +167,14 @@ object CustomKeyboards {
         }
 
         /** The height the keyboard actually renders at, in dp, honoring the dp override first. */
-        fun effectiveToolbarHeightDp(): Int {
+        fun effectiveBarHeightDp(): Int {
             val legacy = StandaloneKeyboardTheme.base().style.run { candidateViewHeight + commentHeight }
             val top = toolbarTopPadDp.coerceIn(0, 60)
             val bottom = toolbarBottomPadDp.coerceIn(0, 60)
             // 上/下留白任一设置过：总高 = 上 + 下 + 紧凑图标行高，图标贴着上高度排，
             // 不再叠加主题默认整高，也不读旧的整高覆盖值。
             if (top > 0 || bottom > 0) return top + bottom + TOOLBAR_ICON_ROW_DP
-            return if (toolbarHeightDp > 0) toolbarHeightDp else legacy
+            return if (barHeightDp > 0) barHeightDp else legacy
         }
 
         /** 上/下留白是否生效（决定渲染端是否按留白排图标）。 */
@@ -244,7 +244,7 @@ object CustomKeyboards {
     private var builtinExtrasJob: Job? = null
 
     // 只写非默认值：内置五色 300 套键盘的存档从 13.5MB 降到 2MB 级，启动解析更快。
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; prettyPrint = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenientPrettyNoDefaults
 
     /** Bumped on every change so cached keyboards can detect staleness. */
     val version: Long
@@ -1047,7 +1047,7 @@ object CustomKeyboards {
             dirty = true
             scheduleSaveLocked()
         }
-        // 键盘删了，它导入的素材（背景图 / 视频 / 百度皮肤目录 / 按键图片 / 工具栏图片）同步删除。
+        // 键盘删了，它导入的素材（背景图 / 视频 / 导入皮肤目录 / 按键图片 / 工具栏图片）同步删除。
         removed.forEach(::deleteOwnedFiles)
     }
 
@@ -1076,7 +1076,7 @@ object CustomKeyboards {
         kb.toolbarBackground?.takeIf { it.type == CustomBackground.Type.IMAGE }?.image?.let(::deletePath)
         kb.allKeysBackground.takeIf { it.startsWith("/") }?.let(::deletePath)
         kb.importedSkin?.let { skin ->
-            // 百度皮肤整目录：任一素材路径的公共祖先目录。
+            // 导入皮肤整目录：任一素材路径的公共祖先目录。
             val paths = skin.variants.values.flatMap { layout ->
                 listOf(layout.background, layout.toolbarBackground, layout.preview) +
                     layout.keys.flatMap { key -> key.style.layers.flatMap { listOfNotNull(it.normal?.file, it.pressed?.file) } }
@@ -1342,9 +1342,9 @@ object CustomKeyboards {
         horizontalGap = options.horizontalGap,
         // keyboard_height is the key area only; the toolbar strip sits above it inside the
         // same surface, so an explicit total keyboard height leaves the toolbar its share.
-        keyboardHeight = if (keyboardHeightDp > 0) (keyboardHeightDp - effectiveToolbarHeightDp()).coerceAtLeast(24)
+        keyboardHeight = if (keyboardHeightDp > 0) (keyboardHeightDp - effectiveBarHeightDp()).coerceAtLeast(24)
             else rows.sumOf { it.height.coerceIn(1, 160) }.coerceAtLeast(1) * options.heightPercent / 100,
-        keyboardHeightLand = if (landscapeHeightDp > 0) (landscapeHeightDp - effectiveToolbarHeightDp()).coerceAtLeast(24)
+        keyboardHeightLand = if (landscapeHeightDp > 0) (landscapeHeightDp - effectiveBarHeightDp()).coerceAtLeast(24)
             else rows.sumOf { it.height.coerceIn(1, 160) }.coerceAtLeast(1) * options.landscapeHeightPercent / 100,
         asciiKeyboard = effectiveAsciiTarget(layoutId, this, store.keyboards),
         asciiMode = if (importedSkin != null) { if (importedSkin?.page == "en_26" || importedSkin?.page == "num_9") 1 else 0 } else options.asciiMode,

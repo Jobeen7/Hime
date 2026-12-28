@@ -37,9 +37,9 @@ import kotlinx.coroutines.launch
 /**
  * 剪贴板 / 收藏夹的搜索浮层（dahiPLUS 移植）。
  *
- * 打开剪贴板窗口时同文会把「键盘窗口」整体替换掉，剪贴板窗口里的
+ * 打开剪贴板窗口时标准会把「键盘窗口」整体替换掉，剪贴板窗口里的
  * EditText 收不到键盘。本浮层在「键盘重新显示」的前提下贴在键盘上方：
- * 用户用同文键盘输入，提交的文本/退格经 [ClipboardSearchBridge] 路由进来，
+ * 用户用标准键盘输入，提交的文本/退格经 [ClipboardSearchBridge] 路由进来，
  * 实时过滤剪贴板与收藏夹条目，点条目即上屏。
  */
 class ClipboardSearchOverlay(

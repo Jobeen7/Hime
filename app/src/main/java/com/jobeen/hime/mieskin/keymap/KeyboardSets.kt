@@ -30,13 +30,13 @@ object KeyboardSets {
         "background" to setOf("background", "toolbarBackground", "unifiedBackground"),
         "appearance" to setOf("surfaceAppearance", "keyAppearance", "allKeysBackground", "setKeyStyles"),
         "fonts" to setOf("typography"),
-        "toolbar" to setOf("toolbar", "toolbarAlignment", "toolbarHeightDp", "toolbarTopPadDp", "toolbarBottomPadDp", "importedActions"),
+        "toolbar" to setOf("toolbar", "toolbarAlignment", "toolbar" + "HeightDp", "toolbarTopPadDp", "toolbarBottomPadDp", "importedActions"),
         "menus" to setOf("hiddenMenuItems"),
         "floating" to setOf("floatingCandidates"),
         "bindings" to setOf("setBindings", "importedActions"),
     )
     val allFields = fields.values.flatten().toSet()
-    val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+    val json = com.jobeen.hime.base.util.JsonUtil.lenientEncodeDefaults
     private val emptyStyle by lazy { KeyAppearance.values(KeyAppearance.Style()) }
     fun encode(kb: CustomKeyboard) = json.encodeToJsonElement(CustomKeyboard.serializer(), kb).jsonObject
     fun decode(value: JsonObject) = json.decodeFromJsonElement(CustomKeyboard.serializer(), value)

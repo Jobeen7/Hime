@@ -238,7 +238,7 @@ object InputStats {
     private var revision = 0L
     private val saveLock = Any()
 
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenientEncodeDefaults
 
     /** 总开关：关闭后不再记录、不写盘；历史数据仍可在统计页查看。 */
     @Volatile

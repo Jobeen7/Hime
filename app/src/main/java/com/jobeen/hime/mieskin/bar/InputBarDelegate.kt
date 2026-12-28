@@ -78,7 +78,7 @@ class InputBarDelegate(override val di: DI) :
     val themedHeight = theme.style.run { candidateViewHeight + commentHeight }
 
     /** 自定义键盘可单独设置状态栏高度；主题键盘也可在「主题键盘全局外观」里设上/下留白。上/下留白生效时总高=上+下+图标行高。 */
-    fun toolbarHeightPx(): Int {
+    fun barHeightPx(): Int {
         if (!theme.isCustom) {
             val (top, bottom) = com.jobeen.hime.mieskin.appearance.SurfaceAppearance.themeToolbarPads()
             if (top > 0 || bottom > 0) {
@@ -94,7 +94,7 @@ class InputBarDelegate(override val di: DI) :
         if (top > 0 || bottom > 0) {
             return context.dp(top + bottom + com.jobeen.hime.mieskin.keymap.TOOLBAR_ICON_ROW_DP)
         }
-        val custom = kb?.toolbarHeightDp?.takeIf { it > 0 } ?: themedHeight
+        val custom = kb?.barHeightDp?.takeIf { it > 0 } ?: themedHeight
         return context.dp(custom)
     }
 
@@ -128,7 +128,7 @@ class InputBarDelegate(override val di: DI) :
         // 只写上下：左右是「单手模式留白 + 圆角让位」，由 InputView.applyInputBarPadding 管。
         // 以前这里整行重写成 0，换工具栏方案/换键盘时把圆角让位清零，而且清完不会自动补回来。
         view.setPadding(view.paddingLeft, padTop, view.paddingRight, padBottom)
-        view.layoutParams?.let { params -> params.height = toolbarHeightPx(); view.layoutParams = params }
+        view.layoutParams?.let { params -> params.height = barHeightPx(); view.layoutParams = params }
         onMetricsSynced?.invoke()
     }
 

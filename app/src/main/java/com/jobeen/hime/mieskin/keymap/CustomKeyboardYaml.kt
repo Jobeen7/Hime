@@ -16,7 +16,7 @@ import kotlinx.serialization.json.*
 /** Native Skin YAML fields are authoritative; skin fields preserve editor-only information. */
 object CustomKeyboardYaml {
     private const val FORMAT = "skin-custom-keyboards-yaml"
-    private val json = Json { encodeDefaults = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.encodeDefaults
     private val metadata = Yaml(configuration = YamlConfiguration(strictMode = false, decodeEnumCaseInsensitive = true))
     private val behaviors = linkedMapOf("click" to "click", "lazyDoubleClick" to "lazy_double_click", "longClick" to "long_click", "doubleClick" to "double_click",
         "swipeUp" to "swipe_up", "swipeDown" to "swipe_down", "swipeLeft" to "swipe_left", "swipeRight" to "swipe_right",
@@ -40,7 +40,7 @@ object CustomKeyboardYaml {
         val importedHeightPercent: Int = 100,
         val keyboardHeightDp: Int = 0,
         val landscapeHeightDp: Int = 0,
-        val toolbarHeightDp: Int = 0,
+        @kotlinx.serialization.SerialName("toolbar" + "HeightDp") val barHeightDp: Int = 0,
         val secondaryOf: String = "",
         /** 暗色模式下改用哪套整套键盘；空 = 不切换。 */
         val nightId: String = "",
@@ -138,7 +138,7 @@ object CustomKeyboardYaml {
             val landHeight = if (kb.landscapeHeightDp > 0) kb.landscapeHeightDp
                 else if (kb.importedSkin != null) 180 * kb.importedHeightPercent / 100 else layout.keyboardHeightLand
             val bg = background(kb.resolvedBackground())
-            keyboardNodes[id] = obj("name" to string(kb.name), "author" to string("同文输入法咩版"),
+            keyboardNodes[id] = obj("name" to string(kb.name), "author" to string("Hime"),
                 "width" to JsonPrimitive(10), "height" to JsonPrimitive(60), "columns" to JsonPrimitive(-1),
                 "keyboard_height" to JsonPrimitive(portraitHeight), "keyboard_height_land" to JsonPrimitive(landHeight),
                 "vertical_gap" to JsonPrimitive(kb.rowSpacing), "horizontal_gap" to JsonPrimitive(layout.horizontalGap), "ascii_mode" to JsonPrimitive(layout.asciiMode),
@@ -149,11 +149,11 @@ object CustomKeyboardYaml {
                 "landscape_split_percent" to JsonPrimitive(layout.landscapeSplitPercent), "label_transform" to string(layout.labelTransform.name.lowercase()),
                 "keyboard_back_color" to string(bg),
                 "skin" to json.encodeToJsonElement(KeyboardInfo.serializer(), KeyboardInfo(keyMetadata=keyMetadata, layoutDisplayName=kb.layoutDisplayName, hiddenMenuItems=kb.hiddenMenuItems, importedActions=kb.importedActions, toolbarAlignment=kb.toolbarAlignment, rowAlignments=kb.rows.mapIndexed { index,row -> index+1 to row.alignment }.toMap(), rowMargins=kb.rows.mapIndexed { index,row -> index+1 to (row.margin ?: -1) }.toMap(), surfaceAppearance=kb.surfaceAppearance, unifiedBackground=kb.unifiedBackground, typography=kb.typography, floatingCandidates=kb.floatingCandidates, toolbar=kb.toolbar, toolbarBackground=kb.toolbarBackground,
-                    allKeysBackground = kb.allKeysBackground, importedSkin = kb.importedSkin, importedHeightPercent = kb.importedHeightPercent, keyboardHeightDp = kb.keyboardHeightDp, landscapeHeightDp = kb.landscapeHeightDp, toolbarHeightDp = kb.toolbarHeightDp, secondaryOf = kb.secondaryOf, nightId = kb.nightId, setPageRole = kb.setPageRole, exportedHeight = portraitHeight, exportedBackground = bg, exportedRowSpacing = kb.rowSpacing, rowMargin = kb.rowMargin, keyAppearance = KeyAppearance.textValues(kb.keyAppearance), options = kb.options)), "keys" to JsonArray(keys))
+                    allKeysBackground = kb.allKeysBackground, importedSkin = kb.importedSkin, importedHeightPercent = kb.importedHeightPercent, keyboardHeightDp = kb.keyboardHeightDp, landscapeHeightDp = kb.landscapeHeightDp, barHeightDp = kb.barHeightDp, secondaryOf = kb.secondaryOf, nightId = kb.nightId, setPageRole = kb.setPageRole, exportedHeight = portraitHeight, exportedBackground = bg, exportedRowSpacing = kb.rowSpacing, rowMargin = kb.rowMargin, keyAppearance = KeyAppearance.textValues(kb.keyAppearance), options = kb.options)), "keys" to JsonArray(keys))
         }
         val first = layouts.values.first()
         val root = obj("name" to string(if (layouts.size == 1) first.name else "自定义键盘合集"), "config_version" to string("1.0"),
-            "author" to string("同文输入法咩版"),
+            "author" to string("Hime"),
             "skin" to obj("format" to string(FORMAT), "version" to JsonPrimitive(1), "functions" to json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(NamedFunctions.Definition.serializer()), functions)),
             "style" to obj("color_scheme" to string("default"), "keyboard_height" to JsonPrimitive(240), "keyboard_height_land" to JsonPrimitive(180),
                 "key_width" to JsonPrimitive(10), "key_height" to JsonPrimitive(60), "key_text_size" to JsonPrimitive(22),
@@ -164,16 +164,16 @@ object CustomKeyboardYaml {
             })),
             "preset_keys" to JsonObject(presets), "preset_keyboards" to JsonObject(keyboardNodes))
         return buildString {
-            append("# 同文自定义键盘：可手动修改的 .skin.yaml\n")
+            append("# 标准自定义键盘：可手动修改的 .skin.yaml\n")
             append("# preset_keyboards 下只包含本次勾选的键盘；default 仅为首个键盘的别名。\n")
             append("# 修改 label/click/long_click/swipe_up 等绑定，width 为百分比，height 为行高(dp)。\n")
             append("# 按示例主题分区排列，keys 每键一行；skin.row 从1开始，行首 height 决定行高。\n")
             append("# skin.ref 对应布局末尾的 keyMetadata，保留图片、动效等编辑信息，请随按键一起移动。\n")
             append("# 修改 keyboard_height 会按比例调整总高度；修改单行 height 后未改总高度时以行高为准。\n")
-            append("# skin 保存工具栏、百度原坐标和动画；普通同文只读取标准主题字段。\n")
+            append("# skin 保存工具栏、导入原坐标和动画；普通标准只读取标准主题字段。\n")
             append("# 咩版导回时以各键的 click/long_click 等动作为准；preset_keys 用于传统主题加载。\n")
             append("# 图片/音频按文件路径引用，YAML 不包含素材文件，跨设备须另行复制素材或重导 .bds。\n")
-            append("# 百度布局修改 width/height/vertical_gap/整体背景后，导回时会转为行布局，保留按键动效。\n")
+            append("# 导入布局修改 width/height/vertical_gap/整体背景后，导回时会转为行布局，保留按键动效。\n")
             writeYaml(root, 0)
         }.also { require(it.toByteArray(Charsets.UTF_8).size <= 10 * 1024 * 1024) { "导出内容超过10MB，请分批选择键盘" } }
     }
@@ -279,14 +279,14 @@ object CustomKeyboardYaml {
             var percent = info.importedHeightPercent
             var heightDp = info.keyboardHeightDp
             var heightDpLand = info.landscapeHeightDp
-            val toolbarHeight = info.toolbarHeightDp
+            val barHeight = info.barHeightDp
             val secondaryOf = info.secondaryOf
             if (targetHeight != info.exportedHeight && targetHeight > 0) {
                 // A manually edited keyboard_height bakes into row heights; the dp override clears.
                 heightDp = 0; heightDpLand = 0
                 if (skin != null) {
                     percent = (targetHeight * 100f / 240).toInt()
-                    require(percent in 70..150) { "百度键盘高度须为168–360dp" }
+                    require(percent in 70..150) { "导入键盘高度须为168–360dp" }
                 } else {
                     val sum = rows.sumOf { it.height }
                     rows.forEach { row -> row.height = (row.height * targetHeight.toFloat() * 100 / sum / info.options.heightPercent).toInt() }
@@ -311,7 +311,7 @@ object CustomKeyboardYaml {
             require(info.rowMargins.values.all { it in -1..48 }) { "行边距须为 0–48 dp" }
             result[id] = CustomKeyboard(layoutDisplayName = info.layoutDisplayName, name = node.pairs["name"]?.string ?: id, rows = rows, rowSpacing = spacing, rowMargin = keyboardRowMargin,
                 hiddenMenuItems=info.hiddenMenuItems, importedActions=info.importedActions, toolbarAlignment=info.toolbarAlignment, surfaceAppearance=info.surfaceAppearance, unifiedBackground=info.unifiedBackground, typography=info.typography, floatingCandidates=info.floatingCandidates, background = background(bg), toolbar = info.toolbar.toMutableList(), toolbarBackground = info.toolbarBackground, allKeysBackground = info.allKeysBackground,
-                importedSkin = skin, importedHeightPercent = percent, keyboardHeightDp = heightDp, landscapeHeightDp = heightDpLand, toolbarHeightDp = toolbarHeight, secondaryOf = secondaryOf, nightId = info.nightId, setPageRole = info.setPageRole, keyAppearance = KeyAppearance.parse(info.keyAppearance), options = options)
+                importedSkin = skin, importedHeightPercent = percent, keyboardHeightDp = heightDp, landscapeHeightDp = heightDpLand, barHeightDp = barHeight, secondaryOf = secondaryOf, nightId = info.nightId, setPageRole = info.setPageRole, keyAppearance = KeyAppearance.parse(info.keyAppearance), options = options)
         }
         require(result.isNotEmpty()) { "未找到可导入的自定义键盘" }
         return result

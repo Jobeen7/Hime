@@ -56,7 +56,7 @@ data class FloatingCandidateStyle(
     companion object {
         val roles = linkedMapOf("candidate" to "候选文字", "comment" to "注释", "label" to "序号", "text" to "编码")
         val colorRoles = roles.keys.flatMap { listOf(it, "highlight.$it") }.toSet() + setOf("arrow", "ball")
-        private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        private val json = kotlinx.serialization.json.com.jobeen.hime.base.util.JsonUtil.lenientEncodeDefaults
         private var prefsCacheKey: String? = null
         private var prefsCached: FloatingCandidateStyle? = null
 

@@ -19,7 +19,7 @@ object CandidatePreferences {
         val searchLimit: Int = 512, // Legacy JSON omitted 512; retain its decode default.
         val forgotten: Set<String> = emptySet(),
     )
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenient
     private val file get() = File(appContext.filesDir, "candidate_preferences.json")
     private val ioScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private val writeLock = Any()

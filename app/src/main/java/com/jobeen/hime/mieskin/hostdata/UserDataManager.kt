@@ -449,7 +449,7 @@ object UserDataManager {
     }
 
     /** Models, app resources and ZIP backups are not native Rime synchronization data. */
-    private fun isRimeDataPath(path: String): Boolean = path.replace('\\','/').trimStart('/').substringBefore('/') !in setOf("skin","mie_resources",".skin")
+    private fun isRimeDataPath(path: String): Boolean = path.replace('\\','/').trimStart('/').substringBefore('/') !in setOf("skin","skin_resources",".skin")
 
     private fun isUnchanged(
         path: String,

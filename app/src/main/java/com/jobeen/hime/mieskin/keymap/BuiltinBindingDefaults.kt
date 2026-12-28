@@ -7,7 +7,7 @@ import kotlinx.serialization.json.*
 
 /** User-supplied frost gestures are shared defaults; each family retains its own artwork. */
 internal class BuiltinBindingDefaults(raw: String) {
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenientEncodeDefaults
     private val pages = json.decodeFromString<Map<String, CustomKeyboard>>(raw)
     private data class Update(val old: CustomKey, val new: CustomKey)
     private val updates = mutableMapOf<String, List<Update>>()

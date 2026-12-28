@@ -293,7 +293,7 @@ class Key(
         get() = this.code == KeyEvent.KEYCODE_SHIFT_LEFT || this.code == KeyEvent.KEYCODE_SHIFT_RIGHT
 
     /**
-     * @param behavior 同文按键模式（点击/长按/滑动）
+     * @param behavior 标准按键模式（点击/长按/滑动）
      * @return
      */
     fun sendBindings(behavior: KeyBehavior): Boolean = keyActions[behavior]?.takeIf { behavior != KeyBehavior.CLICK } != null || checkKeyAction(sendBindings) != null

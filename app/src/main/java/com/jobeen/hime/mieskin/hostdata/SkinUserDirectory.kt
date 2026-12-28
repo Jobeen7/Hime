@@ -7,7 +7,7 @@ import java.io.File
 
 /**
  * 咩版放在 Rime 数据目录里的用户可编辑文件，统一收进 `<rime目录>/.skin`，按功能用中文目录名细分：
- * - 键盘背景 / 字体 / 百度皮肤（原 mie_resources/<包名>/ 下的素材）；
+ * - 键盘背景 / 字体 / 导入皮肤（原 skin_resources/<包名>/ 下的素材）；
  * - 备份 / 语音模型 / 剪贴板附件（原 rime/skin/ 下）；
  * - 统计（原 rime/mie_input_stats*.json）。
  * 仅迁移 Rime 数据目录内的文件；应用私有目录（filesDir）里的软件内部文件不参与迁移。
@@ -18,7 +18,7 @@ object SkinUserDirectory {
     val ASSET_KINDS = linkedMapOf(
         "custom_kb_bg" to "键盘背景",
         "custom_fonts" to "字体",
-        "bd_skins" to "百度皮肤",
+        "bd_skins" to "导入皮肤",
     )
 
     /** Rime 数据目录下的 .skin 根。 */
@@ -50,7 +50,7 @@ object SkinUserDirectory {
         .distinctBy { it.canonicalPath }
 
     private fun legacyResourceDirs(context: Context, roots: List<File>): List<File> =
-        roots.map { File(it, "mie_resources/${context.packageName}") }.filter { it.isDirectory }
+        roots.map { File(it, "skin_resources/${context.packageName}") }.filter { it.isDirectory }
 
     private fun legacySkinDirs(roots: List<File>): List<File> =
         roots.map { File(it, "skin") }.filter { it.isDirectory }
@@ -104,9 +104,9 @@ object SkinUserDirectory {
                     replacements += legacyRoot.absolutePath + "/" to directory(context).absolutePath + "/"
                 }
             }
-            // 旧 mie_resources/<包名> 与 mie_resources 根目录搬空即删。
+            // 旧 skin_resources/<包名> 与 skin_resources 根目录搬空即删。
             roots.forEach { root ->
-                val resourcesRoot = File(root, "mie_resources")
+                val resourcesRoot = File(root, "skin_resources")
                 val packageDir = File(resourcesRoot, context.packageName)
                 if (packageDir.isDirectory && packageDir.listFiles()?.isEmpty() == true) packageDir.delete()
                 if (resourcesRoot.isDirectory && resourcesRoot.listFiles()?.isEmpty() == true) resourcesRoot.delete()
@@ -125,7 +125,7 @@ object SkinUserDirectory {
         }.onFailure { Timber.w(it, "SkinUserDirectory: migration failed") }
     }
 
-    /** 旧位置 → 新位置（旧 mie_resources/<包名>/<类别> 与 rime/skin → rime/.skin/…）。 */
+    /** 旧位置 → 新位置（旧 skin_resources/<包名>/<类别> 与 rime/skin → rime/.skin/…）。 */
     fun pathReplacements(context: Context): List<Pair<String, String>> {
         val roots = rimeRoots()
         return buildList {

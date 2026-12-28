@@ -200,7 +200,7 @@ object ThemeManager {
         }
 
         Timber.w(lastFailure, "No valid theme available")
-        // 不再内置同文风主题：没有可用主题时用独立键盘外观兜底，避免整页设置/键盘崩溃。
+        // 不再内置标准风主题：没有可用主题时用独立键盘外观兜底，避免整页设置/键盘崩溃。
         val standalone = com.jobeen.hime.mieskin.keymap.StandaloneKeyboardTheme.base()
         return ResolvedTheme("", standalone, null)
     }

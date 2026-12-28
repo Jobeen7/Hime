@@ -10,7 +10,7 @@ import kotlinx.serialization.json.Json
 
 /** Stable action tokens keep user names separate from Rime's existing key names. */
 object BindingActions {
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenientEncodeDefaults
     private const val PREFIX = "__mie_action:"
     fun token(action: PresetKey): String = PREFIX + json.encodeToString(action)
     fun keyboard(id: String, label: String) = token(PresetKey(send = "Eisu_toggle", select = id, label = label))
@@ -30,7 +30,7 @@ object BindingActions {
 object NamedFunctions {
     const val PREFIX = "__mie_function:"
     @Serializable data class Definition(val id: String, val name: String, val actions: List<String>)
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenientEncodeDefaults
     private val prefs get() = appContext.getSharedPreferences("named_functions", android.content.Context.MODE_PRIVATE)
     private var cachedRaw: String? = null
     private var cached = emptyList<Definition>()

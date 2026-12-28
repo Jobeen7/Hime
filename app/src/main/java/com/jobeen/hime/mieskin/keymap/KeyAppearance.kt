@@ -79,7 +79,7 @@ object KeyAppearance {
         "iconTint" to "图标颜色（留空保留图片原色）",
         "iconOffsetX" to "图标横向偏移 dp", "iconOffsetY" to "图标纵向偏移 dp",
     )
-    private val json = Json { encodeDefaults = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.encodeDefaults
     fun values(style: Style): JsonObject = json.encodeToJsonElement(Style.serializer(), style).jsonObject
     fun textValues(style: Style): Map<String, String> = values(style).filter { (name, value) -> name in fields && (name != "hintAlign" || value != JsonNull) }.mapValues { (_, value) ->
         if (value is JsonArray) value.joinToString("\n") { it.jsonPrimitive.content } else if (value == JsonNull) "" else value.jsonPrimitive.content

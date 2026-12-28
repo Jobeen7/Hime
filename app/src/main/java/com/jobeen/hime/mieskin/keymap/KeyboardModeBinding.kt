@@ -14,7 +14,7 @@ import kotlinx.serialization.json.Json
     val configured get() = schemaId.isNotBlank() || layoutId.isNotBlank()
     fun summary() = "${schemaName.ifBlank { schemaId }.ifBlank { "方案不绑定" }} · ${layoutName.ifBlank { layoutId }.ifBlank { "布局不绑定" }}"
     companion object {
-        private val json = Json { ignoreUnknownKeys = true }
+        private val json = com.jobeen.hime.base.util.JsonUtil.lenient
         fun read(oneHand: Boolean): KeyboardModeBinding = runCatching {
             json.decodeFromString<KeyboardModeBinding>(preference(oneHand).getValue())
         }.getOrDefault(KeyboardModeBinding())

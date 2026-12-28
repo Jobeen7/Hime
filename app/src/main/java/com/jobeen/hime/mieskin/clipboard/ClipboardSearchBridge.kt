@@ -8,7 +8,7 @@ package com.jobeen.hime.mieskin.clipboard
 /**
  * 让输入法自身的按键输入进入剪贴板/收藏夹的搜索框（dahiPLUS 移植）。
  *
- * 输入法窗口内的 EditText 无法直接接收同文自身键盘提交的文本（提交会送往宿主应用），
+ * 输入法窗口内的 EditText 无法直接接收标准自身键盘提交的文本（提交会送往宿主应用），
  * 因此在搜索框激活时，通过本桥把输入法（Rime）提交的文本重定向到搜索框。
  * 非激活状态下 [acceptText]/[acceptBackspace] 恒返回 false，不拦截任何输入，
  * 对原版行为零影响。

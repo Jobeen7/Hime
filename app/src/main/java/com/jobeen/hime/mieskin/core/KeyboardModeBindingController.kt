@@ -18,7 +18,7 @@ import kotlinx.serialization.json.Json
 /** Mode-local selection with a persistent return point; queued requests cannot overwrite a newer one. */
 internal class KeyboardModeBindingController(private val service: SkinInputMethodService, private val session: RimeSession) {
     @Serializable private data class Snapshot(val schema: String, val theme: String, val mode: String, val layout: String, val ascii: Boolean)
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenient
     private val shared get() = AppPrefs.defaultInstance().keyboard.oneHandMode.sharedPreferences
     private val mutex = Mutex()
     private var revision = 0L

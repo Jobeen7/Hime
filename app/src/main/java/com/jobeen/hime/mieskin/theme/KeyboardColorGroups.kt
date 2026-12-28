@@ -24,7 +24,7 @@ data class KeyboardColorGroup(val id: String = UUID.randomUUID().toString(), val
 
 /** Groups reference complete themes/sets; keyboard data and artwork are never copied. */
 object KeyboardColorGroups {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenient
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var automaticJob: Job? = null
     private var initialized = false

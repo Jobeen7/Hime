@@ -138,10 +138,10 @@ object DirectExternalStorage {
         fun relocated(value: String): String {
             var text = value
             // 素材留在 rime/.skin（中文目录），应用侧引用改为新数据目录下的 .skin。
-            listOf("键盘背景", "字体", "百度皮肤", "统计", "备份", "语音模型", "剪贴板附件").forEach { folder ->
+            listOf("键盘背景", "字体", "导入皮肤", "统计", "备份", "语音模型", "剪贴板附件").forEach { folder ->
                 text = text.replace(File(oldSkinRoot, ".skin/$folder").absolutePath + "/",
                     File(UserDataManager.appUserDataDir, ".skin/$folder").absolutePath + "/")
-                text = text.replace(File(oldSkinRoot, "mie_resources/${context.packageName}/$folder").absolutePath + "/",
+                text = text.replace(File(oldSkinRoot, "skin_resources/${context.packageName}/$folder").absolutePath + "/",
                     File(UserDataManager.appUserDataDir, ".skin/${folder}").absolutePath + "/")
             }
             return text

@@ -6,7 +6,7 @@ import kotlinx.serialization.json.*
 
 /** Human-readable tables for dictionaries and other tools. Lossless backups remain separate. */
 object CandidateTableExport {
-    private val json=Json { prettyPrint=true }
+    private val json=com.jobeen.hime.base.util.JsonUtil.pretty
     fun encode(rules: Map<String,CandidatePreferences.Rule>, format: CandidateRecordFormats.Format, wordsOnly: Boolean): String {
         val groups=rules.entries.sortedBy { it.key }.mapNotNull { (key,rule) ->
             val pair=json.decodeFromString<List<String>>(key)

@@ -34,6 +34,29 @@ object JsonUtil {
 
     /** 仅美化写出的共享实例（只编码，不解码）。共享方：AssistantUnifiedDiff。 */
     val pretty: Json = Json { prettyPrint = true }
+
+    /** 皮肤系统落盘口径：未知键忽略＋写出默认值。 */
+    val lenientEncodeDefaults: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    /** 皮肤系统落盘口径：写出默认值（严格键）。 */
+    val encodeDefaults: Json = Json { encodeDefaults = true }
+
+    /** 皮肤系统落盘口径：未知键忽略＋美化＋不写默认值。 */
+    val lenientPrettyNoDefaults: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = false
+        prettyPrint = true
+    }
+
+    /** 皮肤系统落盘口径：未知键忽略＋美化＋写出默认值。 */
+    val lenientPrettyEncodeDefaults: Json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+        encodeDefaults = true
+    }
 }
 
 /**

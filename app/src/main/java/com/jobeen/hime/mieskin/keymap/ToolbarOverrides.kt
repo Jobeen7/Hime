@@ -81,7 +81,7 @@ object ToolbarOverrides {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var saveJob: Job? = null
 
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenientEncodeDefaults
 
     /** Bumped on every change so the bar can detect staleness. */
     val version: Long

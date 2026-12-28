@@ -80,10 +80,10 @@ class ButtonsBarUi(
      * 上/下留白生效时，容器内容区只有 TOOLBAR_ICON_ROW_DP 高；
      * 按钮若还按主题默认的 40–46dp 画，就会溢出/被裁，看起来像「留白没生效」。
      *
-     * 留白失效时，按钮高度必须跟工具栏总高（[InputBarDelegate.toolbarHeightPx]）
-     * 完全一致：该总高是 `toolbarHeightDp`（若设了）否则主题默认。内置键盘默认
-     * `toolbarHeightDp=36` 而主题默认是 46，以前按钮一律回 46，塞进 36 的总高里
-     * 上下被裁掉 5dp，图标看起来就「变小」；切到没设 toolbarHeightDp 的页又变回 46，
+     * 留白失效时，按钮高度必须跟工具栏总高（[InputBarDelegate.barHeightPx]）
+     * 完全一致：该总高是 `barHeightDp`（若设了）否则主题默认。内置键盘默认
+     * `barHeightDp=36` 而主题默认是 46，以前按钮一律回 46，塞进 36 的总高里
+     * 上下被裁掉 5dp，图标看起来就「变小」；切到没设 barHeightDp 的页又变回 46，
      * 于是「切一次键盘就变大」。
      */
     private fun currentButtonSize(): Int {
@@ -92,11 +92,11 @@ class ButtonsBarUi(
         // 工具栏上/下留白是整套（全局）外观，读整套根键盘；切中英文/符号页不再跳变。
         val (top, bottom) = com.jobeen.hime.mieskin.keymap.CustomKeyboards.setToolbarPads(runtimeId)
         if (top > 0 || bottom > 0) return com.jobeen.hime.mieskin.keymap.TOOLBAR_ICON_ROW_DP
-        // 留白失效：跟随工具栏总高（当前页 toolbarHeightDp 或主题默认），与 toolbarHeightPx 一致。
+        // 留白失效：跟随工具栏总高（当前页 barHeightDp 或主题默认），与 barHeightPx 一致。
         val kb = com.jobeen.hime.mieskin.keymap.CustomKeyboards.get(
             com.jobeen.hime.mieskin.keymap.CustomKeyboards.resolveId(runtimeId),
         )
-        return kb?.toolbarHeightDp?.takeIf { it > 0 } ?: defaultButtonSize
+        return kb?.barHeightDp?.takeIf { it > 0 } ?: defaultButtonSize
     }
 
     private fun toolButton(

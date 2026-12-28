@@ -20,7 +20,7 @@ import kotlin.math.sin
 
 /** 悬浮球长按扇形菜单：条目可编辑，动作走 performFloatingToolbarAction。 */
 object BallFanMenu {
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenientEncodeDefaults
 
     fun defaultEntries(): MutableList<ToolbarOverrides.Entry> = mutableListOf(
         ToolbarOverrides.Entry("__mie_candidates_window", icon = "候选"),

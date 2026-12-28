@@ -32,7 +32,7 @@ object CategoryHelper : CoroutineScope by CoroutineScope(SupervisorJob() + Dispa
     /** Display id of the built-in uncategorized pseudo tab. */
     const val UNCATEGORIZED_ID = "uncategorized"
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenient
     private val serializer = ListSerializer(CategoryBean.serializer())
     private val mutex = Mutex()
 

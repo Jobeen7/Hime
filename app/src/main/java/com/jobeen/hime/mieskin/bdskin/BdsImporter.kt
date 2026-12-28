@@ -184,7 +184,7 @@ object BdsImporter {
                 "F15" -> keyboard("py_26") ?: "Mode_switch"
                 "F16" -> keyboard("en_26") ?: "Mode_switch"
                 "F62" -> "Hide"; "F76", "F31" -> "SETTINGS"
-                else -> if (value.matches(Regex("F[0-9]+"))) { warnings += "未映射的百度功能键：$value（可在按键编辑中重新绑定）"; null } else value
+                else -> if (value.matches(Regex("F[0-9]+"))) { warnings += "未映射的导入功能键：$value（可在按键编辑中重新绑定）"; null } else value
             }
         }
         fun renderKey(file: File, key: PlacedSkinKey) = save(file, key.box.width.toInt().coerceAtLeast(1), key.box.height.toInt().coerceAtLeast(1)) {

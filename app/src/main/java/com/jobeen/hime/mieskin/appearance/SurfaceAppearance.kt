@@ -259,7 +259,7 @@ data class SurfaceAppearanceConfig(
 
 /** Cached preferences: never parse JSON or decode images in individual key draw calls. */
 object SurfaceAppearance {
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenientEncodeDefaults
     /** 主题模式的外观改动没有走 CustomKeyboards 版本，单独递增以触发输入法重建。 */
     @Volatile
     var version: Long = 0

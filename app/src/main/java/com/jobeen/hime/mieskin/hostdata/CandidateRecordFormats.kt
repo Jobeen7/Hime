@@ -39,7 +39,7 @@ object CandidateRecordFormats {
         val rules: Map<String, CandidatePreferences.Rule>,
         val scope: String = "candidates",
     )
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenientPrettyEncodeDefaults
     private val yaml = Yaml(configuration = YamlConfiguration(
         strictMode = false, encodeDefaults = true, codePointLimit = 32 * 1024 * 1024,
         singleLineStringStyle = SingleLineStringStyle.DoubleQuoted,
@@ -66,7 +66,7 @@ object CandidateRecordFormats {
         val text = when (format) {
             // Older apps must reject a words-only file, rather than silently replace all rules.
             Format.JSON -> json.encodeToString(JsonBackup(version = if (createdWordsOnly) 2 else 1, rules = rules(document), scope = document.scope))
-            Format.YAML -> "# 同文咩版造词与候选调整备份；不是 Rime 词典文件。\n" + yaml.encodeToString(Document.serializer(), document)
+            Format.YAML -> "# 标准咩版造词与候选调整备份；不是 Rime 词典文件。\n" + yaml.encodeToString(Document.serializer(), document)
             Format.TXT -> encodeText(document)
         }
         require(text.toByteArray(Charsets.UTF_8).size <= 32 * 1024 * 1024) { "导出内容超过 32MB，请先减少候选记录" }

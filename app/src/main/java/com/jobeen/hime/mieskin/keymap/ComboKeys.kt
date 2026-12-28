@@ -21,7 +21,7 @@ object ComboKeys {
     private const val SUPPORTED_META =
         KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON or KeyEvent.META_SHIFT_ON or KeyEvent.META_META_ON
 
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = com.jobeen.hime.base.util.JsonUtil.lenientEncodeDefaults
     private val prefs get() = appContext.getSharedPreferences("combo_keys", android.content.Context.MODE_PRIVATE)
     private var cachedRaw: String? = null
     private var cached = emptyList<Definition>()
