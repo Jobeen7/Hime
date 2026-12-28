@@ -1,7 +1,6 @@
 package com.jobeen.hime.skin.frontend
 
 import android.content.Context
-import android.graphics.Color
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -136,19 +135,19 @@ data class ThemeOverrides(
 
     companion object {
         val DEFAULT_LIGHT = ThemeOverrides(
-            keyboardColor = Color.rgb(209, 212, 217),
+            keyboardColor = 0xffd1d4d9.toInt(),
             keyTypes = mapOf(
-                "LETTER" to KeyTypeColors(Color.rgb(20, 20, 20), Color.WHITE, Color.rgb(190, 196, 205)),
-                "FUNCTION" to KeyTypeColors(Color.rgb(20, 20, 20), Color.rgb(172, 178, 188), Color.rgb(145, 152, 165)),
-                "ACTION" to KeyTypeColors(Color.WHITE, Color.rgb(0, 122, 255), Color.rgb(0, 95, 210)),
+                "LETTER" to KeyTypeColors(0xff141414.toInt(), 0xFFFFFFFF.toInt(), 0xffbec4cd.toInt()),
+                "FUNCTION" to KeyTypeColors(0xff141414.toInt(), 0xffacb2bc.toInt(), 0xff9198a5.toInt()),
+                "ACTION" to KeyTypeColors(0xFFFFFFFF.toInt(), 0xff007aff.toInt(), 0xff005fd2.toInt()),
             ),
         )
         val DEFAULT_DARK = ThemeOverrides(
-            keyboardColor = Color.rgb(28, 28, 30),
+            keyboardColor = 0xff1c1c1e.toInt(),
             keyTypes = mapOf(
-                "LETTER" to KeyTypeColors(Color.WHITE, Color.rgb(58, 58, 62), Color.rgb(92, 92, 98)),
-                "FUNCTION" to KeyTypeColors(Color.WHITE, Color.rgb(38, 38, 42), Color.rgb(70, 70, 76)),
-                "ACTION" to KeyTypeColors(Color.WHITE, Color.rgb(0, 122, 255), Color.rgb(0, 95, 210)),
+                "LETTER" to KeyTypeColors(0xFFFFFFFF.toInt(), 0xff3a3a3e.toInt(), 0xff5c5c62.toInt()),
+                "FUNCTION" to KeyTypeColors(0xFFFFFFFF.toInt(), 0xff26262a.toInt(), 0xff46464c.toInt()),
+                "ACTION" to KeyTypeColors(0xFFFFFFFF.toInt(), 0xff007aff.toInt(), 0xff005fd2.toInt()),
             ),
         )
 
