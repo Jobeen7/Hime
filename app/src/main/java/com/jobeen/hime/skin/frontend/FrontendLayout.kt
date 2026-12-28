@@ -232,9 +232,9 @@ data class PopupMenuStyle(
 
 /**
  * 主题覆盖（dex ThemeOverrides/InputPanelTheme 字段口径）。
- * 包内无明文默认色表（默认色由动态色/资源决定，dex 无 hex
- * 常量），此处默认值是近似，偏差明说；文档 theme 给值时
- * 按字段原样生效。
+ * 默认色为 dex 反汇编常量坐实的两套静态色（浅/深）；
+ * resources 品牌调色板（DefaultPalette）为设置页/编辑器色。
+ * 文档 theme 给值时按字段原样生效。
  */
 data class ThemeOverrides(
     val keyboardColor: Int,
@@ -271,21 +271,72 @@ data class ThemeOverrides(
         keyTypes[keyType] ?: keyTypes["LETTER"] ?: DEFAULT_LIGHT.keyTypes.getValue("LETTER")
 
     companion object {
+        // 内置静态默认色：dex 反汇编常量坐实（浅/深两套，证据报告 1.2）
         val DEFAULT_LIGHT = ThemeOverrides(
-            keyboardColor = 0xffd1d4d9.toInt(),
+            keyboardColor = 0xFFFAFAFA.toInt(),
             keyTypes = mapOf(
-                "LETTER" to KeyTypeColors(0xff141414.toInt(), 0xFFFFFFFF.toInt(), 0xffbec4cd.toInt()),
-                "FUNCTION" to KeyTypeColors(0xff141414.toInt(), 0xffacb2bc.toInt(), 0xff9198a5.toInt()),
-                "ACTION" to KeyTypeColors(0xFFFFFFFF.toInt(), 0xff007aff.toInt(), 0xff005fd2.toInt()),
+                "LETTER" to KeyTypeColors(0xFF212121.toInt(), 0xFFFFFFFF.toInt(),
+                    0x1F000000, border = 0x1F000000, shadow = 0xFFC2C2C2.toInt(),
+                    hint = 0xFF808080.toInt()),
+                "FUNCTION" to KeyTypeColors(0xFF212121.toInt(), 0xFFE1E1E1.toInt(),
+                    0x1F000000, hint = 0xFF808080.toInt()),
+                "ACTION" to KeyTypeColors(0xFFFFFFFF.toInt(), 0xFF4285F4.toInt(),
+                    0xFF3B78E7.toInt(), hint = 0xB3FFFFFF.toInt()),
             ),
+            candidateBarColor = 0xFFEEEEEE.toInt(),
+            keyTextColor = 0xFF212121.toInt(), keyHintTextColor = 0xFF808080.toInt(),
+            keyBackgroundColor = 0xFFFFFFFF.toInt(), keyPressedColor = 0x1F000000,
+            keyBorderColor = 0x1F000000, keyShadowColor = 0xFFC2C2C2.toInt(),
+            candidateTextColor = 0xFF212121.toInt(),
+            candidateCommentColor = 0xFF6E6E6E.toInt(),
+            candidateBackgroundColor = 0xFFEEEEEE.toInt(),
+            candidatePressedColor = 0x1F000000,
+            candidateHighlightColor = 0xFFD2E3FC.toInt(),
+            candidateHighlightTextColor = 0xFF212121.toInt(),
+            candidateHighlightCommentColor = 0xFF6E6E6E.toInt(),
+            candidateLabelColor = 0xFF6E6E6E.toInt(),
+            candidateHighlightLabelColor = 0xFF212121.toInt(),
+            toolTextColor = 0xFF212121.toInt(),
+            preeditTextColor = 0xCCFFFFFF.toInt(),
+            preeditBackgroundColor = 0xFF4285F4.toInt(),
+            preeditHighlightColor = 0xFF212121.toInt(),
+            popupTextColor = 0xFFEEEEEE.toInt(),
+            popupBackgroundColor = 0xFF4285F4.toInt(),
+            accentColor = 0xFF4285F4.toInt(),
+            keyBorderEnabled = true, keyStrokeEnabled = false,
         )
         val DEFAULT_DARK = ThemeOverrides(
-            keyboardColor = 0xff1c1c1e.toInt(),
+            keyboardColor = 0xFF2D2D2D.toInt(),
             keyTypes = mapOf(
-                "LETTER" to KeyTypeColors(0xFFFFFFFF.toInt(), 0xff3a3a3e.toInt(), 0xff5c5c62.toInt()),
-                "FUNCTION" to KeyTypeColors(0xFFFFFFFF.toInt(), 0xff26262a.toInt(), 0xff46464c.toInt()),
-                "ACTION" to KeyTypeColors(0xFFFFFFFF.toInt(), 0xff007aff.toInt(), 0xff005fd2.toInt()),
+                "LETTER" to KeyTypeColors(0xFFFAFAFA.toInt(), 0xFF464646.toInt(),
+                    0x33FFFFFF, border = 0x1FFFFFFF, shadow = 0xFF252525.toInt(),
+                    hint = 0xFFB8B8B8.toInt()),
+                "FUNCTION" to KeyTypeColors(0xFFFAFAFA.toInt(), 0xFF373737.toInt(),
+                    0x33FFFFFF, hint = 0xFFB8B8B8.toInt()),
+                "ACTION" to KeyTypeColors(0xFFFFFFFF.toInt(), 0xFF5E97F6.toInt(),
+                    0xFF4A85E4.toInt(), hint = 0xB3FFFFFF.toInt()),
             ),
+            candidateBarColor = 0xFF373737.toInt(),
+            keyTextColor = 0xFFFAFAFA.toInt(), keyHintTextColor = 0xFFB8B8B8.toInt(),
+            keyBackgroundColor = 0xFF464646.toInt(), keyPressedColor = 0x33FFFFFF,
+            keyBorderColor = 0x1FFFFFFF, keyShadowColor = 0xFF252525.toInt(),
+            candidateTextColor = 0xFFFAFAFA.toInt(),
+            candidateCommentColor = 0xFFACACAC.toInt(),
+            candidateBackgroundColor = 0xFF373737.toInt(),
+            candidatePressedColor = 0x33FFFFFF,
+            candidateHighlightColor = 0xFF3D4A6B.toInt(),
+            candidateHighlightTextColor = 0xFFFAFAFA.toInt(),
+            candidateHighlightCommentColor = 0xFFACACAC.toInt(),
+            candidateLabelColor = 0xFFACACAC.toInt(),
+            candidateHighlightLabelColor = 0xFFFAFAFA.toInt(),
+            toolTextColor = 0xFFFAFAFA.toInt(),
+            preeditTextColor = 0xCC2D2D2D.toInt(),
+            preeditBackgroundColor = 0xFF5E97F6.toInt(),
+            preeditHighlightColor = 0xFFFAFAFA.toInt(),
+            popupTextColor = 0xFF373737.toInt(),
+            popupBackgroundColor = 0xFF5E97F6.toInt(),
+            accentColor = 0xFF5E97F6.toInt(),
+            keyBorderEnabled = true, keyStrokeEnabled = false,
         )
 
         /** 文档 theme 覆盖：light/dark 分侧，字段名按 dex 口径。 */
@@ -560,21 +611,21 @@ object AppCommands {
             description = "Tokenize the current non-sensitive text clipboard entry"),
         Spec("toggle_key_sound", description = "Toggle keyboard sound"),
         Spec("toggle_key_vibration", description = "Toggle keyboard vibration"),
-        Spec("keyboard_layout", listOf("layout_profile", "layout_picker"),
+        Spec("keyboard_layout", listOf("layout_profile", "layout_picker", "show_keyboard_layout_picker"),
             "Open the layout profile picker"),
         Spec("schema_list", description = "Open the Rime schema picker"),
-        Spec("data_directory_list", listOf("data_dir_list"),
+        Spec("data_directory_list", listOf("data_dir_list", "rime_data_directory", "show_data_directory_list"),
             "Open the Rime data directory picker"),
-        Spec("theme", listOf("theme_list"), "Open the theme picker"),
+        Spec("theme", listOf("theme_list", "show_theme_picker"), "Open the theme picker"),
         Spec("voice", listOf("voice_toggle"), "Toggle voice input"),
-        Spec("voice_engine", listOf("voice_engine_list"), "Choose a voice engine"),
+        Spec("voice_engine", listOf("voice_engine_list", "select_voice_engine"), "Choose a voice engine"),
         Spec("ime_picker", description = "Open the Android input method picker"),
         Spec("floating_keyboard", listOf("floating"), "Toggle floating keyboard"),
         Spec("one_handed", listOf("one_handed_keyboard"), "Toggle one-handed keyboard"),
         Spec("split_keyboard", listOf("split"), "Toggle split keyboard"),
-        Spec("split_adjust_start", description = "Start adjusting the split keyboard"),
-        Spec("keyboard_adjust_start", description = "Start adjusting keyboard size"),
-        Spec("keyboard_adjust_end", description = "Finish adjusting keyboard size"),
+        Spec("split_adjust_start", listOf("enter_split_adjust"), "Start adjusting the split keyboard"),
+        Spec("keyboard_adjust_start", listOf("enter_keyboard_adjust"), "Start adjusting keyboard size"),
+        Spec("keyboard_adjust_end", listOf("exit_keyboard_adjust"), "Finish adjusting keyboard size"),
         Spec("candidate_previous", description = "Show the previous candidate page"),
         Spec("candidate_next", description = "Show the next candidate page"),
         Spec("select_schema", description = "Select a Rime schema",

@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import com.jobeen.hime.skin.frontend.BuiltinIcons
+import com.jobeen.hime.skin.frontend.IconArtwork
 import com.jobeen.hime.skin.frontend.ThemeOverrides
 import com.jobeen.hime.skin.frontend.ToolbarConfig
 import kotlin.math.abs
@@ -106,9 +108,21 @@ class FrontendBarView(
                 if (id == "__collapse") setExpanded(false) else onToolbarButton(id)
             }
             textPaint.color = toolColor()
-            val label = labelFor(id)
-            val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-            canvas.drawText(label, rect.centerX(), ty, textPaint)
+            // 工具栏图标：自定义按钮 icon（名/svg:/xml:）优先，其次包内内置图标，最后文字
+            val customIcon = config.buttons[id]?.icon?.takeIf { it.isNotEmpty() }
+            val artwork = customIcon?.let { IconArtwork.parse(it) }
+            val builtin = BuiltinIcons.forId(customIcon ?: id)
+                ?: if (id == "one_hand") BuiltinIcons.forId("split_keyboard") else null
+            when {
+                artwork != null -> FrontendIconDraw.drawArtwork(canvas, artwork, rect, toolColor())
+                builtin != null && config.buttons[id]?.label.isNullOrEmpty() ->
+                    FrontendIconDraw.draw(canvas, builtin, rect, toolColor())
+                else -> {
+                    val label = labelFor(id)
+                    val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                    canvas.drawText(label, rect.centerX(), ty, textPaint)
+                }
+            }
         }
     }
 

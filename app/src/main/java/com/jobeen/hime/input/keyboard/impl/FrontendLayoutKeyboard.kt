@@ -10,7 +10,18 @@ import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import android.graphics.BitmapFactory
+import android.media.AudioManager
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.frontend.AppCommands
+import com.jobeen.hime.skin.frontend.BuiltinIcons
+import com.jobeen.hime.skin.frontend.IconArtwork
+import com.jobeen.hime.skin.frontend.KeyImageSpec
+import com.jobeen.hime.skin.frontend.SoundEffectKind
+import java.io.File
 import com.jobeen.hime.skin.frontend.LayoutDocument
 import com.jobeen.hime.skin.frontend.PopupProfile
 import com.jobeen.hime.skin.frontend.ThemeOverrides
@@ -349,6 +360,14 @@ class FrontendLayoutKeyboard(
             }
             fill.color = bg
             canvas.drawRoundRect(r, corner, corner, fill)
+            // key 图片色：backgroundImage/pressedImage（色/文件/svg-xml 图稿）
+            val imageSpec = KeyImageSpec.parse(
+                if (isPressed) colors.pressedImage ?: key.optString("pressedImage")
+                    .takeIf { it.isNotEmpty() }
+                else colors.backgroundImage ?: key.optString("backgroundImage")
+                    .takeIf { it.isNotEmpty() },
+            )
+            if (imageSpec != null) drawKeyImage(canvas, imageSpec, r, corner, fg)
             val border = ThemeOverrides.parseColor(keyColors?.optString("border"))
                 ?: colors.border ?: theme.keyBorderColor
             if (border != null && theme.keyBorderEnabled != false) {
@@ -373,15 +392,20 @@ class FrontendLayoutKeyboard(
             textPaint.color = fg
             val textSizeSp = key.optDouble("textSize", 20.0).toFloat()
             textPaint.textSize = textSizeSp * resources.displayMetrics.scaledDensity
-            val shown = when (icon) {
-                "shift" -> if (shiftLocked) "⇪" else "⇧"
-                "backspace" -> "⌫"
-                "enter", "return" -> if (key.optString("ref") == "rime.Return") state.returnLabel else "↵"
-                else -> label
-            }
-            if (shown.isNotEmpty()) {
-                val ty = r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                canvas.drawText(shown, r.centerX(), ty, textPaint)
+            // 图标优先于标签：svg:/xml: 图稿、definitions.icons、包内内置图标
+            val iconName = if (icon == "shift" && shiftLocked) "shift_lock" else icon
+            val artwork = IconArtwork.parse(icon)
+                ?: document.definitions.icons[icon]?.let { IconArtwork.parse(it) }
+            val builtin = BuiltinIcons.forId(iconName)
+            when {
+                artwork != null -> FrontendIconDraw.drawArtwork(canvas, artwork, r, fg)
+                builtin != null && !(icon in listOf("enter", "return") &&
+                    key.optString("ref") == "rime.Return" && state.returnLabel.length > 2) ->
+                    FrontendIconDraw.draw(canvas, builtin, r, fg)
+                label.isNotEmpty() -> {
+                    val ty = r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                    canvas.drawText(label, r.centerX(), ty, textPaint)
+                }
             }
             // 四向滑动提示（hint 角色色，hintTextSize 可分向）
             val swipe = key.optJSONObject("swipe")
@@ -627,6 +651,70 @@ class FrontendLayoutKeyboard(
         lp.optJSONArray("actions")?.let { dispatchActions(it) }
     }
 
+    private fun drawKeyImage(canvas: Canvas, spec: KeyImageSpec, r: RectF,
+                             corner: Float, fg: Int) {
+        when (spec.kind) {
+            KeyImageSpec.Kind.COLOR -> {
+                fill.color = spec.color
+                canvas.drawRoundRect(r, corner, corner, fill)
+            }
+            KeyImageSpec.Kind.ARTWORK -> spec.artwork?.let {
+                FrontendIconDraw.drawArtwork(canvas, it, r, fg)
+            }
+            KeyImageSpec.Kind.FILE -> {
+                val file = File(File(context.filesDir, "frontend"), spec.file)
+                val bmp = bitmapCache.getOrPut(spec.file) {
+                    if (file.isFile) runCatching {
+                        BitmapFactory.decodeFile(file.absolutePath)
+                    }.getOrNull() else null
+                }
+                if (bmp != null) {
+                    canvas.save()
+                    val clip = android.graphics.Path().apply {
+                        addRoundRect(r, corner, corner, android.graphics.Path.Direction.CW)
+                    }
+                    canvas.clipPath(clip)
+                    canvas.drawBitmap(bmp, null, r, fill)
+                    canvas.restore()
+                }
+            }
+        }
+    }
+
+    private val bitmapCache = mutableMapOf<String, android.graphics.Bitmap?>()
+    private var soundPool: android.media.SoundPool? = null
+    private val soundIds = mutableMapOf<Int, Int>()
+
+    /** 按键反馈：soundEffect 音效 + 振动（开关读 KeyboardManager.Keyboard.Feedback）。 */
+    fun playFeedback(key: JSONObject) {
+        if (KeyboardManager.Keyboard.Feedback.getSoundEnabled(context)) {
+            // 包内四档按键音 ogg（raw/keypress_*）经 SoundPool 播放
+            val resId = when (SoundEffectKind.forKey(key)) {
+                SoundEffectKind.SPACEBAR -> com.jobeen.hime.R.raw.keypress_spacebar
+                SoundEffectKind.DELETE -> com.jobeen.hime.R.raw.keypress_delete
+                SoundEffectKind.RETURN -> com.jobeen.hime.R.raw.keypress_return
+                SoundEffectKind.STANDARD -> com.jobeen.hime.R.raw.keypress_standard
+            }
+            runCatching {
+                val pool = soundPool ?: android.media.SoundPool.Builder()
+                    .setMaxStreams(4).build().also { soundPool = it }
+                val id = soundIds.getOrPut(resId) { pool.load(context, resId, 1) }
+                pool.play(id, 1f, 1f, 1, 0, 1f)
+            }
+        }
+        if (KeyboardManager.Keyboard.Feedback.getVibrationEnabled(context)) {
+            runCatching {
+                val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator?.vibrate(VibrationEffect.createOneShot(10,
+                        VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION") vibrator?.vibrate(10)
+                }
+            }
+        }
+    }
+
     private fun dispatchGesture(g: JSONObject) {
         g.optJSONObject("popup")?.let { pop ->
             val popupKey = pop.optString("popupKey")
@@ -653,6 +741,7 @@ class FrontendLayoutKeyboard(
     }
 
     private fun dispatchTap(key: JSONObject) {
+        playFeedback(key)
         val ref = key.optString("ref")
         if (ref == "hime.Spacer") return
         if (key.optString("modifier") == "SHIFT" || ref == "hime.Shift") {

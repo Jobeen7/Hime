@@ -644,15 +644,15 @@ class KeyboardWindowView(
     )
 
     // 前端布局宿主：JSON 布局键盘覆盖内置键盘（字母/拼音/数字）。
-    private val frontendHosts = FrontendHostViews(
+    private val frontendHosts: FrontendHostViews = FrontendHostViews(
         context = context,
         onAction = { action -> keyActionListener.onKeyAction(action) },
         onSwitchType = { target ->
             when (target) {
-                "symbols" -> keyboardStateManager.switchKeyboardType("symbolic")
-                "emoji" -> keyboardStateManager.switchKeyboardType("emojis")
-                "kaomoji" -> keyboardStateManager.switchKeyboardType("emojis")
-                "text_editor" -> panel.showTextEditing()
+                "symbols" -> frontendHosts.showSymbolsBoard("symbols")
+                "emoji" -> frontendHosts.showSymbolsBoard("emoji")
+                "kaomoji" -> frontendHosts.showSymbolsBoard("kaomoji")
+                "text_editor" -> frontendHosts.showTextEditorOverlay()
                 else -> keyboardStateManager.switchKeyboardType(target)
             }
         },
@@ -665,7 +665,7 @@ class KeyboardWindowView(
             }
         },
         onExpandCandidates = {
-            panel.view.setExpanded(!panel.view.isExpanded)
+            frontendHosts.showCandidateGrid()
         },
         onToolbarButton = { id ->
             DiagLog.i("FrontendRoute", "toolbar_button", mapOf("id" to id))
@@ -674,14 +674,36 @@ class KeyboardWindowView(
 
     /** 前端 app 命令宿主映射（注册表全集，键盘层已处理者不进此处）。 */
     private fun handleFrontendAppCommand(command: String, argument: String) {
+        if (command.startsWith("js.")) {
+            // js.* 插件命令：目录解析 appId → 既有 Rhino 运行时执行通道
+            val appId = command.removePrefix("js.")
+            val spec = com.jobeen.hime.data.merge.JsPluginCatalog.cached()
+                .firstOrNull { s -> s.apps.any { it.id == appId } }
+            if (spec == null) {
+                showImeToast("插件未注册：$command")
+            } else {
+                panel.listener?.onToolbarAction(
+                    com.jobeen.hime.input.panel.PanelAction.JsPluginApp(
+                        spec.providerId, appId))
+            }
+            return
+        }
         when (command) {
             "schema_list" ->
                 keyActionListener.onKeyAction(KeyboardAction.ShowInputMethodPickerAction)
-            "theme", "keyboard_layout", "data_directory_list", "voice_engine" ->
-                keyActionListener.onKeyAction(KeyboardAction.SettingsAction)
-            "expand_switches" -> panel.toggleMenu()
-            "text_editor" -> panel.showTextEditing()
-            "clipboard_category" -> panel.showClipboard()
+            "theme" -> frontendHosts.showThemePicker()
+            "keyboard_layout" -> frontendHosts.showLayoutPicker()
+            "data_directory_list" -> frontendHosts.showDataDirectoryPicker()
+            "voice_engine" -> frontendHosts.showVoiceEnginePicker()
+            "keyboard_adjust_start", "split_adjust_start" -> frontendHosts.showAdjust()
+            "keyboard_adjust_end" -> frontendHosts.hideOverlay()
+            "tokenize_clipboard" -> frontendHosts.tokenizeClipboard()
+            "toggle_key_sound" -> frontendHosts.toggleKeySound()
+            "toggle_key_vibration" -> frontendHosts.toggleKeyVibration()
+            "expand_switches" -> frontendHosts.showMenuOverlay()
+            "text_editor" -> frontendHosts.showTextEditorOverlay()
+            "clipboard_category" -> frontendHosts.showClipboardOverlay(argument)
+            "frontend_remount" -> syncFrontendHosts()
             "one_handed" -> {
                 val next = when (MergeWiring.oneHandMode(context)) {
                     OneHandMode.OFF -> OneHandMode.LEFT
